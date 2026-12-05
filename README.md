@@ -42,7 +42,7 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발은 `main`에서 진행합니다. GitHub Actions가 매시 17분에 원본 `anomalyco/opencode:dev`를 포크 `dev`로 동기화합니다. 매일 **오전 5시(한국 시간)**에는 `dev`를 한 번 더 동기화한 뒤 `main`에 병합합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
+개발은 `main`에서 진행합니다. GitHub Actions가 매시 17분에 원본 `anomalyco/opencode:dev`를 포크 `dev`로 동기화합니다. 매일 **오전 4시(한국 시간)**에는 `dev`를 한 번 더 동기화한 뒤 `main`에 병합합니다. 오전 5시에는 Codex가 당일 4시 실행의 결과를 확인합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
 | 파일 | 기록 대상 |
 | --- | --- |

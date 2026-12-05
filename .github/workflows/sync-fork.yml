@@ -1,10 +1,10 @@
 name: Sync sopencode
-run-name: ${{ (github.event.schedule == '0 20 * * *' || inputs.merge_main) && 'Sync dev and merge main' || 'Sync dev' }}
+run-name: ${{ (github.event.schedule == '0 19 * * *' || inputs.merge_main) && 'Sync dev and merge main' || 'Sync dev' }}
 
 on:
   schedule:
     - cron: "17 * * * *"
-    - cron: "0 20 * * *" # 05:00 Asia/Seoul
+    - cron: "0 19 * * *" # 04:00 Asia/Seoul
   workflow_dispatch:
     inputs:
       merge_main:
@@ -30,14 +30,14 @@ jobs:
         run: gh repo sync "$GITHUB_REPOSITORY" --source anomalyco/opencode --branch dev
 
       - name: Check out main for the daily merge
-        if: github.event.schedule == '0 20 * * *' || inputs.merge_main
+        if: github.event.schedule == '0 19 * * *' || inputs.merge_main
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: main
           fetch-depth: 0
 
       - name: Merge synced dev into main
-        if: github.event.schedule == '0 20 * * *' || inputs.merge_main
+        if: github.event.schedule == '0 19 * * *' || inputs.merge_main
         shell: bash
         run: |
           if git merge-base --is-ancestor origin/dev HEAD; then
