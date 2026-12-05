@@ -57,6 +57,7 @@ jobs:
         working-directory: packages/cli
         env:
           GH_TOKEN: ${{ github.token }}
+          OPENCODE_CLI_NAME: sopencode
         run: BUN_COMPILE_RELEASE="bun-v$(bun --version)" bun run build
       - name: Pack platform packages and installer
         run: bash .github/release/sopencode-pack.sh
@@ -67,7 +68,7 @@ jobs:
           cd "$(mktemp -d)"
           npm install --offline --ignore-scripts --no-audit --no-fund \
             "$dir/sopencode-$OPENCODE_VERSION.tgz" "$dir/sopencode-linux-x64-$OPENCODE_VERSION.tgz"
-          test "$(./node_modules/.bin/sopencode --version)" = "$OPENCODE_VERSION"
+          test "$(./node_modules/.bin/sopencode --version)" = "sopencode v$OPENCODE_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'
         with:
