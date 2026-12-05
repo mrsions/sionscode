@@ -1,11 +1,9 @@
 name: Sync sopencode
-run-name: ${{ github.event.schedule == '0 19 * * *' && 'Sync dev and main (04:00 KST)' || (github.event_name == 'schedule' || inputs.merge_main) && 'Sync dev and main' || 'Sync dev' }}
+run-name: ${{ (github.event_name == 'schedule' || inputs.merge_main) && 'Sync dev and main' || 'Sync dev' }}
 
 on:
   schedule:
-    # Give the 04:00 KST run a distinct title for the 05:00 check.
-    - cron: "0 0-18,20-23 * * *"
-    - cron: "0 19 * * *" # 04:00 Asia/Seoul
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       merge_main:
