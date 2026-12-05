@@ -35,11 +35,13 @@ export const Logo = (props: { class?: string }) => {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 234 42"
+      viewBox="0 0 264 42"
       fill="none"
       classList={{ [props.class ?? ""]: !!props.class }}
     >
-      <g>
+      <path d="M0 24H18V30H0V24Z" fill="var(--icon-weak-base)" />
+      <path d="M24 6H0V24H18V30H0V36H24V18H6V12H24V6Z" fill="var(--icon-base)" />
+      <g transform="translate(30 0)">
         <path d="M18 30H6V18H18V30Z" fill="var(--icon-weak-base)" />
         <path d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z" fill="var(--icon-base)" />
         <path d="M48 30H36V18H48V30Z" fill="var(--icon-weak-base)" />

@@ -65,10 +65,15 @@ jobs:
         shell: bash
         run: |
           dir="$GITHUB_WORKSPACE/dist/sopencode-npm"
-          cd "$(mktemp -d)"
-          npm install --offline --ignore-scripts --no-audit --no-fund \
+          prefix=$(mktemp -d)
+          export XDG_DATA_HOME="$prefix/data" XDG_STATE_HOME="$prefix/state"
+          export XDG_CONFIG_HOME="$prefix/config" XDG_CACHE_HOME="$prefix/cache"
+          npm install -g --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund \
             "$dir/sopencode-$OPENCODE_VERSION.tgz" "$dir/sopencode-linux-x64-$OPENCODE_VERSION.tgz"
-          test "$(./node_modules/.bin/sopencode --version)" = "sopencode v$OPENCODE_VERSION"
+          test "$("$prefix/bin/sopencode" --version)" = "sopencode v$OPENCODE_VERSION"
+          "$prefix/bin/sopencode" --help | grep -F 'sopencode command line interface'
+          "$prefix/bin/sopencode" uninstall --dry-run | grep -F 'uninstall --global --prefix'
+          test -d "$XDG_CONFIG_HOME/sopencode"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'
         with:

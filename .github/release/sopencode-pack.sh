@@ -10,7 +10,7 @@ deps='{}'
 url=git+https://github.com/mrsions/sopencode.git
 for target in "${targets[@]}"; do
   dir="packages/cli/dist/cli-$target"
-  binary="$dir/bin/opencode"
+  binary="$dir/bin/sopencode"
   if [[ "$target" == windows-* ]]; then binary+=.exe; fi
   test -s "$binary"
   chmod 755 "$binary"

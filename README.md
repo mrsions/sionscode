@@ -2,7 +2,23 @@
 
 sopencode는 [OpenCode](https://github.com/anomalyco/opencode)의 `dev`에서 출발한 독립 포크입니다. 터미널(TUI)과 웹에서 사용하는 오픈 소스 AI 코딩 에이전트를 개발합니다.
 
-[![OpenCode 터미널 화면](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+## 설치와 실행
+
+```sh
+npm install -g sopencode
+sopencode --version
+sopencode
+```
+
+브라우저에서 사용하려면 `sopencode serve --port 4096`을 실행하고 터미널에 출력된 로컬 주소를 엽니다. 백그라운드 서비스에서 진행 중인 세션을 브라우저에서 열려면 `sopencode pair`를 실행합니다.
+
+Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수 있습니다.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrsions/sopencode/main/install | bash
+```
+
+설치한 CLI는 `sopencode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sopencode`를 실행합니다. 배포판은 사용자별 데이터·설정·캐시에 `sopencode` 디렉터리를 사용합니다. 프로젝트의 `opencode.json` 설정 형식과 기존 플러그인 API를 지원합니다.
 
 ## 개발 범위
 
@@ -53,7 +69,7 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 GitHub Actions가 10분마다 `main`을 확인합니다. 마지막 브랜치 갱신 후 10분이 지났고 해당 커밋에 npm 배포 시도 기록이 없으면 TUI와 웹이 포함된 CLI를 빌드합니다. 빌드 전에 커밋 상태 `sopencode/npm`을 기록하므로 빌드나 발행에 실패해도 같은 커밋을 자동으로 재시도하지 않습니다. 원인을 수정한 다음 커밋이 새 배포 대상이 됩니다.
 
-버전은 `0.1.<워크플로 실행 번호>`입니다. Linux·macOS·Windows용 `sopencode-*` 바이너리 12개를 먼저 발행하고, 모든 버전이 레지스트리에 보이면 `sopencode`를 `latest`로 발행합니다. 첫 배포가 완료되면 `npm install -g sopencode`로 설치하고 `sopencode`로 실행합니다.
+버전은 `0.1.<워크플로 실행 번호>`입니다. Linux·macOS·Windows용 `sopencode-*` 바이너리 12개를 먼저 발행하고, 모든 버전이 레지스트리에 보이면 `sopencode`를 `latest`로 발행합니다.
 
 첫 발행에는 저장소의 Actions secret `NPM_TOKEN`에 해당 이름들을 발행할 수 있는 npm 자격 증명을 설정합니다. 각 패키지에 npm Trusted Publisher를 구성한 후에는 GitHub 저장소 `mrsions/sopencode`, 워크플로 파일명 `sopencode-npm.yml`, 저장소 Actions 변수 `NPM_TRUSTED_PUBLISHING=true`로 토큰 없이 운영할 수 있습니다. Actions에서 수동 실행 시 기본값인 `dry_run`은 빌드·패키징·설치 검증만 수행합니다. [배포 워크플로](.github/workflows/sopencode-npm.yml)
 

@@ -9,7 +9,9 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
+declare const OPENCODE_CHANNEL: string
+
+const app = typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "sopencode" ? "sopencode" : "opencode"
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

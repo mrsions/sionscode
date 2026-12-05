@@ -1,7 +1,14 @@
 import { Global } from "@opencode/util/global"
 import { AppProcess } from "@opencode/util/process"
 import { EffectFlock } from "@opencode/util/effect-flock"
-import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_LOCAL, OPENCODE_VERSION } from "../version"
+import {
+  CLI_NAME,
+  OPENCODE_ARTIFACT,
+  OPENCODE_CHANNEL,
+  OPENCODE_LOCAL,
+  OPENCODE_VERSION,
+  SOPENCODE_RELEASE,
+} from "../version"
 import { Context, Duration, Effect, FileSystem, Layer, Option, Ref, Schema } from "effect"
 import { ChildProcess } from "effect/process"
 import { parse, type ParseError } from "jsonc-parser"
@@ -11,9 +18,11 @@ import { RetainedImage } from "./retained-image"
 import { action, parseReleaseVersion, type Policy } from "./updater-action"
 import { errorMessage } from "../util/error"
 
-export const methods = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"] as const
+const npmMethods = ["curl", "npm", "pnpm", "bun", "yarn", "vp"] as const
+const allMethods = [...npmMethods, "brew", "winget"] as const
+export const methods: readonly Method[] = SOPENCODE_RELEASE ? npmMethods : allMethods
 
-export type Method = (typeof methods)[number]
+export type Method = (typeof allMethods)[number]
 export type RunResult = { readonly type: "available" | "installed"; readonly version: string }
 export type CheckResult = RunResult | { readonly type: "unavailable"; readonly message: string }
 
@@ -47,9 +56,12 @@ const decodeVpPackages = Schema.decodeUnknownOption(
 const decodeManifestVersion = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
 )
+const decodePlatformPackage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ name: Schema.String, version: Schema.String })),
+)
 
 const installNames: Record<Method, string> = {
-  curl: "The OpenCode installer",
+  curl: `The ${CLI_NAME} installer`,
   npm: "npm",
   pnpm: "pnpm",
   bun: "Bun",
@@ -59,7 +71,11 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
+const product = SOPENCODE_RELEASE ? "sopencode" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
+const installerUrl = SOPENCODE_RELEASE
+  ? "https://raw.githubusercontent.com/mrsions/sopencode/main/install"
+  : "https://opencode.ai/v2/install"
 const wingetArgs = [
   "--id",
   wingetPackage,
@@ -149,22 +165,45 @@ const make = Effect.gen(function* () {
   const installedVersion = yield* Ref.make(OPENCODE_VERSION)
   const channel = OPENCODE_CHANNEL.replace(/[^a-zA-Z0-9._-]/g, "-")
   const executable = yield* fs.realPath(process.execPath).pipe(Effect.orElseSucceed(() => process.execPath))
-  const installedPackage = yield* Effect.gen(function* () {
+  const installation = yield* Effect.gen(function* () {
     const directory = path.dirname(path.dirname(executable))
+    if (SOPENCODE_RELEASE) {
+      const platformPackage = decodePlatformPackage(yield* fs.readFileString(path.join(directory, "package.json")))
+      if (
+        Option.isNone(platformPackage) ||
+        !platformPackage.value.name.startsWith("sopencode-") ||
+        path.basename(directory) !== platformPackage.value.name ||
+        path.basename(executable) !== (process.platform === "win32" ? "sopencode.exe" : "sopencode")
+      )
+        return
+      for (const root of [path.resolve(directory, "..", "sopencode"), path.resolve(directory, "../..")]) {
+        const wrapper = yield* fs
+          .readFileString(path.join(root, "package.json"))
+          .pipe(Effect.map(decodePlatformPackage), Effect.orElseSucceed(Option.none))
+        if (
+          Option.isSome(wrapper) &&
+          wrapper.value.name === "sopencode" &&
+          wrapper.value.version === platformPackage.value.version
+        )
+          return { name: wrapper.value.name, directory: root }
+      }
+      return
+    }
     const manifest: { name: string; bin?: Record<string, string> } = yield* fs
       .readFileString(path.join(directory, "package.json"))
       .pipe(Effect.flatMap((text) => Effect.try(() => JSON.parse(text))))
     // Source invocations run inside Bun or Node, which may themselves be npm packages.
     if (!/^@opencode(?:-ai)?\/cli(?:-node)?$/.test(manifest.name)) return
     if (Object.values(manifest.bin ?? {}).some((bin) => path.resolve(directory, bin) === executable))
-      return manifest.name
+      return { name: manifest.name, directory }
   }).pipe(Effect.orElseSucceed(() => undefined))
+  const installedPackage = installation?.name
   // "opencode" is Homebrew Core's formula; the others are published to anomalyco/tap.
-  const installedFormula = ["opencode", "opencode-beta", "opencode-v2"].find((name) =>
+  const installedFormula = (SOPENCODE_RELEASE ? [] : ["opencode", "opencode-beta", "opencode-v2"]).find((name) =>
     executable.includes(`${path.sep}Cellar${path.sep}${name}${path.sep}`),
   )
   // WinGet extracts portable packages into a directory named after the package identifier.
-  const installedWinget = /[\\/]winget[\\/]packages[\\/]anomaly\.opencode_/i.test(executable)
+  const installedWinget = !SOPENCODE_RELEASE && /[\\/]winget[\\/]packages[\\/]anomaly\.opencode_/i.test(executable)
   // Volta packages (tools/image/packages) and mise's npm backend (installs/npm-<name>) keep their own record of the
   // installed version, so updating the copy in place would leave it stale. npm globals under a Volta or mise Node
   // (tools/image/node, installs/node) are ordinary npm installs.
@@ -178,7 +217,7 @@ const make = Effect.gen(function* () {
   // npm keeps global packages in <prefix>/lib/node_modules on POSIX. The npm on PATH may belong to another Node
   // install (fnm, nvm, mise) or prefix, so target the prefix that owns the running binary. Windows uses
   // <prefix>\node_modules, which Bun and pnpm global installs share, so it keeps the npm on PATH.
-  const packageDirectory = path.dirname(path.dirname(executable))
+  const packageDirectory = installation?.directory ?? path.dirname(path.dirname(executable))
   const npmPackageDirectory = installedPackage ? path.join("/lib/node_modules", installedPackage) : undefined
   const npmPrefix =
     npmPackageDirectory &&
@@ -227,11 +266,12 @@ const make = Effect.gen(function* () {
       )
   })
 
+  const curlName = SOPENCODE_RELEASE ? "sopencode" : "opencode"
   const curlPath = path.resolve(
     global.home,
-    ".opencode",
+    `.${curlName}`,
     "bin",
-    process.platform === "win32" ? "opencode.exe" : "opencode",
+    process.platform === "win32" ? `${curlName}.exe` : curlName,
   )
   const curlBinary = yield* fs.realPath(curlPath).pipe(Effect.orElseSucceed(() => curlPath))
 
@@ -244,9 +284,9 @@ const make = Effect.gen(function* () {
     if (bash && (yield* fs.exists(bash).pipe(Effect.orElseSucceed(() => false)))) return bash
     return yield* Effect.fail(
       new UpgradeError({
-        title: "Git Bash is required to update OpenCode",
-        detail: "The OpenCode installer runs with Git Bash on Windows, and it was not found.",
-        retry: "Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run opencode upgrade again.",
+        title: `Git Bash is required to update ${product}`,
+        detail: `The ${product} installer runs with Git Bash on Windows, and it was not found.`,
+        retry: `Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run ${CLI_NAME} upgrade again.`,
       }),
     )
   })
@@ -257,7 +297,10 @@ const make = Effect.gen(function* () {
     if (installedWinget) return "winget"
     if (!installedPackage || installedOwner) return
 
-    const parts = executable.toLowerCase().split(path.sep).map((part) => part.replace(/^\./, ""))
+    const parts = executable
+      .toLowerCase()
+      .split(path.sep)
+      .map((part) => part.replace(/^\./, ""))
     const checks: Array<{ method: Method; command: string[] }> = [
       { method: "npm", command: [npm, "list", "-g", "--depth=0", ...npmPrefixArgs, installedPackage] },
       { method: "pnpm", command: ["pnpm", "list", "-g", "--depth=0", installedPackage] },
@@ -319,9 +362,11 @@ const make = Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetch(
-          core
-            ? "https://formulae.brew.sh/api/formula/opencode.json"
-            : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
+          SOPENCODE_RELEASE
+            ? "https://registry.npmjs.org/sopencode/latest"
+            : core
+              ? "https://formulae.brew.sh/api/formula/opencode.json"
+              : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
           {
             signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
           },
@@ -329,9 +374,9 @@ const make = Effect.gen(function* () {
       catch: (cause) =>
         new UpgradeError(
           {
-            title: "Could not check for OpenCode updates",
+            title: `Could not check for ${product} updates`,
             detail: errorDetail(cause),
-            retry: "Check your network, then run opencode upgrade again.",
+            retry: `Check your network, then run ${CLI_NAME} upgrade again.`,
           },
           { cause },
         ),
@@ -339,7 +384,7 @@ const make = Effect.gen(function* () {
     if (!response.ok)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not check for OpenCode updates",
+          title: `Could not check for ${product} updates`,
           detail: `The update service returned HTTP ${response.status}.`,
           retry: "Try again in a few minutes.",
         }),
@@ -350,7 +395,7 @@ const make = Effect.gen(function* () {
         catch: (cause) =>
           new UpgradeError(
             {
-              title: "Could not read the OpenCode update information",
+              title: `Could not read the ${product} update information`,
               detail: errorDetail(cause),
               retry: "Try again in a few minutes.",
             },
@@ -358,11 +403,11 @@ const make = Effect.gen(function* () {
           ),
       })
     const version = core ? data.versions?.stable : data.version
-    const packageName = core ? "opencode" : data.metadata?.package
+    const packageName = SOPENCODE_RELEASE ? "sopencode" : core ? "opencode" : data.metadata?.package
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not read the OpenCode update information",
+          title: `Could not read the ${product} update information`,
           detail: "The update service returned incomplete release information.",
           retry: "Try again in a few minutes.",
         }),
@@ -375,10 +420,10 @@ const make = Effect.gen(function* () {
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: "Could not check for OpenCode updates",
+          title: `Could not check for ${product} updates`,
           detail,
           command: ["winget", "search", ...wingetArgs].join(" "),
-          retry: "Fix the issue above, then run opencode upgrade again.",
+          retry: `Fix the issue above, then run ${CLI_NAME} upgrade again.`,
         },
         cause === undefined ? undefined : { cause },
       )
@@ -407,10 +452,10 @@ const make = Effect.gen(function* () {
 
   const managedError = (owner: { name: string; command: string }, target: string) =>
     new UpgradeError({
-      title: `OpenCode is managed by ${owner.name}`,
-      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so OpenCode won't update it directly.`,
+      title: `${product} is managed by ${owner.name}`,
+      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so ${product} won't update it directly.`,
       command: `${owner.command}${target}`,
-      retry: "Run the command above, then restart OpenCode.",
+      retry: `Run the command above, then restart ${product}.`,
     })
 
   const managedMessage = (error: UpgradeError) => `${error.title}. Update it with ${error.command}`
@@ -456,10 +501,10 @@ const make = Effect.gen(function* () {
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: input.title ?? `${installNames[input.method]} could not install OpenCode`,
+          title: input.title ?? `${installNames[input.method]} could not install ${product}`,
           detail,
           command: (input.displayCommand ?? input.command).join(" "),
-          retry: input.retry ?? "Fix the issue above, then run opencode upgrade again.",
+          retry: input.retry ?? `Fix the issue above, then run ${CLI_NAME} upgrade again.`,
         },
         cause === undefined ? undefined : { cause },
       )
@@ -539,18 +584,18 @@ const make = Effect.gen(function* () {
           const installer = path.join(directory, "install")
           yield* runUpgrade({
             method,
-            command: ["curl", "-fsSL", "-o", installer, "https://opencode.ai/v2/install"],
-            displayCommand: ["curl", "-fsSL", "https://opencode.ai/v2/install"],
-            title: "Could not download the OpenCode installer",
-            retry: "Check your network, then run opencode upgrade again.",
+            command: ["curl", "-fsSL", "-o", installer, installerUrl],
+            displayCommand: ["curl", "-fsSL", installerUrl],
+            title: `Could not download the ${product} installer`,
+            retry: `Check your network, then run ${CLI_NAME} upgrade again.`,
           })
           return yield* retaining(
             method,
             runUpgrade({
               method,
               command: [bash, installer, "--version", version, "--no-modify-path"],
-              displayCommand: ["opencode", "upgrade", version, "--method", "curl"],
-              title: "The OpenCode installer failed",
+              displayCommand: [CLI_NAME, "upgrade", version, "--method", "curl"],
+              title: `The ${product} installer failed`,
             }),
           )
         }
@@ -579,9 +624,9 @@ const make = Effect.gen(function* () {
           ? cause
           : new UpgradeError(
               {
-                title: "Could not prepare the OpenCode upgrade",
+                title: `Could not prepare the ${product} upgrade`,
                 detail: errorDetail(cause),
-                retry: "Fix the issue above, then run opencode upgrade again.",
+                retry: `Fix the issue above, then run ${CLI_NAME} upgrade again.`,
               },
               { cause },
             ),
@@ -597,9 +642,9 @@ const make = Effect.gen(function* () {
     if (installed !== version)
       return yield* Effect.fail(
         new UpgradeError({
-          title: `${installNames[method]} did not update this copy of OpenCode`,
+          title: `${installNames[method]} did not update this copy of ${product}`,
           detail: `${installNames[method]} reported success, but ${executable} is still version ${installed ?? "unknown"}.`,
-          retry: `Update the copy at ${executable} with the package manager that installed it, then run opencode upgrade again.`,
+          retry: `Update the copy at ${executable} with the package manager that installed it, then run ${CLI_NAME} upgrade again.`,
         }),
       )
   })
@@ -630,7 +675,7 @@ const make = Effect.gen(function* () {
       yield* Effect.logInfo("update check done", { action: "up-to-date" })
       return undefined
     }
-    yield* Effect.logInfo("OpenCode update available", { current, latest: version, action: next })
+    yield* Effect.logInfo(`${product} update available`, { current, latest: version, action: next })
     return { policy, version }
   })
 
@@ -643,7 +688,7 @@ const make = Effect.gen(function* () {
     const current = yield* Ref.get(installedVersion)
     yield* upgrade(detected, version)
     yield* Ref.set(installedVersion, version)
-    yield* Effect.logInfo("updated OpenCode", { from: current, to: version, method: detected })
+    yield* Effect.logInfo(`updated ${product}`, { from: current, to: version, method: detected })
     return true
   })
 
@@ -663,7 +708,7 @@ const make = Effect.gen(function* () {
     if (OPENCODE_LOCAL)
       return {
         type: "unavailable" as const,
-        message: "This build runs from a source checkout. Use an installed OpenCode release to check for updates.",
+        message: `This build runs from a source checkout. Use an installed ${product} release to check for updates.`,
       }
     const detected = yield* method()
     if (!detected && installedOwner) {
