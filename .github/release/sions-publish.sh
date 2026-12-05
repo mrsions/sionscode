@@ -15,7 +15,7 @@ current() {
 }
 
 current
-wrapper="$dir/sions-$version.tgz"
+wrapper="$dir/sions-code-$version.tgz"
 targets=$(tar -xOf "$wrapper" package/package.json | jq -er '.optionalDependencies | keys[]')
 for name in $targets; do
   npm publish "$dir/$name-$version.tgz" --tag latest --access public --ignore-scripts

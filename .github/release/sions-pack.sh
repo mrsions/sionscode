@@ -29,7 +29,7 @@ cp packages/cli/bin/opencode.cjs "$wrapper/bin/sions.cjs"
 chmod 755 "$wrapper/bin/sions.cjs"
 cp LICENSE README.md "$wrapper/"
 jq -n --arg version "$version" --arg url "$url" --argjson deps "$deps" '{
-  name: "sions", version: $version, description: "sions TUI and web CLI",
+  name: "@sions/code", version: $version, description: "sions TUI and web CLI",
   license: "MIT", repository: {type: "git", url: $url}, bin: {sions: "bin/sions.cjs"},
   os: ["linux", "darwin", "win32"], cpu: ["x64", "arm64"], optionalDependencies: $deps
 }' > "$wrapper/package.json"

@@ -2,7 +2,7 @@
 
 ## 2026-12-05
 
-- GitHub 저장소를 `mrsions/sionscode`로 옮기고 npm 패키지와 CLI를 `sions`로 정했다. TUI 및 웹 표시 이름과 설치·업데이트 경로에도 적용했다.
+- GitHub 저장소를 `mrsions/sionscode`로 옮기고 npm 패키지는 `@sions/code`로 발행하고 실행 명령은 `sions`로 정했다. TUI 및 웹 표시 이름과 설치·업데이트 경로에도 적용했다.
 
 - 10분 이상 갱신되지 않은 새 `main` 커밋에서 CLI를 빌드해 npm으로 배포하고, 이미 시도한 커밋은 건너뛰도록 구성했다.
 

@@ -69,10 +69,10 @@ jobs:
           export XDG_DATA_HOME="$prefix/data" XDG_STATE_HOME="$prefix/state"
           export XDG_CONFIG_HOME="$prefix/config" XDG_CACHE_HOME="$prefix/cache"
           npm install -g --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund \
-            "$dir/sions-$OPENCODE_VERSION.tgz" "$dir/sions-linux-x64-$OPENCODE_VERSION.tgz"
+            "$dir/sions-code-$OPENCODE_VERSION.tgz" "$dir/sions-linux-x64-$OPENCODE_VERSION.tgz"
           test "$("$prefix/bin/sions" --version)" = "sions v$OPENCODE_VERSION"
           "$prefix/bin/sions" --help | grep -F 'sions command line interface'
-          "$prefix/bin/sions" uninstall --dry-run | grep -F 'uninstall --global --prefix'
+          "$prefix/bin/sions" uninstall --dry-run | grep -F 'uninstall --global --prefix' | grep -F '@sions/code'
           test -d "$XDG_CONFIG_HOME/sions"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'

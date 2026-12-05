@@ -71,6 +71,7 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
+const sionsPackage = "@sions/code"
 const product = SIONS_RELEASE ? "sions" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
 const installerUrl = SIONS_RELEASE
@@ -176,13 +177,13 @@ const make = Effect.gen(function* () {
         path.basename(executable) !== (process.platform === "win32" ? "sions.exe" : "sions")
       )
         return
-      for (const root of [path.resolve(directory, "..", "sions"), path.resolve(directory, "../..")]) {
+      for (const root of [path.resolve(directory, "..", sionsPackage), path.resolve(directory, "../..")]) {
         const wrapper = yield* fs
           .readFileString(path.join(root, "package.json"))
           .pipe(Effect.map(decodePlatformPackage), Effect.orElseSucceed(Option.none))
         if (
           Option.isSome(wrapper) &&
-          wrapper.value.name === "sions" &&
+          wrapper.value.name === sionsPackage &&
           wrapper.value.version === platformPackage.value.version
         )
           return { name: wrapper.value.name, directory: root }
@@ -363,7 +364,7 @@ const make = Effect.gen(function* () {
       try: (signal) =>
         fetch(
           SIONS_RELEASE
-            ? "https://registry.npmjs.org/sions/latest"
+            ? `https://registry.npmjs.org/${encodeURIComponent(sionsPackage)}/latest`
             : core
               ? "https://formulae.brew.sh/api/formula/opencode.json"
               : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
@@ -403,7 +404,7 @@ const make = Effect.gen(function* () {
           ),
       })
     const version = core ? data.versions?.stable : data.version
-    const packageName = SIONS_RELEASE ? "sions" : core ? "opencode" : data.metadata?.package
+    const packageName = SIONS_RELEASE ? sionsPackage : core ? "opencode" : data.metadata?.package
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({
