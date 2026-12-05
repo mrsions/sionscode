@@ -58,7 +58,7 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발은 `main`에서 진행합니다. GitHub Actions가 **매시 정각**에 원본 `anomalyco/opencode:dev`를 포크 `dev`로 동기화한 뒤 `main`에 반영합니다. 이미 최신이면 종료합니다. 기존 커밋과 포크 문서를 보존할 수 있으면 fast-forward하고, 이력이 갈라졌거나 포크 문서를 따로 보존해야 하면 병합 커밋을 만듭니다. 매시 10분에 Codex가 해당 정각 실행의 결과를 확인합니다. 성공하면 로컬 작업 폴더가 `main`에 있고 미커밋 변경과 미추적 파일이 없을 때만 `origin/main`까지 fast-forward합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
+개발은 `main`에서 진행합니다. GitHub Actions가 **매시 정각**에 원본 `anomalyco/opencode:dev`를 포크 `base`로 동기화한 뒤 `main`에 반영합니다. 이미 최신이면 종료합니다. 기존 커밋과 포크 문서를 보존할 수 있으면 fast-forward하고, 이력이 갈라졌거나 포크 문서를 따로 보존해야 하면 병합 커밋을 만듭니다. 매시 10분에 Codex가 해당 정각 실행의 결과를 확인합니다. 성공하면 로컬 작업 폴더가 `main`에 있고 미커밋 변경과 미추적 파일이 없을 때만 `origin/main`까지 fast-forward합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
 | 파일 | 기록 대상 |
 | --- | --- |
