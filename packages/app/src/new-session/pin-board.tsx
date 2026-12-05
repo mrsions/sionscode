@@ -17,7 +17,7 @@ import {
   type Pin,
 } from "./pin-board-machine"
 
-// The wordmark as a 88×14 pin grid: 1 = counter shadow, 2 = "sopen", 3 = "code".
+// The wordmark as an 88×14 pin grid: 1 = counter shadow, 2 = "sopen", 3 = "code".
 const GRID = [
   "............................................................................33..........",
   "............................................................................33..........",

@@ -61,7 +61,7 @@ const LETTERS = [
     stem: "M198 12H186V30H198V12ZM204 36H180V6H204V36Z",
   },
   {
-    cx: 252,
+    cx: 222,
     weak: "M228 30H216V18H228V30Z",
     fill: "var(--icon-strong-base)",
     stem: "M228 12H216V30H228V12ZM234 36H210V6H228V0H234V36Z",
