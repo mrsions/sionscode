@@ -1,0 +1,126 @@
+name: Publish sopencode to npm
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and test packages without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sopencode-npm
+  cancel-in-progress: false
+
+env:
+  OPENCODE_VERSION: 0.1.${{ github.run_number }}
+  OPENCODE_CHANNEL: sopencode
+
+jobs:
+  candidate:
+    if: github.repository == 'mrsions/sopencode' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: ${{ !inputs.dry_run }}
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release/sopencode-candidate.sh
+          sparse-checkout-cone-mode: false
+      - id: check
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTH_CONFIGURED: ${{ secrets.NPM_TOKEN != '' || vars.NPM_TRUSTED_PUBLISHING == 'true' }}
+        run: bash .github/release/sopencode-candidate.sh
+
+  build:
+    needs: candidate
+    if: inputs.dry_run || needs.candidate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Build the TUI and embedded web client
+        working-directory: packages/cli
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: BUN_COMPILE_RELEASE="bun-v$(bun --version)" bun run build
+      - name: Pack platform packages and installer
+        run: bash .github/release/sopencode-pack.sh
+      - name: Install the Linux packages from tarballs and run the CLI
+        shell: bash
+        run: |
+          dir="$GITHUB_WORKSPACE/dist/sopencode-npm"
+          cd "$(mktemp -d)"
+          npm install --offline --ignore-scripts --no-audit --no-fund \
+            "$dir/sopencode-$OPENCODE_VERSION.tgz" "$dir/sopencode-linux-x64-$OPENCODE_VERSION.tgz"
+          test "$(./node_modules/.bin/sopencode --version)" = "$OPENCODE_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: needs.candidate.outputs.publish == 'true'
+        with:
+          name: sopencode-npm
+          path: dist/sopencode-npm/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: [candidate, build]
+    if: needs.candidate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release/sopencode-publish.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sopencode-npm
+          path: dist/sopencode-npm
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org/
+      - name: Publish to npm
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_FETCH_RETRIES: "0"
+        run: bash .github/release/sopencode-publish.sh
+    outputs:
+      superseded: ${{ steps.release.outputs.superseded }}
+
+  result:
+    needs: [candidate, build, publish]
+    if: always() && needs.candidate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Record final result for this SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.publish.result == 'success' && 'success' || 'failure' }}
+          DESCRIPTION: ${{ needs.publish.outputs.superseded == 'true' && 'Superseded by a newer main' || needs.publish.result == 'success' && 'Published to npm' || 'Release failed or stopped; no automatic retry' }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f context=sopencode/npm -f state="$STATE" -f description="$DESCRIPTION" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
