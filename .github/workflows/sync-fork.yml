@@ -1,0 +1,67 @@
+name: Sync sopencode
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+    - cron: "0 21 * * *" # 06:00 Asia/Seoul
+  workflow_dispatch:
+    inputs:
+      merge_main:
+        description: Merge the refreshed dev branch into main
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sopencode-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'mrsions/sopencode' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fast-forward fork dev from upstream dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo sync "$GITHUB_REPOSITORY" --source anomalyco/opencode --branch dev
+
+      - name: Check out main for the daily merge
+        if: github.event.schedule == '0 21 * * *' || inputs.merge_main
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge synced dev into main
+        if: github.event.schedule == '0 21 * * *' || inputs.merge_main
+        shell: bash
+        run: |
+          if git merge-base --is-ancestor origin/dev HEAD; then
+            echo "main already contains dev"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-commit --no-ff origin/dev; then
+            git rev-parse --verify MERGE_HEAD >/dev/null || exit 1
+          fi
+
+          # Fork documentation follows main. The upstream release history follows dev.
+          git restore --source=HEAD --staged --worktree -- README.md changes.md
+          git restore --source=origin/dev --staged --worktree -- CHANGELOG.md
+          git rm -rf --ignore-unmatch -- ':(top,glob)README.*.md' CONTRIBUTING.md \
+            .github/CODEOWNERS .github/ISSUE_TEMPLATE .github/pull_request_template.md \
+            '.github/workflows/triage-*.yml' .opencode/skills/pull-request \
+            script/github/close-issues.ts script/github/close-prs.ts
+
+          if test -n "$(git ls-files --unmerged)"; then
+            echo "::error::Resolve these merge conflicts on main:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git commit -m 'chore(sync): merge upstream dev into main'
+          git push origin HEAD:refs/heads/main

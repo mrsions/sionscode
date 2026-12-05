@@ -5,6 +5,8 @@ model: opencode/gpt-5.6-sol
 
 run git diff and translate changed english doc and UI copy files to other international languages. Translate all languages in parallel to save time.
 
+Keep the root `README.md` in Korean and skip it when generating translations.
+
 Requirements:
 
 - Preserve meaning, intent, tone, and formatting (including Markdown/MDX structure).

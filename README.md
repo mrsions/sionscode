@@ -1,114 +1,52 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# sopencode
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+sopencode는 [OpenCode](https://github.com/anomalyco/opencode)의 `dev`에서 출발한 독립 포크입니다. 터미널(TUI)과 웹에서 사용하는 오픈 소스 AI 코딩 에이전트를 개발합니다.
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+[![OpenCode 터미널 화면](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
 
----
+## 개발 범위
 
-### Installation
+- **TUI** — 터미널 인터페이스는 `packages/tui`에서, 실행 진입점은 `packages/cli`에서 관리합니다.
+- **웹** — `packages/app`과 `packages/gui-plugins`를 중심으로 다양한 화면 구성, 작업 방식, 애드온을 구현하는 것이 목표입니다.
+- **데스크톱** — Electron 앱은 sopencode 서비스 및 배포 대상에서 제외합니다. 원본에서 가져온 데스크톱 소스는 웹 기능을 이식할 때 참고할 수 있습니다.
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+## 로컬 실행
 
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+저장소 루트에서 [package.json](package.json)의 `packageManager`에 지정된 Bun 버전으로 의존성을 설치합니다.
+
+```sh
+bun install --frozen-lockfile
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
+TUI를 시작하려면 다음 명령을 실행합니다. 이미 실행 중인 OpenCode 서버의 세션을 사용하려면 `bun run dev:live`를 실행합니다.
 
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+```sh
+bun run dev
 ```
 
-#### Installation Directory
+웹 개발 시에는 두 터미널을 엽니다. 첫 번째 터미널에서 서버를 시작합니다.
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+```sh
+bun run dev serve --port 4096
+```
 
-### Agents
+두 번째 터미널에서 웹 앱을 시작하고, 출력된 로컬 주소를 브라우저에서 엽니다.
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+```sh
+bun run dev:web
+```
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+## 에이전트
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
+TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **build**는 코드 작성과 수정에, **plan**은 읽기 전용 분석과 코드 탐색에 사용합니다. 복잡한 검색에는 `@general` 서브 에이전트를 호출할 수 있습니다. [OpenCode 에이전트 문서](https://opencode.ai/docs/agents)
 
-Learn more about [agents](https://opencode.ai/docs/agents).
+## 브랜치와 변경 기록
 
-### Documentation
+개발은 `main`에서 진행합니다. GitHub Actions가 매시 17분에 원본 `anomalyco/opencode:dev`를 포크 `dev`로 동기화합니다. 매일 **오전 6시(한국 시간)**에는 `dev`를 한 번 더 동기화한 뒤 `main`에 병합합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
+| 파일 | 기록 대상 |
+| --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | 원본 OpenCode 릴리스 |
+| [changes.md](changes.md) | sopencode `main`의 변경 사항 |
 
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+[MIT 라이선스](LICENSE)
