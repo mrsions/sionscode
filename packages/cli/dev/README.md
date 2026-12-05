@@ -6,7 +6,7 @@ From the repository root:
 bun run dev:vite:live /path/to/project
 ```
 
-This uses the normal CLI and its real TUI through Vite + `solid-refresh`. For an explicit server or private backend, use `dev:vite` with `--server URL` or `--standalone` respectively. Plain `dev:vite` uses normal CLI service discovery; `dev:vite:live` explicitly connects to the installed server without replacing it.
+This uses the normal CLI and its real TUI through Vite + `solid-refresh`. Run `sions service start` to start the installed background server for `dev:vite:live`. Use `dev:vite` with `--server URL` or `--standalone` for a specific server or a private backend.
 
 - Component edits hot-update through the existing Solid refresh runtime.
 - Full reloads await TUI cleanup and restore the current route: the selected session, Home workspace, or plugin page. They do not preserve composer drafts or other component-local state, and do not replay launch prompts, route prompts, `--continue`, or `--fork`.

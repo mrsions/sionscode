@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | ba
 bun install --frozen-lockfile
 ```
 
-TUI를 시작하려면 다음 명령을 실행합니다. 이미 실행 중인 OpenCode 서버의 세션을 사용하려면 `bun run dev:live`를 실행합니다.
+TUI를 시작하려면 다음 명령을 실행합니다. 설치한 sions의 세션을 개발 중인 TUI에서 열려면 `sions service start`로 서비스를 시작하고 `bun run dev:live`를 실행합니다.
 
 ```sh
 bun run dev

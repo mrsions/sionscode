@@ -11,7 +11,10 @@ import { makeGlobalNode } from "./effect/app-node.js"
 
 declare const OPENCODE_CHANNEL: string
 
-const app = typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "sions" ? "sions" : "opencode"
+const app =
+  process.env.SIONS_PROFILE === "1" || (typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "sions")
+    ? "sions"
+    : "opencode"
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {
