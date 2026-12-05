@@ -3,7 +3,7 @@ import { $ } from "bun"
 const [script, ...args] = process.argv.slice(2)
 const cli = Bun.which("sions")
 if (!cli) {
-  console.error("Install the sions CLI with npm install -g @sions/code.")
+  console.error("Install the sions CLI with npm install -g sionscode.")
   process.exit(1)
 }
 

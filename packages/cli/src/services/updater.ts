@@ -71,7 +71,7 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
-const sionsPackage = "@sions/code"
+const sionsPackage = "sionscode"
 const product = SIONS_RELEASE ? "sions" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
 const installerUrl = SIONS_RELEASE
