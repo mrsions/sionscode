@@ -1052,7 +1052,7 @@ export const dict = {
     "Kleebi täielik sidumislink käsust opencode pair või serveri arvutist jaotisest Seaded → Sidumine.",
   "server.connect.password.prompt": "Sidumislinki pole?",
   "server.connect.password.use": "Kasuta parooli",
-  "server.connect.password.hint": "Selle nägemiseks käivita serveri arvutis opencode service get password.",
+  "server.connect.password.hint": "Selle nägemiseks käivita serveri arvutis sopencode service get password.",
   "server.connect.link.prompt": "Kas sul on sidumislink?",
   "server.connect.link.use": "Kasuta sidumislinki",
   "server.connect.pair.link": "Sidumislingi ja QR-koodi saamiseks käivita see käsk serveri arvutis.",

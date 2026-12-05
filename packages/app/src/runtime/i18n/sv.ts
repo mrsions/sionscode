@@ -1066,7 +1066,7 @@ export const dict = {
     "Klistra in hela parningslänken från opencode pair, eller från Inställningar → Parning på serverns dator.",
   "server.connect.password.prompt": "Ingen parningslänk?",
   "server.connect.password.use": "Använd lösenord",
-  "server.connect.password.hint": "Kör opencode service get password på serverns dator för att se det.",
+  "server.connect.password.hint": "Kör sopencode service get password på serverns dator för att se det.",
   "server.connect.link.prompt": "Har du en parningslänk?",
   "server.connect.link.use": "Använd parningslänk",
   "server.connect.pair.link": "Kör det här kommandot på serverns dator för att få en parningslänk och QR-kod.",

@@ -1090,7 +1090,7 @@ export const dict = {
   "server.connect.password.prompt": "Δεν έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.password.use": "Χρήση κωδικού πρόσβασης",
   "server.connect.password.hint":
-    "Για να τον δείτε, εκτελέστε opencode service get password στον υπολογιστή του διακομιστή.",
+    "Για να τον δείτε, εκτελέστε sopencode service get password στον υπολογιστή του διακομιστή.",
   "server.connect.link.prompt": "Έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.link.use": "Χρήση συνδέσμου ζευγοποίησης",
   "server.connect.pair.link":

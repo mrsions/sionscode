@@ -1056,7 +1056,7 @@ export const dict = {
     "opencode pair-dan ýa-da serwer kompýuterindäki Sazlamalar → Jübütleme bölüminden doly jübütleme baglanyşygyny ýelmäň.",
   "server.connect.password.prompt": "Jübütleme baglanyşygy ýokmy?",
   "server.connect.password.use": "Paroly ulanyň",
-  "server.connect.password.hint": "Ony görmek üçin serwer kompýuterinde opencode service get password işlediň.",
+  "server.connect.password.hint": "Ony görmek üçin serwer kompýuterinde sopencode service get password işlediň.",
   "server.connect.link.prompt": "Jübütleme baglanyşygyňyz barmy?",
   "server.connect.link.use": "Jübütleme baglanyşygyny ulanyň",
   "server.connect.pair.link":

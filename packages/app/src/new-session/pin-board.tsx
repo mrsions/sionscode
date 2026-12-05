@@ -3,6 +3,7 @@ import { createQuads, type Quads, type Rgba } from "./pin-quads"
 import { PinSound } from "./pin-sound"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import {
+  WORDMARK_COLUMNS,
   acceptsGameInput,
   acceptsPointer,
   boardCloseAge,
@@ -34,8 +35,6 @@ const GRID = [
   "....................22..................................................................",
   "....................22..................................................................",
 ]
-
-const COLS = 88
 
 const ROWS = 14
 
@@ -187,8 +186,8 @@ function mountPinBoard(
     const s = stage.getBoundingClientRect()
     const l = logo.getBoundingClientRect()
     const composer = stage.querySelector('[data-component="composer"]')?.getBoundingClientRect()
-    const pitch = Math.max(3, Math.round(l.width / COLS))
-    const x0 = Math.round(l.left - s.left + (l.width - pitch * COLS) / 2)
+    const pitch = Math.max(3, Math.round(l.width / WORDMARK_COLUMNS))
+    const x0 = Math.round(l.left - s.left + (l.width - pitch * WORDMARK_COLUMNS) / 2)
     const y0 = Math.round(l.top - s.top + (l.height - pitch * ROWS) / 2)
     view.left = s.left
     view.top = s.top
@@ -226,7 +225,7 @@ function mountPinBoard(
     const next = {
       x,
       y,
-      w: full ? Math.ceil(view.w) : Math.ceil(view.pitch * COLS + margin * 2),
+      w: full ? Math.ceil(view.w) : Math.ceil(view.pitch * WORDMARK_COLUMNS + margin * 2),
       h: full ? Math.ceil(view.h) : Math.ceil(view.pitch * ROWS + margin * 2),
     }
 
@@ -343,7 +342,7 @@ function mountPinBoard(
       p.x0 = p.x
       p.y0 = p.y
       p.rot0 = p.rot
-      p.t0 = now + (p.c / COLS) * 0.6 + Math.random() * 0.1
+      p.t0 = now + (p.c / WORDMARK_COLUMNS) * 0.6 + Math.random() * 0.1
       p.duration = 0.5 + Math.random() * 0.25
       p.lift = 30 + Math.random() * 70
     }
@@ -359,7 +358,7 @@ function mountPinBoard(
     pointer.lx = pointer.x
     pointer.ly = pointer.y
 
-    const cx = view.x0 + (COLS * view.pitch) / 2
+    const cx = view.x0 + (WORDMARK_COLUMNS * view.pitch) / 2
     const cy = view.y0 + (ROWS * view.pitch) / 2
     // In game mode the board leans only slightly after the ball, so the bricks stay readable.
     const game = acceptsGameInput(board)
@@ -426,7 +425,7 @@ function mountPinBoard(
           p.z = closing ? -0.2 : -0.8
           p.zv = 0
 
-          if (sound()) PinSound.slot(p.c, COLS, p.hx, view.w)
+          if (sound()) PinSound.slot(p.c, WORDMARK_COLUMNS, p.hx, view.w)
           continue
         }
 
@@ -554,7 +553,7 @@ function mountPinBoard(
         closeAge >= 0
           ? closeOf(p, closeAge)
           : entrance === "sweep"
-            ? age >= (p.c / COLS) * 0.45
+            ? age >= (p.c / WORDMARK_COLUMNS) * 0.45
               ? 1
               : 0
             : chainOf(p, age)
@@ -672,7 +671,7 @@ function mountPinBoard(
       const height = (p.lv === 1 ? 0.35 : 1) * (1 - Math.max(0, p.z)) + Math.max(0, -p.z) * 0.6
 
       if (entrance === "sweep" && closeAge < 0) {
-        const grow = Math.min(1, Math.max(0, (age - (p.c / COLS) * 0.45) / 0.3))
+        const grow = Math.min(1, Math.max(0, (age - (p.c / WORDMARK_COLUMNS) * 0.45) / 0.3))
 
         if (!grow) continue
         p.bd = 1
@@ -828,7 +827,7 @@ function mountPinBoard(
   layout()
 
   // The reveal staggers columns over 0.45 s and each rises over 0.3 s; the sweep spans the same window.
-  if (!still && sound()) PinSound.sweep({ duration: entrance === "sweep" ? REVEAL : 0.9, columns: COLS })
+  if (!still && sound()) PinSound.sweep({ duration: entrance === "sweep" ? REVEAL : 0.9, columns: WORDMARK_COLUMNS })
 
   const handle: PinBoardHandle = {
     collide: (x, y, radius, blast, vx, vy) => {
@@ -898,7 +897,7 @@ function mountPinBoard(
         p.x0 = p.x
         p.y0 = p.y
         p.rot0 = p.rot
-        p.t0 = now + (p.c / COLS) * 0.2
+        p.t0 = now + (p.c / WORDMARK_COLUMNS) * 0.2
         p.duration = 0.35 + Math.random() * 0.1
         p.lift = 20 + Math.random() * 30
       }
@@ -928,7 +927,7 @@ function mountPinBoard(
         p.x0 = out ? p.hx + (Math.random() - 0.5) * view.pitch * 6 : p.x
         p.y0 = out ? view.h + view.pitch * 2 : p.y
         p.rot0 = out ? (Math.random() - 0.5) * 6 : p.rot
-        p.t0 = now + 0.15 + (p.c / COLS) * 0.55 + Math.random() * 0.08
+        p.t0 = now + 0.15 + (p.c / WORDMARK_COLUMNS) * 0.55 + Math.random() * 0.08
         p.duration = 0.55 + Math.random() * 0.2
         p.lift = 20 + Math.random() * 50
       }
@@ -954,12 +953,12 @@ function mountPinBoard(
         p.x0 = p.x
         p.y0 = p.y
         p.rot0 = p.rot
-        p.t0 = now + (p.c / COLS) * 0.18
+        p.t0 = now + (p.c / WORDMARK_COLUMNS) * 0.18
         p.duration = 0.28 + Math.random() * 0.06
         p.lift = 24 + Math.random() * 42
       }
 
-      if (!still && sound()) PinSound.sweep({ duration: 0.95, columns: COLS, reverse: true })
+      if (!still && sound()) PinSound.sweep({ duration: 0.95, columns: WORDMARK_COLUMNS, reverse: true })
       wake()
     },
     dispose: () => {

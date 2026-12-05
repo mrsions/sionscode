@@ -1073,7 +1073,7 @@ export const dict = {
     "Поставете пълната връзка за сдвояване от opencode pair или от Настройки → Сдвояване на компютъра със сървъра.",
   "server.connect.password.prompt": "Нямате връзка за сдвояване?",
   "server.connect.password.use": "Използване на парола",
-  "server.connect.password.hint": "За да я видите, изпълнете opencode service get password на компютъра със сървъра.",
+  "server.connect.password.hint": "За да я видите, изпълнете sopencode service get password на компютъра със сървъра.",
   "server.connect.link.prompt": "Имате връзка за сдвояване?",
   "server.connect.link.use": "Използване на връзка за сдвояване",
   "server.connect.pair.link":

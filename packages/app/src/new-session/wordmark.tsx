@@ -1,6 +1,7 @@
 import { Logo } from "@opencode/ui/logo"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { type Accessor, createEffect, For, onCleanup, onMount, Show } from "solid-js"
+import { WORDMARK_COLUMNS } from "./pin-board-machine"
 import { PinSound } from "./pin-sound"
 import {
   LODGER_POP,
@@ -75,9 +76,7 @@ const LETTERS = [
 ] as const
 
 // Lodger geometry, in the logo's 264×42 viewBox units. The lodger is drawn from its bottom centre.
-const W = 264
-
-const COLS = W / 3
+const W = WORDMARK_COLUMNS * 3
 
 const LAST_LETTER = LETTERS.length - 1
 
@@ -422,11 +421,11 @@ function mountLodger(
 
     if (!l.width) return
     const s = parts.box.closest('[data-component="new-session"]')?.getBoundingClientRect()
-    const pitch = Math.max(3, Math.round(l.width / COLS))
+    const pitch = Math.max(3, Math.round(l.width / WORDMARK_COLUMNS))
 
     const x = s
-      ? Math.round(l.left - s.left + (l.width - pitch * COLS) / 2) - (l.left - s.left)
-      : (l.width - pitch * COLS) / 2
+      ? Math.round(l.left - s.left + (l.width - pitch * WORDMARK_COLUMNS) / 2) - (l.left - s.left)
+      : (l.width - pitch * WORDMARK_COLUMNS) / 2
 
     const y = s
       ? Math.round(l.top - s.top + (l.height - pitch * 14) / 2) - (l.top - s.top)
@@ -434,7 +433,7 @@ function mountLodger(
 
     parts.stage.style.left = `${x}px`
     parts.stage.style.top = `${y}px`
-    parts.stage.style.width = `${pitch * COLS}px`
+    parts.stage.style.width = `${pitch * WORDMARK_COLUMNS}px`
     parts.stage.style.height = `${pitch * 14}px`
     measure()
   }
@@ -554,7 +553,7 @@ function mountLodger(
     send(SETTLED.snap)
     restHidden()
 
-    if (sound()) PinSound.slot(80, COLS, c.x, W)
+    if (sound()) PinSound.slot(80, WORDMARK_COLUMNS, c.x, W)
     blinkOnce()
   }
 
@@ -603,7 +602,7 @@ function mountLodger(
     {
       at: 1.35,
       run: () => {
-        if (sound()) PinSound.slot(85, COLS, PIN_SLOT.x, W)
+        if (sound()) PinSound.slot(85, WORDMARK_COLUMNS, PIN_SLOT.x, W)
       },
     },
     { at: 1.72, run: () => land(0.32) },
@@ -814,7 +813,7 @@ function mountLodger(
     {
       at: 0.95,
       run: () => {
-        if (sound()) PinSound.slot(85, COLS, HOLE.x, W)
+        if (sound()) PinSound.slot(85, WORDMARK_COLUMNS, HOLE.x, W)
       },
     },
     // The pin board unmounts once this cue has run (`selectPinBoard`).

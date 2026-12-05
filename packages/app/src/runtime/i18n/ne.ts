@@ -1066,7 +1066,7 @@ export const dict = {
     "opencode pair बाट, वा सर्भरको कम्प्युटरमा सेटिङहरू → जोडी बाट पूरा जोडी लिङ्क टाँस्नुहोस्।",
   "server.connect.password.prompt": "जोडी लिङ्क छैन?",
   "server.connect.password.use": "पासवर्ड प्रयोग गर्नुहोस्",
-  "server.connect.password.hint": "यो हेर्न, सर्भरको कम्प्युटरमा opencode service get password चलाउनुहोस्।",
+  "server.connect.password.hint": "यो हेर्न, सर्भरको कम्प्युटरमा sopencode service get password चलाउनुहोस्।",
   "server.connect.link.prompt": "जोडी लिङ्क छ?",
   "server.connect.link.use": "जोडी लिङ्क प्रयोग गर्नुहोस्",
   "server.connect.pair.link": "जोडी लिङ्क र QR कोड पाउन सर्भरको कम्प्युटरमा यो आदेश चलाउनुहोस्।",
