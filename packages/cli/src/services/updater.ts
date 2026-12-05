@@ -7,7 +7,7 @@ import {
   OPENCODE_CHANNEL,
   OPENCODE_LOCAL,
   OPENCODE_VERSION,
-  SOPENCODE_RELEASE,
+  SIONS_RELEASE,
 } from "../version"
 import { Context, Duration, Effect, FileSystem, Layer, Option, Ref, Schema } from "effect"
 import { ChildProcess } from "effect/process"
@@ -20,7 +20,7 @@ import { errorMessage } from "../util/error"
 
 const npmMethods = ["curl", "npm", "pnpm", "bun", "yarn", "vp"] as const
 const allMethods = [...npmMethods, "brew", "winget"] as const
-export const methods: readonly Method[] = SOPENCODE_RELEASE ? npmMethods : allMethods
+export const methods: readonly Method[] = SIONS_RELEASE ? npmMethods : allMethods
 
 export type Method = (typeof allMethods)[number]
 export type RunResult = { readonly type: "available" | "installed"; readonly version: string }
@@ -71,10 +71,10 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
-const product = SOPENCODE_RELEASE ? "sopencode" : "OpenCode"
+const product = SIONS_RELEASE ? "sions" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
-const installerUrl = SOPENCODE_RELEASE
-  ? "https://raw.githubusercontent.com/mrsions/sopencode/main/install"
+const installerUrl = SIONS_RELEASE
+  ? "https://raw.githubusercontent.com/mrsions/sionscode/main/install"
   : "https://opencode.ai/v2/install"
 const wingetArgs = [
   "--id",
@@ -167,22 +167,22 @@ const make = Effect.gen(function* () {
   const executable = yield* fs.realPath(process.execPath).pipe(Effect.orElseSucceed(() => process.execPath))
   const installation = yield* Effect.gen(function* () {
     const directory = path.dirname(path.dirname(executable))
-    if (SOPENCODE_RELEASE) {
+    if (SIONS_RELEASE) {
       const platformPackage = decodePlatformPackage(yield* fs.readFileString(path.join(directory, "package.json")))
       if (
         Option.isNone(platformPackage) ||
-        !platformPackage.value.name.startsWith("sopencode-") ||
+        !platformPackage.value.name.startsWith("sions-") ||
         path.basename(directory) !== platformPackage.value.name ||
-        path.basename(executable) !== (process.platform === "win32" ? "sopencode.exe" : "sopencode")
+        path.basename(executable) !== (process.platform === "win32" ? "sions.exe" : "sions")
       )
         return
-      for (const root of [path.resolve(directory, "..", "sopencode"), path.resolve(directory, "../..")]) {
+      for (const root of [path.resolve(directory, "..", "sions"), path.resolve(directory, "../..")]) {
         const wrapper = yield* fs
           .readFileString(path.join(root, "package.json"))
           .pipe(Effect.map(decodePlatformPackage), Effect.orElseSucceed(Option.none))
         if (
           Option.isSome(wrapper) &&
-          wrapper.value.name === "sopencode" &&
+          wrapper.value.name === "sions" &&
           wrapper.value.version === platformPackage.value.version
         )
           return { name: wrapper.value.name, directory: root }
@@ -199,11 +199,11 @@ const make = Effect.gen(function* () {
   }).pipe(Effect.orElseSucceed(() => undefined))
   const installedPackage = installation?.name
   // "opencode" is Homebrew Core's formula; the others are published to anomalyco/tap.
-  const installedFormula = (SOPENCODE_RELEASE ? [] : ["opencode", "opencode-beta", "opencode-v2"]).find((name) =>
+  const installedFormula = (SIONS_RELEASE ? [] : ["opencode", "opencode-beta", "opencode-v2"]).find((name) =>
     executable.includes(`${path.sep}Cellar${path.sep}${name}${path.sep}`),
   )
   // WinGet extracts portable packages into a directory named after the package identifier.
-  const installedWinget = !SOPENCODE_RELEASE && /[\\/]winget[\\/]packages[\\/]anomaly\.opencode_/i.test(executable)
+  const installedWinget = !SIONS_RELEASE && /[\\/]winget[\\/]packages[\\/]anomaly\.opencode_/i.test(executable)
   // Volta packages (tools/image/packages) and mise's npm backend (installs/npm-<name>) keep their own record of the
   // installed version, so updating the copy in place would leave it stale. npm globals under a Volta or mise Node
   // (tools/image/node, installs/node) are ordinary npm installs.
@@ -266,7 +266,7 @@ const make = Effect.gen(function* () {
       )
   })
 
-  const curlName = SOPENCODE_RELEASE ? "sopencode" : "opencode"
+  const curlName = SIONS_RELEASE ? "sions" : "opencode"
   const curlPath = path.resolve(
     global.home,
     `.${curlName}`,
@@ -362,8 +362,8 @@ const make = Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetch(
-          SOPENCODE_RELEASE
-            ? "https://registry.npmjs.org/sopencode/latest"
+          SIONS_RELEASE
+            ? "https://registry.npmjs.org/sions/latest"
             : core
               ? "https://formulae.brew.sh/api/formula/opencode.json"
               : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
@@ -403,7 +403,7 @@ const make = Effect.gen(function* () {
           ),
       })
     const version = core ? data.versions?.stable : data.version
-    const packageName = SOPENCODE_RELEASE ? "sopencode" : core ? "opencode" : data.metadata?.package
+    const packageName = SIONS_RELEASE ? "sions" : core ? "opencode" : data.metadata?.package
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({

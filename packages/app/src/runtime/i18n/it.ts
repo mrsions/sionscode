@@ -1087,7 +1087,7 @@ export const dict = {
     "Incolla il link di abbinamento completo da opencode pair o da Impostazioni → Abbinamento sul computer del server.",
   "server.connect.password.prompt": "Nessun link di abbinamento?",
   "server.connect.password.use": "Usa password",
-  "server.connect.password.hint": "Per vederla, esegui sopencode service get password sul computer del server.",
+  "server.connect.password.hint": "Per vederla, esegui sions service get password sul computer del server.",
   "server.connect.link.prompt": "Hai un link di abbinamento?",
   "server.connect.link.use": "Usa link di abbinamento",
   "server.connect.pair.link":

@@ -1,4 +1,4 @@
-name: Publish sopencode to npm
+name: Publish sions to npm
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -13,16 +13,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: sopencode-npm
+  group: sions-npm
   cancel-in-progress: false
 
 env:
   OPENCODE_VERSION: 0.1.${{ github.run_number }}
-  OPENCODE_CHANNEL: sopencode
+  OPENCODE_CHANNEL: sions
 
 jobs:
   candidate:
-    if: github.repository == 'mrsions/sopencode' && github.ref == 'refs/heads/main'
+    if: github.repository == 'mrsions/sionscode' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,14 +34,14 @@ jobs:
         if: ${{ !inputs.dry_run }}
         with:
           persist-credentials: false
-          sparse-checkout: .github/release/sopencode-candidate.sh
+          sparse-checkout: .github/release/sions-candidate.sh
           sparse-checkout-cone-mode: false
       - id: check
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           AUTH_CONFIGURED: ${{ secrets.NPM_TOKEN != '' || vars.NPM_TRUSTED_PUBLISHING == 'true' }}
-        run: bash .github/release/sopencode-candidate.sh
+        run: bash .github/release/sions-candidate.sh
 
   build:
     needs: candidate
@@ -57,28 +57,28 @@ jobs:
         working-directory: packages/cli
         env:
           GH_TOKEN: ${{ github.token }}
-          OPENCODE_CLI_NAME: sopencode
+          OPENCODE_CLI_NAME: sions
         run: BUN_COMPILE_RELEASE="bun-v$(bun --version)" bun run build
       - name: Pack platform packages and installer
-        run: bash .github/release/sopencode-pack.sh
+        run: bash .github/release/sions-pack.sh
       - name: Install the Linux packages from tarballs and run the CLI
         shell: bash
         run: |
-          dir="$GITHUB_WORKSPACE/dist/sopencode-npm"
+          dir="$GITHUB_WORKSPACE/dist/sions-npm"
           prefix=$(mktemp -d)
           export XDG_DATA_HOME="$prefix/data" XDG_STATE_HOME="$prefix/state"
           export XDG_CONFIG_HOME="$prefix/config" XDG_CACHE_HOME="$prefix/cache"
           npm install -g --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund \
-            "$dir/sopencode-$OPENCODE_VERSION.tgz" "$dir/sopencode-linux-x64-$OPENCODE_VERSION.tgz"
-          test "$("$prefix/bin/sopencode" --version)" = "sopencode v$OPENCODE_VERSION"
-          "$prefix/bin/sopencode" --help | grep -F 'sopencode command line interface'
-          "$prefix/bin/sopencode" uninstall --dry-run | grep -F 'uninstall --global --prefix'
-          test -d "$XDG_CONFIG_HOME/sopencode"
+            "$dir/sions-$OPENCODE_VERSION.tgz" "$dir/sions-linux-x64-$OPENCODE_VERSION.tgz"
+          test "$("$prefix/bin/sions" --version)" = "sions v$OPENCODE_VERSION"
+          "$prefix/bin/sions" --help | grep -F 'sions command line interface'
+          "$prefix/bin/sions" uninstall --dry-run | grep -F 'uninstall --global --prefix'
+          test -d "$XDG_CONFIG_HOME/sions"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'
         with:
-          name: sopencode-npm
-          path: dist/sopencode-npm/*.tgz
+          name: sions-npm
+          path: dist/sions-npm/*.tgz
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -94,12 +94,12 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/release/sopencode-publish.sh
+          sparse-checkout: .github/release/sions-publish.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: sopencode-npm
-          path: dist/sopencode-npm
+          name: sions-npm
+          path: dist/sions-npm
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
@@ -110,7 +110,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_FETCH_RETRIES: "0"
-        run: bash .github/release/sopencode-publish.sh
+        run: bash .github/release/sions-publish.sh
     outputs:
       superseded: ${{ steps.release.outputs.superseded }}
 
@@ -128,5 +128,5 @@ jobs:
           DESCRIPTION: ${{ needs.publish.outputs.superseded == 'true' && 'Superseded by a newer main' || needs.publish.result == 'success' && 'Published to npm' || 'Release failed or stopped; no automatic retry' }}
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f context=sopencode/npm -f state="$STATE" -f description="$DESCRIPTION" \
+            -f context=sions/npm -f state="$STATE" -f description="$DESCRIPTION" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent

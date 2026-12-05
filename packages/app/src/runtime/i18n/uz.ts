@@ -1074,7 +1074,7 @@ export const dict = {
   "server.connect.password.prompt": "Ulash havolasi yo‘qmi?",
   "server.connect.password.use": "Paroldan foydalanish",
   "server.connect.password.hint":
-    "Uni ko‘rish uchun server kompyuterida sopencode service get password buyrug‘ini ishga tushiring.",
+    "Uni ko‘rish uchun server kompyuterida sions service get password buyrug‘ini ishga tushiring.",
   "server.connect.link.prompt": "Ulash havolasi bormi?",
   "server.connect.link.use": "Ulash havolasidan foydalanish",
   "server.connect.pair.link":

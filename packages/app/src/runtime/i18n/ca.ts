@@ -1092,7 +1092,7 @@ export const dict = {
     "Enganxeu l'enllaç d'aparellament complet d'opencode pair o de Configuració → Aparellament a l'ordinador del servidor.",
   "server.connect.password.prompt": "No teniu cap enllaç d'aparellament?",
   "server.connect.password.use": "Utilitza una contrasenya",
-  "server.connect.password.hint": "Per veure-la, executeu sopencode service get password a l'ordinador del servidor.",
+  "server.connect.password.hint": "Per veure-la, executeu sions service get password a l'ordinador del servidor.",
   "server.connect.link.prompt": "Teniu un enllaç d'aparellament?",
   "server.connect.link.use": "Utilitza un enllaç d'aparellament",
   "server.connect.pair.link":

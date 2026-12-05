@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "sopencode",
+      "name": "sions",
       "dependencies": {
         "@opencode/plugin": "workspace:*",
         "@opencode/script": "workspace:*",

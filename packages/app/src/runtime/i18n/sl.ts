@@ -1092,7 +1092,7 @@ export const dict = {
     "Prilepite celotno povezavo za seznanjanje iz opencode pair ali iz Nastavitve → Seznanjanje na računalniku strežnika.",
   "server.connect.password.prompt": "Nimate povezave za seznanjanje?",
   "server.connect.password.use": "Uporabi geslo",
-  "server.connect.password.hint": "Za prikaz gesla na računalniku strežnika zaženite sopencode service get password.",
+  "server.connect.password.hint": "Za prikaz gesla na računalniku strežnika zaženite sions service get password.",
   "server.connect.link.prompt": "Imate povezavo za seznanjanje?",
   "server.connect.link.use": "Uporabi povezavo za seznanjanje",
   "server.connect.pair.link":

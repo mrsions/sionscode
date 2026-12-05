@@ -1,8 +1,8 @@
-# sopencode 변경 기록
+# sions 변경 기록
 
 ## 2026-12-05
 
-- npm 패키지, 실행 파일, 설치 스크립트, TUI 및 웹 표시 이름을 `sopencode`로 통일했다. 배포판은 npm의 sopencode 릴리스를 조회하고 사용자 데이터를 `sopencode` 경로에 저장한다.
+- GitHub 저장소를 `mrsions/sionscode`로 옮기고 npm 패키지와 CLI를 `sions`로 정했다. TUI 및 웹 표시 이름과 설치·업데이트 경로에도 적용했다.
 
 - 10분 이상 갱신되지 않은 새 `main` 커밋에서 CLI를 빌드해 npm으로 배포하고, 이미 시도한 커밋은 건너뛰도록 구성했다.
 

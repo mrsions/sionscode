@@ -3,18 +3,18 @@
 set -euo pipefail
 version=${OPENCODE_VERSION:?}
 targets=(linux-{arm64,x64,x64-baseline} linux-{arm64,x64,x64-baseline}-musl darwin-{arm64,x64,x64-baseline} windows-{arm64,x64,x64-baseline})
-output="$PWD/dist/sopencode-npm"
+output="$PWD/dist/sions-npm"
 wrapper=$(mktemp -d)
 mkdir -p "$output" "$wrapper/bin"
 deps='{}'
-url=git+https://github.com/mrsions/sopencode.git
+url=git+https://github.com/mrsions/sionscode.git
 for target in "${targets[@]}"; do
   dir="packages/cli/dist/cli-$target"
-  binary="$dir/bin/sopencode"
+  binary="$dir/bin/sions"
   if [[ "$target" == windows-* ]]; then binary+=.exe; fi
   test -s "$binary"
   chmod 755 "$binary"
-  name="sopencode-$target"
+  name="sions-$target"
   jq -e --arg name "$name" --arg url "$url" --arg version "$version" --arg source "@opencode/cli-$target" '
     select(.name == $source and .version == $version) |
     {name: $name, version, os, cpu, license, repository: {type: "git", url: $url}, files: ["bin"]}
@@ -25,12 +25,12 @@ for target in "${targets[@]}"; do
   deps=$(jq -c --arg name "$name" --arg version "$version" '.[$name] = $version' <<< "$deps")
 done
 
-cp packages/cli/bin/opencode.cjs "$wrapper/bin/sopencode.cjs"
-chmod 755 "$wrapper/bin/sopencode.cjs"
+cp packages/cli/bin/opencode.cjs "$wrapper/bin/sions.cjs"
+chmod 755 "$wrapper/bin/sions.cjs"
 cp LICENSE README.md "$wrapper/"
 jq -n --arg version "$version" --arg url "$url" --argjson deps "$deps" '{
-  name: "sopencode", version: $version, description: "sopencode TUI and web CLI",
-  license: "MIT", repository: {type: "git", url: $url}, bin: {sopencode: "bin/sopencode.cjs"},
+  name: "sions", version: $version, description: "sions TUI and web CLI",
+  license: "MIT", repository: {type: "git", url: $url}, bin: {sions: "bin/sions.cjs"},
   os: ["linux", "darwin", "win32"], cpu: ["x64", "arm64"], optionalDependencies: $deps
 }' > "$wrapper/package.json"
 npm pack "$wrapper" --ignore-scripts --pack-destination "$output" --silent

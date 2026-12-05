@@ -1018,7 +1018,7 @@ export const dict = {
   "server.connect.link.invalid": "ሙሉውን የማጣመሪያ አገናኝ ከopencode pair ወይም በአገልጋዩ ኮምፒውተር ላይ ካለው ቅንብሮች → ማጣመር ይለጥፉ።",
   "server.connect.password.prompt": "የማጣመሪያ አገናኝ የለዎትም?",
   "server.connect.password.use": "የይለፍ ቃል ተጠቀም",
-  "server.connect.password.hint": "ለማየት በአገልጋዩ ኮምፒውተር ላይ sopencode service get password ያሂዱ።",
+  "server.connect.password.hint": "ለማየት በአገልጋዩ ኮምፒውተር ላይ sions service get password ያሂዱ።",
   "server.connect.link.prompt": "የማጣመሪያ አገናኝ አለዎት?",
   "server.connect.link.use": "የማጣመሪያ አገናኝ ተጠቀም",
   "server.connect.pair.link": "የማጣመሪያ አገናኝ እና QR ኮድ ለማግኘት ይህን ትዕዛዝ በአገልጋዩ ኮምፒውተር ላይ ያሂዱ።",

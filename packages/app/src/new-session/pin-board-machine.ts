@@ -1,4 +1,4 @@
-export const WORDMARK_COLUMNS = 88
+export const WORDMARK_COLUMNS = 48
 
 // Where a pin is: in its socket, flying, piled on the composer or floor, flying home, or knocked off the panel by the
 // brick breaker ball (its socket stays empty until the game ends).

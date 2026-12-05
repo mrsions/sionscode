@@ -1072,7 +1072,7 @@ export const dict = {
     "opencode pair توں، یا سرور آلے کمپیوٹر تے ترتیبات ← Pairing توں پورا پیئرنگ لنک چپکاؤ۔",
   "server.connect.password.prompt": "پیئرنگ لنک نئیں؟",
   "server.connect.password.use": "پاس ورڈ ورتو",
-  "server.connect.password.hint": "ایہنوں ویکھن لئی سرور آلے کمپیوٹر تے sopencode service get password چلاؤ۔",
+  "server.connect.password.hint": "ایہنوں ویکھن لئی سرور آلے کمپیوٹر تے sions service get password چلاؤ۔",
   "server.connect.link.prompt": "پیئرنگ لنک اے؟",
   "server.connect.link.use": "پیئرنگ لنک ورتو",
   "server.connect.pair.link": "پیئرنگ لنک تے QR کوڈ لین لئی سرور آلے کمپیوٹر تے ایہہ کمانڈ چلاؤ۔",

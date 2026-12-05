@@ -1,4 +1,4 @@
-name: Sync sopencode
+name: Sync sions
 run-name: ${{ (github.event_name == 'schedule' || inputs.merge_main) && 'Sync dev and main' || 'Sync dev' }}
 
 on:
@@ -15,12 +15,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: sopencode-sync
+  group: sions-sync
   cancel-in-progress: false
 
 jobs:
   sync:
-    if: github.repository == 'mrsions/sopencode' && github.ref == 'refs/heads/main'
+    if: github.repository == 'mrsions/sionscode' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Fast-forward fork dev from upstream dev

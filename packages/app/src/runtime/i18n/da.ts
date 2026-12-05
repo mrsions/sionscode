@@ -1120,7 +1120,7 @@ export const dict = {
     "Indsæt hele parringslinket fra opencode pair eller fra Indstillinger → Parring på serverens computer.",
   "server.connect.password.prompt": "Intet parringslink?",
   "server.connect.password.use": "Brug adgangskode",
-  "server.connect.password.hint": "Kør sopencode service get password på serverens computer for at se den.",
+  "server.connect.password.hint": "Kør sions service get password på serverens computer for at se den.",
   "server.connect.link.prompt": "Har du et parringslink?",
   "server.connect.link.use": "Brug parringslink",
   "server.connect.pair.link": "Kør denne kommando på serverens computer for at få et parringslink og en QR-kode.",

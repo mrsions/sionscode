@@ -1084,7 +1084,7 @@ export const dict = {
   "server.connect.link.invalid": "请粘贴 opencode pair 或服务器所在电脑上“设置 → 配对”中提供的完整配对链接。",
   "server.connect.password.prompt": "没有配对链接？",
   "server.connect.password.use": "使用密码",
-  "server.connect.password.hint": "在服务器所在电脑上运行 sopencode service get password 即可查看。",
+  "server.connect.password.hint": "在服务器所在电脑上运行 sions service get password 即可查看。",
   "server.connect.link.prompt": "有配对链接？",
   "server.connect.link.use": "使用配对链接",
   "server.connect.pair.link": "在服务器所在电脑上运行此命令，以获取配对链接和二维码。",

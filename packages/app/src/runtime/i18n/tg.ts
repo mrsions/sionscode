@@ -1076,7 +1076,7 @@ export const dict = {
     "Пайванди пурраи ҷуфткуниро аз opencode pair ё аз Танзимот → Ҷуфткунӣ дар компютери сервер гузоред.",
   "server.connect.password.prompt": "Пайванди ҷуфткунӣ надоред?",
   "server.connect.password.use": "Истифодаи парол",
-  "server.connect.password.hint": "Барои дидани он дар компютери сервер sopencode service get password-ро иҷро кунед.",
+  "server.connect.password.hint": "Барои дидани он дар компютери сервер sions service get password-ро иҷро кунед.",
   "server.connect.link.prompt": "Пайванди ҷуфткунӣ доред?",
   "server.connect.link.use": "Истифодаи пайванди ҷуфткунӣ",
   "server.connect.pair.link":

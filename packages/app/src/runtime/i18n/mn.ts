@@ -1072,7 +1072,7 @@ export const dict = {
   "server.connect.password.prompt": "Хослуулах холбоос алга уу?",
   "server.connect.password.use": "Нууц үг ашиглах",
   "server.connect.password.hint":
-    "Үүнийг харахын тулд серверийн компьютер дээр sopencode service get password ажиллуулна уу.",
+    "Үүнийг харахын тулд серверийн компьютер дээр sions service get password ажиллуулна уу.",
   "server.connect.link.prompt": "Хослуулах холбоос байгаа юу?",
   "server.connect.link.use": "Хослуулах холбоос ашиглах",
   "server.connect.pair.link":

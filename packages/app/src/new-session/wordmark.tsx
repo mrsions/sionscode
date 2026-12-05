@@ -1,4 +1,4 @@
-import { Logo } from "@opencode/ui/logo"
+import { Logo, LogoLetters } from "@opencode/ui/logo"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { type Accessor, createEffect, For, onCleanup, onMount, Show } from "solid-js"
 import { WORDMARK_COLUMNS } from "./pin-board-machine"
@@ -17,80 +17,22 @@ import {
 } from "./wordmark-machine"
 import "./wordmark.css"
 
-// Each letter in the 264×42 logo viewBox, with its counter shadow, stem, and bottom-centre pivot.
-const LETTERS = [
-  {
-    cx: 12,
-    weak: "M0 24H18V30H0V24Z",
-    fill: "var(--icon-base)",
-    stem: "M24 6H0V24H18V30H0V36H24V18H6V12H24V6Z",
-  },
-  {
-    cx: 42,
-    weak: "M48 30H36V18H48V30Z",
-    fill: "var(--icon-base)",
-    stem: "M48 12H36V30H48V12ZM54 36H30V6H54V36Z",
-  },
-  {
-    cx: 72,
-    weak: "M78 30H66V18H78V30Z",
-    fill: "var(--icon-base)",
-    stem: "M66 30H78V12H66V30ZM84 36H66V42H60V6H84V36Z",
-  },
-  {
-    cx: 102,
-    weak: "M114 24V30H96V24H114Z",
-    fill: "var(--icon-base)",
-    stem: "M114 24H96V30H114V36H90V6H114V24ZM96 18H108V12H96V18Z",
-  },
-  {
-    cx: 132,
-    weak: "M138 36H126V18H138V36Z",
-    fill: "var(--icon-base)",
-    stem: "M138 12H126V36H120V6H138V12ZM144 36H138V12H144V36Z",
-  },
-  {
-    cx: 162,
-    weak: "M174 30H156V18H174V30Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M174 12H156V30H174V36H150V6H174V12Z",
-  },
-  {
-    cx: 192,
-    weak: "M198 30H186V18H198V30Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M198 12H186V30H198V12ZM204 36H180V6H204V36Z",
-  },
-  {
-    cx: 222,
-    weak: "M228 30H216V18H228V30Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M228 12H216V30H228V12ZM234 36H210V6H228V0H234V36Z",
-  },
-  {
-    cx: 252,
-    weak: "M264 24V30H246V24H264Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M246 12V18H258V12H246ZM264 24H246V30H264V36H240V6H264V24Z",
-  },
-] as const
-
-// Lodger geometry, in the logo's 264×42 viewBox units. The lodger is drawn from its bottom centre.
+// Lodger geometry, in the logo's 144×42 viewBox units. The lodger is drawn from its bottom centre.
 const W = WORDMARK_COLUMNS * 3
 
-const LAST_LETTER = LETTERS.length - 1
+const LAST_LETTER = LogoLetters.length - 1
 
 const H = 42
 
-const HOLE = { x: 252, y: 15 }
+const HOLE = { x: 132, y: 15 }
 
-const REST = { x: 252, y: 21 }
+const REST = { x: 132, y: 21 }
 
-const PIN_SLOT = { x: 256.5, y: 10.5 }
+const PIN_SLOT = { x: 136.5, y: 10.5 }
 
 const GROUND = 36
 
-const HOME = 276
+const HOME = 156
 
 const SLIP = 60
 
@@ -158,7 +100,7 @@ type Parts = {
 
 /**
  * Reserves the wordmark's space. With `pins`, `NewSessionPinBoard` draws the logo into it. Otherwise it shows
- * the flat logo, and something lives in the top counter of the final "e".
+ * the flat logo, and something lives in the top counter of the final letter.
  */
 export function NewSessionWordmark(props: {
   ref: (element: HTMLDivElement) => void
@@ -184,7 +126,7 @@ export function NewSessionWordmark(props: {
           props.ref(el)
         }}
         data-slot="wordmark-box"
-        class="relative mx-auto aspect-[264/42] w-4/5"
+        class="relative mx-auto aspect-[144/42] w-4/5"
       >
         <Show when={lodger}>
           <WordmarkLodger
@@ -203,7 +145,7 @@ export function NewSessionWordmark(props: {
 /**
  * Eyes peek out of the "e" when the pointer comes near. Dragging them pulls the lodger and a single corner pin
  * out on a stretchy neck; pull far enough and that pin triggers an elastic 3D pull-wave across the wordmark.
- * Dragging the lodger back into the "e" hole reels all the pins back into the flat wordmark.
+ * Dragging the lodger back into the slot in the last letter reels all the pins back into the flat wordmark.
  */
 function WordmarkLodger(props: {
   box: HTMLDivElement
@@ -242,8 +184,8 @@ function WordmarkLodger(props: {
   return (
     <div ref={stage} class="absolute">
       <div ref={flat} data-slot="wordmark-flat" class="absolute inset-0">
-        <svg viewBox="0 0 264 42" fill="none" class="block size-full overflow-visible">
-          <For each={LETTERS}>
+        <svg viewBox="0 0 144 42" fill="none" class="block size-full overflow-visible">
+          <For each={LogoLetters}>
             {(item, i) => (
               <g ref={(el) => (letters[i()] = el)}>
                 <g class="opacity-[0.16]">
@@ -253,7 +195,7 @@ function WordmarkLodger(props: {
                 <Show when={i() === LAST_LETTER}>
                   <rect
                     ref={notch}
-                    x="254.6"
+                    x="134.6"
                     y="8.6"
                     width="3.8"
                     height="3.8"
@@ -270,7 +212,7 @@ function WordmarkLodger(props: {
       <svg
         ref={svg}
         data-slot="wordmark-lodger"
-        viewBox="0 0 264 42"
+        viewBox="0 0 144 42"
         class="absolute inset-0 size-full overflow-visible"
       >
         <line ref={neck} stroke="var(--lodger-body)" stroke-linecap="round" style={{ opacity: 0 }} />
@@ -324,7 +266,7 @@ function mountLodger(
     off: { type: "carry.frame", inHole: false, over: false, reducedMotion: still },
   } as const
 
-  const poses: LetterPose[] = LETTERS.map(() => ({ x: 0, y: 0, sx: 1, sy: 1, opacity: 1 }))
+  const poses: LetterPose[] = LogoLetters.map(() => ({ x: 0, y: 0, sx: 1, sy: 1, opacity: 1 }))
 
   const c = {
     now: 0,
@@ -447,7 +389,7 @@ function mountLodger(
     }
 
     parts.grip.style.display = ""
-    const box = where === "hidden" ? { x: 243, y: 8, w: 18, h: 14 } : { x: W, y: 18, w: 24, h: 24 }
+    const box = where === "hidden" ? { x: 123, y: 8, w: 18, h: 14 } : { x: W, y: 18, w: 24, h: 24 }
     parts.grip.style.left = `${(box.x / W) * 100}%`
     parts.grip.style.top = `${(box.y / H) * 100}%`
     parts.grip.style.width = `${(box.w / W) * 100}%`
@@ -553,7 +495,7 @@ function mountLodger(
     send(SETTLED.snap)
     restHidden()
 
-    if (sound()) PinSound.slot(80, WORDMARK_COLUMNS, c.x, W)
+    if (sound()) PinSound.slot(40, WORDMARK_COLUMNS, c.x, W)
     blinkOnce()
   }
 
@@ -602,7 +544,7 @@ function mountLodger(
     {
       at: 1.35,
       run: () => {
-        if (sound()) PinSound.slot(85, WORDMARK_COLUMNS, PIN_SLOT.x, W)
+        if (sound()) PinSound.slot(45, WORDMARK_COLUMNS, PIN_SLOT.x, W)
       },
     },
     { at: 1.72, run: () => land(0.32) },
@@ -700,7 +642,7 @@ function mountLodger(
     scheduleBlink()
   }
 
-  // Carrying the lodger from HOME: dangles under the pointer and looks toward the "e" hole.
+  // Carrying the lodger from HOME: dangles under the pointer and looks toward the slot in the last letter.
   const dragCarry = (dt: number, wasOver: boolean) => {
     const dx = pointer.x - pointer.downX
     const dy = pointer.y - pointer.downY
@@ -813,14 +755,14 @@ function mountLodger(
     {
       at: 0.95,
       run: () => {
-        if (sound()) PinSound.slot(85, WORDMARK_COLUMNS, HOLE.x, W)
+        if (sound()) PinSound.slot(45, WORDMARK_COLUMNS, HOLE.x, W)
       },
     },
     // The pin board unmounts once this cue has run (`selectPinBoard`).
     { at: 1.14, run: () => blinkOnce() },
   ]
 
-  // Reverse sequence: the lodger hops into the "e" hole, grabs the corner pin, and reels all 800 pins
+  // Reverse sequence: the lodger hops into the slot in the last letter, grabs the corner pin, and reels all 800 pins
   // from left ("o") back into the "e" before tucking itself back inside.
   const pack = (t: number, cue: number) => {
     const reached = runCues(packCues, cue, t)
@@ -884,7 +826,7 @@ function mountLodger(
       return
     }
 
-    // Slots the corner pin flush and sinks back into the "e" hole.
+    // Slots the corner pin flush and sinks back into the slot in the last letter.
     const u = seg(t, 0.9, 1.14)
     c.x = REST.x
     c.y = lerp(REST.y - 1, REST.y, easeOut(u))
@@ -1044,7 +986,7 @@ function mountLodger(
         `translate(${c.pinX} ${c.pinY}) rotate(${c.pinRot}) scale(${c.pinScale})`,
       )
     poses.forEach((p, i) => {
-      const cx = LETTERS[i].cx
+      const cx = LogoLetters[i].cx
       const el = parts.letters[i]
 
       if (!el) return

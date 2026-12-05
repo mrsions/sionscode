@@ -1139,7 +1139,7 @@ export const dict = {
     "Zalijepite cijeli link za uparivanje iz opencode pair ili iz Postavke → Uparivanje na računaru servera.",
   "server.connect.password.prompt": "Nemate link za uparivanje?",
   "server.connect.password.use": "Koristi lozinku",
-  "server.connect.password.hint": "Da je vidite, pokrenite sopencode service get password na računaru servera.",
+  "server.connect.password.hint": "Da je vidite, pokrenite sions service get password na računaru servera.",
   "server.connect.link.prompt": "Imate link za uparivanje?",
   "server.connect.link.use": "Koristi link za uparivanje",
   "server.connect.pair.link": "Pokrenite ovu komandu na računaru servera da dobijete link za uparivanje i QR kod.",

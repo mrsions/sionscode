@@ -33,20 +33,20 @@ describe("acp session lifecycle over the wire", () => {
         sessionCapabilities: { additionalDirectories: {}, close: {}, delete: {}, fork: {}, list: {}, resume: {} },
         _meta: { "opencode/child-session-updates": true },
       },
-      agentInfo: { name: "sopencode" },
+      agentInfo: { name: "sions" },
       _meta: { steering: { supported: true } },
     })
     expect(plain.authMethods).toEqual([
-      { id: "opencode-login", name: "Login with sopencode", description: "Run `sopencode auth login` in the terminal" },
+      { id: "opencode-login", name: "Login with sions", description: "Run `sions auth login` in the terminal" },
     ])
     expect(terminal.authMethods?.[0]?._meta).toEqual({
-      "terminal-auth": { command: "sopencode", args: ["auth", "login"], label: "sopencode Login" },
+      "terminal-auth": { command: "sions", args: ["auth", "login"], label: "sions Login" },
     })
     expect(standard.authMethods).toEqual([
       {
         id: "opencode-login",
-        name: "Login with sopencode",
-        description: "Run `sopencode auth login` in the terminal",
+        name: "Login with sions",
+        description: "Run `sions auth login` in the terminal",
         type: "terminal",
         args: ["--login"],
       },

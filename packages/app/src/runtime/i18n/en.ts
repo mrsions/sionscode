@@ -541,7 +541,7 @@ export const dict = {
     "Paste the full pairing link from opencode pair, or from Settings → Pairing on the server's computer.",
   "server.connect.password.prompt": "No pairing link?",
   "server.connect.password.use": "Use password",
-  "server.connect.password.hint": "To see it, run sopencode service get password on the server's computer.",
+  "server.connect.password.hint": "To see it, run sions service get password on the server's computer.",
   "server.connect.link.prompt": "Have a pairing link?",
   "server.connect.link.use": "Use pairing link",
   "server.connect.button": "Connect",

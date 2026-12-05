@@ -10,7 +10,7 @@ import { RetainedImage } from "../../services/retained-image"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors, prompt, requireInteractive } from "../../ui/prompt"
 import { errorMessage } from "../../util/error"
-import { CLI_NAME, SOPENCODE_RELEASE } from "../../version"
+import { CLI_NAME, SIONS_RELEASE } from "../../version"
 
 export default Runtime.handler(
   Commands.commands.uninstall,
@@ -153,7 +153,7 @@ const shellConfigs = Effect.fnUntraced(function* (home: string) {
 })
 
 function cleanShellConfig(content: string) {
-  const installName = SOPENCODE_RELEASE ? "sopencode" : "opencode"
+  const installName = SIONS_RELEASE ? "sions" : "opencode"
   const lines = content.split("\n")
   const entry = (line: string) =>
     /^(?:export PATH=|fish_add_path\s)/.test(line.trim()) && line.includes(`.${installName}/bin`)

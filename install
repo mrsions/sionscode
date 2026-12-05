@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-APP=sopencode
+APP=sions
 REGISTRY=https://registry.npmjs.org
 
 MUTED='\033[0;2m'
@@ -10,7 +10,7 @@ NC='\033[0m' # No Color
 
 usage() {
     cat <<EOF
-sopencode installer
+sions installer
 
 Usage: install [options]
 
@@ -21,9 +21,9 @@ Options:
         --no-modify-path    Don't modify shell config files (.zshrc, .bashrc, etc.)
 
 Examples:
-    curl -fsSL https://raw.githubusercontent.com/mrsions/sopencode/main/install | bash
-    curl -fsSL https://raw.githubusercontent.com/mrsions/sopencode/main/install | bash -s -- --version 0.1.10
-    ./install --binary /path/to/sopencode
+    curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
+    curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash -s -- --version 0.1.10
+    ./install --binary /path/to/sions
 EOF
 }
 
@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-INSTALL_DIR=$HOME/.sopencode/bin
+INSTALL_DIR=$HOME/.sions/bin
 mkdir -p "$INSTALL_DIR"
 
 # If --binary is provided, skip all download/detection logic
@@ -185,7 +185,7 @@ else
         specific_version=${requested_version#v}
     fi
     if [[ ! "$specific_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-        echo -e "${RED}Invalid sopencode version: $specific_version${NC}"
+        echo -e "${RED}Invalid sions version: $specific_version${NC}"
         exit 1
     fi
 
@@ -378,7 +378,7 @@ add_to_path() {
     if grep -Fxq "$command" "$config_file"; then
         print_message info "Command already exists in $config_file, skipping write."
     elif [[ -w $config_file ]]; then
-        echo -e "\n# sopencode" >> "$config_file"
+        echo -e "\n# sions" >> "$config_file"
         echo "$command" >> "$config_file"
         path_added=true
         print_message info "${MUTED}Successfully added ${NC}$APP ${MUTED}to \$PATH in ${NC}$config_file"
@@ -468,13 +468,13 @@ if [ -n "${GITHUB_ACTIONS-}" ] && [ "${GITHUB_ACTIONS}" == "true" ]; then
     print_message info "Added $INSTALL_DIR to \$GITHUB_PATH"
 fi
 
-echo -e "\n${MUTED}To start sopencode:${NC}\n"
+echo -e "\n${MUTED}To start sions:${NC}\n"
 if [[ $path_added == "true" ]]; then
     echo -e "exec \$SHELL   ${MUTED}# Reload PATH (or open a new terminal)${NC}"
 fi
 echo -e "cd <project>  ${MUTED}# Open directory${NC}"
 echo -e "$APP     ${MUTED}# Run command${NC}"
 echo -e ""
-echo -e "${MUTED}For more information visit ${NC}https://github.com/mrsions/sopencode#readme"
+echo -e "${MUTED}For more information visit ${NC}https://github.com/mrsions/sionscode#readme"
 echo -e ""
 echo -e ""

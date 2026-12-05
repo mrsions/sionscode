@@ -15,7 +15,7 @@ if (( $(date +%s) - $(date -d "$updated" +%s) < 600 )); then
   exit 0
 fi
 # Serialize claims in the workflow. A pending claim also survives a killed runner.
-context=sopencode/npm
+context=sions/npm
 statuses=$(gh api --paginate --slurp "$repo/commits/$sha/statuses?per_page=100")
 if jq -e --arg context "$context" 'any(.[][]; .context == $context)' <<< "$statuses" >/dev/null; then
   echo "Already attempted npm publication for $sha."

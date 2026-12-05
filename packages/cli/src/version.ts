@@ -27,5 +27,5 @@ export {
   highlights as OPENCODE_HIGHLIGHTS,
 }
 export const OPENCODE_LOCAL = channel === "local"
-export const CLI_NAME = typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "sopencode"
-export const SOPENCODE_RELEASE = channel === "sopencode"
+export const CLI_NAME = typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "sions"
+export const SIONS_RELEASE = channel === "sions"

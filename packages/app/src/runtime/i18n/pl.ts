@@ -1105,7 +1105,7 @@ export const dict = {
     "Wklej pełny link parowania z opencode pair lub z Ustawienia → Parowanie na komputerze serwera.",
   "server.connect.password.prompt": "Nie masz linku parowania?",
   "server.connect.password.use": "Użyj hasła",
-  "server.connect.password.hint": "Aby je zobaczyć, uruchom sopencode service get password na komputerze serwera.",
+  "server.connect.password.hint": "Aby je zobaczyć, uruchom sions service get password na komputerze serwera.",
   "server.connect.link.prompt": "Masz link parowania?",
   "server.connect.link.use": "Użyj linku parowania",
   "server.connect.pair.link": "Uruchom to polecenie na komputerze serwera, aby uzyskać link parowania i kod QR.",

@@ -2,7 +2,7 @@
 # Publish the installer only after all of its exact platform versions are visible.
 set -euo pipefail
 version=${OPENCODE_VERSION:?}
-dir="$PWD/dist/sopencode-npm"
+dir="$PWD/dist/sions-npm"
 api="repos/$GITHUB_REPOSITORY/git/ref/heads/main"
 current() {
   local head
@@ -15,7 +15,7 @@ current() {
 }
 
 current
-wrapper="$dir/sopencode-$version.tgz"
+wrapper="$dir/sions-$version.tgz"
 targets=$(tar -xOf "$wrapper" package/package.json | jq -er '.optionalDependencies | keys[]')
 for name in $targets; do
   npm publish "$dir/$name-$version.tgz" --tag latest --access public --ignore-scripts

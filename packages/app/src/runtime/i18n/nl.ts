@@ -1077,7 +1077,7 @@ export const dict = {
     "Plak de volledige koppelingslink van opencode pair, of uit Instellingen → Koppelen op de computer van de server.",
   "server.connect.password.prompt": "Geen koppelingslink?",
   "server.connect.password.use": "Wachtwoord gebruiken",
-  "server.connect.password.hint": "Voer sopencode service get password uit op de computer van de server om het te zien.",
+  "server.connect.password.hint": "Voer sions service get password uit op de computer van de server om het te zien.",
   "server.connect.link.prompt": "Heb je een koppelingslink?",
   "server.connect.link.use": "Koppelingslink gebruiken",
   "server.connect.pair.link":

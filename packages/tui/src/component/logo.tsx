@@ -51,9 +51,9 @@ export function Logo() {
 
   return (
     <box>
-      {dimensions().height < 12 ? null : dimensions().width < 24 ? (
-        <text fg={theme.text.base}>sopencode</text>
-      ) : dimensions().width < 44 ? (
+      {dimensions().height < 12 ? null : dimensions().width < 14 ? (
+        <text fg={theme.text.base}>sions</text>
+      ) : dimensions().width < 24 ? (
         <>
           <For each={logo.left.slice(1)}>
             {(line) => <box flexDirection="row">{renderLine(line, theme.text.muted, false)}</box>}

@@ -1078,7 +1078,7 @@ export const dict = {
     "opencode pair سے، یا سرور والے کمپیوٹر پر ترتیبات ← Pairing سے، جوڑنے کا مکمل لنک چسپاں کریں۔",
   "server.connect.password.prompt": "جوڑنے کا لنک نہیں ہے؟",
   "server.connect.password.use": "پاس ورڈ استعمال کریں",
-  "server.connect.password.hint": "اسے دیکھنے کے لیے سرور والے کمپیوٹر پر sopencode service get password چلائیں۔",
+  "server.connect.password.hint": "اسے دیکھنے کے لیے سرور والے کمپیوٹر پر sions service get password چلائیں۔",
   "server.connect.link.prompt": "جوڑنے کا لنک موجود ہے؟",
   "server.connect.link.use": "جوڑنے کا لنک استعمال کریں",
   "server.connect.pair.link": "جوڑنے کا لنک اور QR کوڈ حاصل کرنے کے لیے سرور والے کمپیوٹر پر یہ کمانڈ چلائیں۔",
