@@ -1,4 +1,5 @@
 import { Effect, Option, Schema } from "effect"
+import { SessionKindIcons } from "@/session/session-kind-icons"
 import { Persistence } from "@/runtime/persistence/schema"
 import {
   createComputed,
@@ -372,6 +373,7 @@ export function SidebarInbox() {
               focusKey={`inbox:${key}`}
               project={entry().ctx.projects.forSession(entry().session)}
               directory={entry().session.location.directory}
+              parentID={entry().session.parentID}
               title={entry().session.title}
               status={entry().status}
               server={servers.tag(entry().conn)}
@@ -958,6 +960,7 @@ export function InboxSessionCard(props: {
   focusKey?: string
   project?: LocalProject
   directory: string
+  parentID?: string
   title?: string
   status: InboxStatus
   server?: string
@@ -1027,6 +1030,11 @@ export function InboxSessionCard(props: {
           <span class="flex size-4 shrink-0 items-center justify-center">
             <SessionTabAvatarView project={props.project} directory={props.directory} unread={false} />
           </span>
+          <SessionKindIcons
+            worktree={props.worktree ? props.directory : undefined}
+            branch={props.branch}
+            parentID={props.parentID}
+          />
           <span
             dir="auto"
             class="min-w-0 flex-1 truncate text-[13px] leading-4 font-medium tracking-[-0.04px] text-v2-text-text-base"

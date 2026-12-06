@@ -18,6 +18,7 @@ import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
+import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { sessionTabTitle } from "./tab-title"
 import { TabPreviewPopover } from "./tab-popover"
 import {
@@ -537,6 +538,9 @@ export function TabNavItem(
             <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
           </Show>
         </span>
+        <Show when={props.session}>
+          {(session) => <SessionKindIndicators server={props.server} session={session()} />}
+        </Show>
         <span
           ref={(el) => {
             titleEl = el

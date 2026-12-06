@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js"
 import type { SessionInfo } from "@opencode/client/promise"
+import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { ActivityRing } from "@opencode/ui/activity-ring"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
@@ -489,6 +490,7 @@ function RowLines(props: {
     if (item === "title")
       return (
         <>
+          <SessionKindIndicators server={session().server} session={props.info} />
           <span
             data-slot="navigation-row-title"
             dir="auto"

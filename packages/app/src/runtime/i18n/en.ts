@@ -1,6 +1,9 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "session.kind.worktree": "Worktree: {{directory}}",
+  "session.kind.branch": "Branch other than main: {{branch}}",
+  "session.kind.subagent": "Subagent session",
   "experiment.voiceCalls": "Voice calls",
   "automations.title": "Automations",
   "automations.new": "New automation",

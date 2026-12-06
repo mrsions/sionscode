@@ -206,7 +206,7 @@ function navSession(
   session: SessionInfo,
   state: SessionState,
 ): NavSession {
-  const project = ctx.projects.forSession(session)
+  const project = ctx.data.location.info(session.location)?.project
 
   const permission = sessionPermissionRequest([], ctx.data.session.permission.list, session.id, (item) =>
     needsUser(ctx.autoApprove.state(item.id), state.autoApprove),
@@ -227,10 +227,7 @@ function navSession(
     title: sessionLabel(session),
     projectID: session.projectID ?? undefined,
     directory: session.location.directory,
-    worktree:
-      project && pathKey(project.worktree) !== pathKey(session.location.directory)
-        ? session.location.directory
-        : undefined,
+    worktree: project && pathKey(project.directory) !== pathKey(project.canonical) ? project.directory : undefined,
     branch: ctx.data.location.vcs.info(session.location)?.branch.current ?? undefined,
     parentID: session.parentID ?? undefined,
     created: session.time.created,

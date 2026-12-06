@@ -16,6 +16,7 @@ import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { sessionLabel } from "@/session/title"
+import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { createSessionRenamer } from "@/session/commands/rename-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
@@ -162,6 +163,7 @@ export function ProjectSessionRow(props: {
             <span class="size-1 rounded-full bg-v2-icon-icon-faint" />
           </span>
         </Show>
+        <SessionKindIndicators server={props.server} session={props.session} />
         <span class="min-w-0 flex-1 truncate" dir="auto">
           {sessionLabel(props.session)}
         </span>

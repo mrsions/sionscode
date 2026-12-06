@@ -29,6 +29,7 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { showToast } from "@/shell/notifications/toast"
 import { sessionLabel } from "@/session/title"
+import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { shouldOpenSessionInBackground } from "./open"
@@ -656,6 +657,7 @@ function HomeSessionSearchResultRow(
       }}
     >
       <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
+      <SessionKindIndicators server={props.server} session={props.record.session} />
       <div data-slot="home-session-labels" class="flex min-w-0 flex-1 items-center gap-1.5">
         <HomeSessionTitle title={title()} showProjectName={!!showProjectName()} search />
         <Show when={showProjectName()}>
@@ -866,6 +868,7 @@ function HomeSessionRow(
           }}
         >
           <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
+          <SessionKindIndicators server={props.server} session={props.record.session} />
           <div
             data-slot="home-session-labels"
             class="min-w-0 flex-1 items-center gap-1.5"

@@ -587,7 +587,7 @@ function locationKey(entry: InboxEntry) {
 }
 
 export function inboxInWorktree(entry: InboxEntry) {
-  const root = entry.ctx.projects.forSession(entry.session)?.worktree
+  const project = entry.ctx.data.location.info(entry.session.location)?.project
 
-  return !!root && pathKey(root) !== pathKey(entry.session.location.directory)
+  return !!project && pathKey(project.directory) !== pathKey(project.canonical)
 }
