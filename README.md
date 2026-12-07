@@ -1,16 +1,20 @@
-# sions
+<img src="packages/ui/src/assets/favicon/favicon.svg" alt="" width="80" height="80">
 
-sions는 [OpenCode](https://github.com/anomalyco/opencode)의 `dev`에서 출발한 독립 포크입니다. 터미널(TUI)과 웹에서 사용하는 오픈 소스 AI 코딩 에이전트를 개발합니다.
+# sionscode
+
+sionscode(약칭 `scode`)는 [OpenCode](https://github.com/anomalyco/opencode)의 `dev`에서 출발한 독립 포크입니다. 터미널(TUI)과 웹에서 사용하는 오픈 소스 AI 코딩 에이전트를 개발합니다.
 
 ## 설치와 실행
 
 ```sh
 npm install -g sionscode
-sions --version
-sions
+scode --version
+scode
 ```
 
-브라우저에서 사용하려면 `sions serve --port 4096`을 실행하고 터미널에 출력된 로컬 주소를 엽니다. 백그라운드 서비스에서 진행 중인 세션을 브라우저에서 열려면 `sions pair`를 실행합니다.
+`scode`와 `sions`는 같은 CLI를 실행하며 세션과 설정을 공유합니다.
+
+브라우저에서 사용하려면 `scode serve --port 4096`을 실행하고 터미널에 출력된 로컬 주소를 엽니다. 백그라운드 서비스에서 진행 중인 세션을 브라우저에서 열려면 `scode pair`를 실행합니다.
 
 Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수 있습니다.
 
@@ -18,13 +22,38 @@ Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수
 curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
 ```
 
-설치한 CLI는 `sions upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터·설정·캐시에 `sions` 디렉터리를 사용합니다. 프로젝트의 `opencode.json` 설정 형식과 기존 플러그인 API를 지원합니다.
+설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터·설정·캐시에 `sions` 디렉터리를 사용합니다. 프로젝트의 `opencode.json` 설정 형식과 기존 플러그인 API를 지원합니다.
+
+배포판의 백그라운드 서비스는 10분마다 업데이트를 확인합니다. 기본값은 **모든 세션 작업·백그라운드 작업·자동화 실행이 끝나고 10분간 새 작업이 없으면 설치**입니다. 다음 두 방식 중 하나를 선택할 수 있습니다.
+
+```sh
+scode service set updateSchedule 30m          # 연속 30분 유휴 후
+scode service set updateSchedule 23:00-05:00  # 서비스 현지 시각, 자정을 넘는 구간도 가능
+scode service get updateSchedule             # 현재 설정 확인
+scode service unset updateSchedule           # 기본값 10m로 복귀
+```
+
+시간대를 선택해도 실행 중인 작업이 있으면 기다립니다. 종료 시각까지 계속 바쁘면 다음 시간대로 미룹니다. 설치 후 서비스는 강제로 재시작하지 않으며, 다음 시작부터 새 버전을 사용합니다. 전역 설정의 `"update": "notify"`는 알림만 보내고, `"update": "disable"`은 자동 확인을 끕니다.
+
+### 로그인 전 서비스 시작
+
+기본값은 꺼짐입니다. 서비스를 사용할 계정에서 등록하면 다음 부팅부터 데스크톱 로그인 없이 그 계정의 설정과 세션으로 시작합니다.
+
+```sh
+scode service set startOnBoot true    # 다음 부팅부터 자동 시작
+scode service get startOnBoot         # 운영체제 등록 상태 확인
+scode service unset startOnBoot       # 등록 해제 (false로 설정해도 동일)
+```
+
+Windows에서는 같은 계정의 **관리자 권한 터미널**에서 등록·해제합니다. 작업 스케줄러의 시작 트리거와 S4U를 사용하므로 계정 암호를 저장하지 않으며, 해당 계정의 네트워크 공유나 EFS 암호화 파일에 접근할 수 없습니다. macOS는 시스템 LaunchDaemon, Linux는 시스템 단위 systemd 서비스를 사용합니다. 두 플랫폼에서는 일반 계정으로 명령을 실행하면 등록·해제 시 필요한 권한만 `sudo`로 요청합니다.
+
+부팅할 때 실행 파일과 사용자 홈을 읽을 수 있어야 합니다. FileVault 등 디스크 잠금 해제가 필요한 시스템에서는 잠금 해제 이후에 시작합니다. 등록·해제는 현재 실행 중인 서비스에 영향을 주지 않습니다. 서비스를 비활성화한 상태(`disabled=true`)에서는 부팅해도 시작하지 않습니다. CLI를 제거하거나 설치 위치를 바꾸기 전에는 등록을 해제하세요.
 
 ## 개발 범위
 
 - **TUI** — 터미널 인터페이스는 `packages/tui`에서, 실행 진입점은 `packages/cli`에서 관리합니다.
 - **웹** — `packages/app`과 `packages/gui-plugins`를 중심으로 다양한 화면 구성, 작업 방식, 애드온을 구현하는 것이 목표입니다.
-- **데스크톱** — Electron 앱은 sions 서비스 및 배포 대상에서 제외합니다. 원본에서 가져온 데스크톱 소스는 웹 기능을 이식할 때 참고할 수 있습니다.
+- **데스크톱** — Electron 앱은 scode 서비스 및 배포 대상에서 제외합니다. 원본에서 가져온 데스크톱 소스는 웹 기능을 이식할 때 참고할 수 있습니다.
 
 ## 로컬 실행
 
@@ -34,11 +63,21 @@ curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | ba
 bun install --frozen-lockfile
 ```
 
-TUI를 시작하려면 다음 명령을 실행합니다. 설치한 sions의 세션을 개발 중인 TUI에서 열려면 `sions service start`로 서비스를 시작하고 `bun run dev:live`를 실행합니다.
+TUI를 시작하려면 다음 명령을 실행합니다. 설치한 scode의 세션을 개발 중인 TUI에서 열려면 `scode service start`로 서비스를 시작하고 `bun run dev:live`를 실행합니다.
 
 ```sh
 bun run dev
 ```
+
+Windows에서 어느 디렉터리에서든 현재 체크아웃의 개발용 CLI를 `scode`로 실행하려면 한 번 연결합니다. `~/.cmdbin`이 PATH에 있어야 하며, 이 명령은 해당 디렉터리의 `scode.cmd`와 `sions.cmd`를 개발용으로 바꿉니다. 이후 소스 수정은 재빌드 없이 다음 실행에 반영됩니다. 작업 디렉터리는 `scode`를 실행한 위치로 유지됩니다. 다른 체크아웃으로 바꾸려면 그 체크아웃에서 다시 실행합니다.
+
+```sh
+bun run setup-dev
+scode --version
+scode
+```
+
+설치된 백그라운드 서비스의 세션을 개발 TUI에서 확인할 때는 위 직결 명령 대신 `bun run dev:live`를 사용합니다.
 
 웹 개발 시에는 두 터미널을 엽니다. 첫 번째 터미널에서 서버를 시작합니다.
 
@@ -63,7 +102,7 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 | 파일 | 기록 대상 |
 | --- | --- |
 | [CHANGELOG.md](CHANGELOG.md) | 원본 OpenCode 릴리스 |
-| [changes.md](changes.md) | sions `main`의 변경 사항 |
+| [changes.md](changes.md) | scode `main`의 변경 사항 |
 
 ## npm 자동 배포
 

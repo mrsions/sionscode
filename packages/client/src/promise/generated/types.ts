@@ -4657,6 +4657,14 @@ export type ProjectUpdateInput = {
 
 export type ProjectUpdateOutput = Project
 
+export type ExperimentalProjectLogoInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly source: "find" | "codex"
+  readonly name?: string | undefined
+}
+
+export type ExperimentalProjectLogoOutput = { url: string | null }
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type FormListOutput = { location: LocationPublicRef; data: Array<FormInfo> }
@@ -4989,6 +4997,10 @@ export type ExperimentalPersistentPtyConnectTokenInput = {
 }
 
 export type ExperimentalPersistentPtyConnectTokenOutput = { data: PtyTicketConnectToken }["data"]
+
+export type ExperimentalNativePathsOpenInput = { readonly path: string; readonly reveal?: boolean | undefined }
+
+export type ExperimentalNativePathsOpenOutput = void
 
 export type ExperimentalMediaGetInput = { readonly hash: string }
 

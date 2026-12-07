@@ -4,10 +4,16 @@ import { NodeServices } from "@effect/platform-node"
 import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
-import { CLI_NAME, OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_VERSION } from "./version"
+import {
+  CLI_NAME,
+  OPENCODE_ARTIFACT,
+  OPENCODE_CHANNEL,
+  OPENCODE_VERSION,
+  SIONS_RELEASE,
+} from "./version"
 import { AppProcess } from "@opencode/util/process"
 import { randomBytes, randomUUID } from "node:crypto"
-import { Effect, Option, Redacted, Schema } from "effect"
+import { Effect, FileSystem, Option, Redacted, Schema } from "effect"
 import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
@@ -17,6 +23,8 @@ import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
 import { ServiceRegistration } from "./services/service-registration"
 import { RemoteTunnel } from "./services/remote-tunnel"
+import { Updater } from "./services/updater"
+import { UpdateSchedule } from "./services/update-schedule"
 import { WebUi } from "./services/web-ui"
 import { databasePath } from "./database-path"
 
@@ -69,6 +77,9 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const foreground = options.mode === "default"
       const registrationFile = options.mode === "service" ? yield* ServiceConfig.registrationFile() : undefined
       const config = options.mode === "service" ? yield* ServiceConfig.read() : {}
+      const bootStart = process.env.SCODE_BOOT_START === "1"
+      delete process.env.SCODE_BOOT_START
+      if (bootStart && config.disabled) return
       const hostname = options.hostname ?? config.hostname ?? "127.0.0.1"
       const port = options.port ?? config.port ?? (options.mode === "service" ? ServiceConfig.defaultPort() : undefined)
       const findIncumbent =
@@ -207,6 +218,26 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         }),
       )
       if (server === undefined) return
+      if (registrationFile !== undefined && SIONS_RELEASE) {
+        const updater = yield* Updater.Service
+        const context = yield* Effect.context<Global.Service | FileSystem.FileSystem>()
+        const ready = ServiceConfig.read().pipe(
+          Effect.provide(context),
+          Effect.map((settings) =>
+            UpdateSchedule.allows(
+              settings.updateSchedule ?? UpdateSchedule.defaultValue,
+              server.idleMillis(),
+              new Date(),
+            ),
+          ),
+          Effect.catch((error) =>
+            Effect.logWarning("could not read update schedule", { error }).pipe(Effect.as(false)),
+          ),
+        )
+        yield* updater
+          .schedule({ ready, available: server.updateAvailable, installed: server.updated })
+          .pipe(Effect.forkScoped)
+      }
       if (registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {
         const bound = NetAddress.formatIp(server.address.address)
         // A wildcard bind also listens on loopback, which is all the tunnel needs to reach.

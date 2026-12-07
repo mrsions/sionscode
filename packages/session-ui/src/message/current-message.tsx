@@ -1,3 +1,4 @@
+import type { SessionTurn } from "@opencode/util/session-turn"
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageUser } from "@opencode/client/promise"
 import { Match, Switch, type ComponentProps } from "solid-js"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
@@ -73,7 +74,7 @@ export function SessionAssistantContent(props: {
   contentID: string
   showAssistantCopyPartID?: string | null
   keepCopyVisible?: boolean
-  turnDurationMs?: number | null
+  turnTiming?: SessionTurn.Timing | null
   turnTokensPerSecond?: number
   sources?: TurnSources
   onOpenSources?: () => void
@@ -93,7 +94,7 @@ export function SessionAssistantContent(props: {
             message={props.message}
             showCopy={props.showAssistantCopyPartID === props.contentID}
             keepCopyVisible={props.keepCopyVisible}
-            turnDurationMs={props.turnDurationMs}
+            turnTiming={props.turnTiming}
             turnTokensPerSecond={props.turnTokensPerSecond}
             sources={props.sources}
             onOpenSources={props.onOpenSources}

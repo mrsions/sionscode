@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512"><svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="512" height="512" fill="#131010"></rect>
-<path d="M320 224V352H192V224H320Z" fill="#5A5858"></path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"></path>
-</svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
-@media (prefers-color-scheme: dark) { :root { filter: none; } }
-</style></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 36 36">
+  <path fill="#30C3CA" d="M0,0 36,0 36,36 0,36Z"/>
+  <path fill="#12AAB3" d="M36,0 36,36 0,36Z"/>
+  <path fill="#0A5B67" d="M7,13 7,17 13,23 10.5,23 6,28 14,36 36,36 36,14 30,8 12,8Z"/>
+  <path fill="#FFFFFF" d="M12,8 30,8 25,13 13,13 13,15.5 24.5,15.5 29,20 29,23 24.5,28 6,28 10.5,23 23,23 23,20.5 10.5,20.5 7,17 7,13Z"/>
+</svg>

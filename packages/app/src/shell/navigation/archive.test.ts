@@ -201,7 +201,7 @@ describe("navigationArchive", () => {
     session("b-child", { parentID: "b", activity: NOW - 2500 }),
   ]
 
-  const setup = (input: { selected?: RowKey; ok?: boolean } = {}) => {
+  const setup = (input: { selected?: RowKey; ok?: boolean; desktop?: boolean } = {}) => {
     const log: string[] = []
 
     const selected: RowKey[] = []
@@ -209,6 +209,7 @@ describe("navigationArchive", () => {
     const announced: string[] = []
 
     const controller = navigationArchive<NavigationKey>({
+      selectAfterArchive: input.desktop ?? false,
       sessions: () => sessions,
       selected: () => input.selected,
       view: () => view(sessions),
@@ -233,8 +234,8 @@ describe("navigationArchive", () => {
     return { controller, log, selected, announced }
   }
 
-  test("archiving the selected row selects the next one and announces it", async () => {
-    const run = setup({ selected: key("a") })
+  test("archiving the selected desktop row selects the next one and announces it", async () => {
+    const run = setup({ selected: key("a"), desktop: true })
 
     expect(await run.controller.archiveSession(key("a"))).toBe(true)
     expect(run.log).toEqual([`archive ${key("a")}`])

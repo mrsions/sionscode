@@ -31,6 +31,7 @@ import { fileManagerApp } from "@/home/projects/file-manager"
 import { useProjectBrowser } from "@/home/projects/browse"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useNativePaths } from "@/runtime/platform/native-paths"
 import { errorMessage } from "@/shell/layout/helpers"
 import { useLayout, type LocalProject } from "@/shell/state/layout"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -120,6 +121,7 @@ export function SessionLocation(props: {
   const servers = useServers()
   const language = useLanguage()
   const platform = usePlatform()
+  const nativePaths = useNativePaths()
   const layout = useLayout()
   const settingsSurface = useSettingsSurface()
   const projectNavigation = useProjectNavigation()
@@ -161,9 +163,7 @@ export function SessionLocation(props: {
     return current ? server.ctx.data.location.vcs.info({ directory: current.worktree })?.branch.current : undefined
   }
 
-  // Revealing a path only makes sense on the machine the app runs on.
-  const canReveal = () =>
-    platform.platform === "desktop" && !!platform.revealPath && servers.current(server.conn) && !!props.directory
+  const canReveal = () => !!props.directory && nativePaths.forServer(server.key).available(props.directory)
 
   const onOpenChange = (open: boolean) => {
     setStore("open", open)
@@ -198,8 +198,8 @@ export function SessionLocation(props: {
   const reveal = () => {
     const directory = props.directory
 
-    if (!canReveal() || !platform.revealPath || !directory) return
-    void platform.revealPath(directory).catch((cause: unknown) =>
+    if (!canReveal() || !directory) return
+    void nativePaths.forServer(server.key).open(directory).catch((cause: unknown) =>
       showToast({
         title: language.t("common.requestFailed"),
         description: errorMessage(cause, language.t("common.requestFailed")),

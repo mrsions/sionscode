@@ -15,7 +15,7 @@ const REMOTE_READ_RETRY_DELAYS = [
   Duration.millis(400),
   Duration.millis(800),
 ]
-// Keep single-call result and range reads within opencode-worker's link message cap (~96 MiB raw before base64)
+// Keep single-call result and range reads within sionscode-worker's link message cap (~96 MiB raw before base64)
 // and workerd's 128 MiB isolate heap.
 export const MAX_RESULT_BYTES = 64 * 1024 * 1024
 const MAX_REMOTE_READ_BYTES = MAX_RESULT_BYTES + 3

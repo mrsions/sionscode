@@ -34,7 +34,7 @@ export interface FileShared {
     /** A launch is running. */
     opening(): boolean
     /** Opens or reveals `target`; ignored while another launch runs. */
-    launch(input: { app: OpenApp; target: string; openWith?: string; reveal: boolean }): void
+    launch(input: { app: OpenApp; target: string; openWith?: string; reveal: boolean; server?: string }): void
   }
   /** The last selection of each file tab, readable before a session's file view state loads. */
   readonly handoff: {

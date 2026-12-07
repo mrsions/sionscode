@@ -2,8 +2,10 @@ import { createEffect, onCleanup, onMount } from "solid-js"
 import { createQuads, type Quads, type Rgba } from "./pin-quads"
 import { PinSound } from "./pin-sound"
 import { prefersReducedMotion } from "@opencode/ui/motion"
+import { LogoColors, LogoLayout, LogoLetters } from "@opencode/ui/logo"
 import {
   WORDMARK_COLUMNS,
+  WORDMARK_ROWS,
   acceptsGameInput,
   acceptsPointer,
   boardCloseAge,
@@ -18,25 +20,45 @@ import {
   type Pin,
 } from "./pin-board-machine"
 
-// The wordmark as a 48×14 pin grid: 1 = counter shadow, 2 = "si", 3 = "ons".
-const GRID = [
-  ".............22.................................",
-  ".............22.................................",
-  "22222222............33333333..333333....33333333",
-  "22222222............33333333..333333....33333333",
-  "22..........222.....33....33..33....33..33......",
-  "22..........222.....33....33..33....33..33......",
-  "22222222.....22.....33111133..33111133..33333333",
-  "22222222.....22.....33111133..33111133..33333333",
-  "11111122.....22.....33111133..33111133..11111133",
-  "11111122.....22.....33111133..33111133..11111133",
-  "22222222....2222....33333333..33111133..33333333",
-  "22222222....2222....33333333..33111133..33333333",
-  "................................................",
-  "................................................",
-]
+const CELL = LogoLayout.width / WORDMARK_COLUMNS
 
-const ROWS = 14
+const lastLetter = LogoLetters[LogoLetters.length - 1]
+
+const STARTER = {
+  c: (lastLetter.x + 27 * lastLetter.scale) / CELL,
+  r: (lastLetter.y + 3.5 * lastLetter.scale) / CELL,
+}
+
+// Sample the flat logo's paths and transforms on the same fixed-size pin grid.
+function wordmarkPins() {
+  const context = document.createElement("canvas").getContext("2d")!
+
+  return LogoLetters.flatMap((letter) => {
+    const stem = new Path2D(letter.stem)
+    const shadow = new Path2D(letter.shadow)
+    const pins: Pin[] = []
+    const right = Math.ceil((letter.x + 36 * letter.scale) / CELL)
+    const bottom = Math.ceil((letter.y + 36 * letter.scale) / CELL)
+
+    for (let r = Math.floor(letter.y / CELL); r < bottom; r++) {
+      for (let c = Math.floor(letter.x / CELL); c < right; c++) {
+        const x = ((c + 0.5) * CELL - letter.x) / letter.scale
+        const y = ((r + 0.5) * CELL - letter.y) / letter.scale
+
+        if (x < 0 || x >= 36 || y < 0 || y >= 36) continue
+
+        const filled = context.isPointInPath(stem, x, y, "evenodd")
+
+        if (!letter.badge && !filled) continue
+
+        const level = !letter.badge ? 3 : filled ? 7 : context.isPointInPath(shadow, x, y) ? 6 : x + y >= 36 ? 5 : 2
+        pins.push(createPin(c, r, level))
+      }
+    }
+
+    return pins
+  })
+}
 
 export type PinEntrance = "sweep" | "chain"
 
@@ -130,9 +152,7 @@ function mountPinBoard(
   const layers = { back: createQuads(back, () => wake()), front: createQuads(front, () => wake()) }
   const still = prefersReducedMotion()
 
-  const pins: Pin[] = GRID.flatMap((row, r) =>
-    [...row].flatMap((ch, c) => (ch === "." ? [] : [createPin(c, r, Number(ch))])),
-  )
+  const pins = wordmarkPins()
 
   const band: Pin[] = []
   const orders = new Map<number, Pin[]>()
@@ -186,9 +206,9 @@ function mountPinBoard(
     const s = stage.getBoundingClientRect()
     const l = logo.getBoundingClientRect()
     const composer = stage.querySelector('[data-component="composer"]')?.getBoundingClientRect()
-    const pitch = Math.max(3, Math.round(l.width / WORDMARK_COLUMNS))
+    const pitch = Math.max(1, Math.round(l.width / WORDMARK_COLUMNS))
     const x0 = Math.round(l.left - s.left + (l.width - pitch * WORDMARK_COLUMNS) / 2)
-    const y0 = Math.round(l.top - s.top + (l.height - pitch * ROWS) / 2)
+    const y0 = Math.round(l.top - s.top + (l.height - pitch * WORDMARK_ROWS) / 2)
     view.left = s.left
     view.top = s.top
 
@@ -226,7 +246,7 @@ function mountPinBoard(
       x,
       y,
       w: full ? Math.ceil(view.w) : Math.ceil(view.pitch * WORDMARK_COLUMNS + margin * 2),
-      h: full ? Math.ceil(view.h) : Math.ceil(view.pitch * ROWS + margin * 2),
+      h: full ? Math.ceil(view.h) : Math.ceil(view.pitch * WORDMARK_ROWS + margin * 2),
     }
 
     if (r.full === full && r.x === next.x && r.y === next.y && r.w === next.w && r.h === next.h && back.width) return
@@ -359,7 +379,7 @@ function mountPinBoard(
     pointer.ly = pointer.y
 
     const cx = view.x0 + (WORDMARK_COLUMNS * view.pitch) / 2
-    const cy = view.y0 + (ROWS * view.pitch) / 2
+    const cy = view.y0 + (WORDMARK_ROWS * view.pitch) / 2
     // In game mode the board leans only slightly after the ball, so the bricks stay readable.
     const game = acceptsGameInput(board)
     const lean = game ? 0.12 : 0.6
@@ -604,7 +624,7 @@ function mountPinBoard(
 
     // Each diagonal goes out grouped by colour, so the 2D fallback can fill each run as one path.
     const flush = () => {
-      for (let lv = 1; lv <= 3; lv++) {
+      for (let lv = 1; lv < colors.side.length; lv++) {
         for (const p of band) {
           if (p.lv !== lv) continue
           const fx = p.hx + ox * p.fd + sx * half
@@ -983,10 +1003,10 @@ function mountPinBoard(
   }
 }
 
-// Radial chain-reaction from the starter pin in the last letter (column 45, row 3).
+// Radial chain-reaction from the starter pin in the last letter.
 function chainOf(p: Pin, age: number) {
-  const dist = Math.hypot(p.c - 45, (p.r - 3) * 1.4)
-  const u = (age - (dist / 46) * 0.62) / 0.36
+  const dist = Math.hypot(p.c - STARTER.c, (p.r - STARTER.r) * 1.4)
+  const u = (age - (dist / (WORDMARK_COLUMNS - 2)) * 0.62) / 0.36
 
   if (u <= 0) return 0
 
@@ -995,10 +1015,10 @@ function chainOf(p: Pin, age: number) {
   return 1 - Math.pow(1 - u, 3)
 }
 
-// Reverse wave reeling pins from left ("s") back into the last letter when the lodger is tucked back in.
+// Reverse wave reeling pins from left ("S") back into the last letter when the lodger is tucked back in.
 function closeOf(p: Pin, closeAge: number) {
-  const dist = Math.hypot(p.c - 45, (p.r - 3) * 1.4)
-  const u = (closeAge - (0.32 + ((46 - dist) / 46) * 0.48)) / 0.32
+  const dist = Math.hypot(p.c - STARTER.c, (p.r - STARTER.r) * 1.4)
+  const u = (closeAge - (0.32 + ((WORDMARK_COLUMNS - 2 - dist) / (WORDMARK_COLUMNS - 2)) * 0.48)) / 0.32
 
   if (u <= 0) return 1
 
@@ -1026,16 +1046,20 @@ function readColors(stage: HTMLElement) {
   const bg = rgb(style.backgroundColor, "#161616")
   const faint = token("--v2-icon-icon-faint", "#5c5c5c")
 
+  const dark = bg[0] * 0.2126 + bg[1] * 0.7152 + bg[2] * 0.0722 < 128
+
   const levels = [
     bg,
     mix(bg, faint, 0.5),
-    token("--v2-icon-icon-muted", "#808080"),
-    token("--v2-icon-icon-base", "#dbdbdb"),
+    rgb(LogoColors.base, LogoColors.base),
+    token("--v2-text-text-base", "#3b3b3b"),
     faint,
+    rgb(LogoColors.diagonal, LogoColors.diagonal),
+    rgb(LogoColors.shadow, LogoColors.shadow),
+    rgb(LogoColors.letter, LogoColors.letter),
   ]
 
-  const brand = token("--v2-orange-500", "#ffa478")
-  const dark = bg[0] * 0.2126 + bg[1] * 0.7152 + bg[2] * 0.0722 < 128
+  const brand = [18, 170, 179]
   const black = [0, 0, 0]
 
   const shades = (fn: (t: number) => readonly number[]) =>

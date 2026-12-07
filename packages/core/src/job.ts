@@ -16,6 +16,7 @@ import {
   Scope,
   SynchronizedRef,
 } from "effect"
+import { WorkActivity } from "./work-activity.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Event } from "@opencode/schema/job"
 import type { Info as JobInfo } from "@opencode/schema/job"
@@ -252,6 +253,7 @@ function decrementSession(input: Map<SessionSchema.ID, number>, sessionID: Sessi
  * backgrounded work until its completion notification is admitted.
  */
 export const make = Effect.gen(function* () {
+  const activity = yield* WorkActivity.Current
   const db = (yield* Database.Service).db
   const state: State = {
     jobs: yield* SynchronizedRef.make(new Map()),
@@ -431,6 +433,7 @@ export const make = Effect.gen(function* () {
             Effect.exit,
             Effect.flatMap((exit) => settle(input.id, result.job, exit)),
             Effect.asVoid,
+            activity.track,
             Effect.forkIn(result.job.scope, { startImmediately: true }),
           )
         return result.info

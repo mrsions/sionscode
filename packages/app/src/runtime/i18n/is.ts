@@ -600,8 +600,7 @@ export const dict = {
   "settings.general.section.general": "Almennt",
   "command.project.copyID": "Afrita auðkenni verkefnis",
   "command.session.copyID": "Afrita auðkenni setu",
-  "server.row.incompatible":
-    "Þessi netþjónn keyrir OpenCode {{version}}, sem er ekki samhæft þessu forriti. Uppfærðu hann í OpenCode V2 til að halda áfram.",
+  "server.row.incompatible": "Þessi útgáfa netþjónsins er ekki studd. Uppfærðu sionscode á þjóninum.",
   "toast.session.copyID.failed.title": "Ekki tókst að afrita auðkenni setu",
   "toast.session.copyID.failed.description": "Villa kom upp við að afrita auðkenni setu",
   "toast.project.copyID.failed.title": "Ekki tókst að afrita auðkenni verkefnis",
@@ -610,8 +609,7 @@ export const dict = {
   "error.page.description.status": "Netþjónninn skilaði HTTP {{status}} svari.",
   "error.page.action.reload": "Endurhlaða",
   "session.error.incompatible": "Þessi útgáfa netþjónsins er ekki studd",
-  "session.error.incompatible.description":
-    "{{server}} keyrir OpenCode {{version}}, sem er ekki samhæft þessu forriti. Uppfærðu netþjóninn í OpenCode V2 til að halda áfram.",
+  "session.error.incompatible.description": "{{server}}: Uppfærðu sionscode á þjóninum.",
   "session.background.moveInline": "Ýttu á {{keybind}} til að færa verk sem er í gangi í bakgrunn",
   "dialog.server.menu.hide": "Fela á verkefnalista",
   "dialog.server.menu.show": "Sýna á verkefnalista",
@@ -1046,7 +1044,7 @@ export const dict = {
     "Límdu allan pörunartengilinn úr opencode pair, eða úr Stillingar → Pörun á tölvu netþjónsins.",
   "server.connect.password.prompt": "Enginn pörunartengill?",
   "server.connect.password.use": "Nota lykilorð",
-  "server.connect.password.hint": "Keyrðu sions service get password á tölvu netþjónsins til að sjá það.",
+  "server.connect.password.hint": "Keyrðu scode service get password á tölvu netþjónsins til að sjá það.",
   "server.connect.link.prompt": "Ertu með pörunartengil?",
   "server.connect.link.use": "Nota pörunartengil",
   "server.connect.pair.link": "Keyrðu þessa skipun á tölvu netþjónsins til að fá pörunartengil og QR-kóða.",

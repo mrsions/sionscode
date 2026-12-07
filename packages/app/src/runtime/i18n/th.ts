@@ -668,8 +668,7 @@ export const dict = {
   "desktop.cli.failed.message": "ติดตั้ง CLI ไม่สำเร็จ: {{error}}",
   "command.project.copyID": "คัดลอก ID โปรเจกต์",
   "command.session.copyID": "คัดลอก ID เซสชัน",
-  "server.row.incompatible":
-    "เซิร์ฟเวอร์นี้กำลังใช้งาน OpenCode {{version}} ซึ่งไม่เข้ากันกับแอปนี้ โปรดอัปเกรดเป็น OpenCode V2 เพื่อดำเนินการต่อ",
+  "server.row.incompatible": "ไม่รองรับเซิร์ฟเวอร์เวอร์ชันนี้ โปรดอัปเดต sionscode บนเซิร์ฟเวอร์",
   "toast.session.copyID.failed.title": "คัดลอก ID เซสชันไม่สำเร็จ",
   "toast.session.copyID.failed.description": "เกิดข้อผิดพลาดขณะคัดลอก ID เซสชัน",
   "toast.project.copyID.failed.title": "คัดลอก ID โปรเจกต์ไม่สำเร็จ",
@@ -678,8 +677,7 @@ export const dict = {
   "error.page.description.status": "เซิร์ฟเวอร์ตอบกลับด้วย HTTP {{status}}",
   "error.page.action.reload": "โหลดใหม่",
   "session.error.incompatible": "ไม่รองรับเซิร์ฟเวอร์เวอร์ชันนี้",
-  "session.error.incompatible.description":
-    "{{server}} กำลังใช้งาน OpenCode {{version}} ซึ่งไม่เข้ากันกับแอปนี้ โปรดอัปเกรดเซิร์ฟเวอร์เป็น OpenCode V2 เพื่อดำเนินการต่อ",
+  "session.error.incompatible.description": "{{server}}: โปรดอัปเดต sionscode บนเซิร์ฟเวอร์",
   "session.background.moveInline": "กด {{keybind}} เพื่อย้ายงานที่กำลังทำงานไปยังเบื้องหลัง",
   "dialog.server.menu.hide": "ซ่อนจากรายการโปรเจกต์",
   "dialog.server.menu.show": "แสดงในรายการโปรเจกต์",
@@ -1103,7 +1101,7 @@ export const dict = {
     "วางลิงก์จับคู่แบบเต็มจาก opencode pair หรือจาก การตั้งค่า → การจับคู่ บนคอมพิวเตอร์ของเซิร์ฟเวอร์",
   "server.connect.password.prompt": "ไม่มีลิงก์จับคู่ใช่ไหม?",
   "server.connect.password.use": "ใช้รหัสผ่าน",
-  "server.connect.password.hint": "หากต้องการดู ให้รัน sions service get password บนคอมพิวเตอร์ของเซิร์ฟเวอร์",
+  "server.connect.password.hint": "หากต้องการดู ให้รัน scode service get password บนคอมพิวเตอร์ของเซิร์ฟเวอร์",
   "server.connect.link.prompt": "มีลิงก์จับคู่ใช่ไหม?",
   "server.connect.link.use": "ใช้ลิงก์จับคู่",
   "server.connect.pair.link": "รันคำสั่งนี้บนคอมพิวเตอร์ของเซิร์ฟเวอร์เพื่อรับลิงก์จับคู่และรหัส QR",

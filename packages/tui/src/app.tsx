@@ -665,14 +665,14 @@ function App() {
     if (!terminalTitleEnabled()) return
 
     if (route.data.type === "home") {
-      setTerminalTitle(renderer, "sions")
+      setTerminalTitle(renderer, "scode")
       return
     }
 
     if (route.data.type === "session") {
       const title = session?.title
       if (!title || isFallbackTitle(title)) {
-        setTerminalTitle(renderer, "sions")
+        setTerminalTitle(renderer, "scode")
         return
       }
 
@@ -1087,7 +1087,7 @@ function App() {
         ? [
             {
               name: "opencode.update",
-              title: "Update sions",
+              title: "Update scode",
               slash: { name: "update" },
               run: () => updater.open?.("manual"),
               category: "System",

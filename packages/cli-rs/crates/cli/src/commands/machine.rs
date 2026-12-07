@@ -358,13 +358,13 @@ fn details(status: &MachineStatus) -> Option<String> {
                 reason.worker,
                 reason.server,
                 if reason.worker < reason.server {
-                    "update opencode-worker on that machine"
+                    "update sionscode-worker on that machine"
                 } else {
-                    "update OpenCode on this server"
+                    "update sionscode on this server"
                 }
             )),
             MachineRefusal::ProtocolError(_) => Some(
-                "worker sent a first message this server can't read; update opencode-worker on that machine".into(),
+                "worker sent a first message this server can't read; update sionscode-worker on that machine".into(),
             ),
             MachineRefusal::Unknown(_) => None,
         },
@@ -606,9 +606,9 @@ mod tests {
                 "gpu     online        linux/x64",
                 "laptop  offline",
                 "worker  unpaired",
-                "pro     incompatible  worker speaks protocol 2, this server needs 3; update opencode-worker on that machine",
-                "newer   incompatible  worker speaks protocol 4, this server needs 3; update OpenCode on this server",
-                "bad     incompatible  worker sent a first message this server can't read; update opencode-worker on that machine",
+                "pro     incompatible  worker speaks protocol 2, this server needs 3; update sionscode-worker on that machine",
+                "newer   incompatible  worker speaks protocol 4, this server needs 3; update sionscode on this server",
+                "bad     incompatible  worker sent a first message this server can't read; update sionscode-worker on that machine",
             ]
             .join("\n")
         );

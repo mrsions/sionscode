@@ -1,4 +1,5 @@
 import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
+import { NativePaths } from "@opencode/core/native-paths"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import {
@@ -50,8 +51,14 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
     const push = yield* makePush
+    const openNativePath = yield* NativePaths.make
 
     return handlers
+      .handle("nativePaths.open", (ctx) =>
+        openNativePath(ctx.payload).pipe(
+          Effect.mapError((cause) => new ServiceUnavailableError({ service: "native-paths", message: cause.message })),
+        ),
+      )
       .handleRaw("media.get", (ctx) => mediaGet(ctx.params.hash, ctx.request))
       .handle("blob.list", (ctx) => blob.list(ctx.query))
       .handleRaw("blob.create", (ctx) => blob.create(ctx.query, ctx.request))

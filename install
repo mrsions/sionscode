@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-APP=sions
+APP=scode
+PACKAGE=sions
 REGISTRY=https://registry.npmjs.org
 
 MUTED='\033[0;2m'
@@ -10,7 +11,7 @@ NC='\033[0m' # No Color
 
 usage() {
     cat <<EOF
-sions installer
+sionscode installer
 
 Usage: install [options]
 
@@ -23,7 +24,7 @@ Options:
 Examples:
     curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
     curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash -s -- --version 0.1.10
-    ./install --binary /path/to/sions
+    ./install --binary /path/to/scode
 EOF
 }
 
@@ -175,7 +176,7 @@ else
     fi
 
     if [ -z "$requested_version" ]; then
-        metadata=$(curl -fsSL "$REGISTRY/$APP/latest")
+        metadata=$(curl -fsSL "$REGISTRY/$PACKAGE/latest")
         specific_version=$(printf '%s' "$metadata" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
         if [ -z "$specific_version" ]; then
             echo -e "${RED}Failed to fetch version information${NC}"
@@ -185,11 +186,11 @@ else
         specific_version=${requested_version#v}
     fi
     if [[ ! "$specific_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-        echo -e "${RED}Invalid sions version: $specific_version${NC}"
+        echo -e "${RED}Invalid scode version: $specific_version${NC}"
         exit 1
     fi
 
-    package_name="$APP-$target"
+    package_name="$PACKAGE-$target"
     http_status=$(curl -s -o /dev/null -w "%{http_code}" "$REGISTRY/$package_name/$specific_version" || true)
     if [ "$http_status" = "404" ]; then
         echo -e "${RED}Error: Version ${specific_version} is not available for $target${NC}"
@@ -347,6 +348,8 @@ download_and_install() {
     if [ "$os" = "windows" ]; then
         installed_binary="$APP.exe"
     fi
+    # Releases before the command rename packaged the binary as sions[.exe].
+    if [ ! -f "$tmp_dir/package/bin/$binary_name" ]; then binary_name="${binary_name/#$APP/$PACKAGE}"; fi
     mv "$tmp_dir/package/bin/$binary_name" "$INSTALL_DIR/$installed_binary"
     chmod 755 "$INSTALL_DIR/$installed_binary"
     cleanup_download
@@ -369,6 +372,15 @@ else
     download_and_install
 fi
 
+# Git Bash may copy symlinks on Windows. A hard link keeps both names on the installed image.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        if ! [[ "$INSTALL_DIR/$APP.exe" -ef "$INSTALL_DIR/sions.exe" ]]; then
+            ln -f "$INSTALL_DIR/$APP.exe" "$INSTALL_DIR/sions.exe"
+        fi
+        ;;
+    *) ln -sfn "$APP" "$INSTALL_DIR/sions" ;;
+esac
 
 path_added=false
 add_to_path() {
@@ -468,7 +480,7 @@ if [ -n "${GITHUB_ACTIONS-}" ] && [ "${GITHUB_ACTIONS}" == "true" ]; then
     print_message info "Added $INSTALL_DIR to \$GITHUB_PATH"
 fi
 
-echo -e "\n${MUTED}To start sions:${NC}\n"
+echo -e "\n${MUTED}To start scode:${NC}\n"
 if [[ $path_added == "true" ]]; then
     echo -e "exec \$SHELL   ${MUTED}# Reload PATH (or open a new terminal)${NC}"
 fi

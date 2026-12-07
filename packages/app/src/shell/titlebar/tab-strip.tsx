@@ -20,6 +20,7 @@ import { Accessibility, AutoScroller, Feedback, PointerActivationConstraints } f
 import { RestrictToHorizontalAxis, RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { arrayMove } from "@/runtime/array-move"
+import { createSessionActivityLabel } from "@/shell/time"
 import { tabHref, tabKey, type SessionTab, type Tab } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
 import { DraftTabItem, TabNavItem, type TabCloseActions } from "@/shell/titlebar/tab-nav"
@@ -82,6 +83,7 @@ function SessionTabSlot(
     group?: string
     footer?: JSX.Element
     label?: string
+    activity?: string
     hideAvatar?: boolean
     active: boolean
     orientation: "horizontal" | "vertical"
@@ -96,6 +98,7 @@ function SessionTabSlot(
     muted?: boolean
     menuItems?: () => JSX.Element
     customDrag?: boolean
+    reorderDisabled?: boolean
     dragSource?: boolean
     offsetY?: number
     laneShift?: "in" | "out"
@@ -122,7 +125,7 @@ function SessionTabSlot(
       return props.group
     },
     get disabled() {
-      return !!props.customDrag
+      return !!props.customDrag || !!props.reorderDisabled
     },
   })
 
@@ -163,6 +166,7 @@ function SessionTabSlot(
         loading={props.loading}
         shortcut={props.shortcut}
         label={props.label}
+        activity={props.activity}
         hideAvatar={props.hideAvatar}
         fallbackTitle={props.fallbackTitle}
         fallbackDirectory={props.fallbackDirectory}
@@ -191,6 +195,7 @@ function SessionTabEntry(
     group?: string
     footer?: JSX.Element
     label?: string
+    activity?: string
     hideAvatar?: boolean
     active: boolean
     highlightActive?: boolean
@@ -202,6 +207,7 @@ function SessionTabEntry(
     muted?: boolean
     menuItems?: () => JSX.Element
     customDrag?: boolean
+    reorderDisabled?: boolean
     dragSource?: boolean
     offsetY?: number
     laneShift?: "in" | "out"
@@ -269,6 +275,7 @@ function SessionTabEntry(
         group={props.group}
         footer={props.footer}
         label={props.label}
+        activity={props.activity}
         hideAvatar={props.hideAvatar}
         active={props.active && props.highlightActive !== false}
         orientation={props.orientation}
@@ -290,6 +297,7 @@ function SessionTabEntry(
         muted={props.muted}
         menuItems={props.menuItems}
         customDrag={props.customDrag}
+        reorderDisabled={props.reorderDisabled}
         dragSource={props.dragSource}
         offsetY={props.offsetY}
         laneShift={props.laneShift}
@@ -564,6 +572,7 @@ function DraftTabSlot(
     title: string
     shortcut?: number
     customDrag?: boolean
+    reorderDisabled?: boolean
     dragSource?: boolean
     offsetY?: number
     laneShift?: "in" | "out"
@@ -589,7 +598,7 @@ function DraftTabSlot(
       return props.group
     },
     get disabled() {
-      return !!props.customDrag
+      return !!props.customDrag || !!props.reorderDisabled
     },
   })
 
@@ -703,12 +712,13 @@ export function TitlebarTabStrip(props: {
   onNavigate: (tab: Tab, el?: HTMLDivElement) => void
   onClose: (tab: Tab) => void
   onCloseTabs: (tabs: Tab[], keep: Tab) => void
-  onReorder: (keys: string[]) => void
+  onReorder?: (keys: string[]) => void
 }) {
   const global = useGlobal()
   const language = useLanguage()
   const appTabs = useTabs()
   const vertical = () => props.orientation === "vertical"
+  const activityLabel = createSessionActivityLabel(language.t, language.intl, vertical)
   const sections = () => props.sections
   const customDrag = () => (vertical() ? props.customVerticalDrag : undefined)
 
@@ -970,6 +980,12 @@ export function TitlebarTabStrip(props: {
     const label = () => (vertical() ? props.tabLabel?.(tab) : undefined)
 
     if (tab.type === "session") {
+      const activity = () => {
+        const time = vertical() && views().get(id)?.session?.time
+
+        return time ? activityLabel(time) : undefined
+      }
+
       return (
         <SessionTabEntry
           tab={tab}
@@ -978,6 +994,7 @@ export function TitlebarTabStrip(props: {
           group={group}
           footer={footer()}
           label={label()}
+          activity={activity()}
           hideAvatar={section?.hideAvatars}
           active={props.currentTab === tab}
           highlightActive={props.highlightActive}
@@ -989,6 +1006,7 @@ export function TitlebarTabStrip(props: {
           muted={vertical() ? props.tabMuted?.(tab) : undefined}
           menuItems={vertical() && props.tabMenu ? () => props.tabMenu?.(tab) : undefined}
           customDrag={!!customDrag()}
+          reorderDisabled={!props.onReorder}
           dragSource={customDrag()?.isDraggingTab(id)}
           offsetY={customDrag()?.tabTransformY(id)}
           laneShift={customDrag()?.tabLaneShift(id)}
@@ -1019,6 +1037,7 @@ export function TitlebarTabStrip(props: {
         title={language.t("session.tab.session")}
         shortcut={shortcut(visibleIndex())}
         customDrag={!!customDrag()}
+        reorderDisabled={!props.onReorder}
         dragSource={customDrag()?.isDraggingTab(id)}
         offsetY={customDrag()?.tabTransformY(id)}
         laneShift={customDrag()?.tabLaneShift(id)}
@@ -1195,7 +1214,7 @@ export function TitlebarTabStrip(props: {
               const current = visibleTabIds()
               const source = event.operation.source
 
-              if (event.canceled || !isSortable(source)) return
+              if (!props.onReorder || event.canceled || !isSortable(source)) return
 
               const { initialIndex, index } = source
 

@@ -607,8 +607,7 @@ export const dict = {
   "desktop.cli.failed.message": "មិនអាចដំឡើង CLI បានទេ៖ {{error}}",
   "command.project.copyID": "ចម្លង ID គម្រោង",
   "command.session.copyID": "ចម្លង ID សម័យ",
-  "server.row.incompatible":
-    "ម៉ាស៊ីនមេនេះកំពុងដំណើរការ OpenCode {{version}} ដែលមិនត្រូវគ្នាជាមួយកម្មវិធីនេះទេ។ ដំឡើងកំណែទៅ OpenCode V2 ដើម្បីបន្ត។",
+  "server.row.incompatible": "កំណែម៉ាស៊ីនមេនេះមិនត្រូវបានគាំទ្រទេ៖ សូមធ្វើបច្ចុប្បន្នភាព sionscode នៅលើម៉ាស៊ីនមេ។",
   "toast.session.copyID.failed.title": "មិនអាចចម្លង ID សម័យបានទេ",
   "toast.session.copyID.failed.description": "មានកំហុសកើតឡើង ខណៈពេលចម្លង ID សម័យ",
   "toast.project.copyID.failed.title": "មិនអាចចម្លង ID គម្រោងបានទេ",
@@ -617,8 +616,7 @@ export const dict = {
   "error.page.description.status": "ម៉ាស៊ីនមេបានឆ្លើយតប HTTP {{status}}។",
   "error.page.action.reload": "ផ្ទុកឡើងវិញ",
   "session.error.incompatible": "កំណែម៉ាស៊ីនមេនេះមិនត្រូវបានគាំទ្រទេ",
-  "session.error.incompatible.description":
-    "{{server}} កំពុងដំណើរការ OpenCode {{version}} ដែលមិនត្រូវគ្នាជាមួយកម្មវិធីនេះទេ។ ដំឡើងកំណែម៉ាស៊ីនមេទៅ OpenCode V2 ដើម្បីបន្ត។",
+  "session.error.incompatible.description": "{{server}}: សូមធ្វើបច្ចុប្បន្នភាព sionscode នៅលើម៉ាស៊ីនមេ។",
   "session.background.moveInline": "ចុច {{keybind}} ដើម្បីផ្លាស់ទីការងារដែលកំពុងដំណើរការទៅផ្ទៃខាងក្រោយ",
   "dialog.server.menu.hide": "លាក់ពីបញ្ជីគម្រោង",
   "dialog.server.menu.show": "បង្ហាញក្នុងបញ្ជីគម្រោង",
@@ -1054,7 +1052,7 @@ export const dict = {
     "បិទភ្ជាប់តំណផ្គូផ្គងពេញលេញពី opencode pair ឬពី ការកំណត់ → ការផ្គូផ្គង នៅលើកុំព្យូទ័ររបស់ម៉ាស៊ីនមេ។",
   "server.connect.password.prompt": "គ្មានតំណផ្គូផ្គង?",
   "server.connect.password.use": "ប្រើពាក្យសម្ងាត់",
-  "server.connect.password.hint": "ដើម្បីមើលវា សូមដំណើរការ sions service get password នៅលើកុំព្យូទ័ររបស់ម៉ាស៊ីនមេ។",
+  "server.connect.password.hint": "ដើម្បីមើលវា សូមដំណើរការ scode service get password នៅលើកុំព្យូទ័ររបស់ម៉ាស៊ីនមេ។",
   "server.connect.link.prompt": "មានតំណផ្គូផ្គង?",
   "server.connect.link.use": "ប្រើតំណផ្គូផ្គង",
   "server.connect.pair.link": "ដំណើរការពាក្យបញ្ជានេះនៅលើកុំព្យូទ័ររបស់ម៉ាស៊ីនមេ ដើម្បីទទួលបានតំណផ្គូផ្គង និងកូដ QR។",

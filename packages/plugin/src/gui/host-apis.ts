@@ -31,6 +31,23 @@ export interface ServerRef {
   readonly compatible: boolean
   /** The event connection to this server is up. */
   readonly connected: boolean
+  /** Native opening on this device, when the host supports it. Reads current local-server and mount settings. */
+  readonly nativePaths?: {
+    /** Whether an absolute server path is local or mapped on this device.
+     * @param path - Absolute path on this server.
+     */
+    available(path: string): boolean
+    /** Opens the resolved local path; rejects when unmapped, disconnected or missing.
+     * @param path - Absolute path on this server.
+     * @param options - Reveal in the file manager or choose an app (desktop only).
+     */
+    open(path: string, options?: {
+      /** Show the containing folder for a file. */
+      reveal?: boolean
+      /** Application name understood by the desktop host. Web hosts use the default application. */
+      app?: string
+    }): Promise<void>
+  }
 }
 
 /** A session owned by an open shell tab, mounted or not. */

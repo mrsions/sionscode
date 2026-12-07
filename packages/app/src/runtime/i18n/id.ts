@@ -676,8 +676,7 @@ export const dict = {
   "desktop.cli.failed.message": "Gagal menginstal CLI: {{error}}",
   "command.project.copyID": "Salin ID Proyek",
   "command.session.copyID": "Salin ID Sesi",
-  "server.row.incompatible":
-    "Server ini menjalankan OpenCode {{version}}, yang tidak kompatibel dengan aplikasi ini. Tingkatkan ke OpenCode V2 untuk melanjutkan.",
+  "server.row.incompatible": "Versi server ini tidak didukung. Perbarui sionscode di server.",
   "toast.session.copyID.failed.title": "Gagal menyalin ID sesi",
   "toast.session.copyID.failed.description": "Terjadi kesalahan saat menyalin ID sesi",
   "toast.project.copyID.failed.title": "Gagal menyalin ID proyek",
@@ -686,8 +685,7 @@ export const dict = {
   "error.page.description.status": "Server mengembalikan respons HTTP {{status}}.",
   "error.page.action.reload": "Muat ulang",
   "session.error.incompatible": "Versi server ini tidak didukung",
-  "session.error.incompatible.description":
-    "{{server}} menjalankan OpenCode {{version}}, yang tidak kompatibel dengan aplikasi ini. Tingkatkan server ke OpenCode V2 untuk melanjutkan.",
+  "session.error.incompatible.description": "{{server}}: Perbarui sionscode di server.",
   "session.background.moveInline": "Tekan {{keybind}} untuk memindahkan pekerjaan yang berjalan ke latar belakang",
   "dialog.server.menu.hide": "Sembunyikan dari daftar proyek",
   "dialog.server.menu.show": "Tampilkan dalam daftar proyek",
@@ -1128,7 +1126,7 @@ export const dict = {
     "Tempel tautan pemasangan lengkap dari opencode pair, atau dari Pengaturan → Pemasangan di komputer server.",
   "server.connect.password.prompt": "Tidak punya tautan pemasangan?",
   "server.connect.password.use": "Gunakan kata sandi",
-  "server.connect.password.hint": "Untuk melihatnya, jalankan sions service get password di komputer server.",
+  "server.connect.password.hint": "Untuk melihatnya, jalankan scode service get password di komputer server.",
   "server.connect.link.prompt": "Punya tautan pemasangan?",
   "server.connect.link.use": "Gunakan tautan pemasangan",
   "server.connect.pair.link":

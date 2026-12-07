@@ -69,7 +69,7 @@ function SessionCardLab(props: {
             title={props.title}
             status={state.status}
             selected={state.selected}
-            archived={state.archived}
+            archiveAction={state.archived ? "unarchive" : "archive"}
             server={props.remote ? "Build server · build.example.internal" : undefined}
             branch={props.branch || undefined}
             worktree={props.worktree}

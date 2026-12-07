@@ -1,7 +1,7 @@
 ## Priorities
 
 - Prioritise, in this order: stability, simplicity, performance.
-- Before changing session or timeline code, benchmark it against `origin/dev` with strobe (`packages/app/perf/README.md`): `strobe bench packages/app/perf/<area>.bench.ts --base origin/dev --head .`.
+- During session or timeline development, run focused functional checks. Before deploying those changes, run the relevant strobe benchmark once against the previous deployment, from a separate worktree: the benchmark rebuilds `packages/app/dist`, which the live service serves. See `packages/app/perf/README.md`.
 
 ## Debugging
 

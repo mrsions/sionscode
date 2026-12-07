@@ -168,7 +168,6 @@ function HomeLab(props: HomeArgs) {
       lookup: async (id) => records().find((record) => record.session.id === id),
       create: home.project.openNewSession,
       open: (session) => setActivity(`Opened ${session.title}`),
-      archive: async () => {},
       rename: async (_, session, title) => {
         setState("sessions", (item) => item.id === session.id, "title", title)
 

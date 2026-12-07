@@ -8,6 +8,8 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "SIONS_PROFILE=1 bun run --cwd packages/cli src/index.ts",
+    "setup-dev": "bun script/setup-dev.ts",
+    "rebuild": "bun run --cwd packages/app build && bun script/restart-service.ts",
     "dev:live": "bun packages/cli/dev/live.ts dev",
     "dev:vite": "SIONS_PROFILE=1 bun run --cwd packages/cli --conditions=browser dev/vite.ts",
     "dev:vite:live": "bun packages/cli/dev/live.ts dev:vite",

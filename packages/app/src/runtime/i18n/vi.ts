@@ -617,8 +617,7 @@ export const dict = {
   "desktop.cli.failed.message": "Không thể cài đặt CLI: {{error}}",
   "command.project.copyID": "Sao chép ID dự án",
   "command.session.copyID": "Sao chép ID phiên",
-  "server.row.incompatible":
-    "Máy chủ này đang chạy OpenCode {{version}}, không tương thích với ứng dụng này. Hãy nâng cấp lên OpenCode V2 để tiếp tục.",
+  "server.row.incompatible": "Phiên bản máy chủ này không được hỗ trợ. Cập nhật sionscode trên máy chủ.",
   "toast.session.copyID.failed.title": "Không thể sao chép ID phiên",
   "toast.session.copyID.failed.description": "Đã xảy ra lỗi khi sao chép ID phiên",
   "toast.project.copyID.failed.title": "Không thể sao chép ID dự án",
@@ -627,8 +626,7 @@ export const dict = {
   "error.page.description.status": "Máy chủ trả về phản hồi HTTP {{status}}.",
   "error.page.action.reload": "Tải lại",
   "session.error.incompatible": "Phiên bản máy chủ này không được hỗ trợ",
-  "session.error.incompatible.description":
-    "{{server}} đang chạy OpenCode {{version}}, không tương thích với ứng dụng này. Hãy nâng cấp máy chủ lên OpenCode V2 để tiếp tục.",
+  "session.error.incompatible.description": "{{server}}: Cập nhật sionscode trên máy chủ.",
   "session.background.moveInline": "Nhấn {{keybind}} để chuyển tác vụ đang chạy sang nền",
   "dialog.server.menu.hide": "Ẩn khỏi danh sách dự án",
   "dialog.server.menu.show": "Hiển thị trong danh sách dự án",
@@ -1069,7 +1067,7 @@ export const dict = {
     "Dán toàn bộ liên kết ghép cặp từ opencode pair, hoặc từ Cài đặt → Ghép cặp trên máy tính chạy máy chủ.",
   "server.connect.password.prompt": "Không có liên kết ghép cặp?",
   "server.connect.password.use": "Dùng mật khẩu",
-  "server.connect.password.hint": "Để xem mật khẩu, hãy chạy sions service get password trên máy tính chạy máy chủ.",
+  "server.connect.password.hint": "Để xem mật khẩu, hãy chạy scode service get password trên máy tính chạy máy chủ.",
   "server.connect.link.prompt": "Có liên kết ghép cặp?",
   "server.connect.link.use": "Dùng liên kết ghép cặp",
   "server.connect.pair.link": "Chạy lệnh này trên máy tính chạy máy chủ để nhận liên kết ghép cặp và mã QR.",

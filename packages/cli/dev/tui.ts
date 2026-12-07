@@ -118,6 +118,7 @@ export const run: Run = Effect.fn("Tui.vite")(function* (input: Parameters<Run>[
                 "@opentui/core/testing",
                 "effect",
                 "@opencode/cli/vite-host",
+                "@opencode/plugin/runtime",
                 "@opencode/client",
                 "@opencode/client/effect/service",
                 "@opencode/client/promise",

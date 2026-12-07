@@ -28,6 +28,7 @@ import { useComposerState } from "@/composer/persistence"
 import type { ComposerStateValue } from "@/composer/state"
 import { useLocal } from "@/providers/models/selection"
 import { useServer } from "@/runtime/server/current"
+import { useNativePaths } from "@/runtime/platform/native-paths"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
 import { sessionInWorkspace, sessionProject, type SessionModel } from "@/session/model"
@@ -62,6 +63,7 @@ export type ScreenPrompt = {
 }
 
 export function createMountedSession(session: SessionModel) {
+  const nativePaths = useNativePaths()
   const file = useFile()
   const comments = useComments()
   const composer = useComposerState()
@@ -77,6 +79,9 @@ export function createMountedSession(session: SessionModel) {
   const [prompt, setPrompt] = createSignal<ScreenPrompt>()
 
   const serverRef: ServerRef = {
+    get nativePaths() {
+      return nativePaths.forServer(server.key)
+    },
     get id() {
       return server.key
     },

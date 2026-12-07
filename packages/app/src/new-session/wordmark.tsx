@@ -1,7 +1,7 @@
-import { Logo, LogoLetters } from "@opencode/ui/logo"
+import { Logo, LogoLayout, LogoLetter, LogoLetters, LogoViewBox } from "@opencode/ui/logo"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { type Accessor, createEffect, For, onCleanup, onMount, Show } from "solid-js"
-import { WORDMARK_COLUMNS } from "./pin-board-machine"
+import { WORDMARK_COLUMNS, WORDMARK_ROWS } from "./pin-board-machine"
 import { PinSound } from "./pin-sound"
 import {
   LODGER_POP,
@@ -17,22 +17,25 @@ import {
 } from "./wordmark-machine"
 import "./wordmark.css"
 
-// Lodger geometry, in the logo's 144×42 viewBox units. The lodger is drawn from its bottom centre.
-const W = WORDMARK_COLUMNS * 3
+// Lodger geometry, in the shared logo's viewBox units. The lodger is drawn from its bottom centre.
+const W = LogoLayout.width
 
 const LAST_LETTER = LogoLetters.length - 1
 
-const H = 42
+const H = LogoLayout.height
 
-const HOLE = { x: 132, y: 15 }
+const HOLE = { x: LogoLetters[LAST_LETTER].cx, y: LogoLetters[LAST_LETTER].y + 11 * LogoLetters[LAST_LETTER].scale }
 
-const REST = { x: 132, y: 21 }
+const REST = { x: HOLE.x, y: HOLE.y + 6 }
 
-const PIN_SLOT = { x: 136.5, y: 10.5 }
+const PIN_SLOT = {
+  x: LogoLetters[LAST_LETTER].x + 27 * LogoLetters[LAST_LETTER].scale,
+  y: LogoLetters[LAST_LETTER].y + 3.5 * LogoLetters[LAST_LETTER].scale,
+}
 
 const GROUND = 36
 
-const HOME = 156
+const HOME = W + 12
 
 const SLIP = 60
 
@@ -126,7 +129,8 @@ export function NewSessionWordmark(props: {
           props.ref(el)
         }}
         data-slot="wordmark-box"
-        class="relative mx-auto aspect-[144/42] w-4/5"
+        class="relative mx-auto w-4/5"
+        style={{ "aspect-ratio": `${W}/${H}` }}
       >
         <Show when={lodger}>
           <WordmarkLodger
@@ -184,21 +188,18 @@ function WordmarkLodger(props: {
   return (
     <div ref={stage} class="absolute">
       <div ref={flat} data-slot="wordmark-flat" class="absolute inset-0">
-        <svg viewBox="0 0 144 42" fill="none" class="block size-full overflow-visible">
+        <svg viewBox={LogoViewBox} fill="none" class="block size-full overflow-visible">
           <For each={LogoLetters}>
             {(item, i) => (
               <g ref={(el) => (letters[i()] = el)}>
-                <g class="opacity-[0.16]">
-                  <path d={item.weak} fill="var(--icon-weak-base)" />
-                  <path d={item.stem} fill={item.fill} />
-                </g>
+                <LogoLetter letter={item} />
                 <Show when={i() === LAST_LETTER}>
                   <rect
                     ref={notch}
-                    x="134.6"
-                    y="8.6"
-                    width="3.8"
-                    height="3.8"
+                    x={PIN_SLOT.x - 0.95}
+                    y={PIN_SLOT.y - 0.95}
+                    width="1.9"
+                    height="1.9"
                     fill="var(--v2-background-bg-base)"
                     style={{ opacity: 0 }}
                   />
@@ -212,14 +213,14 @@ function WordmarkLodger(props: {
       <svg
         ref={svg}
         data-slot="wordmark-lodger"
-        viewBox="0 0 144 42"
+        viewBox={LogoViewBox}
         class="absolute inset-0 size-full overflow-visible"
       >
         <line ref={neck} stroke="var(--lodger-body)" stroke-linecap="round" style={{ opacity: 0 }} />
         <g ref={pin} style={{ opacity: 0 }}>
-          <polygon points="-1.9,-1.9 1.9,-1.9 3.6,0.5 -0.2,0.5" fill="var(--lodger-side)" />
-          <polygon points="1.9,-1.9 3.6,0.5 3.6,4.3 1.9,1.9" fill="var(--lodger-side)" />
-          <rect x="-1.9" y="-1.9" width="3.8" height="3.8" rx="0.45" fill="var(--lodger-eye)" />
+          <polygon points="-0.95,-0.95 0.95,-0.95 1.8,0.25 -0.1,0.25" fill="var(--lodger-side)" />
+          <polygon points="0.95,-0.95 1.8,0.25 1.8,2.15 0.95,0.95" fill="var(--lodger-side)" />
+          <rect x="-0.95" y="-0.95" width="1.9" height="1.9" rx="0.225" fill="var(--lodger-eye)" />
         </g>
         <g ref={critter}>
           <rect
@@ -363,20 +364,20 @@ function mountLodger(
 
     if (!l.width) return
     const s = parts.box.closest('[data-component="new-session"]')?.getBoundingClientRect()
-    const pitch = Math.max(3, Math.round(l.width / WORDMARK_COLUMNS))
+    const pitch = Math.max(1, Math.round(l.width / WORDMARK_COLUMNS))
 
     const x = s
       ? Math.round(l.left - s.left + (l.width - pitch * WORDMARK_COLUMNS) / 2) - (l.left - s.left)
       : (l.width - pitch * WORDMARK_COLUMNS) / 2
 
     const y = s
-      ? Math.round(l.top - s.top + (l.height - pitch * 14) / 2) - (l.top - s.top)
-      : (l.height - pitch * 14) / 2
+      ? Math.round(l.top - s.top + (l.height - pitch * WORDMARK_ROWS) / 2) - (l.top - s.top)
+      : (l.height - pitch * WORDMARK_ROWS) / 2
 
     parts.stage.style.left = `${x}px`
     parts.stage.style.top = `${y}px`
     parts.stage.style.width = `${pitch * WORDMARK_COLUMNS}px`
-    parts.stage.style.height = `${pitch * 14}px`
+    parts.stage.style.height = `${pitch * WORDMARK_ROWS}px`
     measure()
   }
 
@@ -389,7 +390,7 @@ function mountLodger(
     }
 
     parts.grip.style.display = ""
-    const box = where === "hidden" ? { x: 123, y: 8, w: 18, h: 14 } : { x: W, y: 18, w: 24, h: 24 }
+    const box = where === "hidden" ? { x: HOLE.x - 9, y: HOLE.y - 7, w: 18, h: 14 } : { x: W, y: 18, w: 24, h: 24 }
     parts.grip.style.left = `${(box.x / W) * 100}%`
     parts.grip.style.top = `${(box.y / H) * 100}%`
     parts.grip.style.width = `${(box.w / W) * 100}%`

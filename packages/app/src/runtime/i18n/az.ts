@@ -614,8 +614,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI quraşdırmaq mümkün olmadı: {{error}}",
   "command.project.copyID": "Layihə ID-sini kopyala",
   "command.session.copyID": "Sessiya ID-sini kopyala",
-  "server.row.incompatible":
-    "Bu server bu tətbiqlə uyğun olmayan OpenCode {{version}} versiyasını işlədir. Davam etmək üçün onu OpenCode V2-yə yeniləyin.",
+  "server.row.incompatible": "Bu server versiyası dəstəklənmir. Serverdə sionscode proqramını yeniləyin.",
   "toast.session.copyID.failed.title": "Sessiya ID-sini kopyalamaq mümkün olmadı",
   "toast.session.copyID.failed.description": "Sessiya ID-si kopyalanarkən xəta baş verdi",
   "toast.project.copyID.failed.title": "Layihə ID-sini kopyalamaq mümkün olmadı",
@@ -624,8 +623,7 @@ export const dict = {
   "error.page.description.status": "Server HTTP {{status}} cavabı qaytardı.",
   "error.page.action.reload": "Yenidən yüklə",
   "session.error.incompatible": "Bu server versiyası dəstəklənmir",
-  "session.error.incompatible.description":
-    "{{server}} bu tətbiqlə uyğun olmayan OpenCode {{version}} versiyasını işlədir. Davam etmək üçün serveri OpenCode V2-yə yeniləyin.",
+  "session.error.incompatible.description": "{{server}}: Serverdə sionscode proqramını yeniləyin.",
   "session.background.moveInline": "İşləyən işi arxa plana keçirmək üçün {{keybind}} basın",
   "dialog.server.menu.hide": "Layihə siyahısından gizlət",
   "dialog.server.menu.show": "Layihə siyahısında göstər",
@@ -1067,7 +1065,7 @@ export const dict = {
     "opencode pair əmrindən və ya serverin kompüterində Tənzimləmələr → Cütləşdirmə bölməsindən tam cütləşdirmə linkini yapışdırın.",
   "server.connect.password.prompt": "Cütləşdirmə linki yoxdur?",
   "server.connect.password.use": "Şifrədən istifadə et",
-  "server.connect.password.hint": "Onu görmək üçün serverin kompüterində sions service get password əmrini işlədin.",
+  "server.connect.password.hint": "Onu görmək üçün serverin kompüterində scode service get password əmrini işlədin.",
   "server.connect.link.prompt": "Cütləşdirmə linkiniz var?",
   "server.connect.link.use": "Cütləşdirmə linkindən istifadə et",
   "server.connect.pair.link": "Cütləşdirmə linki və QR kod almaq üçün bu əmri serverin kompüterində işlədin.",

@@ -616,8 +616,7 @@ export const dict = {
   "desktop.cli.failed.message": "Αποτυχία εγκατάστασης του CLI: {{error}}",
   "command.project.copyID": "Αντιγραφή ID έργου",
   "command.session.copyID": "Αντιγραφή ID συνεδρίας",
-  "server.row.incompatible":
-    "Αυτός ο διακομιστής εκτελεί το OpenCode {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον σε OpenCode V2 για να συνεχίσετε.",
+  "server.row.incompatible": "Αυτή η έκδοση διακομιστή δεν υποστηρίζεται. Ενημερώστε το sionscode στον διακομιστή.",
   "toast.session.copyID.failed.title": "Αποτυχία αντιγραφής του ID συνεδρίας",
   "toast.session.copyID.failed.description": "Παρουσιάστηκε σφάλμα κατά την αντιγραφή του ID συνεδρίας",
   "toast.project.copyID.failed.title": "Αποτυχία αντιγραφής του ID έργου",
@@ -626,8 +625,7 @@ export const dict = {
   "error.page.description.status": "Ο διακομιστής επέστρεψε απόκριση HTTP {{status}}.",
   "error.page.action.reload": "Επαναφόρτωση",
   "session.error.incompatible": "Αυτή η έκδοση διακομιστή δεν υποστηρίζεται",
-  "session.error.incompatible.description":
-    "Ο διακομιστής {{server}} εκτελεί το OpenCode {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον διακομιστή σε OpenCode V2 για να συνεχίσετε.",
+  "session.error.incompatible.description": "{{server}}: Ενημερώστε το sionscode στον διακομιστή.",
   "session.background.moveInline": "Πατήστε {{keybind}} για να μετακινήσετε την εργασία που εκτελείται στο παρασκήνιο",
   "dialog.server.menu.hide": "Απόκρυψη από τη λίστα έργων",
   "dialog.server.menu.show": "Εμφάνιση στη λίστα έργων",
@@ -1090,7 +1088,7 @@ export const dict = {
   "server.connect.password.prompt": "Δεν έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.password.use": "Χρήση κωδικού πρόσβασης",
   "server.connect.password.hint":
-    "Για να τον δείτε, εκτελέστε sions service get password στον υπολογιστή του διακομιστή.",
+    "Για να τον δείτε, εκτελέστε scode service get password στον υπολογιστή του διακομιστή.",
   "server.connect.link.prompt": "Έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.link.use": "Χρήση συνδέσμου ζευγοποίησης",
   "server.connect.pair.link":

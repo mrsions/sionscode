@@ -106,6 +106,7 @@ describe("settings schema", () => {
         wrapCodeBlocks: false,
         sidebarOrganize: "list",
         mobileTitlebarPosition: "top",
+        archiveDestination: "project-home",
         followUpBehavior: "steer",
         questionSubmitKey: "enter",
       },

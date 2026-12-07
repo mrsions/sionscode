@@ -1,3 +1,4 @@
+import { Option, Predicate, Schema } from "effect"
 import { ServerConnection } from "@/runtime/server/registry"
 
 export const SESSION_TABS_REMOVED_EVENT = "opencode:session-tabs-removed"
@@ -5,6 +6,7 @@ export const SESSION_TABS_REMOVED_EVENT = "opencode:session-tabs-removed"
 export type SessionTabsRemovedDetail = {
   server: ServerConnection.Key
   directory: string
+  archivedProjectDirectory?: string
   sessionIDs: string[]
 }
 
@@ -12,30 +14,25 @@ export function notifySessionTabsRemoved(input: SessionTabsRemovedDetail) {
   window.dispatchEvent(new CustomEvent(SESSION_TABS_REMOVED_EVENT, { detail: input }))
 }
 
+const decodeDetail = Schema.decodeUnknownOption(
+  Schema.Struct({
+    server: ServerConnection.Key,
+    directory: Schema.String,
+    archivedProjectDirectory: Schema.optionalKey(Schema.String),
+    sessionIDs: Schema.Array(Schema.Unknown),
+  }),
+)
+
 export function readSessionTabsRemovedDetail(event: Event): SessionTabsRemovedDetail | undefined {
   if (!(event instanceof CustomEvent)) return undefined
 
-  const detail: unknown = event.detail
+  const detail = decodeDetail(event.detail)
 
-  if (!detail || typeof detail !== "object") return undefined
+  if (Option.isNone(detail)) return undefined
 
-  if (!("directory" in detail)) return undefined
-
-  if (!("sessionIDs" in detail)) return undefined
-
-  if (!("server" in detail) || typeof detail.server !== "string") return undefined
-
-  if (typeof detail.directory !== "string") return undefined
-
-  if (!Array.isArray(detail.sessionIDs)) return undefined
-
-  const sessionIDs = detail.sessionIDs.filter((id): id is string => typeof id === "string")
+  const sessionIDs = detail.value.sessionIDs.filter(Predicate.isString)
 
   if (sessionIDs.length === 0) return undefined
 
-  return {
-    server: ServerConnection.Key.make(detail.server),
-    directory: detail.directory,
-    sessionIDs,
-  }
+  return { ...detail.value, sessionIDs }
 }

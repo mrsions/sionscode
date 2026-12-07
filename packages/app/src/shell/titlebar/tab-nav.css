@@ -206,6 +206,32 @@
   }
 }
 
+/* Keep the time over the link so clicking it opens the session. Reserve the last column for actions. */
+[data-titlebar-tab][data-has-activity] {
+  display: grid;
+  grid-template-columns: calc(16px + var(--tab-link-inset, 0px)) minmax(0, 1fr) fit-content(44%) var(--tab-actions-width, 24px);
+}
+
+[data-titlebar-tab][data-has-activity] > [data-slot="tab-link"] {
+  display: grid;
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+}
+
+[data-titlebar-tab][data-has-activity] > [data-slot="tab-details"] {
+  grid-area: 1 / 3;
+  z-index: 1;
+  margin-inline-end: 0;
+  max-width: none;
+  pointer-events: none;
+}
+
+@media (hover: none) {
+  [data-titlebar-tab][data-status] {
+    --tab-actions-width: 44px;
+  }
+}
+
 /* Each link owns half the gap, without expanding its painted background or close button. */
 [data-slot="vertical-tabs-sidebar"] [data-titlebar-tab] {
   --tab-hit-before: 0px;

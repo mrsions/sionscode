@@ -17,6 +17,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { sessionTabTitle } from "./tab-title"
@@ -82,6 +83,7 @@ export function TabNavItem(
     shortcut?: number
     /** A faint trailing label, such as the tab's server. */
     label?: string
+    activity?: string
     /** Hides the project avatar under a header that already names the project; shortcut hints still show. */
     hideAvatar?: boolean
     /** Marks a session whose notifications are muted. */
@@ -454,6 +456,7 @@ export function TabNavItem(
       data-orientation={props.orientation ?? "horizontal"}
       data-title-overflow={titleOverflowing()}
       data-editing={editing()}
+      data-has-activity={props.activity ? "true" : undefined}
       data-avatar={props.hideAvatar ? "hidden" : undefined}
       class="group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] px-1.5 [container-type:inline-size]"
       classList={{ invisible: props.hidden }}
@@ -586,15 +589,14 @@ export function TabNavItem(
           }}
         />
       </Menu.Context.Trigger>
-      <Show when={props.label}>
-        {(label) => (
-          <span
-            data-slot="tab-label"
-            class="me-7 max-w-[40%] shrink-0 truncate text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-faint"
-          >
-            {label()}
-          </span>
-        )}
+      <Show when={props.activity || props.label}>
+        <span
+          data-slot="tab-details"
+          class="me-7 flex min-w-0 max-w-[40%] items-center gap-1.5 text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-faint"
+        >
+          <Show when={props.label}>{(label) => <span data-slot="tab-label" class="truncate">{label()}</span>}</Show>
+          <Show when={props.activity}>{(activity) => <span class="truncate">{activity()}</span>}</Show>
+        </span>
       </Show>
 
       <div data-slot="tab-close" classList={{ "pointer-events-none": !actions }}>
@@ -692,6 +694,7 @@ export function TabNavItem(
                 {language.t("common.regenerateTitle")}
               </Menu.Item>
               <Show when={props.contextMenuExtra}>{(extra) => extra()()}</Show>
+              <SessionArchiveMenuItem server={props.server} session={props.session} />
               <SessionReadMenuItem server={props.server} session={props.session} />
               <Menu.Separator />
               <SessionCopyMenu server={props.server} session={props.session} />

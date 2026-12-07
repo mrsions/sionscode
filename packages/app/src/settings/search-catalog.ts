@@ -12,7 +12,7 @@ type Entry<Tab> = {
   description?: Label
   section?: Label
   subtab?: "mcps" | "plugins" | "skills" | "lsps"
-  available?: "desktop" | "linux" | "browser" | "mobile" | "classic-questions"
+  available?: "desktop" | "web" | "linux" | "browser" | "mobile" | "classic-questions"
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
@@ -31,6 +31,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "general", label: "settings.general.row.language.title", target: "settings-language" },
   {
     tab: "general",
+    label: "settings.general.row.webAppName.title",
+    target: "settings-web-app-name",
+    keywords: "chrome install pwa manifest",
+    available: "web",
+  },
+  {
+    tab: "general",
     label: "settings.general.row.interfaceMode.title",
     target: "settings-tab-layout",
     keywords: "top side tabs inbox sidebar mode layout vertical horizontal focus pro",
@@ -42,6 +49,14 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-shared-side-panel",
     section: "settings.general.section.general",
     keywords: "right side panel review sidebar persist keep open sessions switch",
+  },
+  {
+    tab: "general",
+    label: "settings.archiveDestination.title",
+    description: "settings.archiveDestination.description",
+    target: "settings-archive-destination",
+    keywords: "archive next session project home 보관 다음 세션 프로젝트 홈",
+    available: "web",
   },
   {
     tab: "general",

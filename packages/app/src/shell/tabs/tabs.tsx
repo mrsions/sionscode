@@ -18,7 +18,7 @@ import {
 import type { NewSessionStartView } from "@/new-session/machine"
 import { useLocation, useNavigate } from "@solidjs/router"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useSettings } from "@/settings/model"
+import { type ArchiveDestination, useSettings } from "@/settings/model"
 import { uuid } from "@opencode/util/uuid"
 import { SessionTabsRemovedDetail } from "@/shell/titlebar/session-events"
 import { sessionHref } from "@/shell/routes/session"
@@ -93,7 +93,7 @@ export function sessionHasOpenTab(tabs: Tab[], server: ServerConnection.Key, ses
 
 export function findSessionTab(tabs: Tab[], server: ServerConnection.Key, sessionID: string) {
   return tabs.find(
-    (tab) =>
+    (tab): tab is SessionTab =>
       tab.type === "session" &&
       tab.server === server &&
       (tab.sessionId === sessionID || tab.routeSessionId === sessionID),
@@ -818,12 +818,13 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           if (removedSessionSuccessor === successor) removedSessionSuccessor = undefined
         }
       },
-      removeSessions: (input: SessionTabsRemovedDetail) => {
+      removeSessions: (input: SessionTabsRemovedDetail, selectArchiveHome?: (destination: ArchiveDestination) => void) => {
         const targetServer = input.server
 
         const current = preview.current()
 
-        if (current?.server === targetServer && input.sessionIDs.includes(current.sessionId)) actions.closePreview()
+        if (!selectArchiveHome && current?.server === targetServer && input.sessionIDs.includes(current.sessionId))
+          actions.closePreview()
         updateClosed((stack) => removeClosedTabs(stack, targetServer, input.sessionIDs))
 
         const removed = store
@@ -839,12 +840,30 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
         void commitPromotion(
           () => ({ type: "abandon", keys: abandon }),
           () => {
+            const route = currentRoute()
+
+            const destination = settings.general.archiveDestination()
+
+            const archivedRoute =
+              selectArchiveHome &&
+              route.type === "session" &&
+              route.server === targetServer &&
+              input.sessionIDs.includes(actions.sessionTab(route.server, route.sessionId)?.sessionId ?? route.sessionId)
+
+            const previewTab = preview.current()
+
+            if (
+              selectArchiveHome &&
+              previewTab?.server === targetServer &&
+              input.sessionIDs.includes(previewTab.sessionId)
+            )
+              preview.clear()
+
             let moved: { next: Tab | undefined } | undefined
 
             setStore(
               produce((tabs) => {
                 const sessionIDs = new Set(input.sessionIDs)
-                const route = currentRoute()
 
                 const currentIndex =
                   route.type === "session" ? tabs.findIndex((tab) => tabMatchesRoute(tab, route)) : -1
@@ -867,22 +886,27 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
                   tabs.splice(i, 1)
                 }
 
-                if (!removedCurrent) return
+                if (archivedRoute ? destination !== "next-session" : !removedCurrent) return
+                const index = Math.max(0, currentIndex)
 
                 moved = {
                   next:
-                    tabs.slice(currentIndex).find((tab) => tab.type === "session" && !isHiddenServerTab(tab)) ??
-                    tabs.slice(0, currentIndex).findLast((tab) => tab.type === "session" && !isHiddenServerTab(tab)),
+                    tabs.slice(index).find((tab) => tab.type === "session" && !isHiddenServerTab(tab)) ??
+                    tabs.slice(0, index).findLast((tab) => tab.type === "session" && !isHiddenServerTab(tab)),
                 }
               }),
             )
 
-            if (moved && !removedSessionSuccessor?.(input)) {
-              if (moved.next) navigateTab(moved.next)
-              else navigate("/")
-            }
-
             if (removed.some((key) => key === recentKey())) setRecentKey(undefined)
+
+            if (!moved && !archivedRoute) return
+
+            if (moved && removedSessionSuccessor?.(input)) return
+
+            if (moved?.next) return navigateTab(moved.next)
+
+            if (archivedRoute) selectArchiveHome(destination)
+            navigate("/")
           },
         )
 

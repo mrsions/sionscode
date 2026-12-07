@@ -129,7 +129,7 @@ describe.concurrent("mini command", () => {
 
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toMatch(/^  mini[ \t]+Start the minimal interactive interface\r?$/m)
-    expect(result.stdout).toMatch(/^  run[ \t]+Run sions with a message\r?$/m)
+    expect(result.stdout).toMatch(/^  run[ \t]+Run scode with a message\r?$/m)
   })
 
   test("exposes run without legacy interactive, attach, or command modes", async () => {
@@ -260,6 +260,6 @@ describe.concurrent("mini command", () => {
     const result = await cli(["mini", "--no-replay", "--server", "http://127.0.0.1:1"])
 
     expect(result.exitCode).toBe(1)
-    expect(result.stderr).toContain("sions mini requires a TTY stdout")
+    expect(result.stderr).toContain("scode mini requires a TTY stdout")
   })
 })

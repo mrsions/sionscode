@@ -6,6 +6,8 @@ import { Effect, FileSystem, Option, Result, Schedule, Schema } from "effect"
 import { randomBytes } from "crypto"
 import path from "path"
 import { selfCommand } from "../util/process"
+import { ServiceBoot } from "./service-boot"
+import { UpdateSchedule } from "./update-schedule"
 import { RemoteTunnel } from "./remote-tunnel"
 
 // The CLI's service configuration file, plus the Service.EnsureOptions binding that
@@ -13,6 +15,9 @@ import { RemoteTunnel } from "./remote-tunnel"
 // registration file (by channel), which version, and how to spawn opencode.
 
 export const Info = Schema.Struct({
+  updateSchedule: Schema.optional(
+    Schema.String.check(Schema.makeFilter((value) => UpdateSchedule.parse(value) !== undefined)),
+  ),
   disabled: Schema.optional(Schema.Boolean),
   // Present when remote access is on. The route is generated, never user-set: the secret subdomain the service is
   // served on.
@@ -37,7 +42,7 @@ export class InvalidError extends Schema.TaggedError<InvalidError>()("ServiceCon
   }
 }
 
-const keys = ["disabled", "remote", "hostname", "port", "password", "cors", "env"] as const
+const keys = ["startOnBoot", "updateSchedule", "disabled", "remote", "hostname", "port", "password", "cors", "env"] as const
 type Key = (typeof keys)[number]
 
 const decodeInfo = Schema.decodeUnknownResult(Schema.fromJsonString(Info))
@@ -232,6 +237,10 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
   const selected = configKey(key)
   if (selected !== "env" && name !== undefined) throw new Error(`Usage: ${CLI_NAME} service get ${selected}`)
   switch (selected) {
+    case "startOnBoot":
+      return String(yield* ServiceBoot.configure(filename(), "get"))
+    case "updateSchedule":
+      return (yield* read()).updateSchedule ?? UpdateSchedule.defaultValue
     case "disabled": {
       return String((yield* read()).disabled ?? false)
     }
@@ -263,6 +272,15 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
   if (selected !== "env" && nestedValue !== undefined)
     throw new Error(`Usage: ${CLI_NAME} service set ${selected} <value>`)
   switch (selected) {
+    case "startOnBoot":
+      if (value !== "true" && value !== "false") throw new Error("startOnBoot must be true or false")
+      yield* ServiceBoot.configure(filename(), value === "true" ? "enable" : "disable")
+      return
+    case "updateSchedule": {
+      if (!UpdateSchedule.parse(value)) throw new Error("Use idle minutes (10m) or a local time window (02:00-05:00)")
+      yield* write({ ...(yield* read()), updateSchedule: value })
+      return
+    }
     case "disabled": {
       if (value !== "true" && value !== "false") throw new Error("Disabled must be true or false")
       if (value === "true") yield* Service.stop(yield* options())
@@ -326,6 +344,14 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
   const selected = configKey(key)
   if (selected !== "env" && name !== undefined) throw new Error(`Usage: ${CLI_NAME} service unset ${selected}`)
   switch (selected) {
+    case "startOnBoot":
+      yield* ServiceBoot.configure(filename(), "disable")
+      return
+    case "updateSchedule": {
+      const { updateSchedule: _schedule, ...next } = yield* read()
+      yield* write(next)
+      return
+    }
     case "disabled": {
       const { disabled: _disabled, ...next } = yield* read()
       yield* write(next)

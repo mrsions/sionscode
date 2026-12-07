@@ -64,7 +64,7 @@ export const ProjectOptions: Component<{
           <Show when={props.onRename} keyed>
             {(rename) => <Menu.Item onSelect={rename}>{language.t("common.rename")}</Menu.Item>}
           </Show>
-          <Show when={revealProject.available(props.server)}>
+          <Show when={revealProject.available(props.server, props.project.worktree)}>
             <Menu.Item onSelect={() => revealProject.reveal(props.server, props.project)}>
               {language.t(fileManagerApp(platform.os ?? "unknown").actionLabel)}
             </Menu.Item>

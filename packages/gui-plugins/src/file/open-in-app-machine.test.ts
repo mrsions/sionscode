@@ -40,6 +40,24 @@ const tree: OpenInAppEvent = {
 }
 
 describe("launching", () => {
+  test("a default-file launch captures its server and never becomes a reveal", () => {
+    const first = play(createOpenInAppState(), {
+      type: "launch.requested",
+      app: "default",
+      server: "remote-a",
+      target: "/repo/a.txt",
+      reveal: true,
+    })
+
+    const second = transitionOpenInApp(first.state, { ...tree, server: "remote-b" })
+
+    expect(first.effects).toEqual([
+      expect.objectContaining({ type: "run-launch", server: "remote-a", target: "/repo/a.txt", reveal: false }),
+    ])
+    expect(second.effects).toEqual([])
+    expect(second.state).toBe(first.state)
+  })
+
   test("one launch at a time across the header and a file tree's menu", () => {
     const first = play(createOpenInAppState(), header)
 

@@ -132,7 +132,7 @@ function mountGame(
     // Walls sit on the wordmark's outer pin edges, using the board's integer pitch and rounded origin, so the
     // ball can only reach the top by breaking through.
     const logo = panel.querySelector('[data-slot="wordmark-box"]')?.getBoundingClientRect()
-    const pitch = logo ? Math.max(3, Math.round(logo.width / WORDMARK_COLUMNS)) : 0
+    const pitch = logo ? Math.max(1, Math.round(logo.width / WORDMARK_COLUMNS)) : 0
     const x0 = logo ? Math.round(logo.left - r.left + (logo.width - pitch * WORDMARK_COLUMNS) / 2) : 0
     const c = composerBox()
     view.l = logo ? x0 : Math.max(0, c.x)

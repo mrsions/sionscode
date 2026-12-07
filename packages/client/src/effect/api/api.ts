@@ -1947,6 +1947,20 @@ export interface ProjectApi<E = never> {
   readonly update: ProjectUpdateOperation<E>
 }
 
+export type ExperimentalProjectLogoInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly source: "find" | "codex"
+  readonly name?: string | undefined
+}
+export type ExperimentalProjectLogoOutput = { readonly url: string | null }
+export type ExperimentalProjectLogoOperation<E = never> = (
+  input: ExperimentalProjectLogoInput,
+) => Effect.Effect<ExperimentalProjectLogoOutput, E>
+
+export interface ExperimentalProjectApi<E = never> {
+  readonly logo: ExperimentalProjectLogoOperation<E>
+}
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type FormListOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<Form.Info> }
 export type FormListOperation<E = never> = (input?: FormListInput) => Effect.Effect<FormListOutput, E>
@@ -2453,6 +2467,12 @@ export type ExperimentalPersistentPtyConnectTokenOperation<E = never> = (
   input: ExperimentalPersistentPtyConnectTokenInput,
 ) => Effect.Effect<ExperimentalPersistentPtyConnectTokenOutput, E>
 
+export type ExperimentalNativePathsOpenInput = { readonly path: string; readonly reveal?: boolean | undefined }
+export type ExperimentalNativePathsOpenOutput = void
+export type ExperimentalNativePathsOpenOperation<E = never> = (
+  input: ExperimentalNativePathsOpenInput,
+) => Effect.Effect<ExperimentalNativePathsOpenOutput, E>
+
 export type ExperimentalBlobListInput = {
   readonly sessionID?: Session.ID | undefined
   readonly mime?: string | undefined
@@ -2877,6 +2897,7 @@ export interface ExperimentalApi<E = never> {
     readonly remove: ExperimentalPersistentPtyRemoveOperation<E>
     readonly connectToken: ExperimentalPersistentPtyConnectTokenOperation<E>
   }
+  readonly nativePaths: { readonly open: ExperimentalNativePathsOpenOperation<E> }
   readonly blob: {
     readonly list: ExperimentalBlobListOperation<E>
     readonly create: ExperimentalBlobCreateOperation<E>
@@ -3532,6 +3553,7 @@ export interface AppApi<E = never> {
     readonly voice: ExperimentalVoiceApi<E>
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
+    readonly project: ExperimentalProjectApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>

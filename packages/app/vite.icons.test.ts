@@ -83,6 +83,14 @@ test.each(["dev", "beta", "prod"])("serves %s app icons", async (channel) => {
 
     if (!url) throw new Error("Expected a local URL")
 
+    const manifestURL = new URL("site.webmanifest", url)
+    const original = await (await fetch(manifestURL)).json()
+    const name = "작업 & Dev #1"
+    manifestURL.searchParams.set("name", name)
+    const named = await fetch(manifestURL)
+    expect(named.headers.get("content-type")).toBe("application/manifest+json")
+    expect(await named.json()).toEqual({ ...original, name, short_name: name })
+
     await check(channel, async (path) => {
       const response = await fetch(new URL(path, url))
       expect(response.status).toBe(200)
@@ -109,25 +117,24 @@ async function check(channel: string, read: (path: string) => Promise<Uint8Array
     scope: base,
     icons: manifest.icons.map((icon) => ({ ...icon, src: `${base}icons/${channel}${icon.src}` })),
   })
-  expect(html).toContain(`href="${base}icons/${channel}/favicon.ico"`)
+  expect(html).toContain(`href="${base}favicon.ico?v=sions"`)
+  expect(await read("/favicon.ico")).toEqual(await Bun.file(new URL("../ui/src/assets/favicon/favicon.ico", import.meta.url)).bytes())
   expect(html).toContain(`href="${base}icons/${channel}/apple-touch-icon.png"`)
   expect(html).toContain(`href="${base}site.webmanifest"`)
   expect(html).not.toContain("%OPENCODE_")
 
   await Promise.all(
-    Object.entries({
-      "favicon.ico": "icon.ico",
-      "apple-touch-icon.png": "ios/AppIcon-60x60@3x.png",
-      "web-app-manifest-192x192.png": "android/mipmap-xxxhdpi/ic_launcher.png",
-      "web-app-manifest-512x512.png": "icon.png",
-    }).map(async ([name, source]) => {
-      const bytes = await read(`/icons/${channel}/${name}`)
-      expect(bytes).toEqual(await Bun.file(new URL(`../desktop/icons/${channel}/${source}`, import.meta.url)).bytes())
+    ["favicon.ico", "apple-touch-icon.png", "web-app-manifest-192x192.png", "web-app-manifest-512x512.png"].map(
+      async (name) => {
+        const bytes = await read(`/icons/${channel}/${name}`)
+        const directory = channel === "prod" ? "../ui/src/assets/favicon" : `./src/assets/channel-icons/${channel}`
+        expect(bytes).toEqual(await Bun.file(new URL(`${directory}/${name}`, import.meta.url)).bytes())
 
-      if (!name.endsWith(".png")) return
-      const size = name === "apple-touch-icon.png" ? 180 : Number(name.match(/(192|512)/)?.[0])
-      expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(16)).toBe(size)
-      expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(20)).toBe(size)
-    }),
+        if (!name.endsWith(".png")) return
+        const size = name === "apple-touch-icon.png" ? 180 : Number(name.match(/(192|512)/)?.[0])
+        expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(16)).toBe(size)
+        expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(20)).toBe(size)
+      },
+    ),
   )
 }

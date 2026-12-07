@@ -610,8 +610,7 @@ export const dict = {
   "settings.general.section.general": "Bendra",
   "command.project.copyID": "Kopijuoti projekto ID",
   "command.session.copyID": "Kopijuoti seanso ID",
-  "server.row.incompatible":
-    "Šiame serveryje veikia OpenCode {{version}}, nesuderinama su šia programa. Norėdami tęsti, atnaujinkite serverį į OpenCode V2.",
+  "server.row.incompatible": "Ši serverio versija nepalaikoma. Atnaujinkite sionscode serveryje.",
   "toast.session.copyID.failed.title": "Nepavyko nukopijuoti seanso ID",
   "toast.session.copyID.failed.description": "Kopijuojant seanso ID įvyko klaida",
   "toast.project.copyID.failed.title": "Nepavyko nukopijuoti projekto ID",
@@ -620,8 +619,7 @@ export const dict = {
   "error.page.description.status": "Serveris pateikė HTTP {{status}} atsakymą.",
   "error.page.action.reload": "Įkelti iš naujo",
   "session.error.incompatible": "Ši serverio versija nepalaikoma",
-  "session.error.incompatible.description":
-    "Serveryje {{server}} veikia OpenCode {{version}}, nesuderinama su šia programa. Norėdami tęsti, atnaujinkite serverį į OpenCode V2.",
+  "session.error.incompatible.description": "{{server}}: Atnaujinkite sionscode serveryje.",
   "session.background.moveInline": "Paspauskite {{keybind}}, kad perkeltumėte vykdomą darbą į foną",
   "session.background.runningCount.few": "{{count}} elementai vykdomi fone",
   "session.background.runningCount.many": "{{count}} elementų vykdoma fone",
@@ -1083,7 +1081,7 @@ export const dict = {
   "server.connect.password.prompt": "Neturite susiejimo nuorodos?",
   "server.connect.password.use": "Naudoti slaptažodį",
   "server.connect.password.hint":
-    "Norėdami jį pamatyti, serverio kompiuteryje paleiskite sions service get password.",
+    "Norėdami jį pamatyti, serverio kompiuteryje paleiskite scode service get password.",
   "server.connect.link.prompt": "Turite susiejimo nuorodą?",
   "server.connect.link.use": "Naudoti susiejimo nuorodą",
   "server.connect.pair.link":

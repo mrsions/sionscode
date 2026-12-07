@@ -174,7 +174,7 @@ async function checks(fetch: Fetch) {
 }
 
 /**
- * A worker joins over a real WebSocket, as `opencode-worker` does: the invitation from the machine routes, `Link.connect`
+ * A worker joins over a real WebSocket, as `sionscode-worker` does: the invitation from the machine routes, `Link.connect`
  * with the join secret, and a hello listing a process the home never started, which the home answers by killing and
  * releasing it. That answer is the home's frames reaching the worker; the machine list showing it online over a
  * WebSocket is the worker's hello reaching the home. Closing the socket takes it offline.

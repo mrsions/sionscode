@@ -170,6 +170,7 @@ describe("hiding from the row action", () => {
     const stored: Record<string, number> = {}
 
     const controller = navigationArchive({
+      selectAfterArchive: false,
       sessions: () => [quiet],
       selected: () => undefined,
       view: () => ({ sections: [], order: [], empty: false, filteredOut: false }),

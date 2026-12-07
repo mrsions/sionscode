@@ -75,7 +75,7 @@ export function AppBaseProviders(
 
   return (
     <MetaProvider>
-      <Title>sions</Title>
+      <Title>scode</Title>
       <Font />
       <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>

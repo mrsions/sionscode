@@ -29,6 +29,7 @@
     "component-tests",
     "playwright.components.config.ts",
     "../lab/playwright/*.ts",
+    "manifest.json",
     "package.json"
   ],
   "exclude": ["dist", "ts-dist"]

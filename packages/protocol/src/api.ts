@@ -31,7 +31,7 @@ import { UsageGroup } from "./groups/usage.js"
 import { FlagGroup } from "./groups/flag.js"
 import { makeMcpGroup } from "./groups/mcp.js"
 import { CredentialGroup } from "./groups/credential.js"
-import { ProjectGroup } from "./groups/project.js"
+import { makeProjectGroup } from "./groups/project.js"
 import { WorktreeGroup } from "./groups/worktree.js"
 import { VcsGroup } from "./groups/vcs.js"
 import { MigrationGroup } from "./groups/migration.js"
@@ -106,7 +106,7 @@ type ApiGroups<
   | typeof ExperimentalGroup
   | typeof CredentialGroup
   | typeof SettingsGroup
-  | typeof ProjectGroup
+  | ReturnType<typeof makeProjectGroup<LocationId, LocationService>>
   | LocationGroups<LocationId>
   | LocationGroup<LocationId, LocationService>
   | PtyGroups<LocationId, LocationService>
@@ -182,7 +182,7 @@ const makeApiFromGroup = <
     .add(IntegrationGroup.middleware(locationMiddleware))
     .add(makeMcpGroup(locationMiddleware))
     .add(CredentialGroup)
-    .add(ProjectGroup)
+    .add(makeProjectGroup(locationMiddleware))
     .add(makeFormGroup(locationMiddleware))
     .add(makePermissionGroup(locationMiddleware, sessionLocationMiddleware))
     .add(FileSystemGroup.middleware(locationMiddleware))

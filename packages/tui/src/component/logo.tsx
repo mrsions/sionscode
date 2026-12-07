@@ -3,7 +3,7 @@ import { For, type JSX } from "solid-js"
 import { useTerminalDimensions } from "@opentui/solid"
 import { useTheme } from "../context/theme"
 import { tint } from "../theme/color"
-import { logo } from "../logo"
+import { badgeRows, logo } from "../logo"
 
 export function Logo() {
   const theme = useTheme()
@@ -49,14 +49,25 @@ export function Logo() {
     })
   }
 
+  const renderLeft = (row: number) => (
+    <>
+      {badgeRows[row].map((bg, col) => (
+        <text fg="#ffffff" bg={bg} selectable={false}>{logo.left[row][col]}</text>
+      ))}
+      {renderLine(logo.left[row].slice(4), theme.text.base, true)}
+    </>
+  )
+
   return (
     <box>
       {dimensions().height < 12 ? null : dimensions().width < 14 ? (
-        <text fg={theme.text.base}>sions</text>
+        <text fg={theme.text.base}>
+          <span style={{ fg: "#ffffff", bg: "#0a5b67" }}>s</span>ions
+        </text>
       ) : dimensions().width < 24 ? (
         <>
           <For each={logo.left.slice(1)}>
-            {(line) => <box flexDirection="row">{renderLine(line, theme.text.muted, false)}</box>}
+            {(_, index) => <box flexDirection="row">{renderLeft(index() + 1)}</box>}
           </For>
           <For each={logo.right}>
             {(line) => <box flexDirection="row">{renderLine(line, theme.text.base, true)}</box>}
@@ -64,9 +75,9 @@ export function Logo() {
         </>
       ) : (
         <For each={logo.left}>
-          {(line, index) => (
+          {(_, index) => (
             <box flexDirection="row" gap={1}>
-              <box flexDirection="row">{renderLine(line, theme.text.muted, false)}</box>
+              <box flexDirection="row">{renderLeft(index())}</box>
               <box flexDirection="row">{renderLine(logo.right[index()], theme.text.base, true)}</box>
             </box>
           )}

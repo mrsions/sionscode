@@ -7,6 +7,8 @@ import { ServerScope } from "@/runtime/server/scope"
 import { sameLoopbackServer } from "./loopback"
 import type { PluginServerStatus } from "./plugin-machine"
 import { ServerHttp, ServerHttpBase, ServerKey, ServerState } from "./persistence"
+import { NativePathsState } from "./native-paths-state"
+import type { NativePathMapping } from "@opencode/util/native-path"
 
 type StoredState = typeof ServerState.Type
 
@@ -232,6 +234,11 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
 
     const language = useLanguage()
 
+    const [native, setNative] = persisted({ ...Persist.global("native-paths"), sync: true }, NativePathsState, {
+      localServer: "",
+      mappings: {},
+    })
+
     const allServers = createMemo((): Array<ServerConnection.Any> => {
       return resolveServerList({ stored: store.list, props: props.servers })
     })
@@ -270,6 +277,12 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
       const list = store.list.filter((x) => x.http.url !== key)
       batch(() => {
         setStore("list", list)
+
+        if (native.localServer === key) setNative("localServer", "")
+        setNative(
+          "mappings",
+          reconcile(Object.fromEntries(Object.entries(native.mappings).filter(([id]) => id !== key))),
+        )
         // Removing the only shown server must not leave the rest all hidden.
         unhideShown(resolveServerList({ stored: list, props: props.servers }))
       })
@@ -340,6 +353,17 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
       current,
       ownUrl,
       local,
+      nativePaths: {
+        localServer: () => allServers().find((conn) => ServerConnection.key(conn) === native.localServer),
+        setLocalServer: (key: string) => setNative("localServer", key),
+        mappings: (key: string) => native.mappings[key] ?? [],
+        setMappings: (key: string, mappings: readonly NativePathMapping[]) =>
+          setNative(
+            "mappings",
+            key,
+            mappings.map((mapping) => ({ ...mapping })),
+          ),
+      },
       /** The name switchers, menus and titles show. */
       label,
       /** The name a list row shows next to its item: nothing for the current server or when it is the only one. */

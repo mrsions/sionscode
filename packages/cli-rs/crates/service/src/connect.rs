@@ -351,7 +351,7 @@ fn connect_error(endpoint: &Endpoint, error: &ApiError) -> Error {
     if let ApiError::Transport(cause) = error {
         return Error::new(format!("Could not reach server at {url}: {cause}"));
     }
-    Error::new(format!("Server at {url} did not provide a compatible V2 health response: {error}"))
+    Error::new(format!("Server at {url} did not provide a compatible sionscode health response: {error}"))
 }
 
 async fn start_standalone(env: &Env) -> Result<Connection, Error> {
@@ -454,7 +454,7 @@ mod tests {
             run(Server::default().reply(INFO, Reply::json(200, "{}")), Env::default(), options(Some(URL))).await;
         assert!(
             message(result)
-                .starts_with("Server at http://127.0.0.1:4096 did not provide a compatible V2 health response: ")
+                .starts_with("Server at http://127.0.0.1:4096 did not provide a compatible sionscode health response: ")
         );
         let both = Options { standalone: true, ..options(Some(URL)) };
         let (result, _) = run(Server::default(), Env::default(), both).await;

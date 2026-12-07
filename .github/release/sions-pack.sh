@@ -10,7 +10,7 @@ deps='{}'
 url=git+https://github.com/mrsions/sionscode.git
 for target in "${targets[@]}"; do
   dir="packages/cli/dist/cli-$target"
-  binary="$dir/bin/sions"
+  binary="$dir/bin/scode"
   if [[ "$target" == windows-* ]]; then binary+=.exe; fi
   test -s "$binary"
   chmod 755 "$binary"
@@ -25,12 +25,12 @@ for target in "${targets[@]}"; do
   deps=$(jq -c --arg name "$name" --arg version "$version" '.[$name] = $version' <<< "$deps")
 done
 
-cp packages/cli/bin/opencode.cjs "$wrapper/bin/sions.cjs"
-chmod 755 "$wrapper/bin/sions.cjs"
+cp packages/cli/bin/opencode.cjs "$wrapper/bin/scode.cjs"
+chmod 755 "$wrapper/bin/scode.cjs"
 cp LICENSE README.md "$wrapper/"
 jq -n --arg version "$version" --arg url "$url" --argjson deps "$deps" '{
-  name: "sionscode", version: $version, description: "sions TUI and web CLI",
-  license: "MIT", repository: {type: "git", url: $url}, bin: {sions: "bin/sions.cjs"},
+  name: "sionscode", version: $version, description: "sionscode TUI and web CLI",
+  license: "MIT", repository: {type: "git", url: $url}, bin: {scode: "bin/scode.cjs", sions: "bin/scode.cjs"},
   os: ["linux", "darwin", "win32"], cpu: ["x64", "arm64"], optionalDependencies: $deps
 }' > "$wrapper/package.json"
 npm pack "$wrapper" --ignore-scripts --pack-destination "$output" --silent

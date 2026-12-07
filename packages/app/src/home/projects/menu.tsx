@@ -14,7 +14,7 @@ export function ProjectMenuItems(props: {
   onViewHistory?: (target: ProjectBrowserTarget) => void
   canImportSession: boolean
   importingSession?: boolean
-  canRevealProject: (server: ServerConnection.Any) => boolean
+  canRevealProject: (server: ServerConnection.Any, directory: string) => boolean
   onOpenProjectNewSession: (server: ServerConnection.Any, directory: string) => void
   onImportSession: (server: ServerConnection.Any, project: LocalProject) => void
   onEditProject: (server: ServerConnection.Any, project: LocalProject) => void
@@ -51,7 +51,7 @@ export function ProjectMenuItems(props: {
       <Menu.Item onSelect={() => props.onEditProject(props.server, props.project)}>
         {language.t("dialog.project.edit.title")}
       </Menu.Item>
-      <Show when={props.canRevealProject(props.server)}>
+      <Show when={props.canRevealProject(props.server, props.project.worktree)}>
         <Menu.Item onSelect={() => props.onRevealProject(props.server, props.project)}>
           {language.t(
             fileManagerApp(platform.platform === "desktop" ? (platform.os ?? "unknown") : "unknown").actionLabel,

@@ -689,8 +689,7 @@ export const dict = {
   "desktop.cli.failed.message": "Не вдалося інсталювати CLI: {{error}}",
   "command.project.copyID": "Копіювати ідентифікатор проєкту",
   "command.session.copyID": "Копіювати ідентифікатор сесії",
-  "server.row.incompatible":
-    "На цьому сервері працює OpenCode {{version}}, несумісний із застосунком. Щоб продовжити, оновіть його до OpenCode V2.",
+  "server.row.incompatible": "Ця версія сервера не підтримується. Оновіть sionscode на сервері.",
   "toast.session.copyID.failed.title": "Не вдалося скопіювати ідентифікатор сесії",
   "toast.session.copyID.failed.description": "Під час копіювання ідентифікатора сесії сталася помилка",
   "toast.project.copyID.failed.title": "Не вдалося скопіювати ідентифікатор проєкту",
@@ -699,8 +698,7 @@ export const dict = {
   "error.page.description.status": "Сервер повернув HTTP-відповідь {{status}}.",
   "error.page.action.reload": "Перезавантажити",
   "session.error.incompatible": "Ця версія сервера не підтримується",
-  "session.error.incompatible.description":
-    "На сервері {{server}} працює OpenCode {{version}}, несумісний із застосунком. Щоб продовжити, оновіть сервер до OpenCode V2.",
+  "session.error.incompatible.description": "{{server}}: Оновіть sionscode на сервері.",
   "session.background.moveInline": "Натисніть {{keybind}}, щоб перемістити поточну роботу у фоновий режим",
   "dialog.server.menu.hide": "Сховати зі списку проєктів",
   "dialog.server.menu.show": "Показати у списку проєктів",
@@ -1148,7 +1146,7 @@ export const dict = {
     "Вставте повне посилання для сполучення з opencode pair або з «Налаштування → Сполучення» на комп’ютері сервера.",
   "server.connect.password.prompt": "Немає посилання для сполучення?",
   "server.connect.password.use": "Використати пароль",
-  "server.connect.password.hint": "Щоб побачити його, виконайте sions service get password на комп’ютері сервера.",
+  "server.connect.password.hint": "Щоб побачити його, виконайте scode service get password на комп’ютері сервера.",
   "server.connect.link.prompt": "Маєте посилання для сполучення?",
   "server.connect.link.use": "Використати посилання для сполучення",
   "server.connect.pair.link":

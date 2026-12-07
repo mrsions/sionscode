@@ -110,7 +110,7 @@ function connectError(endpoint: Endpoint, cause: unknown) {
   if (cause instanceof ClientError && cause.reason === "Transport")
     return new Error(`Could not reach server at ${endpoint.url}: ${errorMessage(cause.cause ?? cause)}`, { cause })
   return new Error(
-    `Server at ${endpoint.url} did not provide a compatible V2 health response: ${errorMessage(cause)}`,
+    `Server at ${endpoint.url} did not provide a compatible sionscode health response: ${errorMessage(cause)}`,
     { cause },
   )
 }

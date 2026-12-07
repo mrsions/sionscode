@@ -1,3 +1,4 @@
+import type { SessionTurn } from "@opencode/util/session-turn"
 import {
   createEffect,
   createMemo,
@@ -1106,13 +1107,37 @@ function splitEnding(running: string, done: string) {
   return { running, done, stem, ending: { running: running.slice(stem.length), done: done.slice(stem.length) } }
 }
 
+function formatTurnTime(timestamp: number) {
+  const date = new Date(timestamp)
+  const pad = (value: number) => String(value).padStart(2, "0")
+  const day = [String(date.getFullYear()).padStart(4, "0"), pad(date.getMonth() + 1), pad(date.getDate())].join("-")
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":")
+
+  return `${day} ${time}`
+}
+
+function TurnTimes(props: { timing: SessionTurn.Timing }) {
+  const i18n = useI18n()
+
+  return (
+    <div data-slot="turn-times" class="flex flex-wrap gap-x-3 text-12-regular text-v2-text-text-faint">
+      <time dateTime={new Date(props.timing.sent).toISOString()}>
+        {i18n.t("ui.message.time.sentAt", { time: formatTurnTime(props.timing.sent) })}
+      </time>
+      <time dateTime={new Date(props.timing.completed).toISOString()}>
+        {i18n.t("ui.message.time.completedAt", { time: formatTurnTime(props.timing.completed) })}
+      </time>
+    </div>
+  )
+}
+
 export function AssistantTextContent(props: {
   id: string
   text: string
   message: SessionMessageAssistant
   showCopy: boolean
   keepCopyVisible?: boolean
-  turnDurationMs?: number | null
+  turnTiming?: SessionTurn.Timing | null
   turnTokensPerSecond?: number
   /** The finished turn's web searches and fetches, shown as a chip in its footer. */
   sources?: TurnSources
@@ -1139,10 +1164,10 @@ export function AssistantTextContent(props: {
     const completed = props.message.time.completed
 
     const ms =
-      props.turnDurationMs === null
+      props.turnTiming === null
         ? -1
-        : props.turnDurationMs !== undefined
-          ? props.turnDurationMs
+        : props.turnTiming !== undefined
+          ? props.turnTiming.completed - props.turnTiming.sent
           : completed !== undefined
             ? completed - props.message.time.created
             : -1
@@ -1162,7 +1187,7 @@ export function AssistantTextContent(props: {
   const mobile = createMediaQuery("(max-width: 767px)")
 
   const sentAt = createMemo(() => {
-    const at = props.message.time.completed ?? props.message.time.created
+    const at = props.turnTiming?.completed ?? props.message.time.completed ?? props.message.time.created
 
     return Number.isFinite(at) ? at : undefined
   })
@@ -1216,6 +1241,9 @@ export function AssistantTextContent(props: {
               {copyFooter()}
             </div>
           )}
+        </Show>
+        <Show when={props.showCopy && props.turnTiming}>
+          {(timing) => <TurnTimes timing={timing()} />}
         </Show>
       </div>
     </Show>

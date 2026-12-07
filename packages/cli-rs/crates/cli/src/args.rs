@@ -539,7 +539,7 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                 "Accept exposing the server to the internet when --remote enables remote access for the first time (required without an interactive terminal)",
             ).alias(&["y"])),
         ]),
-        Spec::new("serve", "Start the v2 API and web server").params(&[
+        Spec::new("serve", "Start the sionscode API and web server").params(&[
             Param::Flag(string("hostname", "")),
             Param::Flag(int("port", "").check(Check::Between(0, 65_535))),
             Param::Flag(

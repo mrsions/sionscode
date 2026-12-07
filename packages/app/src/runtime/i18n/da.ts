@@ -864,8 +864,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI kunne ikke installeres: {{error}}",
   "command.project.copyID": "Kopier projekt-id",
   "command.session.copyID": "Kopier sessions-id",
-  "server.row.incompatible":
-    "Denne server kører OpenCode {{version}}, som ikke er kompatibel med denne app. Opgrader den til OpenCode V2 for at fortsætte.",
+  "server.row.incompatible": "Denne serverversion understøttes ikke. Opdater sionscode på serveren.",
   "toast.session.copyID.failed.title": "Sessions-id'et kunne ikke kopieres",
   "toast.session.copyID.failed.description": "Der opstod en fejl under kopiering af sessions-id'et",
   "toast.project.copyID.failed.title": "Projekt-id'et kunne ikke kopieres",
@@ -874,8 +873,7 @@ export const dict = {
   "error.page.description.status": "Serveren returnerede et HTTP {{status}}-svar.",
   "error.page.action.reload": "Genindlæs",
   "session.error.incompatible": "Denne serverversion understøttes ikke",
-  "session.error.incompatible.description":
-    "{{server}} kører OpenCode {{version}}, som ikke er kompatibel med denne app. Opgrader serveren til OpenCode V2 for at fortsætte.",
+  "session.error.incompatible.description": "{{server}}: Opdater sionscode på serveren.",
   "session.background.moveInline": "Tryk på {{keybind}} for at flytte igangværende arbejde til baggrunden",
   "command.session.location.cycle": "Skift mellem sessionsplaceringer",
   "dialog.provider.anthropic.note": "Direkte adgang til Claude-modeller via API-nøgle",
@@ -1120,7 +1118,7 @@ export const dict = {
     "Indsæt hele parringslinket fra opencode pair eller fra Indstillinger → Parring på serverens computer.",
   "server.connect.password.prompt": "Intet parringslink?",
   "server.connect.password.use": "Brug adgangskode",
-  "server.connect.password.hint": "Kør sions service get password på serverens computer for at se den.",
+  "server.connect.password.hint": "Kør scode service get password på serverens computer for at se den.",
   "server.connect.link.prompt": "Har du et parringslink?",
   "server.connect.link.use": "Brug parringslink",
   "server.connect.pair.link": "Kør denne kommando på serverens computer for at få et parringslink og en QR-kode.",

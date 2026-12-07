@@ -373,6 +373,14 @@ to the displayed repository or worktree instead of adding a second menu item.
 | `ctx.embeds` (main)          | `Embeds`                                                                           | `create(view, window)` places a web page                         |
 | `ctx.cli` (main)             | `Cli`                                                                              | The opencode CLI the app runs                                    |
 
+`ctx.servers.get(id)?.nativePaths` opens server files on the user's computer. Check `available(path)` for the exact
+target, then await `open(path)` to launch its default application, or `open(path, { reveal: true })` to show its folder
+in the file manager. Availability can change with settings and does not guarantee that a mount is reachable; handle
+rejection. In the web app, the user must designate a connected Sions server as running on this computer in Server
+settings. Remote paths require a location mapping to an existing SMB share, network drive or local mount. Mappings
+use the longest directory prefix and are saved on this device. `ctx.desktop` remains desktop-only; its installed-app
+picker is not available through the web bridge.
+
 ### Contracts
 
 The contracts `file`, `review` and `browser` publish with the SDK as `@opencode/plugin/gui/<name>`. Read one with `ctx.use`.

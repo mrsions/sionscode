@@ -1,15 +1,15 @@
 import { $ } from "bun"
 
 const [script, ...args] = process.argv.slice(2)
-const cli = Bun.which("sions")
+const cli = Bun.which("scode")
 if (!cli) {
-  console.error("Install the sions CLI with npm install -g sionscode.")
+  console.error("Install the scode CLI with npm install -g sionscode.")
   process.exit(1)
 }
 
 const server = (await $`${cli} service status`.text()).trim()
 if (server === "stopped") {
-  console.error("Start the background server with sions service start.")
+  console.error("Start the background server with scode service start.")
   process.exit(1)
 }
 

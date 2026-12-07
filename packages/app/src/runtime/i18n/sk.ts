@@ -633,8 +633,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI sa nepodarilo nainštalovať: {{error}}",
   "command.project.copyID": "Kopírovať ID projektu",
   "command.session.copyID": "Kopírovať ID relácie",
-  "server.row.incompatible":
-    "Tento server používa OpenCode {{version}}, ktorý nie je kompatibilný s touto aplikáciou. Ak chcete pokračovať, inovujte ho na OpenCode V2.",
+  "server.row.incompatible": "Táto verzia servera nie je podporovaná. Aktualizujte sionscode na serveri.",
   "toast.session.copyID.failed.title": "ID relácie sa nepodarilo skopírovať",
   "toast.session.copyID.failed.description": "Pri kopírovaní ID relácie sa vyskytla chyba",
   "toast.project.copyID.failed.title": "ID projektu sa nepodarilo skopírovať",
@@ -643,8 +642,7 @@ export const dict = {
   "error.page.description.status": "Server vrátil odpoveď HTTP {{status}}.",
   "error.page.action.reload": "Znova načítať",
   "session.error.incompatible": "Táto verzia servera nie je podporovaná",
-  "session.error.incompatible.description":
-    "{{server}} používa OpenCode {{version}}, ktorý nie je kompatibilný s touto aplikáciou. Ak chcete pokračovať, inovujte server na OpenCode V2.",
+  "session.error.incompatible.description": "{{server}}: Aktualizujte sionscode na serveri.",
   "session.background.moveInline": "Stlačením {{keybind}} presuniete prebiehajúcu prácu na pozadie",
   "dialog.server.menu.hide": "Skryť zo zoznamu projektov",
   "dialog.server.menu.show": "Zobraziť v zozname projektov",
@@ -1093,7 +1091,7 @@ export const dict = {
   "server.connect.password.prompt": "Nemáte párovací odkaz?",
   "server.connect.password.use": "Použiť heslo",
   "server.connect.password.hint":
-    "Ak ho chcete zobraziť, spustite na počítači so serverom sions service get password.",
+    "Ak ho chcete zobraziť, spustite na počítači so serverom scode service get password.",
   "server.connect.link.prompt": "Máte párovací odkaz?",
   "server.connect.link.use": "Použiť párovací odkaz",
   "server.connect.pair.link": "Spustite tento príkaz na počítači so serverom a získate párovací odkaz a QR kód.",

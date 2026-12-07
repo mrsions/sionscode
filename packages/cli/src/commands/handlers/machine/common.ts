@@ -105,9 +105,9 @@ export function formatMachineDetails(status: MachineStatus) {
   if (status.type !== "incompatible") return undefined
   const reason = status.reason
   if (reason.type === "protocol-error")
-    return "worker sent a first message this server can't read; update opencode-worker on that machine"
+    return "worker sent a first message this server can't read; update sionscode-worker on that machine"
   const update =
-    reason.worker < reason.server ? "update opencode-worker on that machine" : "update OpenCode on this server"
+    reason.worker < reason.server ? "update sionscode-worker on that machine" : "update sionscode on this server"
   return `worker speaks protocol ${reason.worker}, this server needs ${reason.server}; ${update}`
 }
 

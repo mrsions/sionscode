@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch, untrack } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useLocation } from "@solidjs/router"
+import { Schema } from "effect"
 import { uuid } from "@opencode/util/uuid"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -38,6 +39,8 @@ import { createMediaQuery } from "@solid-primitives/media"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { sessionActivityTime } from "@/shell/time"
+import { Persist, persisted } from "@/runtime/persistence/storage"
 import { tabKey, useTabs, type Tab } from "@/shell/tabs/tabs"
 import type { ComposerState } from "@/composer/persistence"
 import "./titlebar.css"
@@ -89,6 +92,8 @@ const macTrafficLightsTopClearance = 28
 // iOS blurs page content just below the status bar in Home Screen web apps, so with a top safe area the phone
 // titlebar row stays 16px clear of it, as ChatGPT's phone header does. Without one, 8px matches the content gap below.
 const mobileTopClearance = "max(8px, min(16px, env(safe-area-inset-top, 0px) * 1000))"
+
+const MobileTabPreferences = Schema.Struct({ sortByActivity: Schema.Boolean })
 
 function SidebarAction(props: {
   action: string
@@ -298,7 +303,17 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               const detail = readSessionTabsRemovedDetail(event)
 
               if (!detail) return
-              tabsStoreActions.removeSessions(detail)
+
+              const directory = detail.archivedProjectDirectory
+
+              if (platform.platform !== "web" || directory === undefined) return tabsStoreActions.removeSessions(detail)
+
+              tabsStoreActions.removeSessions(detail, (destination) => {
+                if (destination === "all-projects") return layout.home.setSelection({ server: detail.server })
+
+                global.serverCtx(detail.server)?.projects.touch(directory)
+                layout.home.setSelection({ server: detail.server, directory })
+              })
             })
 
             /** Opens draft `draftID` for the current context. Returns false when there is nothing to open it in. */
@@ -658,6 +673,29 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             ])
 
             const [mobileTabsState, setMobileTabsState] = createSignal(INITIAL_MOBILE_TABS_STATE)
+
+            const [mobileTabPreferences, setMobileTabPreferences] = persisted(
+              Persist.window("tabs.mobile"),
+              MobileTabPreferences,
+              { sortByActivity: false },
+            )
+
+            const tabActivity = (tab: Tab) =>
+              tab.type === "session" ? global.serverCtx(tab.server)?.data.session.get(tab.sessionId)?.time : undefined
+
+            const mobileTabOrder = createMemo(() => {
+              if (!mobile() || !mobileTabPreferences.sortByActivity) return tabs.visible
+
+              return tabs.visible
+                .map((tab) => {
+                  const time = tabActivity(tab)
+
+                  return { tab, at: time ? sessionActivityTime(time) : -Infinity }
+                })
+                .sort((a, b) => b.at - a.at)
+                .map(({ tab }) => tab)
+            })
+
             let closeTimer: ReturnType<typeof setTimeout> | undefined
 
             const dispatchMobileTabs = (event: MobileTabsEvent) => {
@@ -918,7 +956,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                   <div data-slot="mobile-tabs-drawer-list">
                                     <TitlebarTabStrip
                                       orientation="vertical"
-                                      tabs={tabs.visible}
+                                      tabs={mobileTabOrder()}
                                       currentTab={currentTab()}
                                       onNavigate={(tab) => {
                                         tabs.select(tab)
@@ -930,21 +968,35 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         if (index !== -1) tabsStoreActions.closeTab(index)
                                       }}
                                       onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
-                                      onReorder={(keys) => tabsStoreActions.reorder(keys)}
+                                      onReorder={mobileTabPreferences.sortByActivity ? undefined : tabsStoreActions.reorder}
                                     />
                                   </div>
-                                  <button
-                                    type="button"
-                                    data-action="mobile-tabs-new-session"
-                                    class="flex h-7 w-full shrink-0 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-base hover:bg-v2-background-bg-layer-02 focus-visible:-outline-offset-2"
-                                    onClick={() => {
-                                      openNewTab()
-                                      closeMobileTabs()
-                                    }}
-                                  >
-                                    <Icon name="plus" />
-                                    {language.t("command.session.new")}
-                                  </button>
+                                  <div class="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      data-action="mobile-tabs-new-session"
+                                      class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-base hover:bg-v2-background-bg-layer-02 focus-visible:-outline-offset-2"
+                                      onClick={() => {
+                                        openNewTab()
+                                        closeMobileTabs()
+                                      }}
+                                    >
+                                      <Icon name="plus" />
+                                      {language.t("command.session.new")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={language.t("titlebar.tabs.sortByActivity")}
+                                      aria-pressed={mobileTabPreferences.sortByActivity}
+                                      title={language.t("titlebar.tabs.sortByActivity")}
+                                      class="flex size-11 shrink-0 items-center justify-center rounded-[6px] text-v2-text-text-muted hover:bg-v2-background-bg-layer-02 aria-pressed:bg-v2-background-bg-layer-02 aria-pressed:text-v2-text-text-base focus-visible:-outline-offset-2"
+                                      onClick={() =>
+                                        setMobileTabPreferences({ sortByActivity: !mobileTabPreferences.sortByActivity })
+                                      }
+                                    >
+                                      <Icon name="sort" />
+                                    </button>
+                                  </div>
                                   <div class="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
                                     <button
                                       type="button"

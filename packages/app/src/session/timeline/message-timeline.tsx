@@ -1,3 +1,4 @@
+import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { Predicate } from "effect"
 import { abort } from "@opencode/util/abort"
@@ -798,6 +799,7 @@ function MessageTimelineView(
                           {language.t("common.export")}…
                         </Menu.Item>
                         <Menu.Separator />
+                        <SessionArchiveMenuItem server={server.key} session={props.session.data.info()} />
                         <Menu.Item onSelect={() => props.action.showDelete(id)}>
                           {language.t("common.delete")}…
                         </Menu.Item>

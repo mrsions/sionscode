@@ -30,6 +30,7 @@ export default {
   "view.properties": "Properties",
   "view.properties.showAll": "Show all {{count}} properties",
   "open.in": "Open in",
+  "open.default": "Default application",
   "open.ariaLabel": "Open in {{app}}",
   "open.menu": "Open options",
   "open.copyPath": "Copy path",

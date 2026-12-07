@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 const OPEN_APPS = [
+  "default",
   "vscode",
   "cursor",
   "zed",

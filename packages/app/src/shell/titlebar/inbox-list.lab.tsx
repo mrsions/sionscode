@@ -114,8 +114,10 @@ function SessionListLab(props: {
           title={session.title}
           status={session.status}
           selected={state.selected === session.id}
-          archived={
+          archiveAction={
             session.id.startsWith("archived-") || (props.currentArchived && session.id.startsWith("current-"))
+              ? "unarchive"
+              : "archive"
           }
           pinned={session.id.startsWith("pinned-")}
           server={session.index % 3 === 2 ? "Build server · build.example.internal" : undefined}

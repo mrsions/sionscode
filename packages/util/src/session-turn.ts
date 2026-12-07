@@ -24,13 +24,23 @@ export interface Options {
   readonly legacy?: boolean
 }
 
+export interface Timing {
+  readonly sent: number
+  readonly completed: number
+}
+
 /** Milliseconds from the prompt that started the turn until `message` completed, or 0 while it runs. */
 export function duration(messages: readonly Message[], message: Message, options: Options = {}) {
-  if (message.time.completed === undefined) return 0
+  const turn = timing(messages, message, options)
+  return turn ? Math.max(0, turn.completed - turn.sent) : 0
+}
+
+export function timing(messages: readonly Message[], message: Message, options: Options = {}): Timing | undefined {
+  if (message.time.completed === undefined) return undefined
   const index = options.index ?? messages.findIndex((item) => item.id === message.id)
   const input =
     messages[inputIndex(messages, index === -1 ? messages.length : index, options.legacy ?? legacy(messages))]
-  return Math.max(0, message.time.completed - (input?.time.created ?? message.time.created))
+  return { sent: input?.time.created ?? message.time.created, completed: message.time.completed }
 }
 
 /**

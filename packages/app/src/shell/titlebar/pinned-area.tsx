@@ -17,6 +17,7 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { sessionStatus, useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -576,6 +577,7 @@ export function PinnedSession(props: { pin: PinRef; orientation: Orientation; gr
         {language.t("common.regenerateTitle")}
       </Menu.Item>
       <PinMenuItems pin={props.pin} />
+      <SessionArchiveMenuItem server={server()} session={session()} />
       <SessionReadMenuItem server={server()} session={session()} />
       <Menu.Separator />
       <SessionCopyMenu server={server()} session={session()} />

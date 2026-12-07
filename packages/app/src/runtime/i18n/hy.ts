@@ -608,8 +608,7 @@ export const dict = {
   "desktop.cli.failed.message": "Չհաջողվեց տեղադրել CLI-ն՝ {{error}}",
   "command.project.copyID": "Պատճենել նախագծի ID-ն",
   "command.session.copyID": "Պատճենել նիստի ID-ն",
-  "server.row.incompatible":
-    "Այս սերվերում աշխատում է OpenCode {{version}}-ը, որն անհամատեղելի է այս հավելվածի հետ։ Շարունակելու համար թարմացրեք այն OpenCode V2-ի։",
+  "server.row.incompatible": "Սերվերի այս տարբերակը չի աջակցվում։ Թարմացրեք sionscode-ը սերվերում։",
   "toast.session.copyID.failed.title": "Չհաջողվեց պատճենել նիստի ID-ն",
   "toast.session.copyID.failed.description": "Նիստի ID-ն պատճենելիս սխալ առաջացավ",
   "toast.project.copyID.failed.title": "Չհաջողվեց պատճենել նախագծի ID-ն",
@@ -618,8 +617,7 @@ export const dict = {
   "error.page.description.status": "Սերվերը վերադարձրեց HTTP {{status}} պատասխան։",
   "error.page.action.reload": "Վերբեռնել կրկին",
   "session.error.incompatible": "Սերվերի այս տարբերակը չի աջակցվում",
-  "session.error.incompatible.description":
-    "{{server}}-ում աշխատում է OpenCode {{version}}-ը, որն անհամատեղելի է այս հավելվածի հետ։ Շարունակելու համար սերվերը թարմացրեք OpenCode V2-ի։",
+  "session.error.incompatible.description": "{{server}}: Թարմացրեք sionscode-ը սերվերում։",
   "session.background.moveInline": "Սեղմեք {{keybind}}՝ ընթացիկ աշխատանքը հետին պլան տեղափոխելու համար",
   "dialog.server.menu.hide": "Թաքցնել նախագծերի ցանկից",
   "dialog.server.menu.show": "Ցույց տալ նախագծերի ցանկում",
@@ -1062,7 +1060,7 @@ export const dict = {
     "Տեղադրեք ամբողջական զուգակցման հղումը opencode pair-ից կամ սերվերի համակարգչի Կարգավորումներ → Զուգակցում բաժնից։",
   "server.connect.password.prompt": "Զուգակցման հղում չկա՞",
   "server.connect.password.use": "Օգտագործել գաղտնաբառ",
-  "server.connect.password.hint": "Այն տեսնելու համար սերվերի համակարգչում գործարկեք sions service get password։",
+  "server.connect.password.hint": "Այն տեսնելու համար սերվերի համակարգչում գործարկեք scode service get password։",
   "server.connect.link.prompt": "Ունե՞ք զուգակցման հղում",
   "server.connect.link.use": "Օգտագործել զուգակցման հղում",
   "server.connect.pair.link": "Գործարկեք այս հրամանը սերվերի համակարգչում՝ զուգակցման հղում և QR կոդ ստանալու համար։",

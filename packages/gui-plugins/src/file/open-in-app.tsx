@@ -92,19 +92,19 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   const options = createMemo(() => {
     return [
       { id: "finder", label: ctx.t(fileManager().label), icon: fileManager().icon },
+      { id: "default", label: ctx.t("open.default"), icon: fileManager().icon },
       ...apps()
         .filter((app) => shared.openInApp.installed(app.openWith))
         .map((app) => ({ ...app, label: ctx.t(app.label) })),
     ] as const
   })
 
-  const canOpen = createMemo(
-    () =>
-      !!desktop &&
-      input.session.server.local &&
-      !input.path().startsWith("skill://") &&
-      !input.path().startsWith("/builtin/"),
-  )
+  const available = (target: string) =>
+    !target.startsWith("skill://") &&
+    !target.startsWith("/builtin/") &&
+    (input.session.server.nativePaths?.available(target) ?? (!!desktop && input.session.server.local))
+
+  const canOpen = () => available(input.path())
 
   const current = createMemo(
     () =>
@@ -121,18 +121,24 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   }
 
   const openPath = (app: OpenApp, target = input.path(), reveal = false) => {
-    if (!canOpen()) return
+    if (!available(target)) return
 
     const item = options().find((o) => o.id === app)
     const openWith = item && "openWith" in item ? item.openWith : undefined
 
-    shared.openInApp.launch({ app, target, openWith, reveal })
+    shared.openInApp.launch({
+      app,
+      target,
+      openWith,
+      reveal: reveal && app === "finder",
+      server: input.session.server.nativePaths ? input.session.server.id : undefined,
+    })
   }
 
   const copyPath = (target = input.path()) => {
     if (!target) return
-    navigator.clipboard
-      .writeText(target)
+    ctx.system
+      .copy(target)
       .then(() => {
         showToast({
           variant: "success",
@@ -149,6 +155,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
 
   return {
     canOpen,
+    available,
     opening,
     current,
     options,
@@ -183,7 +190,14 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
 export default function OpenInAppButton(props: { session: MountedSession; screen: SessionScreen }) {
   const ctx = usePlugin()
   const directory = () => props.screen.file.root
-  const state = useOpenInApp({ session: props.session, path: directory })
+
+  const state = useOpenInApp({
+    get session() {
+      return props.session
+    },
+    path: directory,
+  })
+
   const [menu, setMenu] = createSignal(false)
 
   return (
@@ -241,6 +255,12 @@ export function OpenInAppMenuItemsV2(props: {
   const ctx = usePlugin()
   const path = () => props.path?.()
 
+  const disabled = () => {
+    const target = path()
+
+    return props.state.opening() || (target !== undefined && !props.state.available(target))
+  }
+
   return (
     <>
       <Menu.Group>
@@ -251,7 +271,7 @@ export function OpenInAppMenuItemsV2(props: {
             <For each={props.state.options()}>
               {(option) => (
                 <Menu.Item
-                  disabled={props.state.opening()}
+                  disabled={disabled()}
                   onSelect={() => {
                     props.state.selectApp(option.id)
                     props.close?.()
@@ -278,7 +298,7 @@ export function OpenInAppMenuItemsV2(props: {
                 <Menu.RadioItem
                   value={option.id}
                   closeOnSelect
-                  disabled={props.state.opening()}
+                  disabled={disabled()}
                   onSelect={() => {
                     props.state.selectApp(option.id)
                     props.close?.()
@@ -338,7 +358,7 @@ export function OpenInAppContextMenuV2(
   }
 
   return (
-    <Show when={state.canOpen()} fallback={props.children}>
+    <Show when={state.options().length > 0} fallback={props.children}>
       <Menu.Context
         modal={false}
         onOpenChange={(next) => {
@@ -359,7 +379,7 @@ export function OpenInAppContextMenuV2(
               clearHover()
               const next = props.resolvePath(event)
 
-              if (!next) {
+              if (!next || !state.available(next)) {
                 closeMenu()
                 event.preventDefault()
                 event.stopPropagation()

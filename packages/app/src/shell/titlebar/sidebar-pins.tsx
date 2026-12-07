@@ -19,6 +19,7 @@ import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { errorMessage } from "@/shell/layout/helpers"
 import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
@@ -422,6 +423,7 @@ export function PinnedSessionRow(props: {
       <Menu.Item onSelect={() => props.pins.unpin(props.item.server, props.item.session.id)}>
         {language.t("sidebar.recent.unpin")}
       </Menu.Item>
+      <SessionArchiveMenuItem server={props.item.server} session={props.item.session} />
       <SessionReadMenuItem server={props.item.server} session={props.item.session} />
       <Menu.Item
         onSelect={() => global.sessionPreferences.update("muted", props.item.server, props.item.session.id, !muted())}

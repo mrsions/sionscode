@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import type { InboxEntry } from "@/shell/titlebar/inbox-model"
 import {
@@ -95,9 +96,9 @@ type ArchiveAnnouncement =
 
 /**
  * Archive, Restore and Hide until reply for New navigation over the Inbox's paths (`SessionInbox.archive` and
- * `unarchive`, the same request as `session.archive`, and the session preferences). Removing the selected session, or
- * one holding the selected subagent, selects the next row first, so the view never falls back to tab order. Restore
- * also shows a hidden session again. Each success is announced.
+ * `unarchive`, the same request as `session.archive`, and the session preferences). Desktop selects the next row
+ * when archiving the selected session or its parent. On web, tab removal applies the archive destination preference.
+ * Restore also shows a hidden session again. Each success is announced.
  */
 export function createNavigationArchive(input: {
   source: NavigationSource
@@ -112,6 +113,7 @@ export function createNavigationArchive(input: {
   const global = useGlobal()
 
   return navigationArchive({
+    selectAfterArchive: usePlatform().platform === "desktop",
     sessions: input.source.sessions,
     selected: input.source.selected,
     view: input.view,
@@ -128,6 +130,7 @@ export function createNavigationArchive(input: {
 
 /** `createNavigationArchive` over explicit stores, so it runs without the providers. */
 export function navigationArchive<Entry>(input: {
+  selectAfterArchive: boolean
   sessions: () => NavSession[]
   selected: () => RowKey | undefined
   view: () => ListView
@@ -154,7 +157,7 @@ export function navigationArchive<Entry>(input: {
 
     if (!session || session.parentID !== undefined || !entry) return false
 
-    const next = nextOf(key)
+    const next = input.selectAfterArchive ? nextOf(key) : undefined
 
     if (!(await input.archive(entry))) return false
 

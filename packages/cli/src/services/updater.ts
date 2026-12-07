@@ -14,6 +14,7 @@ import { ChildProcess } from "effect/process"
 import { parse, type ParseError } from "jsonc-parser"
 import path from "node:path"
 import { stripVTControlCharacters } from "node:util"
+import { UpdateSchedule } from "./update-schedule"
 import { RetainedImage } from "./retained-image"
 import { action, parseReleaseVersion, type Policy } from "./updater-action"
 import { errorMessage } from "../util/error"
@@ -72,7 +73,7 @@ const installNames: Record<Method, string> = {
 }
 
 const sionsPackage = "sionscode"
-const product = SIONS_RELEASE ? "sions" : "OpenCode"
+const product = SIONS_RELEASE ? "scode" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
 const installerUrl = SIONS_RELEASE
   ? "https://raw.githubusercontent.com/mrsions/sionscode/main/install"
@@ -126,6 +127,11 @@ function resultDetail(result: { code: number; stdout: string; stderr: string }) 
 }
 
 export interface Interface {
+  readonly schedule: (options: {
+    ready: Effect.Effect<boolean>
+    available: (version: string) => Effect.Effect<void>
+    installed: (version: string) => Effect.Effect<void>
+  }) => Effect.Effect<never>
   readonly run: (onInstall?: (version: string) => void) => Effect.Effect<RunResult | undefined>
   readonly check: () => Effect.Effect<CheckResult | undefined, Error>
   readonly apply: (version: string) => Effect.Effect<void, Error>
@@ -174,7 +180,7 @@ const make = Effect.gen(function* () {
         Option.isNone(platformPackage) ||
         !platformPackage.value.name.startsWith("sions-") ||
         path.basename(directory) !== platformPackage.value.name ||
-        path.basename(executable) !== (process.platform === "win32" ? "sions.exe" : "sions")
+        path.basename(executable) !== (process.platform === "win32" ? "scode.exe" : "scode")
       )
         return
       for (const root of [path.resolve(directory, "..", sionsPackage), path.resolve(directory, "../..")]) {
@@ -242,7 +248,7 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       ),
     )
-    return values.findLast((value) => value !== undefined) ?? "notify"
+    return values.findLast((value) => value !== undefined) ?? (SIONS_RELEASE ? "auto" : "notify")
   })
 
   const exec = Effect.fnUntraced(function* (command: string[], timeout: Duration.Input = "30 seconds") {
@@ -267,10 +273,12 @@ const make = Effect.gen(function* () {
       )
   })
 
-  const curlName = SIONS_RELEASE ? "sions" : "opencode"
+  // Windows curl installs expose the same executable through two hard links.
+  const forkName = path.basename(executable).toLowerCase() === "sions.exe" ? "sions" : "scode"
+  const curlName = SIONS_RELEASE ? forkName : "opencode"
   const curlPath = path.resolve(
     global.home,
-    `.${curlName}`,
+    SIONS_RELEASE ? ".sions" : ".opencode",
     "bin",
     process.platform === "win32" ? `${curlName}.exe` : curlName,
   )
@@ -526,7 +534,7 @@ const make = Effect.gen(function* () {
     )
   }
 
-  const upgrade = Effect.fnUntraced(function* (method: Method, input: string) {
+  const performUpgrade = Effect.fnUntraced(function* (method: Method, input: string, ready?: Effect.Effect<boolean>) {
     if (!parseReleaseVersion(input)) return yield* Effect.fail(new Error(`Invalid version: ${input}`))
     const version = input.trim().replace(/^v/, "")
     const packageName =
@@ -560,7 +568,17 @@ const make = Effect.gen(function* () {
           ? ["vp", "install", "-g", "--force", target]
           : ["vp", "update", "-g", target],
     }
-    yield* Effect.scoped(
+    // Recheck after acquiring the install lock and preparing the installer: work may have started while waiting.
+    const perform = (command: Effect.Effect<unknown, Error>) =>
+      retaining(
+        method,
+        Effect.gen(function* () {
+          if (ready && !(yield* ready)) return false
+          yield* command
+          return true
+        }),
+      )
+    const applied = yield* Effect.scoped(
       Effect.gen(function* () {
         // Other OpenCode processes may be installing at the same time. Wait longer than the
         // slowest install (curl runs two 5-minute commands).
@@ -569,8 +587,7 @@ const make = Effect.gen(function* () {
           // Bun does not prune old versions from its shared package cache.
           yield* fs.makeDirectory(global.cache, { recursive: true })
           const cache = yield* temporaryDirectory("update-")
-          return yield* retaining(
-            method,
+          return yield* perform(
             runUpgrade({
               method,
               command: ["bun", "install", "--global", "--trust", "--cache-dir", cache, target],
@@ -590,8 +607,7 @@ const make = Effect.gen(function* () {
             title: `Could not download the ${product} installer`,
             retry: `Check your network, then run ${CLI_NAME} upgrade again.`,
           })
-          return yield* retaining(
-            method,
+          return yield* perform(
             runUpgrade({
               method,
               command: [bash, installer, "--version", version, "--no-modify-path"],
@@ -600,10 +616,9 @@ const make = Effect.gen(function* () {
             }),
           )
         }
-        if (method === "brew") return yield* runUpgrade({ method, command: ["brew", "upgrade", packageName] })
+        if (method === "brew") return yield* perform(runUpgrade({ method, command: ["brew", "upgrade", packageName] }))
         if (method === "winget")
-          return yield* retaining(
-            method,
+          return yield* perform(
             runUpgrade({
               method,
               command: [
@@ -617,7 +632,7 @@ const make = Effect.gen(function* () {
               ],
             }),
           )
-        return yield* retaining(method, runUpgrade({ method, command: commands[method] }))
+        return yield* perform(runUpgrade({ method, command: commands[method] }))
       }),
     ).pipe(
       Effect.mapError((cause) =>
@@ -633,9 +648,10 @@ const make = Effect.gen(function* () {
             ),
       ),
     )
+    if (!applied) return false
     // A package manager can succeed while updating a different copy, for example another prefix. pnpm keeps each
     // version in its own store directory, so the running copy never changes there.
-    if (installedPackage !== packageName || !(method === "npm" || method === "bun" || method === "yarn")) return
+    if (installedPackage !== packageName || !(method === "npm" || method === "bun" || method === "yarn")) return true
     const installed = yield* fs.readFileString(path.join(packageDirectory, "package.json")).pipe(
       Effect.map((text) => Option.getOrUndefined(decodeManifestVersion(text))?.version),
       Effect.orElseSucceed(() => undefined),
@@ -648,7 +664,10 @@ const make = Effect.gen(function* () {
           retry: `Update the copy at ${executable} with the package manager that installed it, then run ${CLI_NAME} upgrade again.`,
         }),
       )
+    return true
   })
+
+  const upgrade = (method: Method, version: string) => performUpgrade(method, version).pipe(Effect.asVoid)
 
   const inspect = Effect.fnUntraced(function* () {
     if (OPENCODE_LOCAL || ["1", "true"].includes(process.env.OPENCODE_DISABLE_AUTOUPDATE?.toLowerCase() ?? "")) {
@@ -680,14 +699,15 @@ const make = Effect.gen(function* () {
     return { policy, version }
   })
 
-  const install = Effect.fnUntraced(function* (version: string) {
+  const install = Effect.fnUntraced(function* (version: string, ready?: Effect.Effect<boolean>) {
     const detected = yield* method()
     if (!detected) {
+      if (ready) return yield* Effect.fail(new Error("Installation method not found"))
       yield* Effect.logWarning("update skipped: installation method not found")
       return false
     }
     const current = yield* Ref.get(installedVersion)
-    yield* upgrade(detected, version)
+    if (!(yield* performUpgrade(detected, version, ready))) return false
     yield* Ref.set(installedVersion, version)
     yield* Effect.logInfo(`updated ${product}`, { from: current, to: version, method: detected })
     return true
@@ -742,7 +762,7 @@ const make = Effect.gen(function* () {
     function* (onInstall: (version: string) => void = () => {}) {
       const result = yield* inspect()
       if (!result) return undefined
-      if (result.policy === "notify") return { type: "available" as const, version: result.version }
+      if (SIONS_RELEASE || result.policy === "notify") return { type: "available" as const, version: result.version }
       onInstall(result.version)
       if (!(yield* install(result.version))) return yield* Effect.fail(new Error("Installation method not found"))
       return { type: "installed" as const, version: result.version }
@@ -750,7 +770,18 @@ const make = Effect.gen(function* () {
     Effect.catch((error) => Effect.logWarning("update check failed", { error }).pipe(Effect.as(undefined))),
   )
 
-  return Service.of({ run, check, apply, method, managed, latest, upgrade, removal })
+  const schedule: Interface["schedule"] = (options) =>
+    UpdateSchedule.run({
+      ...options,
+      inspect: inspect(),
+      install: (version) =>
+        install(
+          version,
+          readPolicy().pipe(Effect.flatMap((policy) => (policy === "auto" ? options.ready : Effect.succeed(false)))),
+        ),
+    })
+
+  return Service.of({ schedule, run, check, apply, method, managed, latest, upgrade, removal })
 })
 
 export const layer = Layer.effect(Service, make)

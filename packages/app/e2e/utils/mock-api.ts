@@ -224,6 +224,10 @@ const Group = HttpApiGroup.make("mock")
       error: MockInternal.pipe(HttpApiSchema.status(500)),
     }),
   )
+  .add(HttpApiEndpoint.post("projectLogo", "/api/experimental/project/logo", {
+    payload: Schema.Struct({ source: Schema.Literals(["find", "codex"]), name: Schema.optional(Schema.String) }),
+    success: Json,
+  }))
   .add(HttpApiEndpoint.get("projectList", "/api/project", { success: Json }))
   .add(
     HttpApiEndpoint.patch("projectUpdate", "/api/project/:projectID", {
@@ -363,6 +367,11 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.post("fsWatch", "/api/experimental/fs/watch", { success: NoContent }))
+  .add(HttpApiEndpoint.post("nativePathOpen", "/api/experimental/native-paths/open", {
+    payload: Schema.Struct({ path: Schema.String, reveal: Schema.optional(Schema.Boolean) }),
+    success: NoContent,
+    error: Unsupported,
+  }))
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
   .add(HttpApiEndpoint.get("shell", "/api/shell", { success: Json }))
   .add(

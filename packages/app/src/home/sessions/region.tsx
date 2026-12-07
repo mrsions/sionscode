@@ -37,7 +37,6 @@ export function HomeSessions(props: {
           isOpenTab={props.sessions.tab.isOpen}
           onCreateSession={props.sessions.session.create}
           onOpenSession={props.sessions.session.open}
-          onArchiveSession={props.sessions.session.archive}
           onRenameSession={props.sessions.session.rename}
           onRegenerateSessionTitle={props.sessions.session.regenerateTitle}
           isRegeneratingSessionTitle={props.sessions.session.regeneratingTitle}

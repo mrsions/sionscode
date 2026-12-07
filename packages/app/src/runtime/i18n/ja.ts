@@ -621,8 +621,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI をインストールできませんでした: {{error}}",
   "command.project.copyID": "プロジェクト ID をコピー",
   "command.session.copyID": "セッション ID をコピー",
-  "server.row.incompatible":
-    "このサーバーでは、このアプリと互換性のない OpenCode {{version}} が実行されています。続行するには OpenCode V2 にアップグレードしてください。",
+  "server.row.incompatible": "このサーバーバージョンはサポートされていません。サーバーの sionscode を更新してください。",
   "toast.session.copyID.failed.title": "セッション ID をコピーできませんでした",
   "toast.session.copyID.failed.description": "セッション ID のコピー中にエラーが発生しました",
   "toast.project.copyID.failed.title": "プロジェクト ID をコピーできませんでした",
@@ -631,8 +630,7 @@ export const dict = {
   "error.page.description.status": "サーバーから HTTP {{status}} レスポンスが返されました。",
   "error.page.action.reload": "再読み込み",
   "session.error.incompatible": "このサーバーバージョンはサポートされていません",
-  "session.error.incompatible.description":
-    "{{server}} では、このアプリと互換性のない OpenCode {{version}} が実行されています。続行するには、サーバーを OpenCode V2 にアップグレードしてください。",
+  "session.error.incompatible.description": "{{server}}：サーバーの sionscode を更新してください。",
   "session.background.moveInline": "{{keybind}} を押して実行中の作業をバックグラウンドに移動",
   "dialog.server.menu.hide": "プロジェクト一覧に表示しない",
   "dialog.server.menu.show": "プロジェクト一覧に表示",
@@ -1074,7 +1072,7 @@ export const dict = {
   "server.connect.password.prompt": "ペアリングリンクがありませんか？",
   "server.connect.password.use": "パスワードを使用",
   "server.connect.password.hint":
-    "パスワードを確認するには、サーバーのコンピューターで sions service get password を実行してください。",
+    "パスワードを確認するには、サーバーのコンピューターで scode service get password を実行してください。",
   "server.connect.link.prompt": "ペアリングリンクをお持ちですか？",
   "server.connect.link.use": "ペアリングリンクを使用",
   "server.connect.pair.link":

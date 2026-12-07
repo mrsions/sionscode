@@ -5,17 +5,28 @@ import { Effect } from "effect"
 import { HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { createServer } from "node:http"
 import { createConnection } from "node:net"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { brotliCompressSync } from "node:zlib"
 import { WebUi } from "../src/services/web-ui"
+import { sourceAssets } from "../src/app-assets"
 import { it } from "../../core/test/lib/effect"
 
 const root = await mkdtemp(path.join(tmpdir(), "opencode-web-ui-"))
 afterAll(() => rm(root, { recursive: true, force: true }))
 
 describe("web UI", () => {
+  test("indexes nested assets by URL path and excludes source maps", async () => {
+    await mkdir(path.join(root, "_assets"))
+    await writeFile(path.join(root, "_assets", "app.css"), "body {}")
+    await writeFile(path.join(root, "_assets", "app.css.map"), "{}")
+    const assets = await Effect.runPromise(sourceAssets(root).pipe(Effect.provide(NodeFileSystem.layer)))
+    expect(assets["_assets/app.css"]).toBe("body {}")
+    expect(assets["_assets/app.css.map"]).toBeUndefined()
+    expect(assets["_assets/../_assets/app.css"]).toBeUndefined()
+  })
+
   it.live("serves the web shell and assets before server authentication", () =>
     Effect.gen(function* () {
       const transform = yield* WebUi.handler({
@@ -94,12 +105,20 @@ describe("web UI", () => {
   test("sends embedded brotli bytes as they are to browsers that accept them", async () => {
     const script = "console.log('compressed')".repeat(50)
     const html = "<html><body>compressed</body></html>"
-    const brotli = { "_assets/app.js": brotliCompressSync(script), "index.html": brotliCompressSync(html) }
+    const manifest = JSON.stringify({ id: "/", start_url: "/", name: "Default", short_name: "Default" })
+    const brotli = {
+      "_assets/app.js": brotliCompressSync(script),
+      "index.html": brotliCompressSync(html),
+      "site.webmanifest": brotliCompressSync(manifest),
+    }
 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const transform = yield* WebUi.handler({ assets: { "_assets/app.js": script, "index.html": html }, brotli })
+          const transform = yield* WebUi.handler({
+            assets: { "_assets/app.js": script, "index.html": html, "site.webmanifest": manifest },
+            brotli,
+          })
           const http = yield* NodeHttpServer.make(createServer, { host: "127.0.0.1", port: 0 })
           yield* http.serve(transform(Effect.succeed(HttpServerResponse.empty({ status: 404 }))))
           const origin = HttpServer.formatAddress(http.address)
@@ -130,6 +149,19 @@ describe("web UI", () => {
           const page = yield* get("/", "br")
           expect(page.headers.get("content-encoding")).toBeNull()
           expect(new TextDecoder().decode(page.body)).toBe(html)
+
+          const name = "작업 & Dev #1"
+          const named = yield* get(`/site.webmanifest?${new URLSearchParams({ name })}`, "br")
+          expect(named.headers.get("content-encoding")).toBeNull()
+          expect(named.headers.get("content-type")).toContain("application/manifest+json")
+          expect(named.headers.get("cache-control")).toBe("no-store")
+          expect(JSON.parse(new TextDecoder().decode(named.body))).toEqual({
+            ...JSON.parse(manifest),
+            name,
+            short_name: name,
+          })
+          const reset = yield* get("/site.webmanifest", "br")
+          expect(reset.body).toEqual(new Uint8Array(brotli["site.webmanifest"]))
         }),
       ).pipe(Effect.provide(NodeFileSystem.layer)),
     )

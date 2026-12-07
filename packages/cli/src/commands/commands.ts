@@ -631,7 +631,7 @@ const Root = Spec.make(CLI_NAME, {
       },
     }),
     Spec.make("serve", {
-      description: "Start the v2 API and web server",
+      description: "Start the sionscode API and web server",
       params: {
         hostname: Flag.String("hostname").pipe(Flag.optional),
         port: Flag.Int("port").pipe(

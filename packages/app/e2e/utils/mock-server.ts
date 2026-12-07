@@ -70,6 +70,8 @@ export interface MockServerConfig {
   // Records `POST /api/experimental/fs/write` (attachment uploads), which answers the requested path.
   // Without it, writes answer 501 MockUnsupported.
   onFileWrite?: (input: { path: string; directory: string; body: string }) => void
+  // Records OS opens on the explicitly selected local server. Unsupported unless supplied.
+  onNativePathOpen?: (input: { path: string; reveal?: boolean }) => void
   configEntries?: unknown[]
   configuration?: {
     fields: readonly Settings.Field[]
@@ -163,6 +165,7 @@ export interface MockServerConfig {
   commands?: unknown[] | ((directory: string) => unknown[])
   // Records POST /api/session/:id/command (204). Without it, commands answer 501 MockUnsupported.
   onCommand?: (input: { sessionID: string; body: unknown }) => void
+  projectLogo?: (source: "find" | "codex", directory: string, name?: string) => string | null
   fileList?: (path: string) => unknown[] | Promise<unknown[]>
   fileContent?: (path: string) => MockFileContent | Promise<MockFileContent>
   // Paths become directory entries.
@@ -962,6 +965,7 @@ function mockHandlers(
                   data: { resources: [], templates: [] },
                 }),
           ),
+        projectLogo: (ctx) => Effect.sync(() => ({ url: config.projectLogo?.(ctx.payload.source, requestDirectory(config, ctx.request), ctx.payload.name) ?? null })),
         projectList: () =>
           Effect.sync(() => {
             if (config.projects) return resolve(config.projects)
@@ -1189,6 +1193,17 @@ function mockHandlers(
             })),
           ),
         fsWatch: () => Effect.void,
+        nativePathOpen: (ctx) => {
+          const open = config.onNativePathOpen
+
+          if (!open) return unsupported("open native paths", "onNativePathOpen")
+
+          return Effect.sync(() => {
+            open(ctx.payload)
+
+            return HttpApiSchema.NoContent.make()
+          })
+        },
         fsUnwatch: () => Effect.void,
         fsWrite: (ctx) => {
           const write = config.onFileWrite

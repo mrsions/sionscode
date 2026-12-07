@@ -62,7 +62,8 @@ export function installed(home: string) {
   return (
     executable.split(path.sep).includes("node_modules") ||
     /[\\/]winget[\\/]packages[\\/]/i.test(executable) ||
-    executable === path.resolve(home, SIONS_RELEASE ? ".sions/bin/sions.exe" : ".opencode/bin/opencode.exe")
+    (SIONS_RELEASE && executable === path.resolve(home, ".sions/bin/sions.exe")) ||
+    executable === path.resolve(home, SIONS_RELEASE ? ".sions/bin/scode.exe" : ".opencode/bin/opencode.exe")
   )
 }
 

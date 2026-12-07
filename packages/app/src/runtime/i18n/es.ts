@@ -889,8 +889,7 @@ export const dict = {
   "desktop.cli.failed.message": "No se pudo instalar la CLI: {{error}}",
   "command.project.copyID": "Copiar ID del proyecto",
   "command.session.copyID": "Copiar ID de la sesión",
-  "server.row.incompatible":
-    "Este servidor ejecuta OpenCode {{version}}, que no es compatible con esta aplicación. Actualízalo a OpenCode V2 para continuar.",
+  "server.row.incompatible": "Esta versión del servidor no es compatible. Actualiza sionscode en el servidor.",
   "toast.session.copyID.failed.title": "No se pudo copiar el ID de la sesión",
   "toast.session.copyID.failed.description": "Ocurrió un error al copiar el ID de la sesión",
   "toast.project.copyID.failed.title": "No se pudo copiar el ID del proyecto",
@@ -899,8 +898,7 @@ export const dict = {
   "error.page.description.status": "El servidor devolvió una respuesta HTTP {{status}}.",
   "error.page.action.reload": "Volver a cargar",
   "session.error.incompatible": "Esta versión del servidor no es compatible",
-  "session.error.incompatible.description":
-    "{{server}} ejecuta OpenCode {{version}}, que no es compatible con esta aplicación. Actualiza el servidor a OpenCode V2 para continuar.",
+  "session.error.incompatible.description": "{{server}}: Actualiza sionscode en el servidor.",
   "session.background.moveInline": "Pulsa {{keybind}} para pasar el trabajo en curso a segundo plano",
   "session.background.runningCount.many": "{{count}} de elementos en curso en segundo plano",
   "command.session.location.cycle": "Cambiar la ubicación de la sesión",
@@ -1152,7 +1150,7 @@ export const dict = {
     "Pega el enlace de emparejamiento completo de opencode pair o de Ajustes → Emparejamiento en el equipo del servidor.",
   "server.connect.password.prompt": "¿No tienes enlace de emparejamiento?",
   "server.connect.password.use": "Usar contraseña",
-  "server.connect.password.hint": "Para verla, ejecuta sions service get password en el equipo del servidor.",
+  "server.connect.password.hint": "Para verla, ejecuta scode service get password en el equipo del servidor.",
   "server.connect.link.prompt": "¿Tienes un enlace de emparejamiento?",
   "server.connect.link.use": "Usar enlace de emparejamiento",
   "server.connect.pair.link":

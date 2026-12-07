@@ -29,6 +29,8 @@ export type WorkspaceDefaultDestination = Settings["workspaces"]["defaultDestina
 
 export type WorkspaceLastUsed = Settings["workspaces"]["lastUsed"][string]
 
+export type ArchiveDestination = Settings["general"]["archiveDestination"]
+
 export type FollowUpBehavior = Settings["general"]["followUpBehavior"]
 
 export type QuestionSubmitKey = Settings["general"]["questionSubmitKey"]
@@ -120,6 +122,7 @@ const activitySchema = Persistence.struct({ placement: placementSchema, details:
 const placementOnlySchema = Persistence.struct({ placement: placementSchema })
 
 const generalSchema = Persistence.struct({
+  webAppName: Persistence.optional(Schema.String),
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
   showFileTree: Persistence.optional(Schema.Boolean),
@@ -159,6 +162,7 @@ const generalSchema = Persistence.struct({
   mobileTitlebarPosition: Schema.Literals(["top", "bottom"]),
   // Owned by the review plugin, which copies it out once; kept so settings rewrites cannot drop it first.
   mobileDiffWrap: Persistence.optional(Schema.Boolean),
+  archiveDestination: Schema.Literals(["project-home", "all-projects", "next-session"]),
   followUpBehavior: Schema.Literals(["queue", "steer"]),
   // The key that moves a question dock on, or submits it on the last question. The other Enter selects an answer or
   // starts a new line in the custom answer.
@@ -366,6 +370,7 @@ export const defaultSettings: Settings = {
     wrapCodeBlocks: false,
     sidebarOrganize: "list",
     mobileTitlebarPosition: "top",
+    archiveDestination: "project-home",
     followUpBehavior: "steer",
     questionSubmitKey: "enter",
   },
@@ -439,9 +444,30 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, setStore, , ready] = persisted({ key: "settings.v3", sync: true }, settingsPersistence, defaultSettings)
+    const [store, setStore, , ready] = persisted(
+      { key: "settings.v3", sync: true },
+      settingsPersistence,
+      defaultSettings,
+    )
 
-    const prototypes = recentSessionsAvailable(usePlatform().platform, import.meta.env.VITE_OPENCODE_CHANNEL)
+    const platform = usePlatform()
+    const prototypes = recentSessionsAvailable(platform.platform, import.meta.env.VITE_OPENCODE_CHANNEL)
+
+    const webAppName = withFallback(() => store.general?.webAppName, "")
+    createEffect(() => {
+      if (platform.platform !== "web" || typeof document === "undefined") return
+      const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
+
+      if (!link) return
+
+      const url = new URL(link.href)
+      const name = webAppName().trim()
+
+      if (name) url.searchParams.set("name", name)
+      else url.searchParams.delete("name")
+
+      if (link.href !== url.href) link.href = url.href
+    })
 
     // Fixture builds offer it too, so e2e can switch it on. It stays off until switched on.
     const navigationAvailable =
@@ -516,6 +542,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         return store
       },
       general: {
+        webAppName,
+        setWebAppName(value: string) {
+          setStore("general", "webAppName", value)
+        },
         timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
         setTimelineDetail(value: TimelineDetail) {
           setStore("general", "timelineDetail", structuredClone(unwrap(value)))
@@ -581,6 +611,13 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         ),
         setMobileTitlebarPosition(value: "top" | "bottom") {
           setStore("general", "mobileTitlebarPosition", value)
+        },
+        archiveDestination: withFallback(
+          () => store.general?.archiveDestination,
+          defaultSettings.general.archiveDestination,
+        ),
+        setArchiveDestination(value: ArchiveDestination) {
+          setStore("general", "archiveDestination", value)
         },
         followUpBehavior: withFallback(() => store.general?.followUpBehavior, defaultSettings.general.followUpBehavior),
         setFollowUpBehavior(value: FollowUpBehavior) {

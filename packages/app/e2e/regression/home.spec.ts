@@ -161,9 +161,12 @@ test("a working Home session keeps its project avatar and shows its activity rin
   page,
 }) => {
   const working = { id: "ses_home_working", title: "Working session" }
-  const idle = { id: "ses_home_idle", title: "Idle session" }
+  const idleAt = new Date(2026, 5, 12, 12).getTime()
+  await page.clock.setFixedTime(idleAt + 5 * 60_000)
+  const idle = { id: "ses_home_idle", title: "Idle session", time: { created: idleAt, updated: idleAt, idle: idleAt } }
   await mockWorkspace(page, {
     name: "HomeActivity",
+    seed: { settings: { appearance: { tabLayout: "vertical" } } },
     sessions: [working, idle],
     sessionStatus: { [working.id]: { type: "running" } },
   })
@@ -172,6 +175,10 @@ test("a working Home session keeps its project avatar and shows its activity rin
   await expect(ring).toBeVisible()
   await expect(row(page, working.title).locator('[data-component="project-avatar-v2"]')).toBeVisible()
   await expect(row(page, idle.title).locator('[data-component="activity-ring"]')).toHaveCount(0)
+
+  await expect(row(page, idle.title).getByText("5m ago", { exact: true })).toBeVisible()
+  const sidebar = page.locator('[data-slot="vertical-tabs-sidebar"]')
+  await expect(sidebar.locator("[data-titlebar-tab]").filter({ hasText: idle.title }).getByText("5m ago")).toBeVisible()
 
   // The ring trails the title rather than standing in for the avatar.
   const title = await row(page, working.title).getByText(working.title, { exact: true }).boundingBox()
@@ -212,6 +219,7 @@ test("the session context menu renames, exports, and deletes a Home session", as
     "Open in background",
     "Rename",
     "Regenerate title",
+    "Archive",
     "Copy",
     "Export…",
     "Delete…",

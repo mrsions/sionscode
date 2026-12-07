@@ -41,7 +41,9 @@ function serveUI(
   const key = url.pathname.replace(/^\//, "")
   // A browser that takes brotli gets the embedded bytes as they are, so the server decompresses nothing. The HTML stays
   // decoded, because its CSP hashes the inline theme script.
-  const encoded = key !== "index.html" && acceptsBrotli(request.headers["accept-encoding"]) ? brotli?.[key] : undefined
+  const installName = key === "site.webmanifest" ? url.searchParams.get("name")?.trim() : undefined
+  const encoded =
+    !installName && key !== "index.html" && acceptsBrotli(request.headers["accept-encoding"]) ? brotli?.[key] : undefined
   const requested = encoded ?? assets[key]
   if ((key.startsWith("_assets/") || key.startsWith("icons/")) && requested === undefined)
     return Effect.succeed(HttpServerResponse.empty({ status: 404, headers: { "cache-control": "no-store" } }))
@@ -54,7 +56,7 @@ function serveUI(
   const revalidate = html || name === "sw.js" || name === "registerSW.js"
   const headers = {
     "content-type": FSUtil.mimeType(name),
-    "cache-control": revalidate ? "no-cache" : "public, max-age=31536000, immutable",
+    "cache-control": installName ? "no-store" : revalidate ? "no-cache" : "public, max-age=31536000, immutable",
     "content-security-policy": html
       ? cspForHtml(typeof file === "string" ? file : Buffer.from(file).toString())
       : csp(),
@@ -62,11 +64,17 @@ function serveUI(
     ...(!html && brotli?.[name] !== undefined ? { vary: "accept-encoding" } : {}),
     ...(encoded ? { "content-encoding": "br" } : {}),
   }
-  return Effect.succeed(
-    request.method === "HEAD"
-      ? HttpServerResponse.empty({ status: 200, headers })
-      : HttpServerResponse.raw(file, { headers, contentType: headers["content-type"] }),
-  )
+  if (request.method === "HEAD") return Effect.succeed(HttpServerResponse.empty({ status: 200, headers }))
+  if (installName && name === "site.webmanifest") {
+    const manifest = JSON.parse(typeof file === "string" ? file : new TextDecoder().decode(file))
+    return Effect.succeed(
+      HttpServerResponse.jsonUnsafe(
+        { ...manifest, name: installName, short_name: installName },
+        { headers, contentType: "application/manifest+json" },
+      ),
+    )
+  }
+  return Effect.succeed(HttpServerResponse.raw(file, { headers, contentType: headers["content-type"] }))
 }
 
 function acceptsBrotli(header: string | undefined) {

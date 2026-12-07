@@ -618,8 +618,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI انسٹال نئیں ہو سکی: \u2068{{error}}\u2069",
   "command.project.copyID": "پروجیکٹ ID کاپی کرو",
   "command.session.copyID": "سیشن ID کاپی کرو",
-  "server.row.incompatible":
-    "ایس سرور تے OpenCode \u2068{{version}}\u2069 چل رہیا اے، جہڑا ایس ایپ نال میل نئیں کھاندا۔ جاری رکھن لئی اینوں OpenCode V2 تے اپ گریڈ کرو۔",
+  "server.row.incompatible": "ایس سرور دے ورژن نوں سپورٹ نئیں کیتا جاندا۔ سرور تے sionscode نوں اپ ڈیٹ کرو۔",
   "toast.session.copyID.failed.title": "سیشن ID کاپی نئیں ہو سکی",
   "toast.session.copyID.failed.description": "سیشن ID کاپی کردیاں اک غلطی ہو گئی",
   "toast.project.copyID.failed.title": "پروجیکٹ ID کاپی نئیں ہو سکی",
@@ -628,8 +627,7 @@ export const dict = {
   "error.page.description.status": "سرور نے HTTP \u2068{{status}}\u2069 جواب دتا۔",
   "error.page.action.reload": "دوبارہ لوڈ کرو",
   "session.error.incompatible": "ایس سرور دے ورژن نوں سپورٹ نئیں کیتا جاندا",
-  "session.error.incompatible.description":
-    "\u2068{{server}}\u2069 تے OpenCode \u2068{{version}}\u2069 چل رہیا اے، جہڑا ایس ایپ نال میل نئیں کھاندا۔ جاری رکھن لئی سرور نوں OpenCode V2 تے اپ گریڈ کرو۔",
+  "session.error.incompatible.description": "\u2068{{server}}\u2069: سرور تے sionscode نوں اپ ڈیٹ کرو۔",
   "session.background.moveInline": "چلدا کم پس منظر وچ لے جان لئی \u2068{{keybind}}\u2069 دباؤ",
   "dialog.server.menu.hide": "پروجیکٹ دی فہرست توں لُکاؤ",
   "dialog.server.menu.show": "پروجیکٹ دی فہرست وچ وکھاؤ",
@@ -1072,7 +1070,7 @@ export const dict = {
     "opencode pair توں، یا سرور آلے کمپیوٹر تے ترتیبات ← Pairing توں پورا پیئرنگ لنک چپکاؤ۔",
   "server.connect.password.prompt": "پیئرنگ لنک نئیں؟",
   "server.connect.password.use": "پاس ورڈ ورتو",
-  "server.connect.password.hint": "ایہنوں ویکھن لئی سرور آلے کمپیوٹر تے sions service get password چلاؤ۔",
+  "server.connect.password.hint": "ایہنوں ویکھن لئی سرور آلے کمپیوٹر تے scode service get password چلاؤ۔",
   "server.connect.link.prompt": "پیئرنگ لنک اے؟",
   "server.connect.link.use": "پیئرنگ لنک ورتو",
   "server.connect.pair.link": "پیئرنگ لنک تے QR کوڈ لین لئی سرور آلے کمپیوٹر تے ایہہ کمانڈ چلاؤ۔",

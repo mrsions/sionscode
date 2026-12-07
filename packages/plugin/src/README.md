@@ -1,4 +1,4 @@
-# OpenCode V2 Promise Plugin API
+# sionscode Promise Plugin API
 
 The Promise plugin API at `@opencode/plugin` is the async/await equivalent of `@opencode/plugin/effect`. It grants plugins the same two in-process capabilities:
 

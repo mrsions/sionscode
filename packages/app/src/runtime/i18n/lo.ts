@@ -607,8 +607,7 @@ export const dict = {
   "desktop.cli.failed.message": "ຕິດຕັ້ງ CLI ບໍ່ສຳເລັດ: {{error}}",
   "command.project.copyID": "ສຳເນົາ ID ໂຄງການ",
   "command.session.copyID": "ສຳເນົາ ID ເຊດຊັນ",
-  "server.row.incompatible":
-    "ເຊີບເວີນີ້ກຳລັງໃຊ້ OpenCode {{version}} ທີ່ບໍ່ເຂົ້າກັນກັບແອັບນີ້. ອັບເກຣດເປັນ OpenCode V2 ເພື່ອສືບຕໍ່.",
+  "server.row.incompatible": "ບໍ່ຮອງຮັບເຊີບເວີລຸ້ນນີ້. ອັບເດດ sionscode ໃນເຊີບເວີ.",
   "toast.session.copyID.failed.title": "ສຳເນົາ ID ເຊດຊັນບໍ່ສຳເລັດ",
   "toast.session.copyID.failed.description": "ເກີດຂໍ້ຜິດພາດຂະນະສຳເນົາ ID ເຊດຊັນ",
   "toast.project.copyID.failed.title": "ສຳເນົາ ID ໂຄງການບໍ່ສຳເລັດ",
@@ -617,8 +616,7 @@ export const dict = {
   "error.page.description.status": "ເຊີບເວີສົ່ງຄຳຕອບ HTTP {{status}} ກັບຄືນມາ.",
   "error.page.action.reload": "ໂຫຼດຄືນໃໝ່",
   "session.error.incompatible": "ບໍ່ຮອງຮັບເຊີບເວີລຸ້ນນີ້",
-  "session.error.incompatible.description":
-    "{{server}} ກຳລັງໃຊ້ OpenCode {{version}} ທີ່ບໍ່ເຂົ້າກັນກັບແອັບນີ້. ອັບເກຣດເຊີບເວີເປັນ OpenCode V2 ເພື່ອສືບຕໍ່.",
+  "session.error.incompatible.description": "{{server}}: ອັບເດດ sionscode ໃນເຊີບເວີ.",
   "session.background.moveInline": "ກົດ {{keybind}} ເພື່ອຍ້າຍວຽກທີ່ກຳລັງເຮັດໄປເບື້ອງຫຼັງ",
   "dialog.server.menu.hide": "ເຊື່ອງຈາກລາຍຊື່ໂຄງການ",
   "dialog.server.menu.show": "ສະແດງໃນລາຍຊື່ໂຄງການ",
@@ -1049,7 +1047,7 @@ export const dict = {
     "ວາງລິ້ງຈັບຄູ່ແບບເຕັມຈາກ opencode pair, ຫຼືຈາກ ການຕັ້ງຄ່າ → ການຈັບຄູ່ ໃນຄອມພິວເຕີຂອງເຊີບເວີ.",
   "server.connect.password.prompt": "ບໍ່ມີລິ້ງຈັບຄູ່ບໍ?",
   "server.connect.password.use": "ໃຊ້ລະຫັດຜ່ານ",
-  "server.connect.password.hint": "ເພື່ອເບິ່ງລະຫັດຜ່ານ, ໃຫ້ແລ່ນ sions service get password ໃນຄອມພິວເຕີຂອງເຊີບເວີ.",
+  "server.connect.password.hint": "ເພື່ອເບິ່ງລະຫັດຜ່ານ, ໃຫ້ແລ່ນ scode service get password ໃນຄອມພິວເຕີຂອງເຊີບເວີ.",
   "server.connect.link.prompt": "ມີລິ້ງຈັບຄູ່ບໍ?",
   "server.connect.link.use": "ໃຊ້ລິ້ງຈັບຄູ່",
   "server.connect.pair.link": "ແລ່ນຄຳສັ່ງນີ້ໃນຄອມພິວເຕີຂອງເຊີບເວີເພື່ອຮັບລິ້ງຈັບຄູ່ ແລະ QR code.",

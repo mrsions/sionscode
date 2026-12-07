@@ -191,7 +191,7 @@ function Surface(props: Args & { session: SessionInfo }) {
           now={Date.now()}
           branch="main"
           worktree={false}
-          archived={props.surface === "inbox-card-archived"}
+          archiveAction={props.surface === "inbox-card-archived" ? "unarchive" : "archive"}
           onOpen={noop}
           onArchive={noop}
           onUnarchive={noop}
@@ -287,7 +287,6 @@ function HomeRowLab(props: { session: SessionInfo }) {
         onCreateSession={noop}
         onRetry={noop}
         onOpenSession={noop}
-        onArchiveSession={async () => {}}
         onRenameSession={async () => true}
         onRegenerateSessionTitle={noop}
         isRegeneratingSessionTitle={() => false}

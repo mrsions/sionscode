@@ -612,8 +612,7 @@ export const dict = {
   "desktop.cli.failed.message": "Neizdevās instalēt CLI: {{error}}",
   "command.project.copyID": "Kopēt projekta ID",
   "command.session.copyID": "Kopēt sesijas ID",
-  "server.row.incompatible":
-    "Šajā serverī darbojas OpenCode {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz OpenCode V2.",
+  "server.row.incompatible": "Šī servera versija netiek atbalstīta. Atjauniniet sionscode serverī.",
   "toast.session.copyID.failed.title": "Neizdevās kopēt sesijas ID",
   "toast.session.copyID.failed.description": "Kopējot sesijas ID, radās kļūda",
   "toast.project.copyID.failed.title": "Neizdevās kopēt projekta ID",
@@ -622,8 +621,7 @@ export const dict = {
   "error.page.description.status": "Serveris atgrieza HTTP {{status}} atbildi.",
   "error.page.action.reload": "Ielādēt atkārtoti",
   "session.error.incompatible": "Šī servera versija netiek atbalstīta",
-  "session.error.incompatible.description":
-    "Serverī {{server}} darbojas OpenCode {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz OpenCode V2.",
+  "session.error.incompatible.description": "{{server}}: Atjauniniet sionscode serverī.",
   "session.background.moveInline": "Nospiediet {{keybind}}, lai pārvietotu aktīvo darbu fonā",
   "session.background.runningCount.zero": "Fonā tiek veikti {{count}} darbi",
   "dialog.server.menu.hide": "Paslēpt projektu sarakstā",
@@ -1083,7 +1081,7 @@ export const dict = {
     "Ielīmējiet pilnu saiti savienošanai pārī no opencode pair vai no Iestatījumi → Savienošana pārī servera datorā.",
   "server.connect.password.prompt": "Nav saites savienošanai pārī?",
   "server.connect.password.use": "Izmantot paroli",
-  "server.connect.password.hint": "Lai to redzētu, servera datorā izpildiet sions service get password.",
+  "server.connect.password.hint": "Lai to redzētu, servera datorā izpildiet scode service get password.",
   "server.connect.link.prompt": "Ir saite savienošanai pārī?",
   "server.connect.link.use": "Izmantot saiti savienošanai pārī",
   "server.connect.pair.link": "Izpildiet šo komandu servera datorā, lai iegūtu saiti savienošanai pārī un QR kodu.",

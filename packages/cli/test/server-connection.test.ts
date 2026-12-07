@@ -129,28 +129,28 @@ test("global --server and --standalone flags parse in any position for server-co
 
   const url = "http://127.0.0.1:43210"
   const serverCases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
-    [["--server", url, "session", "list"], "sions session list"],
-    [["session", "--server", url, "list"], "sions session list"],
-    [["session", "list", "--server", url], "sions session list"],
-    [["session", "--server", url, "delete", "ses_123"], "sions session delete"],
-    [["--server", url, "plugin", "list"], "sions plugin list"],
-    [["plugin", "--server", url, "list"], "sions plugin list"],
-    [["plugin", "list", "--server", url], "sions plugin list"],
-    [["plugin", "--server", url, "check"], "sions plugin check"],
-    [["plugin", "--server", url, "update"], "sions plugin update"],
-    [["--server", url, "mcp", "list"], "sions mcp list"],
-    [["mcp", "--server", url, "list"], "sions mcp list"],
-    [["mcp", "list", "--server", url], "sions mcp list"],
-    [["mcp", "--server", url, "auth", "linear"], "sions mcp auth"],
-    [["mcp", "--server", url, "logout", "linear"], "sions mcp logout"],
-    [["auth", "--server", url, "list"], "sions auth list"],
-    [["debug", "--server", url, "config"], "sions debug config"],
-    [["debug", "--server", url, "agents"], "sions debug agents"],
-    [["debug", "--server", url, "heap-dump"], "sions debug heap-dump"],
-    [["--server", url, "models"], "sions models"],
-    [["models", "--server", url], "sions models"],
-    [["--server", url, "run", "hello"], "sions run"],
-    [["run", "hello", "--server", url], "sions run"],
+    [["--server", url, "session", "list"], "scode session list"],
+    [["session", "--server", url, "list"], "scode session list"],
+    [["session", "list", "--server", url], "scode session list"],
+    [["session", "--server", url, "delete", "ses_123"], "scode session delete"],
+    [["--server", url, "plugin", "list"], "scode plugin list"],
+    [["plugin", "--server", url, "list"], "scode plugin list"],
+    [["plugin", "list", "--server", url], "scode plugin list"],
+    [["plugin", "--server", url, "check"], "scode plugin check"],
+    [["plugin", "--server", url, "update"], "scode plugin update"],
+    [["--server", url, "mcp", "list"], "scode mcp list"],
+    [["mcp", "--server", url, "list"], "scode mcp list"],
+    [["mcp", "list", "--server", url], "scode mcp list"],
+    [["mcp", "--server", url, "auth", "linear"], "scode mcp auth"],
+    [["mcp", "--server", url, "logout", "linear"], "scode mcp logout"],
+    [["auth", "--server", url, "list"], "scode auth list"],
+    [["debug", "--server", url, "config"], "scode debug config"],
+    [["debug", "--server", url, "agents"], "scode debug agents"],
+    [["debug", "--server", url, "heap-dump"], "scode debug heap-dump"],
+    [["--server", url, "models"], "scode models"],
+    [["models", "--server", url], "scode models"],
+    [["--server", url, "run", "hello"], "scode run"],
+    [["run", "hello", "--server", url], "scode run"],
   ]
 
   for (const [args, expectedPath] of serverCases) {
@@ -161,7 +161,7 @@ test("global --server and --standalone flags parse in any position for server-co
 
   captured.length = 0
   await runArgs(["session", "--standalone", "list"])
-  expect(captured).toEqual([{ path: "sions session list", server: undefined, standalone: true }])
+  expect(captured).toEqual([{ path: "scode session list", server: undefined, standalone: true }])
 
   const inferred = [
     ["example.com", "https://example.com"],

@@ -1,5 +1,6 @@
 export * as Automation from "./automation.js"
 
+import { WorkActivity } from "./work-activity.js"
 import { randomUUID } from "node:crypto"
 import os from "node:os"
 import path from "node:path"
@@ -247,6 +248,7 @@ const toInfo = (row: Row, running: boolean): Info => ({
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const activity = yield* WorkActivity.Current
     const database = yield* Database.Service
     const db = database.db
     const fs = yield* FSUtil.Service
@@ -539,6 +541,7 @@ const layer = Layer.effect(
         (effect) => running(row.id, effect),
         inDirectory(row.directory),
         Effect.onExit((exit) => Deferred.done(admitted, exit)),
+        activity.track,
         Effect.forkIn(scope),
       )
       return yield* Deferred.await(admitted).pipe(
@@ -697,7 +700,10 @@ const layer = Layer.effect(
         }
       },
       (effect, row, now, _event?: AutomationEvent.Message, _manual?: boolean) =>
-        effect.pipe(Effect.catchTag("Automation.InvalidError", (error) => pauseWith(row, now, error.reason))),
+        effect.pipe(
+          Effect.catchTag("Automation.InvalidError", (error) => pauseWith(row, now, error.reason)),
+          activity.track,
+        ),
     )
 
     /** Runs one due automation after checking leadership, expiry and whether automations are enabled. */

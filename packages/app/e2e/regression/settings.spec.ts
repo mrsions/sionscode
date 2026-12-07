@@ -3,7 +3,7 @@ import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory 
 import { Settings } from "@opencode/schema/settings"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
-import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
+import { fileNode, mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
 import { recordNotifications } from "../utils/notifications"
 import { installSseTransport } from "../utils/sse-transport"
@@ -610,6 +610,70 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
+test("native path settings persist a local bridge and route mapped folders to it", async ({ page }) => {
+  const opens: { path: string; reveal?: boolean }[] = []
+  const remoteOpens: { path: string; reveal?: boolean }[] = []
+  const remote = "/srv/projects/demo"
+  await mockRemoteServer(page, {
+    name: "Build server",
+    directory: remote,
+    project: project({ id: "proj_remote", directory: remote, name: "Remote demo" }),
+    onNativePathOpen: (input) => remoteOpens.push(input),
+  })
+  const { settings } = await open(page, { hostname: "My computer", onNativePathOpen: (input) => opens.push(input) })
+  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  const local = settings.getByRole("region", { name: "My computer", exact: true })
+  const server = settings.getByRole("region", { name: "Build server", exact: true })
+  const localSwitch = local.getByRole("switch", { name: "Runs on this computer", exact: true })
+  const remoteSwitch = server.getByRole("switch", { name: "Runs on this computer", exact: true })
+  await expect(localSwitch).not.toBeChecked()
+  await remoteSwitch.press("Space")
+  await expect(remoteSwitch).toBeChecked()
+  await local.locator('[data-slot="switch-control"]').click()
+  await expect(localSwitch).toBeChecked()
+  await expect(remoteSwitch).not.toBeChecked()
+
+  const add = server.locator("form").filter({ has: page.getByRole("button", { name: "Add mapping", exact: true }) })
+  await add.getByRole("textbox", { name: "Directory on this server", exact: true }).fill("/srv/projects")
+  await add.getByRole("textbox", { name: "Directory on this computer", exact: true }).fill("Z:\\projects")
+  await add.getByRole("button", { name: "Add mapping", exact: true }).click()
+  const saved = server.locator("form").filter({ has: page.getByRole("button", { name: "Save", exact: true }) })
+  await expect(saved.getByRole("textbox", { name: "Directory on this computer", exact: true })).toHaveValue("Z:\\projects")
+
+  await add.getByRole("textbox", { name: "Directory on this server", exact: true }).fill("/srv/projects/")
+  await add.getByRole("textbox", { name: "Directory on this computer", exact: true }).fill("Y:\\duplicate")
+  await expect(add.getByRole("button", { name: "Add mapping", exact: true })).toBeDisabled()
+  await page.reload()
+  await expect(localSwitch).toBeChecked()
+  await expect(remoteSwitch).not.toBeChecked()
+  await expect(saved.getByRole("textbox", { name: "Directory on this server", exact: true })).toHaveValue("/srv/projects")
+
+  await openProject(page)
+  const localOpen = page.waitForResponse((response) => response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`))
+  await settings.getByRole("button", { name: "Open folder", exact: true }).click()
+  expect((await localOpen).status()).toBe(204)
+  expect(opens).toEqual([{ path: directory }])
+
+  await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
+  await settings.locator('[data-action="settings-server-select"]:visible').click()
+  await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
+  await settings.getByRole("button", { name: "Other projects", exact: true }).click()
+  await settings.getByRole("button", { name: "Remote demo", exact: true }).click()
+  const mappedOpen = page.waitForResponse((response) => response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`))
+  await settings.getByRole("button", { name: "Open folder", exact: true }).click()
+  expect((await mappedOpen).status()).toBe(204)
+  expect(opens).toEqual([{ path: directory }, { path: "Z:\\projects\\demo" }])
+  expect(remoteOpens).toEqual([])
+
+  await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
+  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await saved.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(saved).toHaveCount(0)
+  await page.reload()
+  await expect(saved).toHaveCount(0)
+  await expect(localSwitch).toBeChecked()
+})
+
 test("several servers share one selected server across per-server pages", async ({ page }) => {
   const offline = "http://127.0.0.1:4099"
   await mockRemoteServer(page, {
@@ -1115,6 +1179,79 @@ test("clearing project fields sends explicit removal values", async ({ page }) =
     await step.act()
     expect((await saved).postDataJSON()).toEqual(step.patch)
     await expect(settings.locator('[aria-busy="true"]')).toHaveCount(0)
+  }
+})
+
+test("project settings browse the project folder and generate an icon from text", async ({ page }) => {
+  const { settings } = await open(page, {
+    fileList: (path) => (path === directory ? [fileNode(directory, "README.md")] : []),
+  })
+
+  await openProject(page)
+  await expect(settings.getByText(directory, { exact: true })).toBeVisible()
+  await settings.getByRole("button", { name: "Open folder", exact: true }).click()
+  const browser = page.getByRole("dialog", { name: directory, exact: true })
+  await expect(browser.getByRole("button", { name: "Select file", exact: true })).toHaveCount(0)
+  await expect(browser.getByRole("treeitem", { name: "README.md" })).toBeVisible()
+  await browser.getByText("Close", { exact: true }).click()
+  await settings.getByRole("textbox", { name: "Icon text", exact: true }).fill("Code")
+  const generate = settings.getByRole("button", { name: "Generate", exact: true })
+
+  const fits = await generate.evaluate((button) => {
+    const row = button.closest('[data-component="settings-row"]')!.getBoundingClientRect()
+    const bounds = button.getBoundingClientRect()
+
+    return bounds.left >= row.left && bounds.right <= row.right
+  })
+
+  const saved = patched(page)
+  await generate.click()
+  expect((await saved).postDataJSON()).toEqual({
+    icon: { color: "orange", override: expect.stringMatching(/^data:image\/png;base64,/) },
+  })
+  const icon = settings.getByRole("button", { name: "Project icon", exact: true }).locator("img")
+  await expect(icon).toHaveAttribute("src", /^data:image\/png;base64,/)
+
+  const lines = await icon.evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const ctx = canvas.getContext("2d")!
+    ctx.drawImage(image, 0, 0)
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const pixels = new Uint32Array(data.buffer)
+    let lines = 0
+    let previous = false
+
+    for (let y = 0; y < canvas.height; y++) {
+      const ink = pixels.subarray(y * canvas.width, (y + 1) * canvas.width).some((pixel) => pixel !== pixels[0])
+
+      if (ink && !previous) lines++
+      previous = ink
+    }
+
+    return lines
+  })
+
+  expect({ fits, lines }).toEqual({ fits: true, lines: 2 })
+})
+
+test("project logo actions save the discovered and generated icons to the selected project", async ({ page }) => {
+  const images = { find: override.replace("red", "green"), codex: override.replace("red", "blue") }
+
+  const { settings } = await open(page, {
+    projectLogo: (source, requested, name) =>
+      requested === directory && (source === "find" || name === "Settings demo") ? images[source] : null,
+  })
+
+  await openProject(page)
+
+  for (const [label, image] of [["Find logo", images.find], ["Generate with Codex", images.codex]] as const) {
+    const saved = patched(page)
+    await settings.getByRole("button", { name: label, exact: true }).click()
+    expect((await saved).postDataJSON()).toEqual({ icon: { color: "orange", override: image } })
+    await expect(settings.getByRole("button", { name: "Project icon", exact: true }).locator("img")).toHaveAttribute("src", image)
   }
 })
 

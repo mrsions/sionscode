@@ -267,16 +267,16 @@ test("inactive session attention dots share the close control without marking th
 test("the browser title names the open session and resets after leaving it", async ({ page }) => {
   await mockWorkspace(page, { name: "Tabs", sessions: [a, b] })
   await page.goto(sessionHref(a.id))
-  await expect(page).toHaveTitle(`${a.title} · sions`)
+  await expect(page).toHaveTitle(`${a.title} · scode`)
 
   const tabB = page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(b.id)}"])`)
   await tabB.locator("[data-titlebar-tab-link]").click()
   await expectPath(page, sessionHref(b.id))
-  await expect(page).toHaveTitle(`${b.title} · sions`)
+  await expect(page).toHaveTitle(`${b.title} · scode`)
 
   await page.getByRole("button", { name: "Home", exact: true }).click()
   await expectPath(page, "/")
-  await expect(page).toHaveTitle("sions")
+  await expect(page).toHaveTitle("scode")
 })
 
 for (const [tabLayout, direction, label] of [
@@ -335,6 +335,7 @@ for (const [tabLayout, direction, label] of [
     await expect(menu.getByRole("menuitem")).toHaveText([
       "Rename",
       "Regenerate title",
+      "Archive",
       "Copy",
       "Export…",
       "Close tab",
@@ -480,23 +481,59 @@ test("keyboard navigation and numbered shortcuts follow the visible tab order an
   await expectPath(page, sessionHref(c.id))
 })
 
-test("⌘⇧S archives the open session and moves to the next tab", async ({ page }) => {
-  await mockWorkspace(page, { name: "ArchiveShortcut", sessions: [a, b], seed: { tabs: [a.id, b.id] } })
-  await page.goto(sessionHref(a.id))
-  await expectSessionTitle(page, a.title)
+for (const destination of ["Current project home", "All projects home", "Next session"]) {
+  test(`archiving the open session follows the saved destination: ${destination}`, async ({ page }) => {
+    const current = project({ id: "proj_archiveshortcut", directory: "C:/OpenCode/ArchiveShortcut", name: "ArchiveShortcut" })
+    const other = project({ id: "proj_other", directory: "C:/OpenCode/Other", name: "Other" })
+    await mockWorkspace(page, {
+      name: "ArchiveShortcut",
+      sessions: [a, b],
+      projects: [other, current],
+      seed: { usedProjects: { local: [other.id, current.id] }, tabs: [a.id, b.id] },
+    })
+    await page.goto("/")
+    const projects = page.locator('[data-component="home-project-row"]')
+    await projects.filter({ hasText: "Other" }).click()
+    await expect(projects.filter({ hasText: "Other" })).toHaveAttribute("aria-current", "page")
+    await page.goto("/settings")
+    const choice = page.locator('[data-action="settings-archive-destination"]')
+    await expect(choice).toHaveText("Current project home")
 
-  const archive = page.waitForRequest(
-    (request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/api/session/${a.id}`,
-  )
+    if (destination !== "Current project home") {
+      await choice.click()
+      await page.getByRole("option", { name: destination, exact: true }).click()
+      await page.reload()
+      await expect(choice).toHaveText(destination)
+    }
 
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
-  expect((await archive).postDataJSON()).toMatchObject({ archived: true })
+    await page.goto(sessionHref(a.id))
+    await expectSessionTitle(page, a.title)
 
-  await expectPath(page, sessionHref(b.id))
-  await expect(page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(a.id)}"])`)).toHaveCount(0)
-  await expect(page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(b.id)}"])`)).toBeVisible()
-})
+    const archive = page.waitForRequest(
+      (request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/api/session/${a.id}`,
+    )
+
+    await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
+    await page.keyboard.press("ControlOrMeta+Shift+s")
+    expect((await archive).postDataJSON()).toMatchObject({ archived: true })
+
+    if (destination === "Next session") {
+      await expectPath(page, sessionHref(b.id))
+    } else {
+      await expectPath(page, "/")
+      await expect(projects.filter({ hasText: "Other" })).toBeVisible()
+
+      if (destination === "Current project home") {
+        await expect(projects.filter({ hasText: "ArchiveShortcut" })).toHaveAttribute("aria-current", "page")
+      } else {
+        await expect(page.locator('[data-component="home-project-row"][aria-current="page"]')).toHaveCount(0)
+      }
+    }
+
+    await expect(page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(a.id)}"])`)).toHaveCount(0)
+    await expect(page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(b.id)}"])`)).toBeVisible()
+  })
+}
 
 test("⌘⇧S toggles archive on the open session, and Unarchive session has its own command", async ({ page }) => {
   const archived = { ...a, time: { created: Date.now(), archived: Date.now() } }
@@ -551,7 +588,7 @@ test("⌘⇧S toggles archive on the open session, and Unarchive session has its
   await prompt.click()
   await page.keyboard.press("ControlOrMeta+Shift+s")
   expect((await archive).postDataJSON()).toMatchObject({ archived: true })
-  await expectPath(page, sessionHref(b.id))
+  await expectPath(page, "/")
 
   // From the palette on an archived session.
   await page.goto(sessionHref(a.id))
@@ -657,6 +694,106 @@ for (const row of [
     await expect(editor).toHaveText("Draft B")
   })
 }
+
+test("a long press archives a session from the mobile tab drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 })
+  await mockWorkspace(page, { name: "MobileArchive", sessions: [a, b] })
+  const client = await page.context().newCDPSession(page)
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  await page.goto(sessionHref(a.id))
+  await expectSessionTitle(page, a.title)
+  await page.locator('[data-slot="mobile-tabs-trigger"]').click()
+  const drawer = page.getByRole("dialog", { name: "Tabs", exact: true })
+  const tab = drawer.locator(`a[href="${sessionHref(a.id)}"]`)
+  await tab.click({ trial: true })
+  const box = (await tab.boundingBox())!
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  })
+  const archive = page.getByRole("menuitem", { name: "Archive", exact: true })
+  await expect(archive).toBeVisible()
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+
+  const request = page.waitForRequest(
+    (req) => req.method() === "PATCH" && new URL(req.url()).pathname === `/api/session/${a.id}`,
+  )
+
+  await archive.click()
+  expect((await request).postDataJSON()).toMatchObject({ archived: true })
+  await expectPath(page, "/")
+  await expect(drawer).toBeHidden()
+  await expect(tab).toHaveCount(0)
+})
+
+test("mobile drawer keeps tabs sorted by activity until manual ordering is restored", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 })
+
+  const workspace = await mockWorkspace(page, {
+    name: "Tabs",
+    sessions: [{ ...a, created: T0 }, { ...b, created: T0 + 1 }, { ...c, created: T0 + 2 }],
+  })
+
+  const trigger = page.locator('[data-slot="mobile-tabs-trigger"]')
+  const drawer = page.getByRole("dialog", { name: "Tabs", exact: true })
+  const rows = drawer.locator("[data-titlebar-tab-slot]")
+  const sort = drawer.getByRole("button", { name: "Sort tabs by latest activity" })
+  const client = await page.context().newCDPSession(page)
+
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+
+  const dragFirstToLast = async () => {
+    const from = (await rows.first().boundingBox())!
+    const to = (await rows.last().boundingBox())!
+    const x = from.x + from.width / 2
+    const y = from.y + from.height / 2
+    const distance = to.y + to.height / 2 - y
+
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+
+    for (let step = 1; step <= 8; step++) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + (distance * step) / 8 }],
+      })
+    }
+
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  }
+
+  await page.goto(sessionHref(a.id))
+  await trigger.click()
+  await expect(rows).toHaveText([/Tab A session/, /Tab B session/, /Tab C session/])
+  await sort.click()
+  await expect(sort).toHaveAttribute("aria-pressed", "true")
+  await expect(rows).toHaveText([/Tab C session/, /Tab B session/, /Tab A session/])
+  await dragFirstToLast()
+  await expect(rows).toHaveText([/Tab C session/, /Tab B session/, /Tab A session/])
+
+  Object.assign(workspace.sessions[0].time, { idle: T0 + 3 })
+  await workspace.push([
+    {
+      id: "evt_mobile_tabs_activity",
+      created: T0 + 3,
+      type: "session.execution.succeeded",
+      location: { directory: workspace.directory },
+      durable: { aggregateID: a.id, seq: 1, version: 1 },
+      data: { sessionID: a.id },
+    },
+  ])
+  await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
+
+  await page.reload()
+  await trigger.click()
+  await expect(sort).toHaveAttribute("aria-pressed", "true")
+  await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
+  await sort.click()
+  await expect(sort).toHaveAttribute("aria-pressed", "false")
+  await expect(rows).toHaveText([/Tab A session/, /Tab B session/, /Tab C session/])
+
+  await dragFirstToLast()
+  await expect(rows).toHaveText([/Tab B session/, /Tab C session/, /Tab A session/])
+})
 
 for (const row of [
   { tabLayout: "horizontal", width: 360, hasTouch: false, direction: "ltr" },
@@ -788,6 +925,7 @@ test("an unread tab whose run failed shows the failed dot, as the inbox does", a
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "Rename",
     "Regenerate title",
+    "Archive",
     "Mark as unread",
     "Copy",
     "Export…",
@@ -2492,7 +2630,7 @@ test("renaming an inbox card updates the same session on Home", async ({ page })
   await expect(home).toContainText("Renamed inbox title")
 })
 
-test("archiving the open inbox session opens the row below it, not the next tab", async ({ page }) => {
+test("archiving the open inbox session returns to its project home", async ({ page }) => {
   const sessions = ["First", "Second", "Third", "Fourth"].map((name, index) => ({
     id: `ses_inbox_next_${index}`,
     title: `${name} inbox row`,
@@ -2521,24 +2659,8 @@ test("archiving the open inbox session opens the row below it, not the next tab"
   await row(second).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click()
 
-  await expectPath(page, sessionHref(third.id))
-  await expect(row(third)).toHaveAttribute("data-state", "active")
+  await expectPath(page, "/")
   await expect(items).toContainText([first, third, fourth].map((session) => session.title))
-
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
-
-  await expectPath(page, sessionHref(fourth.id))
-  await expect(row(fourth)).toHaveAttribute("data-state", "active")
-  await expect(items).toContainText([first, fourth].map((session) => session.title))
-  await expect(page.getByRole("heading", { name: fourth.title, exact: true })).toBeVisible()
-
-  // The last row has nothing below it, so the row above opens.
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
-
-  await expectPath(page, sessionHref(first.id))
-  await expect(row(first)).toHaveAttribute("data-state", "active")
 })
 
 test("the inbox index asks the server for unarchived sessions only", async ({ page }) => {

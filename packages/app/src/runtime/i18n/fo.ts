@@ -607,8 +607,7 @@ export const dict = {
   "desktop.cli.failed.message": "Tað eydnaðist ikki at seta CLI upp: {{error}}",
   "command.project.copyID": "Avrita verkætlanar-ID",
   "command.session.copyID": "Avrita setu-ID",
-  "server.row.incompatible":
-    "Hesin ambætarin koyrir OpenCode {{version}}, sum ikki samsvarar við hetta forritið. Dagfør hann til OpenCode V2 fyri at halda fram.",
+  "server.row.incompatible": "Henda ambætaraútgávan verður ikki stuðlað. Dagfør sionscode á ambætaranum.",
   "toast.session.copyID.failed.title": "Tað eydnaðist ikki at avrita setu-ID",
   "toast.session.copyID.failed.description": "Ein villa kom fyri, meðan setu-ID varð avritað",
   "toast.project.copyID.failed.title": "Tað eydnaðist ikki at avrita verkætlanar-ID",
@@ -617,8 +616,7 @@ export const dict = {
   "error.page.description.status": "Ambætarin svaraði við HTTP {{status}}.",
   "error.page.action.reload": "Les inn aftur",
   "session.error.incompatible": "Henda ambætaraútgávan verður ikki stuðlað",
-  "session.error.incompatible.description":
-    "{{server}} koyrir OpenCode {{version}}, sum ikki samsvarar við hetta forritið. Dagfør ambætaran til OpenCode V2 fyri at halda fram.",
+  "session.error.incompatible.description": "{{server}}: Dagfør sionscode á ambætaranum.",
   "session.background.moveInline": "Trýst á {{keybind}} fyri at flyta arbeiðið, ið koyrir, í bakgrundina",
   "dialog.server.menu.hide": "Fjal úr verkætlanarlistanum",
   "dialog.server.menu.show": "Vís í verkætlanarlistanum",
@@ -1059,7 +1057,7 @@ export const dict = {
     "Set alt paringarleinkið inn frá opencode pair, ella frá Innstillingar → Paring á teldu ambætarans.",
   "server.connect.password.prompt": "Einki paringarleinki?",
   "server.connect.password.use": "Brúka loyniorð",
-  "server.connect.password.hint": "Fyri at síggja tað, koyr sions service get password á teldu ambætarans.",
+  "server.connect.password.hint": "Fyri at síggja tað, koyr scode service get password á teldu ambætarans.",
   "server.connect.link.prompt": "Hevur tú eitt paringarleinki?",
   "server.connect.link.use": "Brúka paringarleinki",
   "server.connect.pair.link": "Koyr hesa skipanina á teldu ambætarans fyri at fáa eitt paringarleinki og eina QR-kotu.",

@@ -57,7 +57,7 @@ jobs:
         working-directory: packages/cli
         env:
           GH_TOKEN: ${{ github.token }}
-          OPENCODE_CLI_NAME: sions
+          OPENCODE_CLI_NAME: scode
         run: BUN_COMPILE_RELEASE="bun-v$(bun --version)" bun run build
       - name: Pack platform packages and installer
         run: bash .github/release/sions-pack.sh
@@ -70,9 +70,10 @@ jobs:
           export XDG_CONFIG_HOME="$prefix/config" XDG_CACHE_HOME="$prefix/cache"
           npm install -g --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund \
             "$dir/sionscode-$OPENCODE_VERSION.tgz" "$dir/sions-linux-x64-$OPENCODE_VERSION.tgz"
-          test "$("$prefix/bin/sions" --version)" = "sions v$OPENCODE_VERSION"
-          "$prefix/bin/sions" --help | grep -F 'sions command line interface'
-          "$prefix/bin/sions" uninstall --dry-run | grep -F 'uninstall --global --prefix' | grep -F 'sionscode'
+          test "$("$prefix/bin/scode" --version)" = "scode v$OPENCODE_VERSION"
+          test "$("$prefix/bin/sions" --version)" = "scode v$OPENCODE_VERSION"
+          "$prefix/bin/scode" --help | grep -F 'scode command line interface'
+          "$prefix/bin/scode" uninstall --dry-run | grep -F 'uninstall --global --prefix' | grep -F 'sionscode'
           test -d "$XDG_CONFIG_HOME/sions"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'

@@ -611,8 +611,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI इंस्टॉल नहीं हो सका: {{error}}",
   "command.project.copyID": "प्रोजेक्ट ID कॉपी करें",
   "command.session.copyID": "सेशन ID कॉपी करें",
-  "server.row.incompatible":
-    "यह सर्वर OpenCode {{version}} चला रहा है, जो इस ऐप के साथ संगत नहीं है। जारी रखने के लिए इसे OpenCode V2 में अपग्रेड करें।",
+  "server.row.incompatible": "यह सर्वर संस्करण समर्थित नहीं है। सर्वर पर sionscode अपडेट करें।",
   "toast.session.copyID.failed.title": "सेशन ID कॉपी करने में विफल",
   "toast.session.copyID.failed.description": "सेशन ID कॉपी करते समय एक त्रुटि हुई",
   "toast.project.copyID.failed.title": "प्रोजेक्ट ID कॉपी करने में विफल",
@@ -621,8 +620,7 @@ export const dict = {
   "error.page.description.status": "सर्वर ने HTTP {{status}} प्रतिक्रिया दी।",
   "error.page.action.reload": "पुनः लोड करें",
   "session.error.incompatible": "यह सर्वर संस्करण समर्थित नहीं है",
-  "session.error.incompatible.description":
-    "{{server}} पर OpenCode {{version}} चल रहा है, जो इस ऐप के साथ संगत नहीं है। जारी रखने के लिए सर्वर को OpenCode V2 में अपग्रेड करें।",
+  "session.error.incompatible.description": "{{server}}: सर्वर पर sionscode अपडेट करें।",
   "session.background.moveInline": "चल रहे कार्य को बैकग्राउंड में ले जाने के लिए {{keybind}} दबाएँ",
   "dialog.server.menu.hide": "प्रोजेक्ट सूची से छिपाएँ",
   "dialog.server.menu.show": "प्रोजेक्ट सूची में दिखाएँ",
@@ -1067,7 +1065,7 @@ export const dict = {
     "opencode pair से, या सर्वर वाले कंप्यूटर पर सेटिंग्स → Pairing से पूरा पेयरिंग लिंक चिपकाएँ।",
   "server.connect.password.prompt": "पेयरिंग लिंक नहीं है?",
   "server.connect.password.use": "पासवर्ड का उपयोग करें",
-  "server.connect.password.hint": "इसे देखने के लिए, सर्वर वाले कंप्यूटर पर sions service get password चलाएँ।",
+  "server.connect.password.hint": "इसे देखने के लिए, सर्वर वाले कंप्यूटर पर scode service get password चलाएँ।",
   "server.connect.link.prompt": "पेयरिंग लिंक है?",
   "server.connect.link.use": "पेयरिंग लिंक का उपयोग करें",
   "server.connect.pair.link": "पेयरिंग लिंक और QR कोड पाने के लिए सर्वर वाले कंप्यूटर पर यह कमांड चलाएँ।",

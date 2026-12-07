@@ -5,7 +5,7 @@ import en from "./i18n/en"
 
 export default Plugin.define({
   stores: {
-    // The open-in-app choice. Only the desktop reads it.
+    // The preferred app for paths available on this computer.
     app: Store.global(OpenAppPreferences, { app: "finder" }, "open.app"),
   },
   i18n: builtinCatalog({

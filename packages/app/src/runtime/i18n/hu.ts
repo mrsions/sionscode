@@ -608,8 +608,7 @@ export const dict = {
   "settings.general.section.general": "Általános",
   "command.project.copyID": "Projektazonosító másolása",
   "command.session.copyID": "Munkamenet-azonosító másolása",
-  "server.row.incompatible":
-    "Ez a kiszolgáló az OpenCode {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse OpenCode V2-re.",
+  "server.row.incompatible": "Ez a kiszolgálóverzió nem támogatott. Frissítse a sionscode-ot a kiszolgálón.",
   "toast.session.copyID.failed.title": "Nem sikerült másolni a munkamenet-azonosítót",
   "toast.session.copyID.failed.description": "Hiba történt a munkamenet-azonosító másolásakor",
   "toast.project.copyID.failed.title": "Nem sikerült másolni a projektazonosítót",
@@ -618,8 +617,7 @@ export const dict = {
   "error.page.description.status": "A kiszolgáló HTTP {{status}} választ adott.",
   "error.page.action.reload": "Újratöltés",
   "session.error.incompatible": "Ez a kiszolgálóverzió nem támogatott",
-  "session.error.incompatible.description":
-    "A(z) {{server}} az OpenCode {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse a kiszolgálót OpenCode V2-re.",
+  "session.error.incompatible.description": "{{server}}: Frissítse a sionscode-ot a kiszolgálón.",
   "session.background.moveInline": "Nyomja meg a(z) {{keybind}} billentyűt a futó munka háttérbe helyezéséhez",
   "dialog.server.menu.hide": "Elrejtés a projektlistából",
   "dialog.server.menu.show": "Megjelenítés a projektlistában",
@@ -1065,7 +1063,7 @@ export const dict = {
   "server.connect.password.prompt": "Nincs párosítási linkje?",
   "server.connect.password.use": "Jelszó használata",
   "server.connect.password.hint":
-    "A megtekintéséhez futtassa az sions service get password parancsot a szerver gépén.",
+    "A megtekintéséhez futtassa az scode service get password parancsot a szerver gépén.",
   "server.connect.link.prompt": "Van párosítási linkje?",
   "server.connect.link.use": "Párosítási link használata",
   "server.connect.pair.link": "Futtassa ezt a parancsot a szerver gépén a párosítási link és QR-kód lekéréséhez.",

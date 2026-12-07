@@ -4,7 +4,8 @@ import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { Key } from "@solid-primitives/keyed"
-import { useQueryClient } from "@tanstack/solid-query"
+import { createSessionArchiver, sessionArchiveAction } from "@/session/commands/archive-session"
+import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { Button } from "@opencode/ui/button"
 import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -113,7 +114,7 @@ export function RecentSessions(
   const layout = useLayout()
   const tabs = useTabs()
   const dialog = useDialog()
-  const queryClient = useQueryClient()
+  const setArchived = createSessionArchiver()
 
   const settings = useSettings()
 
@@ -893,51 +894,22 @@ export function RecentSessions(
     onCleanup(() => setSidebarUnread(false))
   })
 
-  const requestFailed = (cause: unknown) =>
-    showToast({
-      title: language.t("common.requestFailed"),
-      description: errorMessage(cause, language.t("common.requestFailed")),
-    })
+  const archive = async (item: RecentSession, archived: boolean) => {
+    if (!(await setArchived(ServerConnection.Key.make(item.server), item.session, archived)) || !archived) return
 
-  const invalidateSessionLists = (server: string) => {
-    const conn = global.servers.list().find((entry) => ServerConnection.key(entry) === server)
-
-    if (!conn) return
-
-    for (const queryKey of ["home-sessions", "inbox-sessions", "inbox-archived-sessions"]) {
-      void queryClient.invalidateQueries({ queryKey: [queryKey, conn], exact: true })
-    }
-  }
-
-  const archive = (item: RecentSession) => {
-    const ctx = ctxOf(item)
-
-    if (!ctx) return
-
-    void ctx.sdk.api.session
-      .update({ sessionID: item.session.id, archived: true })
-      .then(() => {
-        if (state.pins.includes(item.key)) {
-          setHydration(item.key, {
-            ...item.session,
-            // The row's time may be a send bump; the snapshot goes back through `apply` and must stay raw.
-            time: {
-              ...item.session.time,
-              updated: rawTime(item.session),
-              archived: item.session.time.archived ?? Date.now(),
-            },
-          })
-        }
-
-        forget(item.server, item.session.id)
-        invalidateSessionLists(item.server)
-        notifySessionTabsRemoved({
-          server: ServerConnection.Key.make(item.server),
-          directory: item.session.location.directory,
-          sessionIDs: [item.session.id],
-        })
+    if (state.pins.includes(item.key)) {
+      setHydration(item.key, {
+        ...item.session,
+        // The row's time may be a send bump; the snapshot goes back through `apply` and must stay raw.
+        time: {
+          ...item.session.time,
+          updated: rawTime(item.session),
+          archived: item.session.time.archived ?? Date.now(),
+        },
       })
-      .catch(requestFailed)
+    }
+
+    forget(item.server, item.session.id)
   }
 
   const remove = (item: RecentSession) => {
@@ -996,7 +968,7 @@ export function RecentSessions(
       onUnpin: () => removePinKey(item().key),
       onMoveUp: () => movePin(item().key, -1),
       onMoveDown: () => movePin(item().key, 1),
-      onArchive: () => archive(item()),
+      onArchive: (archived: boolean) => archive(item(), archived),
       onDelete: () => {
         const current = item()
 
@@ -1266,7 +1238,7 @@ export type RecentSessionTabProps = {
   onUnpin: () => void
   onMoveUp: () => void
   onMoveDown: () => void
-  onArchive: () => void
+  onArchive: (archived: boolean) => void
   onDelete: () => void
 }
 
@@ -1388,7 +1360,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
         {language.t("common.export")}…
       </Menu.Item>
       <Menu.Separator />
-      <Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>
+      <ArchiveMenuItem action={sessionArchiveAction(item().session)} onSelect={props.onArchive} />
       <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
     </>
   )

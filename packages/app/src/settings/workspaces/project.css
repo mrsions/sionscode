@@ -194,6 +194,26 @@
   width: min(280px, 100%);
 }
 
+.project-settings-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.project-settings-text-icon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  inline-size: 12rem;
+  max-inline-size: 100%;
+}
+
+.project-settings-text-icon button {
+  white-space: nowrap;
+}
+
 .project-settings-server-link {
   width: fit-content;
   padding: 0;

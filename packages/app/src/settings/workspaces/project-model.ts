@@ -3,12 +3,14 @@ import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { ServerConnection } from "@/runtime/server/registry"
+import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
 import {
   createProjectSettingsState,
   PROJECT_SAVE_TIMEOUT_MS,
   selectProjectSettingsView,
   transitionProjectSettings,
+  type LogoSource,
   type ProjectField,
   type ProjectPatch,
   type ProjectSettingsEffect,
@@ -33,6 +35,7 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
   const view = createMemo(() => selectProjectSettingsView(settings()))
 
   let iconInput: HTMLInputElement | undefined
+  let logoRequest: AbortController | undefined
   let reader: FileReader | undefined
   // The latest save sent per project. A save or flush waits only for its own project's, so saves for one project go out
   // in order even when a flush for a project the page left is still queued when the page comes back to it.
@@ -116,6 +119,37 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
       return
     }
 
+    if (effect.type === "request-logo") {
+      const controller = new AbortController()
+      logoRequest = controller
+      const { attempt, source } = effect
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(source === "find" ? 30_000 : 330_000)])
+
+      return serverCtx.sdk.api.experimental.project
+        .logo(
+          {
+            source,
+            location: { directory: effect.target.worktree },
+            name: source === "codex" ? effect.name.slice(0, 160) : undefined,
+          },
+          { signal },
+        )
+        .then(({ url }) => {
+          if (url) return dispatch({ type: "icon.file-loaded", attempt, dataUrl: url })
+          dispatch({ type: "icon.file-failed", attempt, error: language.t("project.settings.logo.missing") })
+        })
+        .catch((cause: unknown) =>
+          dispatch({
+            type: "icon.file-failed",
+            attempt,
+            error: errorMessage(cause, language.t("common.requestFailed")),
+          }),
+        )
+        .finally(() => {
+          if (logoRequest === controller) logoRequest = undefined
+        })
+    }
+
     if (effect.type === "read-icon") {
       reader?.abort()
       const current = new FileReader()
@@ -137,6 +171,8 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
     if (effect.type === "abort-icon-read") {
       reader?.abort()
       reader = undefined
+      logoRequest?.abort()
+      logoRequest = undefined
 
       return
     }
@@ -165,6 +201,8 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
     editStartup: (value: string) => dispatch({ type: "startup.edited", value }),
     saveStartup: () => dispatch({ type: "startup.committed" }),
     retry: (field: ProjectField) => dispatch({ type: "field.retried", field }),
+    requestLogo: (source: LogoSource) => dispatch({ type: "icon.requested", source }),
+    setGeneratedIcon: (dataUrl: string) => dispatch({ type: "icon.generated", dataUrl }),
     setColor: (color: string | undefined) => dispatch({ type: "color.selected", color }),
     drop(event: DragEvent) {
       event.preventDefault()

@@ -301,7 +301,7 @@ export function createSessionTimelineRowRenderer(input: {
 
   const phase = (messageID: string) => viewTurnPhase(input.projection.turnPhaseByID().get(messageID) ?? IDLE_TURN_PHASE)
 
-  const duration = (messageID: string) => {
+  const timing = (messageID: string) => {
     const user = input.projection.messageByID().get(messageID)
 
     if (user?.type !== "user") return null
@@ -313,7 +313,7 @@ export function createSessionTimelineRowRenderer(input: {
 
     if (message?.time.completed === undefined || message.time.completed < user.time.created) return undefined
 
-    return SessionTurn.duration(turns().messages, message, {
+    return SessionTurn.timing(turns().messages, message, {
       index: turns().indexes.get(message.id),
       legacy: turns().legacy,
     })
@@ -688,7 +688,7 @@ export function createSessionTimelineRowRenderer(input: {
                 contentID={ref()!.partID}
                 showAssistantCopyPartID={copyContentID(row().userMessageID)}
                 keepCopyVisible={latestCopyTurn() === row().userMessageID}
-                turnDurationMs={duration(row().userMessageID)}
+                turnTiming={timing(row().userMessageID)}
                 turnTokensPerSecond={turnTokensPerSecond()}
                 sources={turnSourcesValue()}
                 onOpenSources={() => sourcesHost?.open(row().userMessageID)}

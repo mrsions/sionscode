@@ -51,7 +51,7 @@ test("mcp auth accepts an optional server name and rejects no-name noninteractiv
       stderr: "pipe",
     })
   const help = await renderHelp(["mcp", "auth", "--help"])
-  expect(help.stdout).toContain("sions mcp auth [flags] [<name>]")
+  expect(help.stdout).toContain("scode mcp auth [flags] [<name>]")
   expect(help.exitCode).toBe(0)
 
   const missing = cli([])

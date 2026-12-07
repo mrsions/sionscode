@@ -385,6 +385,8 @@ const source = {
   "ui.message.tokensPerSecond": "{{value}} tok/s",
   "ui.message.interrupted": "Interrupted",
   "ui.message.modelVariant": "{{model}} ({{variant}})",
+  "ui.message.time.sentAt": "Sent {{time}}",
+  "ui.message.time.completedAt": "Completed {{time}}",
   "ui.message.time.justNow": "Just now",
   "ui.message.time.minutesAgo": "{{count}}m ago",
   "ui.message.time.hoursAgo": "{{count}}h ago",

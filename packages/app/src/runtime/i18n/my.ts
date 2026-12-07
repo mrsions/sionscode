@@ -618,8 +618,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI ကို ထည့်သွင်း၍ မရပါ: {{error}}",
   "command.project.copyID": "ပရောဂျက် ID ကို ကူးယူပါ",
   "command.session.copyID": "ဆက်ရှင် ID ကို ကူးယူပါ",
-  "server.row.incompatible":
-    "ဤဆာဗာတွင် လုပ်ဆောင်နေသော OpenCode {{version}} သည် ဤအက်ပ်နှင့် မကိုက်ညီပါ။ ဆက်လက်လုပ်ဆောင်ရန် OpenCode V2 သို့ အဆင့်မြှင့်ပါ။",
+  "server.row.incompatible": "ဤဆာဗာဗားရှင်းကို ပံ့ပိုးမထားပါ။ ဆာဗာပေါ်ရှိ sionscode ကို အပ်ဒိတ်လုပ်ပါ။",
   "toast.session.copyID.failed.title": "ဆက်ရှင် ID ကို ကူးယူ၍ မရပါ",
   "toast.session.copyID.failed.description": "ဆက်ရှင် ID ကို ကူးယူစဉ် အမှားတစ်ခု ဖြစ်ပွားခဲ့သည်",
   "toast.project.copyID.failed.title": "ပရောဂျက် ID ကို ကူးယူ၍ မရပါ",
@@ -628,8 +627,7 @@ export const dict = {
   "error.page.description.status": "ဆာဗာက HTTP {{status}} တုံ့ပြန်ချက်ကို ပြန်ပေးခဲ့သည်။",
   "error.page.action.reload": "ပြန်လည်ဖွင့်ပါ",
   "session.error.incompatible": "ဤဆာဗာဗားရှင်းကို ပံ့ပိုးမထားပါ",
-  "session.error.incompatible.description":
-    "{{server}} တွင် လုပ်ဆောင်နေသော OpenCode {{version}} သည် ဤအက်ပ်နှင့် မကိုက်ညီပါ။ ဆက်လက်လုပ်ဆောင်ရန် ဆာဗာကို OpenCode V2 သို့ အဆင့်မြှင့်ပါ။",
+  "session.error.incompatible.description": "{{server}}: ဆာဗာပေါ်ရှိ sionscode ကို အပ်ဒိတ်လုပ်ပါ။",
   "session.background.moveInline": "လုပ်ဆောင်နေသည့် အလုပ်ကို နောက်ခံသို့ ရွှေ့ရန် {{keybind}} ကို နှိပ်ပါ",
   "dialog.server.menu.hide": "ပရောဂျက်စာရင်းမှ ဝှက်ပါ",
   "dialog.server.menu.show": "ပရောဂျက်စာရင်းတွင် ပြပါ",
@@ -1072,7 +1070,7 @@ export const dict = {
     "opencode pair မှ သို့မဟုတ် ဆာဗာကွန်ပျူတာရှိ ဆက်တင်များ → Pairing မှ pairing လင့်ခ်အပြည့်အစုံကို ကူးထည့်ပါ။",
   "server.connect.password.prompt": "Pairing လင့်ခ် မရှိဘူးလား။",
   "server.connect.password.use": "စကားဝှက် အသုံးပြုရန်",
-  "server.connect.password.hint": "၎င်းကို ကြည့်ရန် ဆာဗာကွန်ပျူတာတွင် sions service get password ကို လုပ်ဆောင်ပါ။",
+  "server.connect.password.hint": "၎င်းကို ကြည့်ရန် ဆာဗာကွန်ပျူတာတွင် scode service get password ကို လုပ်ဆောင်ပါ။",
   "server.connect.link.prompt": "Pairing လင့်ခ် ရှိပါသလား။",
   "server.connect.link.use": "Pairing လင့်ခ် အသုံးပြုရန်",
   "server.connect.pair.link": "Pairing လင့်ခ်နှင့် QR ကုဒ် ရယူရန် ဆာဗာကွန်ပျူတာတွင် ဤအမိန့်ကို လုပ်ဆောင်ပါ။",

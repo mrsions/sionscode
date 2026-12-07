@@ -1,5 +1,6 @@
 export * as SessionRunCoordinator from "./run-coordinator.js"
 
+import { WorkActivity } from "../work-activity.js"
 import { withoutParentSpan } from "@opencode/util/observability/tracing"
 import { Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect"
 import type { Promotable } from "./inbox.js"
@@ -71,6 +72,7 @@ export const make = <Key, E, Reason = never>(options: {
   readonly settled?: (key: Key, exit: Exit.Exit<void, E>, reason?: Reason) => Effect.Effect<void>
 }): Effect.Effect<Coordinator<Key, E, Reason>, never, Scope.Scope> =>
   Effect.gen(function* () {
+    const activity = yield* WorkActivity.Current
     const executions = new Map<Key, Execution<E, Reason>>()
     const fork = yield* FiberSet.makeRuntime<never, void, never>().pipe(withoutParentSpan)
 
@@ -98,6 +100,7 @@ export const make = <Key, E, Reason = never>(options: {
         scope,
         stopping: false,
       }
+      const end = activity.begin()
       executions.set(key, execution)
       // The leading yield lets `owner` be assigned before the drain can settle, and keeps
       // failing self-waking executions from growing the stack across successor starts.
@@ -111,7 +114,12 @@ export const make = <Key, E, Reason = never>(options: {
               execution.owner = undefined
             }).pipe(Effect.andThen(options.settled?.(key, exit, execution.interruptionReason) ?? Effect.void)),
           ),
-          Effect.onExit((exit) => Effect.sync(() => settle(key, execution, exit))),
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              settle(key, execution, exit)
+              end()
+            }),
+          ),
           Effect.exit,
           Effect.asVoid,
         ),

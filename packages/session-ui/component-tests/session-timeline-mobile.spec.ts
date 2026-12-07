@@ -1,7 +1,7 @@
 import { expect, test } from "../../lab/playwright/test"
 
 test.describe("touch timeline", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, timezoneId: "America/Los_Angeles" })
 
   test("keeps message actions and metadata visible without hover", async ({ mount, page }) => {
     const timeline = await mount("current-session-timeline-rows--response-speed")
@@ -18,7 +18,12 @@ test.describe("touch timeline", () => {
       await expect(actions.getByRole("button", { name: action.name, exact: true })).toBeVisible()
     }
 
-    // Agent and model are omitted on mobile, leaving only the response duration.
+    const times = timeline.locator('[data-slot="turn-times"] time')
+    await expect(times).toHaveText(["Sent 2024-12-31 16:00:00", "Completed 2024-12-31 16:05:02"])
+    await expect(times.first()).toHaveAttribute("datetime", "2025-01-01T00:00:00.000Z")
+    await expect(times.last()).toHaveAttribute("datetime", "2025-01-01T00:05:02.000Z")
+    await expect(times.first()).toBeVisible()
+    await expect(times.last()).toBeVisible()
     await expect(timeline.locator('[data-slot="user-message-meta-item"]')).toHaveCount(0)
     await expect(timeline.locator('[data-slot="user-message-pending"]')).toBeHidden()
     const responseMeta = timeline.locator('[data-slot="text-part-meta"]')

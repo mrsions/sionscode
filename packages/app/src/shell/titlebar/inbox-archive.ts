@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/solid-query"
+import type { ServerConnection } from "@/runtime/server/registry"
 import type { SessionInfo } from "@opencode/client/promise"
 import { rawTime } from "@/runtime/server/data"
 
@@ -37,4 +39,23 @@ export function moveInboxSession(input: {
   }
 
   return { active, archived: archived && [next, ...archived], found: true }
+}
+
+export function moveCachedInboxSession(
+  queryClient: QueryClient,
+  conn: ServerConnection.Any,
+  sessionID: string,
+  archivedAt: number | undefined,
+  known?: SessionInfo,
+) {
+  const active = queryClient.getQueryData<SessionInfo[]>(["inbox-sessions", conn])
+  const archived = queryClient.getQueryData<SessionInfo[]>(["inbox-archived-sessions", conn])
+  const result = moveInboxSession({ active, archived, sessionID, archivedAt, known })
+
+  if (result.active !== active) queryClient.setQueryData<SessionInfo[]>(["inbox-sessions", conn], result.active)
+
+  if (result.archived !== archived)
+    queryClient.setQueryData<SessionInfo[]>(["inbox-archived-sessions", conn], result.archived)
+
+  return result.found
 }

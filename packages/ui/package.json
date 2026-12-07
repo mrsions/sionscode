@@ -26,6 +26,7 @@
     "src/theme/themes/*.json",
     "src/components/app-icons/sprite.svg",
     "src/components/provider-icons/sprite.svg",
+    "src/assets/favicon/favicon.svg",
     "src/assets/icons/app/*",
     "src/assets/icons/file-types/*",
     "src/assets/fonts/*",

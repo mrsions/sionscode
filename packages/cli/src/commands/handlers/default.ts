@@ -9,7 +9,13 @@ import { ServerConnection } from "../../services/server-connection"
 import { Updater } from "../../services/updater"
 import { UpdatePreflight } from "../../services/update-preflight"
 import { Npm } from "@opencode/util/npm"
-import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_HIGHLIGHTS, OPENCODE_VERSION } from "../../version"
+import {
+  OPENCODE_ARTIFACT,
+  OPENCODE_CHANNEL,
+  OPENCODE_HIGHLIGHTS,
+  OPENCODE_VERSION,
+  SIONS_RELEASE,
+} from "../../version"
 import { Env } from "../../env"
 import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
@@ -69,7 +75,10 @@ export default Runtime.handler(Commands, (input) =>
       session !== undefined &&
       (yield* Effect.tryPromise({
         try: () =>
-          findSession(OpenCode.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) }), session),
+          findSession(
+            OpenCode.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) }),
+            session,
+          ),
         catch: (cause) => new Error(errorMessage(cause)),
       })) !== undefined
     const updater = yield* Updater.Service
@@ -79,24 +88,25 @@ export default Runtime.handler(Commands, (input) =>
     const resultListeners = new Set<(result: Updater.RunResult) => void>()
     // Background checks, `/update` lookups, and manual installs take turns so two installs never overlap.
     const checking = yield* Semaphore.make(1)
-    yield* updater
-      .run((version) => {
-        installing = version
-        installListeners.forEach((notify) => notify(version))
-      })
-      .pipe(
-        Effect.ensuring(Effect.sync(() => (installing = undefined))),
-        Effect.tap((result) =>
-          Effect.sync(() => {
-            if (!result || (result.type === latest?.type && result.version === latest.version)) return
-            latest = result
-            resultListeners.forEach((notify) => notify(result))
-          }),
-        ),
-        checking.withPermits(1),
-        Effect.repeat(Schedule.spaced("10 minutes")),
-        Effect.forkScoped({ startImmediately: true }),
-      )
+    if (!SIONS_RELEASE || !server.service)
+      yield* updater
+        .run((version) => {
+          installing = version
+          installListeners.forEach((notify) => notify(version))
+        })
+        .pipe(
+          Effect.ensuring(Effect.sync(() => (installing = undefined))),
+          Effect.tap((result) =>
+            Effect.sync(() => {
+              if (!result || (result.type === latest?.type && result.version === latest.version)) return
+              latest = result
+              resultListeners.forEach((notify) => notify(result))
+            }),
+          ),
+          checking.withPermits(1),
+          Effect.repeat(Schedule.spaced("10 minutes")),
+          Effect.forkScoped({ startImmediately: true }),
+        )
     preflight.loading()
     const config = yield* Config.Service
     const npm = yield* Npm.Service

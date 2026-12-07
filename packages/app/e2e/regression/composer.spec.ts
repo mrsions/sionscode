@@ -1398,6 +1398,7 @@ test("lists slash commands in their built-in order", async ({ page }) => {
     "/compact",
     "/fork",
     "/export",
+    "/archive",
     "/open",
     "/terminal",
     "/mcp",
@@ -1420,6 +1421,26 @@ test("/usage opens the Usage dialog", async ({ page }) => {
   const usage = page.getByRole("dialog", { name: "Usage", exact: true })
   await expect(usage.getByText("Not signed in to OpenCode Console", { exact: true })).toBeVisible()
   await expect(editor).toBeEmpty()
+})
+
+test("/archive archives the current session and returns to its project home", async ({ page }) => {
+  const next = { id: "ses_keep", title: "Keep open" }
+
+  const { editor, session } = await openSession(page, {
+    name: "ComposerArchive",
+    sessions: [{ id: "ses_archive", title: "Archive me" }, next],
+  })
+
+  await editor.fill("/archive")
+  await expect(page.locator('[data-suggestion-id="session.archive"]')).toHaveAttribute("data-active", "")
+
+  const update = page.waitForRequest(
+    (request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/api/session/${session.id}`,
+  )
+
+  await editor.press("Enter")
+  expect((await update).postDataJSON()).toMatchObject({ archived: true })
+  await expectPath(page, "/")
 })
 
 test("/reload reloads the server's configuration once and reports it", async ({ page }) => {

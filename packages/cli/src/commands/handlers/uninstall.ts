@@ -27,7 +27,13 @@ export default Runtime.handler(
     const services = (yield* fs.exists(global.state))
       ? (yield* fs.readDirectory(global.state)).filter((name) => /^service(?:-.*)?\.json$/.test(name))
       : []
-    const shell = method === "curl" ? yield* shellConfigs(global.home) : []
+    const binaries =
+      method === "curl" && SIONS_RELEASE
+        ? ["scode", "sions"].map((name) =>
+            path.join(path.dirname(process.execPath), name + path.extname(process.execPath)),
+          )
+        : [process.execPath]
+    const shell = method === "curl" ? yield* shellConfigs(global.home, binaries) : []
 
     log.info(`Installation method: ${method ?? "unknown"}`)
     log.message(`The following global files will be removed (shared by ${CLI_NAME} versions and channels):`)
@@ -37,7 +43,7 @@ export default Runtime.handler(
     )
     shell.forEach((file) => log.info(`  Shell PATH: ${file}`))
     if (removal) log.info(`  Package: ${removal.command.join(" ")}`)
-    if (method === "curl") log.info(`  Binary (manual removal): ${process.execPath}`)
+    if (method === "curl") binaries.forEach((file) => log.info(`  Binary (manual removal): ${file}`))
     if (!method) log.warn("Could not detect the installation method. Remove the installation manually after cleanup.")
 
     if (input.dryRun) {
@@ -111,18 +117,18 @@ export default Runtime.handler(
     }
     if (method === "curl") {
       log.message("To finish removing the binary, run:")
-      log.info(`  rm '${process.execPath.replaceAll("'", "'\\''")}'`)
+      log.info(`  rm ${binaries.map((file) => `'${file.replaceAll("'", "'\\''")}'`).join(" ")}`)
     }
     if (errors.length) yield* Effect.fail(new Error(errors.join("\n")))
     outro("Done")
   }, handlePromptErrors),
 )
 
-const shellConfigs = Effect.fnUntraced(function* (home: string) {
+const shellConfigs = Effect.fnUntraced(function* (home: string, binaries: string[]) {
   const fs = yield* FileSystem.FileSystem
   const bin = path.dirname(process.execPath)
   // V1 and V2 curl installs share a PATH entry; retain it while another binary uses it.
-  if ((yield* fs.readDirectory(bin)).some((name) => name !== path.basename(process.execPath))) return []
+  if ((yield* fs.readDirectory(bin)).some((name) => !binaries.includes(path.join(bin, name)))) return []
   const xdg = process.env.XDG_CONFIG_HOME || path.join(home, ".config")
   const zsh = process.env.ZDOTDIR || home
   const candidates: Record<string, string[]> = {

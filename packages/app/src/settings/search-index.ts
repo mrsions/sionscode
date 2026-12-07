@@ -101,6 +101,8 @@ export function settingsSearchIndex(input: {
   clientSettings.forEach((entry) => {
     if (entry.available === "desktop" && !input.desktop) return
 
+    if (entry.available === "web" && input.desktop) return
+
     if (entry.available === "linux" && !input.linux) return
 
     if (entry.available === "browser" && !input.browser) return

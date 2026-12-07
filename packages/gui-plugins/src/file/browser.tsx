@@ -72,17 +72,15 @@ export function SessionFileBrowserTab(props: {
   const sidebarOpened = () => props.placeholder || props.state.opened()
   const query = createMemo(() => filter().trim())
 
-  const openIn = ctx.desktop
-    ? useOpenInApp({
-        get session() {
-          return props.session
-        },
-        path: () => file.root,
-      })
-    : undefined
+  const openIn = useOpenInApp({
+    get session() {
+      return props.session
+    },
+    path: () => file.root,
+  })
 
   // A file tab's header ends with "Open in": the tree's header while the tree is open, else the preview's.
-  const openInShown = () => !props.mobile && !props.placeholder && !!file.root && !!openIn?.canOpen()
+  const openInShown = () => !props.mobile && !props.placeholder && !!file.root && openIn.canOpen()
   const openInButton = () => <OpenInAppButton session={props.session} screen={props.screen} />
 
   // The filter's search. It asks the server directly: the screen's search reads a failure as no results.

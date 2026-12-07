@@ -37,7 +37,6 @@ import {
 import { usePlatform } from "@/runtime/platform/platform"
 import { sessionLabel, sessionTitle } from "@/session/title"
 import { showToast } from "@/shell/notifications/toast"
-import { archiveHomeSession } from "./archive"
 import { homeSessionsQuery, lookupHomeSession, projectSessionDirectories, projectSessionsQuery } from "./queries"
 import {
   HOME_SESSIONS_STALE_MS,
@@ -514,24 +513,6 @@ export function createHomeSessionsController(home: HomeController) {
           ctx.data.session.remember(ctx.data.session.get(session.id) ?? session)
 
           if (!options?.background) ctx.projects.touch(directory)
-        })
-      },
-      archive: async (session: SessionInfo) => {
-        const conn = home.server.focused()
-        const ctx = home.server.focusedContext()
-
-        if (!conn || !ctx) return
-        await archiveHomeSession({
-          server: ServerConnection.key(conn),
-          session,
-          // TODO: Restore archiving when the V2 client exposes a session archive API.
-          archive: async (_sessionID) => Promise.reject(new Error("Session archiving is unavailable")),
-          remove() {},
-          onError: (cause) =>
-            showToast({
-              title: language.t("common.requestFailed"),
-              description: errorMessage(cause, language.t("common.requestFailed")),
-            }),
         })
       },
       rename,

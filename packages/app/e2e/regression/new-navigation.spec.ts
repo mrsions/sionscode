@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { OpenCodeEvent } from "@opencode/client/promise"
-import { sessionHref, tabKey } from "../utils/app"
+import { expectPath, sessionHref, tabKey } from "../utils/app"
 import { mockWorkspace } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
@@ -128,7 +128,7 @@ test("Group by Status lists a session waiting on you under Needs you first", asy
   await expect(list.locator('[data-section="status:recent"]').getByText(a.title, { exact: true })).toBeVisible()
 })
 
-test("archiving from the row action selects the next row and lists the session under Archived", async ({ page }) => {
+test("archiving from the row action returns to the project home and lists the session under Archived", async ({ page }) => {
   await mockWorkspace(page, {
     name: "NavArchive",
     sessions: dated,
@@ -140,14 +140,43 @@ test("archiving from the row action selects the next row and lists the session u
   const row = (title: string) => list.locator('[data-slot="navigation-row"]').filter({ hasText: title })
   await expect(row(a.title)).toHaveAttribute("data-selected", "")
 
+  await row(b.title).hover()
+  await row(b.title).getByRole("button", { name: "Archive", exact: true }).click()
+  await expect(row(b.title)).toHaveAttribute("data-archived", "")
+  await expectPath(page, sessionHref(a.id))
+
   await row(a.title).hover()
   await row(a.title).getByRole("button", { name: "Archive", exact: true }).click()
-  await expectSessionTitle(page, b.title)
-  await expect(row(b.title)).toHaveAttribute("data-selected", "")
+  await expectPath(page, "/")
   const archived = list.locator('[data-section="archived"]')
   await expect(archived.getByText(a.title, { exact: true })).toBeVisible()
   await expect(row(a.title)).toHaveAttribute("data-archived", "")
   await expect(page.locator('[data-slot="navigation-announcer"]')).toHaveText(`Archived ${a.title}.`)
+})
+
+test("the next-session archive preference follows the Sessions list without open tabs", async ({ page }) => {
+  const seed = sessionsMode({ rowActions: ["archive"], archived: true })
+  await mockWorkspace(page, {
+    name: "ArchiveNext",
+    sessions: dated,
+    seed: { settings: { ...seed.settings, general: { archiveDestination: "next-session" } }, tabs: [] },
+  })
+  await page.goto(sessionHref(b.id))
+  await expectSessionTitle(page, b.title)
+
+  const archive = async (title: string) => {
+    const row = page.locator('[data-slot="navigation-row"]').filter({ hasText: title })
+    await row.hover()
+    await row.getByRole("button", { name: "Archive", exact: true }).click()
+  }
+
+  await archive(b.title)
+  await expectPath(page, sessionHref(c.id))
+  await archive(c.title)
+  await expectPath(page, sessionHref(a.id))
+  await archive(a.title)
+  await expectPath(page, "/")
+  await expect(page.getByRole("textbox", { name: "Search sessions in ArchiveNext" })).toBeVisible()
 })
 
 test("Hide until reply removes the row and a reply brings it back unread", async ({ page }) => {

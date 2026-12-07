@@ -806,8 +806,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI:n asennus epäonnistui: {{error}}",
   "command.project.copyID": "Kopioi projektin tunnus",
   "command.session.copyID": "Kopioi istunnon tunnus",
-  "server.row.incompatible":
-    "Tässä palvelimessa on käytössä OpenCode {{version}}, joka ei ole yhteensopiva tämän sovelluksen kanssa. Jatka päivittämällä palvelin OpenCode V2:een.",
+  "server.row.incompatible": "Tätä palvelinversiota ei tueta. Päivitä sionscode palvelimella.",
   "toast.session.copyID.failed.title": "Istunnon tunnuksen kopiointi epäonnistui",
   "toast.session.copyID.failed.description": "Istunnon tunnusta kopioitaessa tapahtui virhe",
   "toast.project.copyID.failed.title": "Projektin tunnuksen kopiointi epäonnistui",
@@ -816,8 +815,7 @@ export const dict = {
   "error.page.description.status": "Palvelin palautti HTTP {{status}} -vastauksen.",
   "error.page.action.reload": "Lataa uudelleen",
   "session.error.incompatible": "Tätä palvelinversiota ei tueta",
-  "session.error.incompatible.description":
-    "Palvelimessa {{server}} on käytössä OpenCode {{version}}, joka ei ole yhteensopiva tämän sovelluksen kanssa. Jatka päivittämällä palvelin OpenCode V2:een.",
+  "session.error.incompatible.description": "{{server}}: Päivitä sionscode palvelimella.",
   "session.background.moveInline": "Siirrä käynnissä oleva työ taustalle painamalla {{keybind}}",
   "command.session.location.cycle": "Vaihda istunnon sijaintia",
   "dialog.provider.anthropic.note": "Suora pääsy Claude-malleihin API-avaimella",
@@ -1062,7 +1060,7 @@ export const dict = {
     "Liitä koko pariliitoslinkki komennosta opencode pair tai palvelimen tietokoneen kohdasta Asetukset → Pariliitos.",
   "server.connect.password.prompt": "Eikö pariliitoslinkkiä ole?",
   "server.connect.password.use": "Käytä salasanaa",
-  "server.connect.password.hint": "Näet sen suorittamalla palvelimen tietokoneella sions service get password.",
+  "server.connect.password.hint": "Näet sen suorittamalla palvelimen tietokoneella scode service get password.",
   "server.connect.link.prompt": "Onko sinulla pariliitoslinkki?",
   "server.connect.link.use": "Käytä pariliitoslinkkiä",
   "server.connect.pair.link": "Suorita tämä komento palvelimen tietokoneella saadaksesi pariliitoslinkin ja QR-koodin.",

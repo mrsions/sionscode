@@ -1,10 +1,10 @@
 import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { base64Encode } from "@opencode/util/encode"
-import { SERVER, holdRoute, project, provider, session } from "../utils/app"
+import { REMOTE_SERVER, SERVER, holdRoute, project, provider, session } from "../utils/app"
 import { browseFiles, openFileLauncher, openReviewLauncher, reviewTabs } from "../utils/side-panel"
 import { mockOpenCodeServer } from "../utils/mock-server"
-import { fileDiff, fileNode, openSession } from "../utils/workspace"
+import { fileDiff, fileNode, mockRemoteServer, openSession } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 import { readFile } from "node:fs/promises"
 
@@ -263,6 +263,49 @@ test("opens file picker launchers when randomUUID is unavailable on insecure HTT
 
   await openFileLauncher(panel)
   await expect(tab).toHaveCount(2)
+})
+
+test("web file menus open mapped files and reveal their folder through the local bridge", async ({ page }) => {
+  const opens: { path: string; reveal?: boolean }[] = []
+  const directory = "/srv/project"
+  await mockRemoteServer(page, { name: "My computer", onNativePathOpen: (input) => opens.push(input) })
+  await openSession(page, {
+    name: "Native files",
+    directory,
+    fileList: (path) => path === "mapped"
+      ? [fileNode(directory, "mapped/note.txt")]
+      : path ? [] : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
+    seed: {
+      storage: {
+        "opencode.global.dat:native-paths": {
+          localServer: REMOTE_SERVER,
+          mappings: { [SERVER]: [{ source: `${directory}/mapped`, target: "Z:\\mapped" }] },
+        },
+      },
+    },
+  })
+  await browseFiles(page)
+  const panel = page.getByRole("complementary", { name: "Review and files", exact: true })
+  await panel.getByRole("treeitem", { name: "mapped", exact: true }).click()
+  const file = panel.getByRole("treeitem", { name: "note.txt", exact: true })
+  await file.click({ button: "right" })
+  const opened = page.waitForResponse((response) => response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`))
+  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  expect((await opened).status()).toBe(204)
+  expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false }])
+
+  await file.click({ button: "right" })
+  const revealed = page.waitForResponse((response) => response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`))
+  await page.getByRole("menuitem", { name: "File Manager", exact: true }).click()
+  expect((await revealed).status()).toBe(204)
+  expect(opens).toEqual([
+    { path: "Z:\\mapped\\note.txt", reveal: false },
+    { path: "Z:\\mapped\\note.txt", reveal: true },
+  ])
+
+  await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Default application", exact: true })).toHaveCount(0)
+  expect(opens).toHaveLength(2)
 })
 
 test("open file tab browses, searches, and tracks missing files", async ({ page }) => {

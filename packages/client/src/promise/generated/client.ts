@@ -177,6 +177,8 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalProjectLogoInput,
+  ExperimentalProjectLogoOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -247,6 +249,8 @@ import type {
   ExperimentalPersistentPtyRemoveOutput,
   ExperimentalPersistentPtyConnectTokenInput,
   ExperimentalPersistentPtyConnectTokenOutput,
+  ExperimentalNativePathsOpenInput,
+  ExperimentalNativePathsOpenOutput,
   ExperimentalMediaGetInput,
   ExperimentalMediaGetOutput,
   ExperimentalBlobListInput,
@@ -1439,6 +1443,21 @@ export function make(options: ClientOptions) {
             ),
         },
       },
+      project: {
+        logo: (input: ExperimentalProjectLogoInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalProjectLogoOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/project/logo`,
+              query: { location: input["location"] },
+              body: { source: input["source"], name: input["name"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
       file: {
         write: (input: ExperimentalFileWriteInput, requestOptions?: RequestOptions) =>
           request<ExperimentalFileWriteOutput>(
@@ -1618,6 +1637,20 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+      },
+      nativePaths: {
+        open: (input: ExperimentalNativePathsOpenInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalNativePathsOpenOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/native-paths/open`,
+              body: { path: input["path"], reveal: input["reveal"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 503],
+              empty: true,
+            },
+            requestOptions,
+          ),
       },
       media: {
         get: (input: ExperimentalMediaGetInput, requestOptions?: RequestOptions) =>

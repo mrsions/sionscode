@@ -621,8 +621,7 @@ export const dict = {
   "desktop.cli.failed.message": "Инсталација CLI-ја није успела: {{error}}",
   "command.project.copyID": "Копирај ID пројекта",
   "command.session.copyID": "Копирај ID сесије",
-  "server.row.incompatible":
-    "Овај сервер користи OpenCode {{version}}, који није компатибилан са овом апликацијом. Надоградите га на OpenCode V2 да бисте наставили.",
+  "server.row.incompatible": "Ова верзија сервера није подржана. Ажурирајте sionscode на серверу.",
   "toast.session.copyID.failed.title": "Копирање ID-а сесије није успело",
   "toast.session.copyID.failed.description": "Дошло је до грешке при копирању ID-а сесије",
   "toast.project.copyID.failed.title": "Копирање ID-а пројекта није успело",
@@ -631,8 +630,7 @@ export const dict = {
   "error.page.description.status": "Сервер је вратио HTTP одговор {{status}}.",
   "error.page.action.reload": "Поново учитај",
   "session.error.incompatible": "Ова верзија сервера није подржана",
-  "session.error.incompatible.description":
-    "{{server}} користи OpenCode {{version}}, који није компатибилан са овом апликацијом. Надоградите сервер на OpenCode V2 да бисте наставили.",
+  "session.error.incompatible.description": "{{server}}: Ажурирајте sionscode на серверу.",
   "session.background.moveInline": "Притисните {{keybind}} да преместите активни рад у позадину",
   "dialog.server.menu.hide": "Сакриј са списка пројеката",
   "dialog.server.menu.show": "Прикажи на списку пројеката",
@@ -1078,7 +1076,7 @@ export const dict = {
     "Налепите целу везу за упаривање из opencode pair или из Подешавања → Упаривање на рачунару сервера.",
   "server.connect.password.prompt": "Немате везу за упаривање?",
   "server.connect.password.use": "Користи лозинку",
-  "server.connect.password.hint": "Да бисте је видели, покрените sions service get password на рачунару сервера.",
+  "server.connect.password.hint": "Да бисте је видели, покрените scode service get password на рачунару сервера.",
   "server.connect.link.prompt": "Имате везу за упаривање?",
   "server.connect.link.use": "Користи везу за упаривање",
   "server.connect.pair.link": "Покрените ову команду на рачунару сервера да бисте добили везу за упаривање и QR код.",

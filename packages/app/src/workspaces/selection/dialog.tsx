@@ -68,7 +68,8 @@ const FOLDER_OPEN_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 interface DirectoryPickerDialogProps {
   title?: string
   multiple?: boolean
-  onSelect: (result: string | string[] | null) => void
+  /** Omit in browse-only views, where choosing a file has no side effect. */
+  onSelect?: (result: string | string[] | null) => void
   server: ServerConnection.Any
   location?: LocationRef
   mode?: "directory" | "file"
@@ -439,7 +440,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   function resolve() {
     const path = treeView().result
 
-    if (!path) return
+    if (!path || !props.onSelect) return
     props.onSelect(props.multiple ? [path] : path)
     dialog.close()
   }
@@ -852,15 +853,17 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       </DialogBody>
       <DialogFooter>
         <Button variant="neutral" onClick={() => dialog.close()}>
-          {language.t("common.cancel")}
+          {props.onSelect ? language.t("common.cancel") : language.t("common.close")}
         </Button>
-        <Button
-          variant="contrast"
-          disabled={!treeView().result && !comboboxView().input}
-          onClick={() => dispatchCombobox({ type: "submitted" })}
-        >
-          {action[policy.action]}
-        </Button>
+        <Show when={props.onSelect}>
+          <Button
+            variant="contrast"
+            disabled={!treeView().result && !comboboxView().input}
+            onClick={() => dispatchCombobox({ type: "submitted" })}
+          >
+            {action[policy.action]}
+          </Button>
+        </Show>
       </DialogFooter>
     </Dialog>
   )

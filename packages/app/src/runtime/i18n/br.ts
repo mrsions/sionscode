@@ -835,8 +835,7 @@ export const dict = {
   "desktop.cli.failed.message": "Falha ao instalar a CLI: {{error}}",
   "command.project.copyID": "Copiar ID do projeto",
   "command.session.copyID": "Copiar ID da sessão",
-  "server.row.incompatible":
-    "Este servidor está executando o OpenCode {{version}}, que não é compatível com este aplicativo. Atualize-o para o OpenCode V2 para continuar.",
+  "server.row.incompatible": "Esta versão do servidor não é compatível. Atualize o sionscode no servidor.",
   "toast.session.copyID.failed.title": "Falha ao copiar o ID da sessão",
   "toast.session.copyID.failed.description": "Ocorreu um erro ao copiar o ID da sessão",
   "toast.project.copyID.failed.title": "Falha ao copiar o ID do projeto",
@@ -845,8 +844,7 @@ export const dict = {
   "error.page.description.status": "O servidor retornou uma resposta HTTP {{status}}.",
   "error.page.action.reload": "Recarregar",
   "session.error.incompatible": "Esta versão do servidor não é compatível",
-  "session.error.incompatible.description":
-    "{{server}} está executando o OpenCode {{version}}, que não é compatível com este aplicativo. Atualize o servidor para o OpenCode V2 para continuar.",
+  "session.error.incompatible.description": "{{server}}: Atualize o sionscode no servidor.",
   "session.background.moveInline": "Pressione {{keybind}} para mover o trabalho em execução para segundo plano",
   "session.background.runningCount.many": "{{count}} de itens em execução em segundo plano",
   "command.session.location.cycle": "Alternar local da sessão",
@@ -1099,7 +1097,7 @@ export const dict = {
     "Cole o link de emparelhamento completo gerado por opencode pair ou em Configurações → Emparelhamento no computador do servidor.",
   "server.connect.password.prompt": "Sem link de emparelhamento?",
   "server.connect.password.use": "Usar senha",
-  "server.connect.password.hint": "Para vê-la, execute sions service get password no computador do servidor.",
+  "server.connect.password.hint": "Para vê-la, execute scode service get password no computador do servidor.",
   "server.connect.link.prompt": "Tem um link de emparelhamento?",
   "server.connect.link.use": "Usar link de emparelhamento",
   "server.connect.pair.link":

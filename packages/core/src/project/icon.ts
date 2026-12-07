@@ -20,6 +20,9 @@ const CANDIDATES = [
     "resources/icon",
     "icons/icon",
     "extension/icons/icon",
+    "packages/ui/src/assets/favicon/favicon",
+    "packages/app/public/favicon",
+    "apps/web/public/favicon",
   ].flatMap((b) => [`${b}.svg`, `${b}.png`]),
   ...["favicon.svg", "icon.svg", "favicon.png", "apple-touch-icon.png", "icon.png", "favicon.ico"].flatMap((f) =>
     ["public/", "app/", "src/app/", "site/public/", ""].map((d) => `${d}${f}`),

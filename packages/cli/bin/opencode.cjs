@@ -31,15 +31,15 @@ function run(target) {
 }
 
 const scriptDir = path.dirname(fs.realpathSync(__filename))
-const fork = path.basename(require.main?.filename ?? __filename) === "sions.cjs"
-const command = fork ? "sions" : path.basename(__filename).replace(/\.cjs$/, "")
+const fork = path.basename(require.main?.filename ?? __filename) === "scode.cjs"
+const command = fork ? "scode" : path.basename(__filename).replace(/\.cjs$/, "")
 const envPath = fork ? process.env.SIONS_BIN_PATH : process.env.OPENCODE_BIN_PATH
 const nodeBuild = command === "opencode-node"
 const sourceCommand = fork ? command : nodeBuild ? "opencode2-node" : "opencode"
 const cached = path.join(scriptDir, `.${command}`)
 const platform = { darwin: "darwin", linux: "linux", win32: "windows" }[os.platform()] || os.platform()
 const arch = { x64: "x64", arm64: "arm64", arm: "arm" }[os.arch()] || os.arch()
-const packagePrefix = fork ? command : `@opencode/cli${nodeBuild ? "-node" : ""}`
+const packagePrefix = fork ? "sions" : `@opencode/cli${nodeBuild ? "-node" : ""}`
 const base = packagePrefix + "-" + platform + "-" + arch
 const binary = platform === "windows" ? `${sourceCommand}.exe` : sourceCommand
 

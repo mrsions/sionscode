@@ -37,6 +37,7 @@ import {
 } from "@opencode/plugin/gui"
 import { BuiltinPanel, BuiltinPromptGate, type BuiltinOpenOptions, type BuiltinStoreFrom, type BuiltinStoreOptions } from "@opencode/plugin/gui/builtin"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useNativePaths } from "@/runtime/platform/native-paths"
 import { startDragOut } from "@/runtime/platform/drag-out"
 import { same } from "@/runtime/persistence/equality"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
@@ -545,6 +546,7 @@ export function createPluginAttachment(apis: HostApis) {
   // so the ref follows the live controller instead of the one it was created with.
   const owner = getOwner()
   const serverRefs = new Map<string, ServerRef>()
+  const nativePaths = useNativePaths()
 
   const server = (id: string): ServerRef | undefined => {
     if (!connection(id)) return
@@ -568,6 +570,7 @@ export function createPluginAttachment(apis: HostApis) {
 
     const ref: ServerRef = {
       id,
+      nativePaths: nativePaths.forServer(id),
       get name() {
         return servers.label(listed()) || id
       },

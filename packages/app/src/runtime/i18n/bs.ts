@@ -672,8 +672,7 @@ export const dict = {
   "desktop.cli.failed.message": "Instalacija CLI-ja nije uspjela: {{error}}",
   "command.project.copyID": "Kopiraj ID projekta",
   "command.session.copyID": "Kopiraj ID sesije",
-  "server.row.incompatible":
-    "Ovaj server koristi OpenCode {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite ga na OpenCode V2 da biste nastavili.",
+  "server.row.incompatible": "Ova verzija servera nije podržana. Ažurirajte sionscode na serveru.",
   "toast.session.copyID.failed.title": "Kopiranje ID-a sesije nije uspjelo",
   "toast.session.copyID.failed.description": "Došlo je do greške pri kopiranju ID-a sesije",
   "toast.project.copyID.failed.title": "Kopiranje ID-a projekta nije uspjelo",
@@ -682,8 +681,7 @@ export const dict = {
   "error.page.description.status": "Server je vratio HTTP odgovor {{status}}.",
   "error.page.action.reload": "Ponovo učitaj",
   "session.error.incompatible": "Ova verzija servera nije podržana",
-  "session.error.incompatible.description":
-    "{{server}} koristi OpenCode {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite server na OpenCode V2 da biste nastavili.",
+  "session.error.incompatible.description": "{{server}}: Ažurirajte sionscode na serveru.",
   "session.background.moveInline": "Pritisnite {{keybind}} da premjestite aktivni rad u pozadinu",
   "session.background.runningCount.few": "{{count}} stavke se izvršavaju u pozadini",
   "dialog.server.menu.hide": "Sakrij sa spiska projekata",
@@ -1139,7 +1137,7 @@ export const dict = {
     "Zalijepite cijeli link za uparivanje iz opencode pair ili iz Postavke → Uparivanje na računaru servera.",
   "server.connect.password.prompt": "Nemate link za uparivanje?",
   "server.connect.password.use": "Koristi lozinku",
-  "server.connect.password.hint": "Da je vidite, pokrenite sions service get password na računaru servera.",
+  "server.connect.password.hint": "Da je vidite, pokrenite scode service get password na računaru servera.",
   "server.connect.link.prompt": "Imate link za uparivanje?",
   "server.connect.link.use": "Koristi link za uparivanje",
   "server.connect.pair.link": "Pokrenite ovu komandu na računaru servera da dobijete link za uparivanje i QR kod.",

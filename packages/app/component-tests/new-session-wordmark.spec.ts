@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "../../lab/playwright/test"
 
-// A cell of the "c" in the wordmark (column 40, row 2 of the 78×14 pin grid).
-const PIN = { x: 40.5 / 78, y: 2.5 / 14 }
+// A teal cell inside the leading S badge, clear of the white letter and the tile's edges.
+const PIN = { x: 40.5 / 176, y: 14.5 / 28 }
 
-// An empty cell above the "o", clear of every pin, side and shadow at rest.
-const EMPTY = { x: 5.5 / 78, y: 0.5 / 14 }
+// An empty cell above the first badge, clear of every pin, side and shadow at rest.
+const EMPTY = { x: 11.5 / 176, y: 0.5 / 28 }
 
 test("draws the wordmark as pins and stops animating once settled", async ({ mount, page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -65,12 +65,10 @@ test("the lodger pops the pin board out and packs it back into the e", async ({ 
   await expect.poll(() => requestedFrames(page)).toBe(0)
 
   // Carrying it from its perch back into the "e" reels the pins in and tucks the lodger away.
-  const lodger = (await page.locator('[data-slot="wordmark-lodger"]').boundingBox())!
-  const unit = lodger.width / 234
   const perch = (await grip.boundingBox())!
   await page.mouse.move(perch.x + perch.width / 2, perch.y + perch.height / 2)
   await page.mouse.down()
-  await page.mouse.move(perch.x + perch.width / 2 - 24 * unit, perch.y + perch.height / 2 - 16 * unit, { steps: 12 })
+  await page.mouse.move(hole.x + hole.width / 2, hole.y + hole.height / 2, { steps: 12 })
   await page.mouse.up()
   await expect(board).toHaveCount(0)
   await expect(flat).toBeVisible()

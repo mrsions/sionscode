@@ -21,6 +21,8 @@ export type ProjectSnapshot = ProjectTarget & {
   readonly startup: string | undefined
 }
 
+export type LogoSource = "find" | "codex"
+
 type IconValue = { readonly color: string; readonly override: string }
 
 /** Field values to save. A write holds only the fields it changes, so later writes merge into one per field. */
@@ -49,7 +51,7 @@ type ProjectSettingsBase = {
   readonly failed: readonly ProjectField[]
   readonly dragOver: boolean
   /** The image being read for the icon; a read that finishes after another starts, or after a clear, is dropped. */
-  readonly reading: number | undefined
+  readonly reading: { attempt: number; source: LogoSource | "file" } | undefined
   readonly attempt: number
 }
 
@@ -72,11 +74,13 @@ export type ProjectSettingsEvent =
   | { readonly type: "startup.committed" }
   | { readonly type: "color.selected"; readonly color: string | undefined }
   | { readonly type: "icon.cleared" }
+  | { readonly type: "icon.generated"; readonly dataUrl: string }
   | { readonly type: "icon.drag-over" }
   | { readonly type: "icon.drag-left" }
+  | { readonly type: "icon.requested"; readonly source: LogoSource }
   | { readonly type: "icon.file-selected"; readonly file: File }
   | { readonly type: "icon.file-loaded"; readonly attempt: number; readonly dataUrl: string }
-  | { readonly type: "icon.file-failed"; readonly attempt: number }
+  | { readonly type: "icon.file-failed"; readonly attempt: number; readonly error?: string }
   | { readonly type: "field.retried"; readonly field: ProjectField }
   | { readonly type: "save.succeeded"; readonly saveAttempt: number }
   | { readonly type: "save.failed"; readonly saveAttempt: number; readonly error: string }
@@ -92,6 +96,13 @@ export type ProjectSettingsEffect =
     }
   /** The page closed or moved to another project with commits still queued: send them once the save in flight settles. */
   | { readonly type: "flush"; readonly target: ProjectTarget; readonly patch: ProjectPatch }
+  | {
+      readonly type: "request-logo"
+      readonly attempt: number
+      readonly source: LogoSource
+      readonly target: ProjectTarget
+      readonly name: string
+    }
   | { readonly type: "read-icon"; readonly attempt: number; readonly file: File }
   | { readonly type: "abort-icon-read" }
   | { readonly type: "toast-error"; readonly error: string }
@@ -173,9 +184,12 @@ export function transitionProjectSettings(
       return enqueue(next, draftWrite(next, "icon"))
     }
 
+    case "icon.generated":
     case "icon.cleared": {
-      if (!state.draft.iconOverride && state.reading === undefined) return { state, effects: NONE }
-      const next = { ...state, draft: { ...state.draft, iconOverride: "" }, reading: undefined }
+      const iconOverride = event.type === "icon.generated" ? event.dataUrl : ""
+
+      if (state.draft.iconOverride === iconOverride && state.reading === undefined) return { state, effects: NONE }
+      const next = { ...state, draft: { ...state.draft, iconOverride }, reading: undefined }
       const result = enqueue(next, draftWrite(next, "icon"))
 
       return { state: result.state, effects: [...abortRead, ...result.effects] }
@@ -189,28 +203,44 @@ export function transitionProjectSettings(
       if (!state.dragOver) return { state, effects: NONE }
 
       return { state: { ...state, dragOver: false }, effects: NONE }
+    case "icon.requested": {
+      if (state.reading?.source === event.source) return { state, effects: NONE }
+      const attempt = state.attempt + 1
+
+      return {
+        state: { ...state, attempt, reading: { attempt, source: event.source } },
+        effects: [
+          ...abortRead,
+          { type: "request-logo", attempt, source: event.source, target: state.target, name: state.draft.name },
+        ],
+      }
+    }
+
     case "icon.file-selected": {
       if (!event.file.type.startsWith("image/"))
         return { state: state.dragOver ? { ...state, dragOver: false } : state, effects: NONE }
       const attempt = state.attempt + 1
 
       return {
-        state: { ...state, attempt, dragOver: false, reading: attempt },
+        state: { ...state, attempt, dragOver: false, reading: { attempt, source: "file" } },
         effects: [...abortRead, { type: "read-icon", attempt, file: event.file }],
       }
     }
 
     case "icon.file-loaded": {
-      if (state.reading !== event.attempt) return { state, effects: NONE }
+      if (state.reading?.attempt !== event.attempt) return { state, effects: NONE }
       const next = { ...state, draft: { ...state.draft, iconOverride: event.dataUrl }, reading: undefined }
 
       return enqueue(next, draftWrite(next, "icon"))
     }
 
     case "icon.file-failed":
-      if (state.reading !== event.attempt) return { state, effects: NONE }
+      if (state.reading?.attempt !== event.attempt) return { state, effects: NONE }
 
-      return { state: { ...state, reading: undefined }, effects: NONE }
+      return {
+        state: { ...state, reading: undefined },
+        effects: event.error ? [{ type: "toast-error", error: event.error }] : NONE,
+      }
     case "field.retried":
       if (!state.failed.includes(event.field)) return { state, effects: NONE }
 
@@ -240,6 +270,7 @@ export function transitionProjectSettings(
 }
 
 export type ProjectSettingsView = {
+  readonly logoSource?: LogoSource
   readonly busy: boolean
   readonly folderName: string
   readonly name: string
@@ -265,6 +296,7 @@ export function selectProjectSettingsView(state: ProjectSettingsState): ProjectS
   if (state.status === "disposed") return DISPOSED_VIEW
 
   return {
+    logoSource: state.reading?.source === "file" ? undefined : state.reading?.source,
     busy: state.status === "saving",
     folderName: state.folderName,
     name: state.draft.name,

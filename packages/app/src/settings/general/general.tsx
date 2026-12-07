@@ -2,6 +2,7 @@ import { Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
+import { TextInput } from "@opencode/ui/text-input"
 import { Icon } from "@opencode/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -9,6 +10,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import {
+  type ArchiveDestination,
   type BackgroundActivity,
   type FollowUpBehavior,
   type QuestionSubmitKey,
@@ -23,6 +25,7 @@ import { createShellOptions } from "./behavior"
 import { createOptimisticSetting, type ShellSettingsController } from "./controllers"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
 import { InterfaceModeSetting } from "./interface-mode"
+import manifest from "../../../manifest.json"
 import "@/settings/settings.css"
 
 const AutoApprovePermissionsSetting: Component = () => {
@@ -103,6 +106,35 @@ export const ShellSetting: Component<{ controller: ShellSettingsController }> = 
           return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
         }}
         onSelect={(option) => option && props.controller.select(option.value)}
+      />
+    </SettingsRow>
+  )
+}
+
+const ArchiveDestinationSetting: Component = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+
+  const options = createMemo((): { value: ArchiveDestination; label: string }[] => [
+    { value: "project-home", label: language.t("settings.archiveDestination.projectHome") },
+    { value: "all-projects", label: language.t("settings.archiveDestination.allProjects") },
+    { value: "next-session", label: language.t("settings.archiveDestination.nextSession") },
+  ])
+
+  return (
+    <SettingsRow
+      title={language.t("settings.archiveDestination.title")}
+      description={language.t("settings.archiveDestination.description")}
+    >
+      <Select
+        data-action="settings-archive-destination"
+        options={options()}
+        current={options().find((option) => option.value === settings.general.archiveDestination())}
+        value={(option) => option.value}
+        label={(option) => option.label}
+        placement="bottom-end"
+        gutter={6}
+        onSelect={(option) => option && settings.general.setArchiveDestination(option.value)}
       />
     </SettingsRow>
   )
@@ -306,7 +338,27 @@ export const SettingsGeneral: Component = () => {
           <InterfaceModeSetting />
         </Show>
         <LanguageSetting />
+        <Show when={!desktop()}>
+          <SettingsRow
+            title={language.t("settings.general.row.webAppName.title")}
+            description={language.t("settings.general.row.webAppName.description")}
+          >
+            <div class="w-full sm:w-[220px]">
+              <TextInput
+                data-action="settings-web-app-name"
+                aria-label={language.t("settings.general.row.webAppName.title")}
+                placeholder={manifest.name}
+                value={settings.general.webAppName()}
+                maxLength={128}
+                onInput={(event) => settings.general.setWebAppName(event.currentTarget.value)}
+              />
+            </div>
+          </SettingsRow>
+        </Show>
 
+        <Show when={!desktop()}>
+          <ArchiveDestinationSetting />
+        </Show>
         <WorkspaceDestinationSetting />
         <AutoApprovePermissionsSetting />
 

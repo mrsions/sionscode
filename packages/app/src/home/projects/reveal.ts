@@ -1,33 +1,24 @@
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
-import { ServerConnection, useServers } from "@/runtime/server/registry"
-import { displayName } from "@opencode/ui/project-avatar"
+import { useNativePaths } from "@/runtime/platform/native-paths"
+import { ServerConnection } from "@/runtime/server/registry"
 import { errorMessage } from "@/shell/layout/helpers"
 import type { LocalProject } from "@/shell/state/layout"
 import { showToast } from "@/shell/notifications/toast"
 
 export function useRevealProject() {
   const language = useLanguage()
-  const platform = usePlatform()
-  const servers = useServers()
+  const nativePaths = useNativePaths()
 
-  const available = (conn: ServerConnection.Any) =>
-    platform.platform === "desktop" && !!platform.revealPath && servers.local(conn)
+  const available = (conn: ServerConnection.Any, directory: string) =>
+    nativePaths.forServer(ServerConnection.key(conn)).available(directory)
 
   return {
     available,
     reveal(conn: ServerConnection.Any, project: LocalProject) {
-      if (!platform.revealPath || !available(conn)) return
-      void platform
-        .revealPath(project.worktree)
-        .then((revealed) => {
-          if (revealed) return
-          showToast({
-            variant: "error",
-            title: language.t("home.project.missing.title"),
-            description: language.t("home.project.missing.description", { name: displayName(project) }),
-          })
-        })
+      if (!available(conn, project.worktree)) return
+      void nativePaths
+        .forServer(ServerConnection.key(conn))
+        .open(project.worktree)
         .catch((cause: unknown) =>
           showToast({
             title: language.t("common.requestFailed"),

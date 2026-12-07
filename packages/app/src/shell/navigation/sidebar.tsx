@@ -3,6 +3,7 @@ import { createStore } from "solid-js/store"
 import { Schema } from "effect"
 import { Menu } from "@opencode/ui/menu"
 import { uuid } from "@opencode/util/uuid"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -10,6 +11,7 @@ import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useSettings } from "@/settings/model"
 import { useTabs } from "@/shell/tabs/tabs"
+import { inboxSuccessor } from "@/shell/titlebar/inbox-successor"
 import type { InboxEntry } from "@/shell/titlebar/inbox-model"
 import { usePins } from "@/shell/titlebar/pinned-area"
 import { nextManualGroupColor, nextManualGroupNumber } from "@/shell/titlebar/tab-groups"
@@ -154,6 +156,43 @@ export function NavigationSessions(props: {
         entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory,
       )
     })
+  }
+
+  if (usePlatform().platform === "web") {
+    // Remember the order while the session is still in the list; archiving can move it to another section.
+    let shown: { key: RowKey; order: RowKey[] } | undefined
+
+    const activeRoots = createMemo(() =>
+      settings.general.archiveDestination() === "next-session"
+        ? view().sections.flatMap((section) =>
+            section.rows.flatMap((row) =>
+              row.kind === "session" && !row.session.parentID && !row.session.archived ? [row.key] : [],
+            ),
+          )
+        : [],
+    )
+
+    createEffect(() => {
+      const key = source.selected()
+      const order = activeRoots()
+
+      if (key && order.includes(key)) shown = { key, order }
+    })
+    onCleanup(
+      tabs.setRemovedSessionSuccessor((detail) => {
+        if (!detail.archivedProjectDirectory || !shown) return false
+        const removed = new Set(detail.sessionIDs.map((id) => navigationKey(detail.server, id)))
+
+        if (!removed.has(shown.key)) return false
+        const visible = new Set(activeRoots())
+        const next = inboxSuccessor(shown.order, shown.key, (key) => visible.has(key) && !removed.has(key))
+
+        if (!next) return false
+        open(next)
+
+        return true
+      }),
+    )
   }
 
   const archive = createNavigationArchive({

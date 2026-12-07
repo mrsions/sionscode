@@ -37,6 +37,8 @@ import { sessionLabel, sessionTitle } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { sessionArchiveAction } from "@/session/commands/archive-session"
+import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { RenameDialog } from "./project-session-row"
 import { createSessionInbox, inboxArchived, inboxWaiting, type InboxEntry, type InboxStatus } from "./inbox-model"
@@ -382,7 +384,7 @@ export function SidebarInbox() {
               now={inbox.now(entry().status)}
               branch={inbox.branch(entry())}
               worktree={inbox.inWorktree(entry())}
-              archived={inboxArchived(entry())}
+              archiveAction={sessionArchiveAction(entry().session)}
               pinned={pinned(entry())}
               actions={
                 <InboxSessionMenuItems
@@ -969,7 +971,7 @@ export function InboxSessionCard(props: {
   now: number
   branch: string | undefined
   worktree: boolean
-  archived: boolean
+  archiveAction: ReturnType<typeof sessionArchiveAction>
   pinned?: boolean
   onOpen: () => void
   onArchive: () => void
@@ -1022,7 +1024,7 @@ export function InboxSessionCard(props: {
         class="group flex h-[54px] w-full shrink-0 flex-col gap-1.5 rounded-[6px] p-2 text-start hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2 data-[state=active]:bg-v2-overlay-simple-overlay-pressed"
         classList={{
           "transition-opacity hover:opacity-100 focus-visible:opacity-100": !props.selected,
-          "opacity-50": props.archived && !props.selected && !inboxWaiting(props),
+          "opacity-50": props.archiveAction === "unarchive" && !props.selected && !inboxWaiting(props),
         }}
         onClick={props.onOpen}
       >
@@ -1106,12 +1108,10 @@ export function InboxSessionCard(props: {
         <Menu.Context.Content>
           {props.actions}
           <Menu.Separator />
-          <Show
-            when={props.archived}
-            fallback={<Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>}
-          >
-            <Menu.Item onSelect={props.onUnarchive}>{language.t("sidebar.inbox.unarchive")}</Menu.Item>
-          </Show>
+          <ArchiveMenuItem
+            action={props.archiveAction}
+            onSelect={(archived) => (archived ? props.onArchive() : props.onUnarchive())}
+          />
           <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
         </Menu.Context.Content>
       </Menu.Context.Portal>

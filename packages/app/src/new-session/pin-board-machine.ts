@@ -1,4 +1,7 @@
-export const WORDMARK_COLUMNS = 48
+// Nine 16-column glyph cells with a 4-column gap between them.
+export const WORDMARK_COLUMNS = 176
+
+export const WORDMARK_ROWS = 28
 
 // Where a pin is: in its socket, flying, piled on the composer or floor, flying home, or knocked off the panel by the
 // brick breaker ball (its socket stays empty until the game ends).

@@ -183,6 +183,8 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalProjectLogoInput,
+  ExperimentalProjectLogoOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -247,6 +249,8 @@ import type {
   ExperimentalPersistentPtyRemoveOutput,
   ExperimentalPersistentPtyConnectTokenInput,
   ExperimentalPersistentPtyConnectTokenOutput,
+  ExperimentalNativePathsOpenInput,
+  ExperimentalNativePathsOpenOutput,
   ExperimentalBlobListInput,
   ExperimentalBlobListOutput,
   ExperimentalBlobCreateInput,
@@ -1370,6 +1374,18 @@ const adaptGroupProject = (raw: RawClient["server.project"]) => ({
   update: EndpointProjectUpdate(raw),
 })
 
+const EndpointExperimentalProjectLogo = (raw: RawClient["server.project"]) => (input: ExperimentalProjectLogoInput) =>
+  preserveEffect<ExperimentalProjectLogoOutput>()(
+    raw["project.logo"]({
+      query: { location: input["location"] },
+      payload: { source: input["source"], name: input["name"] },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const adaptGroupExperimentalProject = (raw: RawClient["server.project"]) => ({
+  logo: EndpointExperimentalProjectLogo(raw),
+})
+
 const EndpointFormList = (raw: RawClient["server.form"]) => (input?: FormListInput) =>
   preserveEffect<FormListOutput>()(
     raw["form.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -1686,6 +1702,14 @@ const EndpointExperimentalPersistentPtyConnectToken =
       }).pipe(
         Effect.mapError(mapClientError),
         Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalNativePathsOpen =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalNativePathsOpenInput) =>
+    preserveEffect<ExperimentalNativePathsOpenOutput>()(
+      raw["nativePaths.open"]({ payload: { path: input["path"], reveal: input["reveal"] } }).pipe(
+        Effect.mapError(mapClientError),
       ),
     )
 
@@ -2095,6 +2119,7 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     remove: EndpointExperimentalPersistentPtyRemove(raw),
     connectToken: EndpointExperimentalPersistentPtyConnectToken(raw),
   },
+  nativePaths: { open: EndpointExperimentalNativePathsOpen(raw) },
   blob: {
     list: EndpointExperimentalBlobList(raw),
     create: EndpointExperimentalBlobCreate(raw),
@@ -2472,6 +2497,7 @@ const adaptClient = (raw: RawClient) => {
       voice: adaptGroupExperimentalVoice(raw["server.voice"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
+      project: adaptGroupExperimentalProject(raw["server.project"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),

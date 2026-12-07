@@ -871,8 +871,7 @@ export const dict = {
   "desktop.cli.failed.message": "Kunne ikke installere CLI-en: {{error}}",
   "command.project.copyID": "Kopier prosjekt-ID",
   "command.session.copyID": "Kopier sesjons-ID",
-  "server.row.incompatible":
-    "Denne serveren kjører OpenCode {{version}}, som ikke er kompatibel med denne appen. Oppgrader den til OpenCode V2 for å fortsette.",
+  "server.row.incompatible": "Denne serverversjonen støttes ikke. Oppdater sionscode på serveren.",
   "toast.session.copyID.failed.title": "Kunne ikke kopiere sesjons-ID-en",
   "toast.session.copyID.failed.description": "Det oppstod en feil under kopiering av sesjons-ID-en",
   "toast.project.copyID.failed.title": "Kunne ikke kopiere prosjekt-ID-en",
@@ -881,8 +880,7 @@ export const dict = {
   "error.page.description.status": "Serveren returnerte et HTTP {{status}}-svar.",
   "error.page.action.reload": "Last inn på nytt",
   "session.error.incompatible": "Denne serverversjonen støttes ikke",
-  "session.error.incompatible.description":
-    "{{server}} kjører OpenCode {{version}}, som ikke er kompatibel med denne appen. Oppgrader serveren til OpenCode V2 for å fortsette.",
+  "session.error.incompatible.description": "{{server}}: Oppdater sionscode på serveren.",
   "session.background.moveInline": "Trykk på {{keybind}} for å flytte pågående arbeid til bakgrunnen",
   "command.session.location.cycle": "Bytt øktplassering",
   "dialog.provider.anthropic.note": "Direkte tilgang til Claude-modeller via API-nøkkel",
@@ -1128,7 +1126,7 @@ export const dict = {
     "Lim inn hele paringslenken fra opencode pair, eller fra Innstillinger → Paring på serverens datamaskin.",
   "server.connect.password.prompt": "Ingen paringslenke?",
   "server.connect.password.use": "Bruk passord",
-  "server.connect.password.hint": "Kjør sions service get password på serverens datamaskin for å se det.",
+  "server.connect.password.hint": "Kjør scode service get password på serverens datamaskin for å se det.",
   "server.connect.link.prompt": "Har du en paringslenke?",
   "server.connect.link.use": "Bruk paringslenke",
   "server.connect.pair.link": "Kjør denne kommandoen på serverens datamaskin for å få en paringslenke og QR-kode.",

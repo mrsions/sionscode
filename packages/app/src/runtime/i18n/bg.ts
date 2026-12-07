@@ -613,8 +613,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI не можа да бъде инсталиран: {{error}}",
   "command.project.copyID": "Копиране на идентификатора на проекта",
   "command.session.copyID": "Копиране на идентификатора на сесията",
-  "server.row.incompatible":
-    "Този сървър работи с OpenCode {{version}}, който не е съвместим с приложението. Надстройте го до OpenCode V2, за да продължите.",
+  "server.row.incompatible": "Тази версия на сървъра не се поддържа. Актуализирайте sionscode на сървъра.",
   "toast.session.copyID.failed.title": "Идентификаторът на сесията не можа да бъде копиран",
   "toast.session.copyID.failed.description": "Възникна грешка при копирането на идентификатора на сесията",
   "toast.project.copyID.failed.title": "Идентификаторът на проекта не можа да бъде копиран",
@@ -623,8 +622,7 @@ export const dict = {
   "error.page.description.status": "Сървърът върна HTTP отговор {{status}}.",
   "error.page.action.reload": "Презареждане",
   "session.error.incompatible": "Тази версия на сървъра не се поддържа",
-  "session.error.incompatible.description":
-    "{{server}} работи с OpenCode {{version}}, който не е съвместим с приложението. Надстройте сървъра до OpenCode V2, за да продължите.",
+  "session.error.incompatible.description": "{{server}}: Актуализирайте sionscode на сървъра.",
   "session.background.moveInline": "Натиснете {{keybind}}, за да преместите текущата работа във фонов режим",
   "dialog.server.menu.hide": "Скриване от списъка с проекти",
   "dialog.server.menu.show": "Показване в списъка с проекти",
@@ -1073,7 +1071,7 @@ export const dict = {
     "Поставете пълната връзка за сдвояване от opencode pair или от Настройки → Сдвояване на компютъра със сървъра.",
   "server.connect.password.prompt": "Нямате връзка за сдвояване?",
   "server.connect.password.use": "Използване на парола",
-  "server.connect.password.hint": "За да я видите, изпълнете sions service get password на компютъра със сървъра.",
+  "server.connect.password.hint": "За да я видите, изпълнете scode service get password на компютъра със сървъра.",
   "server.connect.link.prompt": "Имате връзка за сдвояване?",
   "server.connect.link.use": "Използване на връзка за сдвояване",
   "server.connect.pair.link":

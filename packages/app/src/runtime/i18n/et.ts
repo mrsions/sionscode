@@ -603,8 +603,7 @@ export const dict = {
   "desktop.cli.failed.message": "CLI paigaldamine ebaõnnestus: {{error}}",
   "command.project.copyID": "Kopeeri projekti ID",
   "command.session.copyID": "Kopeeri seansi ID",
-  "server.row.incompatible":
-    "See server käitab OpenCode'i versiooni {{version}}, mis ei ühildu selle rakendusega. Jätkamiseks uuenda server OpenCode V2-le.",
+  "server.row.incompatible": "Seda serveriversiooni ei toetata. Uuenda serveris sionscode’i.",
   "toast.session.copyID.failed.title": "Seansi ID kopeerimine ebaõnnestus",
   "toast.session.copyID.failed.description": "Seansi ID kopeerimisel tekkis viga",
   "toast.project.copyID.failed.title": "Projekti ID kopeerimine ebaõnnestus",
@@ -613,8 +612,7 @@ export const dict = {
   "error.page.description.status": "Server tagastas HTTP-vastuse {{status}}.",
   "error.page.action.reload": "Laadi uuesti",
   "session.error.incompatible": "Seda serveriversiooni ei toetata",
-  "session.error.incompatible.description":
-    "{{server}} käitab OpenCode'i versiooni {{version}}, mis ei ühildu selle rakendusega. Jätkamiseks uuenda server OpenCode V2-le.",
+  "session.error.incompatible.description": "{{server}}: Uuenda serveris sionscode’i.",
   "session.background.moveInline": "Vajuta {{keybind}}, et teisaldada käimasolev töö taustale",
   "dialog.server.menu.hide": "Peida projektide loendist",
   "dialog.server.menu.show": "Kuva projektide loendis",
@@ -1052,7 +1050,7 @@ export const dict = {
     "Kleebi täielik sidumislink käsust opencode pair või serveri arvutist jaotisest Seaded → Sidumine.",
   "server.connect.password.prompt": "Sidumislinki pole?",
   "server.connect.password.use": "Kasuta parooli",
-  "server.connect.password.hint": "Selle nägemiseks käivita serveri arvutis sions service get password.",
+  "server.connect.password.hint": "Selle nägemiseks käivita serveri arvutis scode service get password.",
   "server.connect.link.prompt": "Kas sul on sidumislink?",
   "server.connect.link.use": "Kasuta sidumislinki",
   "server.connect.pair.link": "Sidumislingi ja QR-koodi saamiseks käivita see käsk serveri arvutis.",

@@ -26,7 +26,6 @@ import {
   isServerHealthy,
   isServerIncompatible,
   isServerUnauthorized,
-  selectServerVersion,
   type ServerHealth,
 } from "@/runtime/server/health-machine"
 import { ProjectMenuItems } from "./menu"
@@ -58,7 +57,7 @@ export type HomeProjectsViewProps = {
   serverLabel: (server: ServerConnection.Any) => string
   projectsForServer: (server: ServerConnection.Any) => LocalProject[]
   collapsed: (server: ServerConnection.Any) => boolean
-  canRevealProject: (server: ServerConnection.Any) => boolean
+  canRevealProject: (server: ServerConnection.Any, directory: string) => boolean
   hasUnread: (server: ServerConnection.Any, project: LocalProject) => boolean
   onWheel: (event: WheelEvent) => void
   onChooseProject: (server: ServerConnection.Any) => void
@@ -473,7 +472,7 @@ function HomeServerRow(props: {
       value={
         authentication()
           ? props.language.t("server.status.authentication")
-          : props.language.t("server.row.incompatible", { version: selectServerVersion(props.health) ?? "1" })
+          : props.language.t("server.row.incompatible")
       }
     >
       <div

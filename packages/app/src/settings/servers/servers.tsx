@@ -14,6 +14,7 @@ import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
 import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
+import { NativePathsSettings } from "./native-paths"
 import "@/settings/settings.css"
 
 /** The only server's connection and preferences. */
@@ -42,6 +43,7 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServ
             </section>
           )}
         </Show>
+        <Show when={props.entry.connection}>{(server) => <NativePathsSettings server={server()} />}</Show>
       </div>
     </>
   )
@@ -79,6 +81,7 @@ export const SettingsServerList: Component<{
                   action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
                 />
               </SettingsList>
+              <Show when={entry.connection}>{(server) => <NativePathsSettings server={server()} />}</Show>
             </section>
           )}
         </For>

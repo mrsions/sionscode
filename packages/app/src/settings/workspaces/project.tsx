@@ -1,4 +1,6 @@
 import { Icon } from "@opencode/ui/icon"
+import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
 import {
   displayName,
   getProjectAvatarVariant,
@@ -8,10 +10,14 @@ import {
 import { Select } from "@opencode/ui/select"
 import { Textarea } from "@opencode/ui/textarea"
 import { TextInput } from "@opencode/ui/text-input"
-import { For, Show, createMemo, type Component } from "solid-js"
+import { For, Show, Suspense, createMemo, createSignal, lazy, type Component } from "solid-js"
+import { useNativePaths } from "@/runtime/platform/native-paths"
+import { ServerProvider } from "@/runtime/server/current"
+import { showToast } from "@/shell/notifications/toast"
+import { errorMessage } from "@/shell/layout/helpers"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
-import { type ServerConnection, useServers } from "@/runtime/server/registry"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useSettingsServers } from "@/settings/servers/inventory"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -23,6 +29,10 @@ import { SettingsRow } from "@/settings/row"
 import { createEditProjectModel } from "./project-model"
 import "./project.css"
 
+const DirectoryPickerDialog = lazy(() =>
+  import("@/workspaces/selection/dialog").then((module) => ({ default: module.DirectoryPickerDialog })),
+)
+
 export const SettingsProjectGeneral: Component<{
   project: LocalProject
   server: ServerConnection.Any
@@ -32,6 +42,34 @@ export const SettingsProjectGeneral: Component<{
   const model = createEditProjectModel(props)
   const servers = useSettingsServers()
   const registry = useServers()
+  const dialog = useDialog()
+  const nativePaths = useNativePaths()
+
+  function openFolder() {
+    const directory = props.project.worktree
+
+    const paths = nativePaths.forServer(ServerConnection.key(props.server))
+
+    if (paths.available(directory)) {
+      void paths.open(directory).catch((cause: unknown) =>
+        showToast({
+          title: language.t("common.requestFailed"),
+          description: errorMessage(cause, language.t("common.requestFailed")),
+        }),
+      )
+
+      return
+    }
+
+    const server = props.server
+    dialog.push(() => (
+      <ServerProvider conn={server}>
+        <Suspense>
+          <DirectoryPickerDialog title={directory} mode="file" start={directory} location={{ directory }} server={server} />
+        </Suspense>
+      </ServerProvider>
+    ))
+  }
 
   return (
     <>
@@ -66,6 +104,12 @@ export const SettingsProjectGeneral: Component<{
       <div class="settings-tab-body project-settings-general" aria-busy={model.view().busy}>
         <ProjectFolderMissing />
         <SettingsList>
+          <SettingsRow
+            title={language.t("dialog.directory.breadcrumbs")}
+            description={<bdi dir="ltr" class="project-settings-folder-missing-path">{props.project.worktree}</bdi>}
+          >
+            <Button variant="neutral" onClick={openFolder}>{language.t("project.settings.folder.open")}</Button>
+          </SettingsRow>
           <SettingsRow
             title={language.t("project.settings.name.title")}
             description={language.t("project.settings.name.description")}
@@ -127,6 +171,21 @@ export const SettingsProjectGeneral: Component<{
               onChange={(event) => model.inputChange(event.currentTarget)}
             />
           </SettingsRow>
+
+          <SettingsRow title={language.t("project.settings.logo.title")} description={language.t("project.settings.logo.description")}>
+            <div class="project-settings-logo-actions" aria-busy={!!model.view().logoSource}>
+              <Button variant="neutral" disabled={!!model.view().logoSource} onClick={() => model.requestLogo("find")}>
+                {language.t(model.view().logoSource === "find" ? "project.settings.logo.finding" : "project.settings.logo.find")}
+              </Button>
+              <Button variant="neutral" disabled={!!model.view().logoSource} onClick={() => model.requestLogo("codex")}>
+                {language.t(model.view().logoSource === "codex" ? "project.settings.logo.generating" : "project.settings.logo.codex")}
+              </Button>
+            </div>
+          </SettingsRow>
+
+          <Show when={props.project.worktree} keyed>
+            {(_directory) => <ProjectTextIcon color={model.view().color} onGenerate={model.setGeneratedIcon} />}
+          </Show>
 
           <Show when={!model.view().iconOverride}>
             <SettingsRow
@@ -194,6 +253,68 @@ export const SettingsProjectGeneral: Component<{
         </SettingsList>
       </div>
     </>
+  )
+}
+
+function ProjectTextIcon(props: { color?: string; onGenerate: (dataUrl: string) => void }) {
+  const language = useLanguage()
+  const [text, setText] = createSignal("")
+
+  function generate(form: HTMLFormElement) {
+    const value = text().trim()
+
+    if (!value) return
+
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 128
+    const ctx = canvas.getContext("2d")
+
+    if (!ctx) return
+
+    const style = getComputedStyle(form)
+    ctx.fillStyle = style.getPropertyValue(`--v2-avatar-bg-${getProjectAvatarVariant(props.color)}`).trim()
+    ctx.fillRect(0, 0, 128, 128)
+    ctx.fillStyle = style.getPropertyValue("--v2-avatar-fg").trim()
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+
+    const letters = "Segmenter" in Intl
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value), (part) => part.segment)
+      : Array.from(value)
+
+    const middle = Math.ceil(letters.length / 2)
+    const lines = letters.length < 4 ? [value] : [letters.slice(0, middle).join(""), letters.slice(middle).join("")]
+    const lineHeight = 112 / lines.length
+    const maxSize = Math.min(80, lineHeight)
+    ctx.font = `600 ${maxSize}px ${style.fontFamily}`
+    const width = Math.max(...lines.map((line) => ctx.measureText(line).width))
+    const size = maxSize * Math.min(1, 112 / Math.max(1, width))
+    ctx.font = `600 ${size}px ${style.fontFamily}`
+    lines.forEach((line, index) => ctx.fillText(line, 64, 8 + (index + 0.5) * lineHeight))
+    props.onGenerate(canvas.toDataURL("image/png"))
+  }
+
+  return (
+    <SettingsRow
+      title={language.t("project.settings.icon.text")}
+      description={language.t("project.settings.icon.text.description")}
+    >
+      <form class="project-settings-text-icon" onSubmit={(event) => {
+        event.preventDefault()
+        generate(event.currentTarget)
+      }}>
+        <TextInput
+          appearance="base"
+          aria-label={language.t("project.settings.icon.text")}
+          placeholder="SI"
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+        />
+        <Button type="submit" variant="neutral" disabled={!text().trim()}>
+          {language.t("project.settings.icon.generate")}
+        </Button>
+      </form>
+    </SettingsRow>
   )
 }
 
