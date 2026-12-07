@@ -138,8 +138,8 @@ function TextareaBindings() {
       const editor = renderer.currentFocusedEditor
       return editor instanceof TextareaRenderable && !(editor instanceof InputRenderable)
     },
-    bindings: createTextareaBindings(
-      [
+    bindings: [
+      ...[
         "input.move.left",
         "input.move.right",
         "input.move.up",
@@ -177,7 +177,8 @@ function TextareaBindings() {
         "input.select.all",
         "input.submit",
       ].flatMap((command) => config.keybinds.get(command)),
-    ),
+      ...createTextareaBindings(),
+    ],
   }))
   return null
 }
