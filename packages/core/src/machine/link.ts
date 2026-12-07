@@ -510,7 +510,7 @@ export const dial = Effect.fn("Link.dial")(
 export const connect = Effect.fn("Link.connect")(function* (carrier: Carrier, options: DialOptions) {
   const dialed = yield* dial(carrier, options)
   const frames = yield* Frames.open(carrier, dialed, { decode: toWorker.decode, encode: fromWorker.encode })
-  return { machine: dialed.machine, send: frames.send, messages: frames.messages }
+  return { machine: dialed.machine, send: frames.send, write: frames.write, messages: frames.messages }
 })
 
 /** The next message, refused unless it has exactly the length its step's layout gives it, before Noise reads it. */

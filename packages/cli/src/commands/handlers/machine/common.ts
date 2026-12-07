@@ -71,6 +71,11 @@ export function formatMachineAdd(input: {
       "",
       input.join,
       "",
+      "On the other computer, with the same CLI installed:",
+      `  ${CLI_NAME} worker join '${input.join}'`,
+      `  ${CLI_NAME} worker run`,
+      `Or run in the background on Linux/macOS: ${CLI_NAME} worker service install`,
+      "",
       access,
       "Addresses:",
       ...addresses,
@@ -104,10 +109,9 @@ export function formatMachineDetails(status: MachineStatus) {
   }
   if (status.type !== "incompatible") return undefined
   const reason = status.reason
-  if (reason.type === "protocol-error")
-    return "worker sent a first message this server can't read; update sionscode-worker on that machine"
-  const update =
-    reason.worker < reason.server ? "update sionscode-worker on that machine" : "update sionscode on this server"
+  const upgradeWorker = `upgrade ${CLI_NAME} and restart its worker on that machine`
+  if (reason.type === "protocol-error") return `worker sent a first message this server can't read; ${upgradeWorker}`
+  const update = reason.worker < reason.server ? upgradeWorker : `update ${CLI_NAME} on this server`
   return `worker speaks protocol ${reason.worker}, this server needs ${reason.server}; ${update}`
 }
 

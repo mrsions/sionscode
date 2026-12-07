@@ -49,6 +49,26 @@ Windows에서는 같은 계정의 **관리자 권한 터미널**에서 등록·�
 
 부팅할 때 실행 파일과 사용자 홈을 읽을 수 있어야 합니다. FileVault 등 디스크 잠금 해제가 필요한 시스템에서는 잠금 해제 이후에 시작합니다. 등록·해제는 현재 실행 중인 서비스에 영향을 주지 않습니다. 서비스를 비활성화한 상태(`disabled=true`)에서는 부팅해도 시작하지 않습니다. CLI를 제거하거나 설치 위치를 바꾸기 전에는 등록을 해제하세요.
 
+## 다른 컴퓨터를 워커로 연결
+
+같은 CLI에 `worker`가 포함되어 있어 Raspberry Pi나 Mac에 별도의 워커 프로그램을 설치할 필요가 없습니다. 관리할 컴퓨터에서 실행한 워커가 홈 컴퓨터의 서버에 연결합니다.
+
+```sh
+# 홈 컴퓨터에서: 컴퓨터마다 새 초대 코드를 발급
+scode machine add pi4
+
+# pi4에서: 위에서 나온 ocjoin_... 전체를 붙여넣기
+scode worker join 'ocjoin_...'
+scode worker service install
+
+# 홈 컴퓨터에서 online 확인
+scode machine list
+```
+
+Pi/Linux는 systemd 사용자 서비스, macOS는 로그인 시 실행되는 LaunchAgent로 등록합니다. 터미널에서만 실행하려면 `scode worker run`을 사용합니다. pi5와 mac도 이름을 바꿔 같은 과정을 반복합니다. Pi는 64비트 OS가 필요합니다.
+
+[초대 코드·자동 시작·연결 문제·지원 범위 안내](docs/machine-worker.md)
+
 ## 개발 범위
 
 - **TUI** — 터미널 인터페이스는 `packages/tui`에서, 실행 진입점은 `packages/cli`에서 관리합니다.

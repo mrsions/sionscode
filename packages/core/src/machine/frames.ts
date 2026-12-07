@@ -104,20 +104,37 @@ export const write = (carrier: Carrier, cipher: Ciphers["send"], message: Uint8A
  */
 export const open = <In, Out>(carrier: Carrier, ciphers: Ciphers, codec: Codec<In, Out>, options?: OpenOptions<Out>) =>
   Effect.gen(function* () {
-    const outbox = yield* makeOutbox(options?.prioritize)
+    const outbox = yield* makeOutbox<{ message: Out; written?: Deferred.Deferred<void> }>(
+      options?.prioritize ? (entry) => options.prioritize!(entry.message) : undefined,
+    )
     const ended = yield* Deferred.make<void>()
     const end = Effect.andThen(Deferred.succeed(ended, undefined), outbox.shutdown)
     // On the scope, not only on the writer: a writer interrupted before its first step never runs its own finalizers.
     yield* Effect.addFinalizer(() => end)
     yield* Effect.forkScoped(
       Effect.forever(
-        Effect.flatMap(outbox.take, (message) =>
-          Effect.flatMap(codec.encode(message), (bytes) => write(carrier, ciphers.send, bytes)),
+        Effect.flatMap(outbox.take, (entry) =>
+          Effect.flatMap(codec.encode(entry.message), (bytes) => write(carrier, ciphers.send, bytes)).pipe(
+            Effect.andThen(entry.written ? Deferred.succeed(entry.written, undefined) : Effect.void),
+          ),
         ),
       ).pipe(Effect.ignore, Effect.ensuring(end)),
     )
     return {
-      send: outbox.offer,
+      send: (message: Out) => {
+        outbox.offer({ message })
+      },
+      /** Backpressured producer: at most one message per caller waits on the carrier. */
+      write: (message: Out) =>
+        Effect.gen(function* () {
+          if (Deferred.isDoneUnsafe(ended)) return yield* Effect.fail(new Error("Machine link closed"))
+          const written = yield* Deferred.make<void>()
+          outbox.offer({ message, written })
+          yield* Effect.raceFirst(
+            Deferred.await(written),
+            Deferred.await(ended).pipe(Effect.andThen(Effect.fail(new Error("Machine link closed")))),
+          )
+        }),
       // Checked before each read, since `interruptWhen` would start the read first and deliver a frame already waiting.
       messages: Stream.fromEffectRepeat(
         Effect.suspend(() =>
@@ -130,16 +147,14 @@ export const open = <In, Out>(carrier: Carrier, ciphers: Ciphers, codec: Codec<I
                     : Effect.logWarning("Link frame read failed", error),
                 ),
                 Effect.flatMap((bytes) =>
-                  codec
-                    .decode(bytes)
-                    .pipe(
-                      Effect.tapError((error) =>
-                        Effect.logWarning("Link frame decode failed", {
-                          bytes: bytes.byteLength,
-                          error: String(error).slice(0, 512),
-                        }),
-                      ),
+                  codec.decode(bytes).pipe(
+                    Effect.tapError((error) =>
+                      Effect.logWarning("Link frame decode failed", {
+                        bytes: bytes.byteLength,
+                        error: String(error).slice(0, 512),
+                      }),
                     ),
+                  ),
                 ),
               ),
         ).pipe(Effect.onError(() => end)),

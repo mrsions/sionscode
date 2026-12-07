@@ -116,6 +116,8 @@ describe("machine output formatting", () => {
     expect(lines[0]).toBe("Machine: gpu")
     expect(lines[1]).toContain("Expires in 5 minutes")
     expect(lines).toContain("ocjoin_example")
+    expect(tty).toContain("worker join 'ocjoin_example'")
+    expect(tty).toContain("worker service install")
     expect(lines).toContain("  wss://example.com/api/experimental/machine/link")
     expect(lines).toContain("Works from computers that can reach one of these addresses.")
   })
@@ -173,7 +175,7 @@ describe("machine output formatting", () => {
         "gpu     online        linux/x64",
         "laptop  offline",
         "worker  unpaired",
-        "pro     incompatible  worker speaks protocol 2, this server needs 3; update sionscode-worker on that machine",
+        "pro     incompatible  worker speaks protocol 2, this server needs 3; upgrade scode and restart its worker on that machine",
       ].join(EOL),
     )
   })
@@ -315,7 +317,7 @@ describe("machine update", () => {
     expect(result.stdout).toEqual([
       "Skipping laptop: offline.",
       "Skipping fresh: unpaired.",
-      "Skipping pro: incompatible, worker speaks protocol 2, this server needs 3; update sionscode-worker on that machine.",
+      "Skipping pro: incompatible, worker speaks protocol 2, this server needs 3; upgrade scode and restart its worker on that machine.",
       "gpu has worker 0.2.0 ready and restarts once 2 running commands and 0 port forwards finish.",
     ])
     expect(result.stderr).toEqual(["cpu did not answer"])
@@ -372,7 +374,7 @@ describe("machine update", () => {
     )
     expect(result.lists).toBe(1)
     expect(result.stderr).toEqual([
-      "gpu came back incompatible: worker sent a first message this server can't read; update sionscode-worker on that machine.",
+      "gpu came back incompatible: worker sent a first message this server can't read; upgrade scode and restart its worker on that machine.",
     ])
     expect(result.failed).toBe(true)
   })

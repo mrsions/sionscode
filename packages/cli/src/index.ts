@@ -45,13 +45,18 @@ if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
 let terminated = false
 
 // `service set <key> <value>` and `service set env <name> <value>` carry secrets such as the password or a provider
-// key; keep values out of the logged arguments. Flags and their values may come first, so find the pair anywhere.
+// key; keep values and machine invitations out of the log. Flags may come first, so find the pair anywhere.
 const args = process.argv.slice(2)
 const set = args.findIndex((arg, index) => arg === "service" && args[index + 1] === "set")
 const kept = set === -1 ? args.length : set + (args[set + 2] === "env" ? 4 : 3)
-const loggedArgs = args.map((arg, index) => (index < kept ? arg : "<redacted>"))
+const loggedArgs = args.map((arg, index) => (index < kept && !arg.trim().startsWith("ocjoin_") ? arg : "<redacted>"))
 
 const Handlers = Runtime.handlers(Commands, {
+  worker: {
+    join: () => import("./commands/handlers/worker/join"),
+    run: () => import("./commands/handlers/worker/run"),
+    service: () => import("./commands/handlers/worker/service"),
+  },
   $: () => import("./commands/handlers/default"),
   upgrade: () => import("./commands/handlers/upgrade"),
   uninstall: () => import("./commands/handlers/uninstall"),

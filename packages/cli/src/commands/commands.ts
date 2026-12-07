@@ -30,6 +30,11 @@ export const Server = GlobalFlag.Setting("server")({
 
 const ServerFlags = [Standalone, Server] as const
 
+const WorkerDirectory = Flag.String("directory").pipe(
+  Flag.withDescription("Worker identity and state directory (default: the sions state directory/worker)"),
+  Flag.optional,
+)
+
 const ServerParams = {
   standalone: Standalone.flag,
   server: Server.flag,
@@ -563,6 +568,33 @@ const Root = Spec.make(CLI_NAME, {
     Spec.make("reload", {
       description: "Reload configuration",
       globalFlags: ServerFlags,
+    }),
+    Spec.make("worker", {
+      description: "Run this computer as a paired machine worker",
+      commands: [
+        Spec.make("join", {
+          description: "Save an invitation and pair with the home computer",
+          params: {
+            invitation: Argument.String("invitation"),
+            directory: WorkerDirectory,
+            replace: Flag.Boolean("replace").pipe(
+              Flag.withDefault(false),
+              Flag.withDescription("Replace this worker's existing registration"),
+            ),
+          },
+        }),
+        Spec.make("run", {
+          description: "Run the worker in the foreground, reconnecting automatically",
+          params: { directory: WorkerDirectory },
+        }),
+        Spec.make("service", {
+          description: "Manage the Linux systemd user service or macOS LaunchAgent",
+          params: {
+            action: Argument.Literals("action", ["install", "uninstall", "start", "stop", "status"]),
+            directory: WorkerDirectory,
+          },
+        }),
+      ],
     }),
     Spec.make("machine", {
       description: "Manage remote machines",

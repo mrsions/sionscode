@@ -77,14 +77,19 @@ test.concurrent.each([
     ["--server", "http://127.0.0.1:9", "service", "set", "password", "not-in-log"],
     ["--server", "http://127.0.0.1:9", "service", "set", "password", "<redacted>"],
   ],
-])("service set keeps the value out of the CLI log: %j", async (args, logged) => {
+  [
+    ["worker", "join", " ocjoin_not-in-log "],
+    ["worker", "join", "<redacted>"],
+  ],
+])("CLI keeps credentials out of the log: %j", async (args, logged) => {
   await using root = await tmpdir()
   const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...args], {
-    env: isolatedEnv(root.path),
+    env: isolatedEnv(root.path, { SIONS_PROFILE: undefined }),
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: "pipe",
   })
-  await child.exited
+  const [, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+  if (args.includes("worker")) expect(stderr).toContain("Invalid machine invitation")
   const directory = path.join(root.path, "data", "opencode", "log")
   const log = (
     await Promise.all((await fs.readdir(directory)).map((file) => Bun.file(path.join(directory, file)).text()))
