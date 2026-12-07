@@ -379,6 +379,20 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsLabsInput,
+  ExperimentalSettingsLabsOutput,
+  ExperimentalSettingsSetLabInput,
+  ExperimentalSettingsSetLabOutput,
+  ExperimentalSettingsCatalogInput,
+  ExperimentalSettingsCatalogOutput,
+  ExperimentalSettingsInspectInput,
+  ExperimentalSettingsInspectOutput,
+  ExperimentalSettingsCheckRuleInput,
+  ExperimentalSettingsCheckRuleOutput,
+  ExperimentalSettingsPreviewInput,
+  ExperimentalSettingsPreviewOutput,
+  ExperimentalSettingsApplyInput,
+  ExperimentalSettingsApplyOutput,
   ConfigGetInput,
   ConfigGetOutput,
   ConfigShellsOutput,
@@ -2236,6 +2250,96 @@ export function make(options: ClientOptions) {
               query: { location: input?.["location"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      settings: {
+        labs: (input?: ExperimentalSettingsLabsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsLabsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/labs`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        setLab: (input: ExperimentalSettingsSetLabInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsSetLabOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/settings/labs`,
+              query: { location: input["location"] },
+              body: { key: input["key"], enabled: input["enabled"], revision: input["revision"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        catalog: (input?: ExperimentalSettingsCatalogInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsCatalogOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/catalog`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        inspect: (input: ExperimentalSettingsInspectInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsInspectOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/inspect`,
+              query: { location: input["location"], scope: input["scope"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        checkRule: (input: ExperimentalSettingsCheckRuleInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsCheckRuleOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/settings/check-rule`,
+              query: { location: input["location"] },
+              body: input["payload"],
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        preview: (input: ExperimentalSettingsPreviewInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsPreviewOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/settings/preview`,
+              query: { location: input["location"] },
+              body: input["payload"],
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        apply: (input: ExperimentalSettingsApplyInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsApplyOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/settings/apply`,
+              query: { location: input["location"] },
+              body: input["payload"],
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409, 503],
               empty: false,
             },
             requestOptions,

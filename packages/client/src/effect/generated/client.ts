@@ -375,6 +375,20 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsLabsInput,
+  ExperimentalSettingsLabsOutput,
+  ExperimentalSettingsSetLabInput,
+  ExperimentalSettingsSetLabOutput,
+  ExperimentalSettingsCatalogInput,
+  ExperimentalSettingsCatalogOutput,
+  ExperimentalSettingsInspectInput,
+  ExperimentalSettingsInspectOutput,
+  ExperimentalSettingsCheckRuleInput,
+  ExperimentalSettingsCheckRuleOutput,
+  ExperimentalSettingsPreviewInput,
+  ExperimentalSettingsPreviewOutput,
+  ExperimentalSettingsApplyInput,
+  ExperimentalSettingsApplyOutput,
   ConfigGetInput,
   ConfigGetOutput,
   ConfigShellsOutput,
@@ -2341,6 +2355,85 @@ const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: 
 
 const adaptGroupExperimentalFlag = (raw: RawClient["server.flag"]) => ({ get: EndpointExperimentalFlagGet(raw) })
 
+const EndpointExperimentalSettingsLabs =
+  (raw: RawClient["server.settings"]) => (input?: ExperimentalSettingsLabsInput) =>
+    preserveEffect<ExperimentalSettingsLabsOutput>()(
+      raw["experimental.settings.labs"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalSettingsSetLab =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsSetLabInput) =>
+    preserveEffect<ExperimentalSettingsSetLabOutput>()(
+      raw["experimental.settings.setLab"]({
+        query: { location: input["location"] },
+        payload: { key: input["key"], enabled: input["enabled"], revision: input["revision"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalSettingsCatalog =
+  (raw: RawClient["server.settings"]) => (input?: ExperimentalSettingsCatalogInput) =>
+    preserveEffect<ExperimentalSettingsCatalogOutput>()(
+      raw["experimental.settings.catalog"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalSettingsInspect =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsInspectInput) =>
+    preserveEffect<ExperimentalSettingsInspectOutput>()(
+      raw["experimental.settings.inspect"]({ query: { location: input["location"], scope: input["scope"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+type ExperimentalSettingsCheckRuleRequest = Parameters<
+  RawClient["server.settings"]["experimental.settings.checkRule"]
+>[0] & { readonly responseMode?: "decoded-only" }
+const EndpointExperimentalSettingsCheckRule =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsCheckRuleInput) =>
+    preserveEffect<ExperimentalSettingsCheckRuleOutput>()(
+      raw["experimental.settings.checkRule"]({
+        query: { location: input["location"] },
+        payload: input["payload"],
+      } as ExperimentalSettingsCheckRuleRequest).pipe(Effect.mapError(mapClientError)),
+    )
+
+type ExperimentalSettingsPreviewRequest = Parameters<
+  RawClient["server.settings"]["experimental.settings.preview"]
+>[0] & { readonly responseMode?: "decoded-only" }
+const EndpointExperimentalSettingsPreview =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsPreviewInput) =>
+    preserveEffect<ExperimentalSettingsPreviewOutput>()(
+      raw["experimental.settings.preview"]({
+        query: { location: input["location"] },
+        payload: input["payload"],
+      } as ExperimentalSettingsPreviewRequest).pipe(Effect.mapError(mapClientError)),
+    )
+
+type ExperimentalSettingsApplyRequest = Parameters<RawClient["server.settings"]["experimental.settings.apply"]>[0] & {
+  readonly responseMode?: "decoded-only"
+}
+const EndpointExperimentalSettingsApply =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsApplyInput) =>
+    preserveEffect<ExperimentalSettingsApplyOutput>()(
+      raw["experimental.settings.apply"]({
+        query: { location: input["location"] },
+        payload: input["payload"],
+      } as ExperimentalSettingsApplyRequest).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalSettings = (raw: RawClient["server.settings"]) => ({
+  labs: EndpointExperimentalSettingsLabs(raw),
+  setLab: EndpointExperimentalSettingsSetLab(raw),
+  catalog: EndpointExperimentalSettingsCatalog(raw),
+  inspect: EndpointExperimentalSettingsInspect(raw),
+  checkRule: EndpointExperimentalSettingsCheckRule(raw),
+  preview: EndpointExperimentalSettingsPreview(raw),
+  apply: EndpointExperimentalSettingsApply(raw),
+})
+
 const EndpointConfigGet = (raw: RawClient["server.config"]) => (input?: ConfigGetInput) =>
   preserveEffect<ConfigGetOutput>()(
     raw["config.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2383,6 +2476,7 @@ const adaptClient = (raw: RawClient) => {
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
+      settings: adaptGroupExperimentalSettings(raw["server.settings"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),
     },
     message: adaptGroupMessage(raw["server.message"]),

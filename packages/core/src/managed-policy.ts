@@ -7,19 +7,24 @@ import { ConfigPolicy } from "@opencode/schema/config/policy"
 import type { Credential } from "./credential.js"
 import { type EvaluateOptions, ignoresCase } from "./permission/policy.js"
 
-/** Every policy statement in config, earliest-loaded first so it wins, each with the message a denial shows. */
-export function statements(entries: readonly Entry[]) {
+/** Keep resolution and diagnostics in the same order: the earliest-loaded document gets the last match. */
+export function mapStatements<T>(
+  entries: readonly Entry[],
+  select: (policy: ConfigPolicy.Info, document: Document, index: number) => T,
+) {
   return entries
     .filter((entry): entry is Document => entry.type === "document")
     .toReversed()
-    .flatMap((entry) =>
-      (entry.info.policies ?? []).map((policy) => ({
-        ...policy,
-        // An integration document's policies are those of the organization behind its connection.
-        message:
-          entry instanceof ConfigIntegration.Document ? blocked(entry.organization) : "Blocked by configuration policy",
-      })),
-    )
+    .flatMap((entry) => (entry.info.policies ?? []).map((policy, index) => select(policy, entry, index)))
+}
+
+export function statements(entries: readonly Entry[]) {
+  return mapStatements(entries, (policy, entry) => ({
+    ...policy,
+    // An integration document's policies are those of the organization behind its connection.
+    message:
+      entry instanceof ConfigIntegration.Document ? blocked(entry.organization) : "Blocked by configuration policy",
+  }))
 }
 
 function blocked(organization: string | undefined) {

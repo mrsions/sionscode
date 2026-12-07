@@ -2,10 +2,15 @@ import { Database } from "@opencode/core/database/database"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { Schema } from "effect"
+import type { Settings } from "@opencode/schema/settings"
 import type { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
 
 /** The application runtime: everything the service graph reads, with or without an HTTP listener in front. */
 export const AppOptions = Schema.Struct({
+  /** Optional, metadata-only catalog for the host that launched this server. */
+  hostSettings: Schema.optional(
+    Schema.declare((input): input is () => Promise<readonly Settings.Field[]> => typeof input === "function"),
+  ),
   app: Schema.optional(
     Schema.Struct({
       name: Schema.optional(Schema.String),

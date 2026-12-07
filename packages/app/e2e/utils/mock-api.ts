@@ -2,6 +2,7 @@ import { Predicate, Schema, SchemaGetter } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { Pty } from "@opencode/schema/pty"
+import { Settings } from "@opencode/schema/settings"
 import { Worktree } from "@opencode/schema/worktree"
 
 // Handlers answer plain fixture data: undefined properties are dropped, and other non-JSON values become null.
@@ -232,6 +233,31 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
+  .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
+  .add(
+    HttpApiEndpoint.get("settingsInspect", "/api/experimental/settings/inspect", {
+      query: { scope: Settings.Scope },
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("settingsCheckRule", "/api/experimental/settings/check-rule", {
+      payload: Settings.RuleExample,
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("settingsPreview", "/api/experimental/settings/preview", {
+      payload: Settings.Change,
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("settingsApply", "/api/experimental/settings/apply", {
+      payload: Settings.Change,
+      success: Json,
+    }),
+  )
   .add(
     HttpApiEndpoint.patch("configUpdate", "/api/experimental/config", {
       payload: Schema.Struct({

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { Settings } from "@opencode/schema/settings"
 import en from "../../src/runtime/i18n/en"
 import { clientSettings } from "../../src/settings/search-catalog"
 import { NO_PROVIDER, REMOTE_SERVER, holdRoute, project, type SeedInput } from "../utils/app"
@@ -55,6 +56,50 @@ async function findShortcut(page: Page) {
   const key = await page.evaluate(() => (/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "Meta+f" : "Control+f"))
   await page.keyboard.press(key)
 }
+
+test("searching a legacy key reveals the policy checker and its matching source on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const file = "/settings/opencode.jsonc"
+  const checks: Settings.RuleExample[] = []
+
+  const { settings } = await openSettings(page, {
+    name: "OpenCode",
+    directory,
+    provider: NO_PROVIDER,
+    seed: { tabs: [] },
+    configuration: {
+      projectFlag: false,
+      fields: [
+        new Settings.Field({
+          key: "policies",
+          access: "managed",
+          paths: ["policies[].action"],
+          aliases: ["experimental.policies"],
+        }),
+      ],
+      inspect: (scope) => new Settings.Inspection({ scope, sources: [], origins: {}, effective: {}, locked: [] }),
+      checkRule: (example) => {
+        checks.push(example)
+
+        return new Settings.RuleResult({ effect: "deny", match: { kind: "global", path: file, ordinal: 2 } })
+      },
+    },
+  })
+
+  await settings.getByRole("combobox", { name: "Search", exact: true }).fill("experimental.policies")
+  await settings.getByRole("option", { name: /Access policies/ }).click()
+  await settings.getByRole("button", { name: /Access policies.*policies/ }).click()
+  const check = settings.getByRole("button", { name: "Check an example" })
+  await expect(check).toBeDisabled()
+  await settings.getByRole("textbox", { name: "Example resource" }).fill("team-models")
+  await check.click()
+  await expect(settings.getByText("Deny", { exact: true })).toBeVisible()
+  await expect(settings.getByText("Rule 2 · Server defaults")).toBeVisible()
+  await expect(settings.getByText(file, { exact: true })).toBeVisible()
+  expect(checks).toEqual([{ type: "policy", action: "provider.use", resource: "team-models" }])
+})
 
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)

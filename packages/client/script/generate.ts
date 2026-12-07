@@ -13,6 +13,7 @@ import { Artifact } from "@opencode/schema/artifact"
 import { Automation } from "@opencode/schema/automation"
 import { BlobStore } from "@opencode/schema/blob-store"
 import { Command } from "@opencode/schema/command"
+import { Settings } from "@opencode/schema/settings"
 import { Config } from "@opencode/schema/config"
 import { Credential } from "@opencode/schema/credential"
 import { Event } from "@opencode/schema/event"
@@ -74,6 +75,7 @@ const effectTypeReferences = [
   ...namespaceTypes("BlobStore", "@opencode/schema/blob-store", BlobStore),
   ...namespaceTypes("Automation", "@opencode/schema/automation", Automation),
   ...namespaceTypes("Command", "@opencode/schema/command", Command),
+  ...namespaceTypes("Settings", "@opencode/schema/settings", Settings),
   ...namespaceTypes("Config", "@opencode/schema/config", Config),
   ...namespaceTypes("Credential", "@opencode/schema/credential", Credential),
   ...namespaceTypes("Event", "@opencode/schema/event", Event),

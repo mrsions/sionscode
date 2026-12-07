@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
+import { Settings } from "@opencode/schema/settings"
 import { Config } from "@opencode/schema/config"
 import { Effect, Schema } from "effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
@@ -232,6 +233,353 @@ it.live("overrides legacy small_model with an empty native title entry when clea
   }),
 )
 
+it.live(
+  "previews, saves and clears the chosen project override without exposing secrets or losing concurrent edits",
+  () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-settings-")))
+      const global = path.join(tmp.path, "global")
+      const project = path.join(tmp.path, "project")
+      const dir = path.join(project, ".opencode")
+      const file = path.join(dir, "opencode.jsonc")
+      const defaults = path.join(global, "opencode.jsonc")
+      yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(dir, { recursive: true })]))
+      const globalText = JSON.stringify({ experimental: { web_settings: true }, compaction: { auto: true } })
+      const projectText = `{
+  // the author's note
+  "timezone": "{file:region.txt}",
+  "mcp": { "servers": { "docs": { "type": "remote", "url": "https://example.invalid/mcp", "headers": { "Authorization": "private-test-token" }, "disabled": true } } },
+  "compaction": { "preserve_recent_tokens": 1234 },
+}
+`
+      yield* Effect.promise(() =>
+        Promise.all([
+          fs.writeFile(defaults, globalText),
+          fs.writeFile(file, projectText),
+          fs.writeFile(path.join(dir, "region.txt"), "Europe/Rome"),
+        ]),
+      )
+      const server = yield* startServer(global)
+      const request = (route: string, method = "GET", change?: Settings.Change) => {
+        const url = new URL("/api/experimental/settings/" + route, server.base)
+        url.searchParams.set("location[directory]", project)
+        if (route === "inspect") url.searchParams.set("scope", "project")
+        return Effect.promise(() =>
+          fetch(url, {
+            method,
+            headers: { ...server.headers, "content-type": "application/json" },
+            body: JSON.stringify(change),
+          }),
+        )
+      }
+      const catalog = yield* request("catalog")
+      expect(catalog.status).toBe(200)
+      const fields = Schema.decodeUnknownSync(Schema.Array(Settings.Field))(yield* Effect.promise(() => catalog.json()))
+      expect(fields.map((field) => field.key)).toEqual(expect.arrayContaining(Object.keys(Config.Info.fields)))
+      expect(fields.find((field) => field.key === "mcp")?.paths).toContain("mcp.servers.*.oauth.client_secret")
+      expect(fields.find((field) => field.key === "compaction")?.pathDescriptions?.["compaction.buffer"]).toContain(
+        "context window",
+      )
+      const inspection = yield* request("inspect")
+      expect(inspection.status).toBe(200)
+      const raw = yield* Effect.promise(() => inspection.text())
+      expect(raw).not.toContain("private-test-token")
+      expect(raw).not.toContain("Europe/Rome")
+      expect(raw).not.toContain("region.txt")
+      expect(raw).not.toContain("Authorization")
+      const document = Schema.decodeUnknownSync(Schema.fromJsonString(Settings.Inspection))(raw)
+      expect(document.effective["compaction.auto"]).toBe(true)
+      expect(document.flags?.web_settings).toEqual({ enabled: true, source: "config" })
+      const declarations = document.sources.find((source) => source.path === file)?.keys
+      expect(declarations).toContain("mcp.servers.*.headers.*")
+      expect(declarations).not.toContain("mcp.servers.*.oauth.client_secret")
+      expect(document.personalAvailable).toBe(false)
+      const target = document.target
+      if (!target) throw new Error("Expected the shared project file")
+      expect(target.path).toBe(file)
+      expect(target.hidden).toEqual(expect.arrayContaining(["timezone", "compaction.keep.tokens"]))
+      expect(document.sources.find((source) => source.id === document.origins["compaction.auto"]?.[0])?.path).toBe(
+        defaults,
+      )
+      const change = new Settings.Change({
+        scope: "project",
+        source: target.id,
+        revision: target.revision,
+        key: "compaction.auto",
+        value: false,
+      })
+      const globalResponse = yield* Effect.promise(() =>
+        fetch(new URL("/api/experimental/settings/inspect?scope=global", server.base), { headers: server.headers }),
+      )
+      expect(globalResponse.status).toBe(200)
+      const globalView = Schema.decodeUnknownSync(Settings.Inspection)(
+        yield* Effect.promise(() => globalResponse.json()),
+      )
+      expect(globalView.target?.path).toBe(defaults)
+      expect(globalView.sources.some((item) => item.path === file)).toBe(false)
+      expect((yield* request("apply", "PATCH", new Settings.Change({ ...change, scope: "global" }))).status).toBe(400)
+      expect(
+        (yield* Effect.promise(() =>
+          fetch(new URL("/api/experimental/settings/inspect?scope=project", server.base), { headers: server.headers }),
+        )).status,
+      ).toBe(400)
+      const preview = yield* request("preview", "POST", change)
+      expect(preview.status).toBe(200)
+      expect(yield* Effect.promise(() => preview.json())).toMatchObject({ path: file, before: null, after: false })
+      expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe(projectText)
+      for (const update of [
+        { key: "timezone", value: "Europe/Paris" },
+        { key: "compaction.keep.tokens", value: 5000 },
+        { key: "compaction.buffer", value: "101%" },
+        { key: "permissions", value: [] },
+      ]) {
+        expect((yield* request("apply", "PATCH", new Settings.Change({ ...change, ...update }))).status).toBe(400)
+      }
+      // Both tabs started from the same bytes; only one may commit that revision.
+      const replies = yield* Effect.all([request("apply", "PATCH", change), request("apply", "PATCH", change)], {
+        concurrency: 2,
+      })
+      expect(replies.map((response) => response.status).sort()).toEqual([200, 409])
+      const response = replies.find((response) => response.ok)
+      if (!response) throw new Error("Expected one committed write")
+      const saved = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => response.json()))
+      expect(saved.reloaded).toBe(true)
+      expect(saved.inspection.effective["compaction.auto"]).toBe(false)
+      expect(saved.inspection.target?.values["compaction.auto"]).toBe(false)
+      expect(
+        saved.inspection.sources.find((source) => source.id === saved.inspection.origins["compaction.auto"]?.[0])?.path,
+      ).toBe(file)
+      const content = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+      expect(content).toContain("// the author's note")
+      expect(content).toContain("private-test-token")
+      expect(content).toContain('"preserve_recent_tokens": 1234')
+      expect(yield* Effect.promise(() => fs.readFile(defaults, "utf8"))).toBe(globalText)
+      const revision = saved.inspection.target?.revision
+      if (!revision) throw new Error("Missing revision after save")
+      const clear = new Settings.Change({ ...change, revision, value: null })
+      const cleared = yield* request("apply", "PATCH", clear)
+      expect(cleared.status).toBe(200)
+      const inherited = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => cleared.json()))
+      expect(inherited.inspection.target?.values).not.toHaveProperty("compaction.auto")
+      expect(
+        inherited.inspection.sources.find(
+          (source) => source.id === inherited.inspection.origins["compaction.auto"]?.[0],
+        )?.path,
+      ).toBe(defaults)
+      yield* Effect.promise(() => fs.writeFile(file, "{ invalid JSONC"))
+      const broken = yield* request("inspect")
+      const invalid = Schema.decodeUnknownSync(Settings.Inspection)(yield* Effect.promise(() => broken.json()))
+      expect(invalid.target?.status).toBe("invalid")
+      expect((yield* request("apply", "PATCH", clear)).status).toBe(409)
+      expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("{ invalid JSONC")
+    }),
+)
+
+it.live("creates a personal override outside the project and inherits the shared value when cleared", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-personal-settings-")))
+    const global = path.join(tmp.path, "global")
+    const project = path.join(tmp.path, "project")
+    yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(project)]))
+    const sharedFile = path.join(project, "opencode.jsonc")
+    const sharedText = '{\n  // team default\n  "compaction": { "auto": false }\n}\n'
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.writeFile(
+          path.join(global, "opencode.jsonc"),
+          JSON.stringify({
+            experimental: { web_settings: true, project_overlay: true },
+          }),
+        ),
+        fs.writeFile(sharedFile, sharedText),
+      ]),
+    )
+    const server = yield* startServer(global)
+    const inspect = new URL("/api/experimental/settings/inspect?scope=personal", server.base)
+    inspect.searchParams.set("location[directory]", project)
+    const reply = yield* Effect.promise(() => fetch(inspect, { headers: server.headers }))
+    const before = Schema.decodeUnknownSync(Settings.Inspection)(yield* Effect.promise(() => reply.json()))
+    expect(before.personalAvailable).toBe(true)
+    const target = before.target
+    if (!target) throw new Error("Expected a personal configuration target")
+    expect(path.dirname(path.dirname(target.path))).toBe(path.join(global, "project"))
+    expect(yield* Effect.promise(() => Bun.file(target.path).exists())).toBe(false)
+    expect(before.effective["compaction.auto"]).toBe(false)
+    const apply = new URL("/api/experimental/settings/apply", server.base)
+    apply.searchParams.set("location[directory]", project)
+    const save = Effect.fnUntraced(function* (revision: string, value: boolean | null) {
+      const reply = yield* Effect.promise(() =>
+        fetch(apply, {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(
+            new Settings.Change({
+              scope: "personal",
+              key: "compaction.auto",
+              source: target.id,
+              revision,
+              value,
+            }),
+          ),
+        }),
+      )
+      expect(reply.status).toBe(200)
+      return Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => reply.json()))
+    })
+    const saved = yield* save(target.revision, true)
+    expect(saved.inspection.effective["compaction.auto"]).toBe(true)
+    expect(
+      saved.inspection.sources.find((item) => item.id === saved.inspection.origins["compaction.auto"]?.[0])?.kind,
+    ).toBe("personal")
+    if (!saved.inspection.target) throw new Error("Expected the newly created personal file")
+    const cleared = yield* save(saved.inspection.target.revision, null)
+    expect(cleared.inspection.effective["compaction.auto"]).toBe(false)
+    expect(cleared.inspection.target?.values["compaction.auto"]).toBeUndefined()
+    expect(yield* Effect.promise(() => fs.readFile(sharedFile, "utf8"))).toBe(sharedText)
+  }),
+)
+
+it.live("edits literal local reference aliases and preserves comments, other aliases and inherited sources", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-setting-references-")))
+    const global = path.join(tmp.path, "global")
+    const project = path.join(tmp.path, "project")
+    const file = path.join(project, "opencode.jsonc")
+    yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(project)]))
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.writeFile(
+          path.join(global, "opencode.jsonc"),
+          JSON.stringify({
+            experimental: { web_settings: true },
+            references: { "tools.docs": "./shared", layered: { repository: "invalid repository name" } },
+          }),
+        ),
+        fs.writeFile(
+          file,
+          `{
+  "references": {
+    "layered": "./local",
+    "tools.docs": {
+      "path": "./before",
+      // Keep the documentation note
+      "description": "Local docs",
+    },
+    "short": "./short",
+  },
+}`,
+        ),
+      ]),
+    )
+    const server = yield* startServer(global)
+    const request = (route: string, payload?: Settings.Change) => {
+      const url = new URL("/api/experimental/settings/" + route, server.base)
+      url.searchParams.set("location[directory]", project)
+      if (route === "inspect") url.searchParams.set("scope", "project")
+      return Effect.promise(() =>
+        fetch(url, {
+          method: route === "inspect" ? "GET" : route === "preview" ? "POST" : "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      )
+    }
+    const inspected = yield* request("inspect")
+    const view = Schema.decodeUnknownSync(Settings.Inspection)(yield* Effect.promise(() => inspected.json()))
+    expect(view.referenceNames?.toSorted()).toEqual(["layered", "short", "tools.docs"])
+    if (!view.target) throw new Error("Expected a writable project file")
+    const change = new Settings.Change({
+      scope: "project",
+      source: view.target.id,
+      revision: view.target.revision,
+      key: "references.tools.docs",
+      value: { path: "./after", description: "Local docs", hidden: false },
+    })
+    for (const input of [
+      { value: { repository: "owner/repo" } },
+      { value: { path: "//server/share" } },
+      { value: { path: "./local", token: "unexpected" } },
+      { key: "references.layered", value: null },
+    ]) {
+      expect((yield* request("preview", new Settings.Change({ ...change, ...input }))).status).toBe(400)
+    }
+    const applied = yield* request("apply", change)
+    expect(applied.status).toBe(200)
+    const saved = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => applied.json()))
+    expect(saved.inspection.effective[change.key]).toEqual(change.value)
+    expect(saved.inspection.target?.values["references.short"]).toBe("./short")
+    const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+    expect(text).toContain("// Keep the documentation note")
+    expect(text).toContain('"tools.docs"')
+    if (!saved.inspection.target) throw new Error("Expected the same target after saving")
+    const updated = new Settings.Change({ ...change, revision: saved.inspection.target.revision })
+    const same = yield* request("preview", updated)
+    expect(yield* Effect.promise(() => same.json())).toMatchObject({ changed: false })
+    const clear = yield* request("apply", new Settings.Change({ ...updated, value: null }))
+    expect(clear.status).toBe(200)
+    const inherited = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => clear.json()))
+    expect(inherited.inspection.effective[change.key]).toBe("./shared")
+    expect(inherited.inspection.target?.values[change.key]).toBeUndefined()
+  }),
+)
+
+it.live("explains permission and policy precedence without returning rule contents or changing approvals", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-setting-rules-")))
+    const global = path.join(tmp.path, "global")
+    const project = path.join(tmp.path, "project")
+    yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(project)]))
+    const defaults = path.join(global, "opencode.jsonc")
+    const local = path.join(project, "opencode.jsonc")
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.writeFile(
+          defaults,
+          JSON.stringify({
+            experimental: { web_settings: true },
+            permissions: [{ action: "read", resource: "*", effect: "ask" }],
+            policies: [{ action: "provider.use", resource: "team-*", effect: "deny" }],
+          }),
+        ),
+        fs.writeFile(
+          local,
+          JSON.stringify({
+            permissions: [
+              { action: "read", resource: "*", effect: "ask" },
+              { action: "read", resource: "docs/*", effect: "allow" },
+            ],
+            policies: [{ action: "provider.use", resource: "*", effect: "allow" }],
+          }),
+        ),
+      ]),
+    )
+    const server = yield* startServer(global)
+    const url = new URL("/api/experimental/settings/check-rule", server.base)
+    url.searchParams.set("location[directory]", project)
+    const check = Effect.fnUntraced(function* (payload: Settings.RuleExample) {
+      const response = yield* Effect.promise(() =>
+        fetch(url, {
+          method: "POST",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      )
+      expect(response.status).toBe(200)
+      return yield* Effect.promise(() => response.json())
+    })
+    expect(yield* check({ type: "permission", action: "read", resource: "docs/design.md" })).toEqual({
+      effect: "allow",
+      match: { kind: "project", path: local, ordinal: 2 },
+    })
+    expect(yield* check({ type: "permission", action: "edit", resource: "docs/design.md" })).toEqual({ effect: "ask" })
+    expect(yield* check({ type: "policy", action: "provider.use", resource: "team-models" })).toEqual({
+      effect: "deny",
+      match: { kind: "global", path: defaults, ordinal: 1 },
+    })
+    expect(yield* check({ type: "policy", action: "mcp.use", resource: "docs" })).toEqual({ effect: "allow" })
+  }),
+)
+
 function readConfigDoc(server: { base: string; headers: Record<string, string> }, configPath: string) {
   return Effect.gen(function* () {
     const response = yield* Effect.promise(() =>
@@ -245,3 +593,35 @@ function readConfigDoc(server: { base: string; headers: Record<string, string> }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
+
+it.live("Labs can enable the disabled configuration editor and disable it again without editing other switches", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-labs-")))
+    const global = path.join(tmp.path, "global")
+    const file = path.join(global, "opencode.jsonc")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    yield* Effect.promise(() => fs.writeFile(file, '{\n // keep\n "experimental": {"web_settings": false, "todo": false}\n}'))
+    const server = yield* startServer(global)
+    const url = new URL("/api/experimental/settings/labs", server.base)
+    const catalog = () => fetch(new URL("/api/experimental/settings/catalog", server.base), { headers: server.headers })
+    const set = (key: string, enabled: boolean, revision: string) => fetch(url, {
+      method: "PATCH", headers: { ...server.headers, "content-type": "application/json" },
+      body: JSON.stringify({ key, enabled, revision }),
+    })
+    yield* Effect.promise(async () => {
+      const read = async (response: Response) => Schema.decodeUnknownSync(Settings.Labs)(await response.json())
+      const initial = await read(await fetch(url, { headers: server.headers }))
+      expect(initial.switches.find((item) => item.key === "web_settings")).toMatchObject({ enabled: false, writable: true })
+      expect((await catalog()).status).toBe(503)
+      expect((await set("all_flags", true, initial.revision)).status).toBe(400)
+      const enabled = await read(await set("web_settings", true, initial.revision))
+      expect((await catalog()).ok).toBe(true)
+      expect((await set("web_settings", false, initial.revision)).status).toBe(409)
+      const disabled = await read(await set("web_settings", false, enabled.revision))
+      expect(disabled.switches.find((item) => item.key === "web_settings")?.enabled).toBe(false)
+      expect((await catalog()).status).toBe(503)
+      expect(await fs.readFile(file, "utf8")).toContain("// keep")
+      expect(disabled.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
+    })
+  }),
+)

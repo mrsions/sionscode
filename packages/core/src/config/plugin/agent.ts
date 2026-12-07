@@ -13,10 +13,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { ConfigAgentV1 } from "../../v1/config/agent.js"
 import { ConfigMigrateV1 } from "../../v1/config/migrate.js"
 import { Global } from "@opencode/util/global"
-import { Permission } from "../../permission.js"
-import type { FileAccess } from "../../file-access.js"
-import type { ReadTool } from "../../tool/plugin/read.js"
-import type { EditTool } from "../../tool/plugin/edit.js"
+import { PermissionPolicy } from "../../permission/policy.js"
 import { AbsolutePath } from "../../schema.js"
 
 const legacySources = [
@@ -28,7 +25,6 @@ const sourceDirectories = ["agent", "agents", "mode", "modes"] as const
 const decodeAgent = SchemaParser.decodeUnknownResult(ConfigAgent.Info)
 const decodeLegacyAgent = SchemaParser.decodeUnknownResult(ConfigAgentV1.Info)
 const formatIssue = SchemaIssue.makeFormatterDefault()
-type PathAction = FileAccess.ExternalDirectoryAuthorization["action"] | typeof ReadTool.name | typeof EditTool.name
 const agentKeys = new Set(["name", "variant", ...Object.keys(ConfigAgent.Info.fields)])
 // Fields only V2 understands. A file that uses any of them is read as V2, whatever else it contains.
 const nativeKeys = ["permissions", "request", "system", "disabled"]
@@ -61,7 +57,7 @@ export const Plugin = define({
       reload: ctx.agent.reload(),
     })
     yield* ctx.agent.transform((editor) => {
-      const permissions = expandPermissions(
+      const permissions = PermissionPolicy.expandPermissions(
         loaded.documents.flatMap((document) => document.info.permissions ?? []),
         global.home,
       )
@@ -99,7 +95,7 @@ export const Plugin = define({
             if (item.color !== undefined) agent.color = item.color
             if (item.steps !== undefined) agent.steps = item.steps
             if (item.permissions !== undefined) {
-              agent.permissions.push(...expandPermissions(item.permissions, global.home))
+              agent.permissions.push(...PermissionPolicy.expandPermissions(item.permissions, global.home))
             }
           })
         }
@@ -107,29 +103,6 @@ export const Plugin = define({
     })
   }),
 })
-
-function expandPermissions(rules: Permission.Ruleset, home: string): Permission.Ruleset {
-  // Expand only resources tools resolve as filesystem paths. Bash resources are raw shell text:
-  // rewriting `$HOME/private/**` would miss `$HOME/private/key`, and safe expansion needs shell-aware parsing.
-  return rules.map((rule) =>
-    isPathAction(rule.action) ? { ...rule, resource: expandHome(rule.resource, home) } : rule,
-  )
-}
-
-function isPathAction(action: string): action is PathAction {
-  return (Permission.pathActions satisfies readonly PathAction[]).some((item) => item === action)
-}
-
-function expandHome(resource: string, home: string) {
-  if (resource === "~" || resource === "$HOME") return home
-  const relative = resource.startsWith("~/")
-    ? resource.slice(2)
-    : resource.startsWith("$HOME/") || resource.startsWith("$HOME\\")
-      ? resource.slice(6)
-      : undefined
-  if (relative !== undefined) return (path.posix.isAbsolute(home) ? path.posix : path.win32).join(home, relative)
-  return resource
-}
 
 function discover(fs: FSUtil.Interface, directory: string) {
   return Effect.forEach(legacySources, (source) =>

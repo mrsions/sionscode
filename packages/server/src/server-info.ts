@@ -7,12 +7,18 @@ export class Service extends Context.Service<
   {
     readonly urls: () => ReadonlyArray<string>
     readonly app: NonNullable<ServerOptions["app"]>
+    readonly hostSettings?: ServerOptions["hostSettings"]
     readonly paths: { readonly tmp: string }
   }
 >()("@opencode/server/ServerInfo") {}
 
-export function layer(urls: () => ReadonlyArray<string>, tmp: string, app: ServerOptions["app"] = {}) {
-  return Layer.succeed(Service, Service.of({ urls, app, paths: { tmp } }))
+export function layer(
+  urls: () => ReadonlyArray<string>,
+  tmp: string,
+  app: ServerOptions["app"] = {},
+  hostSettings?: ServerOptions["hostSettings"],
+) {
+  return Layer.succeed(Service, Service.of({ urls, app, paths: { tmp }, hostSettings }))
 }
 
 export function connectionURLs(value: string, requestedHostname?: string) {

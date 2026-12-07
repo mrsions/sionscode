@@ -4,11 +4,13 @@ import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useTabs } from "@/shell/tabs/tabs"
-import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
+import { useGlobal, useServerCtx, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { LocalProject } from "@/shell/state/layout"
 import { DialogServer } from "@/servers/connect/dialog"
 import { LocationProvider } from "@/workspaces/location"
+import { SettingsConfiguration } from "./configuration/configuration"
+import { useConfigurationFields } from "./configuration/catalog"
 import { SettingsGeneral } from "./general/general"
 import { SettingsAppearance } from "./appearance/appearance"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
@@ -43,7 +45,14 @@ const rootClientTabs = [
   { value: "shortcuts", icon: pageIcons.shortcuts, label: "settings.tab.shortcuts" },
 ] as const
 
+const configurationTab = {
+  value: "configuration",
+  icon: pageIcons.configuration,
+  label: pageLabels.configuration,
+} as const
+
 const serverTabs = [
+  configurationTab,
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
@@ -53,6 +62,7 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
+  configuration: { title: pageLabels.configuration, description: "settings.configuration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
@@ -68,6 +78,7 @@ const aboutTab = [{ value: "about", icon: pageIcons.about, label: "settings.tab.
 
 const nestedProjectTabs = [
   { value: "general", icon: pageIcons.projects, label: "settings.general.section.general" },
+  configurationTab,
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
 ] as const
@@ -186,6 +197,9 @@ function RootSettings() {
     return entry && serverPagesConnection(entry.availability)
   })
 
+  const context = useServerCtx(reachable)
+  const fields = useConfigurationFields(() => context()?.sdk)
+  const configuration = createMemo(() => !!fields()?.length)
   const prefetchWorkspaces = useWorkspacesPrefetch(reachable)
   const activeDirectory = useSettingsDirectory(reachable)
   createEffect(() => {
@@ -206,37 +220,52 @@ function RootSettings() {
       .filter((item) => include(item.value))
       .map((item) => ({ value: item.value.id, icon: item.value.icon ?? pageIcons.extensions, label: item.value.title }))
 
-  const groups = createMemo<SettingsNavGroup[]>(() =>
-    [
-      { items: rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })) },
-      {
-        items: [
-          ...serverTabs.map((item) => ({
-            ...item,
-            label: language.t(item.label),
-            onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-          })),
-          {
-            value: "servers",
-            icon: pageIcons.servers,
-            label: language.t(multiple() ? "settings.tab.servers" : pageLabels.servers),
-          },
-          // Pairing is a built-in plugin page, but it belongs with Servers rather than with other plugins' pages.
-          ...pluginTabs((page) => page.id === "pairing"),
-        ],
+  const serverItems = createMemo(() => [
+    ...serverTabs.map((item) => ({
+      ...item,
+      label: language.t(item.label),
+      onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
+    })),
+    {
+      value: "servers",
+      icon: pageIcons.servers,
+      label: language.t(multiple() ? "settings.tab.servers" : pageLabels.servers),
+    },
+    // Pairing is a built-in plugin page, but it belongs with Servers rather than with other plugins' pages.
+    ...pluginTabs((page) => page.id === "pairing"),
+  ])
+
+  // Keep group and tab identities stable when the server's capabilities arrive after first render.
+  const navigation: SettingsNavGroup[] = [
+    {
+      get items() {
+        return rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) }))
       },
-      { items: pluginTabs((page) => !page.group && page.id !== "pairing") },
-      {
-        items: [
+    },
+    {
+      get items() {
+        return serverItems().filter((item) => item.value !== "configuration" || configuration())
+      },
+    },
+    {
+      get items() {
+        return pluginTabs((page) => !page.group && page.id !== "pairing")
+      },
+    },
+    {
+      get items() {
+        return [
           ...pluginTabs((page) => page.group === "about"),
           ...(experimentalSettingsAvailable
             ? experimentalTab.map((item) => ({ ...item, label: language.t(item.label) }))
             : []),
           ...aboutTab.map((item) => ({ ...item, label: language.t(item.label) })),
-        ],
+        ]
       },
-    ].filter((group) => group.items.length > 0),
-  )
+    },
+  ]
+
+  const groups = createMemo(() => navigation.filter((group) => group.items.length > 0))
 
   const change = (value: string) => {
     if (value === "workspaces") setState("worktreeFilterReset", (current) => current + 1)
@@ -266,7 +295,7 @@ function RootSettings() {
       </SettingsPanel>
       <PluginSettingsPages />
       <SettingsPanel value="experimental">
-        <SettingsExperimental />
+        <SettingsExperimental sdk={context()?.sdk} />
       </SettingsPanel>
       <SettingsPanel value="about" class="settings-about">
         <SettingsAbout active={surface.view().tab === "about"} />
@@ -297,6 +326,11 @@ function RootSettings() {
       >
         {(server) => (
           <SettingsServerDataScope server={server}>
+            <SettingsPanel value="configuration">
+              <Show when={surface.view().tab === "configuration"}>
+                <SettingsConfiguration headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
             <SettingsPanel value="providers">
               <SettingsProviders
                 directory={undefined}
@@ -376,13 +410,24 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
     () => props.project.id,
   )
 
+  const configuration = useConfigurationAvailable(
+    useServerCtx(() => props.server),
+    () => props.project.worktree,
+  )
+
+  const items = createMemo(() =>
+    nestedProjectTabs.map((item) => ({
+      ...item,
+      label: language.t(item.label),
+      onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
+    })),
+  )
+
   const groups: SettingsNavGroup[] = [
     {
-      items: nestedProjectTabs.map((item) => ({
-        ...item,
-        label: language.t(item.label),
-        onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-      })),
+      get items() {
+        return items().filter((item) => item.value !== "configuration" || configuration())
+      },
     },
   ]
 
@@ -396,6 +441,11 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
           onBack={() => surface.back()}
           onChange={(value) => surface.select(value)}
         >
+          <SettingsPanel value="configuration">
+            <Show when={surface.view().tab === "configuration" && props.project.worktree} keyed>
+              {(directory) => <SettingsConfiguration directory={directory} />}
+            </Show>
+          </SettingsPanel>
           <SettingsPanel value="general">
             <SettingsProjectGeneral
               server={props.server}
@@ -413,6 +463,17 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
       </LocationProvider>
     </SettingsServerDataScope>
   )
+}
+
+function useConfigurationAvailable(context: Accessor<ServerCtx | undefined>, directory: Accessor<string>) {
+  const ref = createMemo(() => ({ directory: directory() }))
+  createEffect(
+    on([context, ref], ([server, location]) => {
+      void server?.data.location.flags.sync(location).catch(() => undefined)
+    }),
+  )
+
+  return () => context()?.data.location.flag("web_settings", ref()) === true
 }
 
 function useSettingsDirectory(server: Accessor<ServerConnection.Any | undefined>) {

@@ -3,6 +3,8 @@ import type { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { displayName } from "@opencode/ui/project-avatar"
 import { clientSettings, projectSettings, serverSettings } from "./search-catalog"
+import { configurationLabel } from "./configuration/labels"
+import type { SettingsField } from "./configuration/machine"
 import { pageIcons, pageLabels } from "./pages"
 import type { SettingsSearchResult } from "./search-results"
 import type { SettingsPluginTab, SettingsHostView, SettingsServerTab, SettingsView } from "./surface"
@@ -10,6 +12,8 @@ import type { SettingsPluginTab, SettingsHostView, SettingsServerTab, SettingsVi
 export type SettingsSearchServer = {
   key: string
   name: string
+  configuration?: boolean
+  fields?: readonly SettingsField[]
   connected: boolean
   projects: readonly LocalProject[]
 }
@@ -152,6 +156,39 @@ export function settingsSearchIndex(input: {
     })
 
     if (!server.connected || server.key !== input.selected) return
+
+    if (server.configuration) {
+      add(
+        {
+          tab: "configuration",
+          label: "settings.configuration.title",
+          description: "settings.configuration.description",
+          keywords: "opencode.json jsonc",
+        },
+        view("configuration"),
+        server.name,
+        server.key,
+      )
+
+      for (const field of server.fields ?? []) {
+        items.push({
+          id: JSON.stringify([server.key, "configuration", field.key]),
+          title: configurationLabel(input.translate, field.key),
+          description: field.description ?? "",
+          keywords: [
+            field.key,
+            ...field.paths,
+            ...(field.aliases ?? []),
+            ...Object.values(field.pathDescriptions ?? {}),
+          ].join(" "),
+          owner: server.name,
+          page: input.translate("settings.configuration.title"),
+          server: server.key,
+          view: view("configuration", `config:${field.key}`),
+        })
+      }
+    }
+
     serverSettings.forEach((entry) => add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key))
     // Sections on the servers page render with each server's connection.
     plugins.forEach((item) => {
