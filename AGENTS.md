@@ -176,11 +176,11 @@ const table = sqliteTable("session", {
 
 ### Feature Flags
 
-- When you open a PR, decide whether the change needs a flag: new user-visible behavior, risky core changes, and anything not ready to release get one; fixes, refactors, docs and tests do not.
+- Every new user-facing feature must be switchable on and off in Settings → Labs. Register server features in `ConfigFlag.registry` (Labs lists them automatically); give browser-only features a persisted Labs switch. Verify both states, including enabling the feature when it starts disabled.
 - Gate risky behavior, or behavior that lands over several PRs, with a key and a description in `packages/schema/src/config/flag.ts`, and read it with `Flag.enabled("<key>")` from `@opencode/core/flag`.
 - Flags default to on in local and dev builds and off in releases, except `optInOnly` flags (such as `todo`), which require an explicit `OPENCODE_FLAGS=<key>` or `experimental.<key>: true` in every build.
 - Say in the PR body which flag guards the change. The reserved switches `OPENCODE_FLAGS=all` and `experimental.all_flags: true` skip opt-in-only flags; use `all,-<key>` or `experimental.<key>: false` to opt out within the respective source.
-- Ship a feature by deleting its flag and the checks that read it.
+- When graduating a user-facing feature, retain its Labs switch or migrate it to a persistent Labs preference.
 
 ## Testing
 

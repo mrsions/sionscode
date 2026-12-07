@@ -4,6 +4,7 @@ import type { SettingsRootTab } from "./surface"
 
 export const pageIcons = {
   general: "sliders",
+  configuration: "code",
   appearance: "appearance",
   notifications: "notifications",
   shortcuts: "keyboard",
@@ -19,6 +20,7 @@ export const pageIcons = {
 
 export const pageLabels = {
   general: "settings.tab.preferences",
+  configuration: "settings.configuration.title",
   appearance: "settings.general.section.appearance",
   notifications: "settings.tab.notifications",
   shortcuts: "settings.shortcuts.title",

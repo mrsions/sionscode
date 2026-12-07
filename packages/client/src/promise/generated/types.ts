@@ -430,6 +430,13 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type SettingsLabs = {
+  revision: string
+  switches: Array<{ key: string; description: string; enabled: boolean; writable: boolean }>
+}
+
+export type SettingsPreview = { path: string; before: JsonValue | null; after: JsonValue | null; changed: boolean }
+
 export type ConfigModelShort = string
 
 export type McpProtocol = "legacy" | "auto" | "2026-07-28"
@@ -2857,6 +2864,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
           artifacts?: boolean
@@ -5414,6 +5422,148 @@ export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data:
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
+
+export type ExperimentalSettingsLabsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalSettingsLabsOutput = SettingsLabs
+
+export type ExperimentalSettingsSetLabInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+  readonly enabled: boolean
+  readonly revision: string
+}
+
+export type ExperimentalSettingsSetLabOutput = SettingsLabs
+
+export type ExperimentalSettingsCatalogInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalSettingsCatalogOutput = Array<{
+  key: string
+  paths: Array<string>
+  pathDescriptions?: { [x: string]: string }
+  aliases?: Array<string>
+  description?: string
+  access: "edit" | "file" | "managed" | "compatibility" | "metadata" | "terminal" | "operator" | "existing" | "flag"
+  control?: "boolean" | "number" | "text" | "buffer" | "model" | "list" | "websearch" | "reference"
+  defaultValue?: JsonValue
+}>
+
+export type ExperimentalSettingsInspectInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project" | "personal"
+}
+
+export type ExperimentalSettingsInspectOutput = {
+  scope: "global" | "project" | "personal"
+  personalAvailable?: boolean
+  referenceNames?: Array<string>
+  target?: {
+    id: string
+    path: string
+    revision: string
+    status: "ready" | "invalid" | "linked"
+    errorOffset?: number | "Infinity" | "-Infinity" | "NaN"
+    values: { [x: string]: JsonValue }
+    hidden: Array<string>
+  }
+  sources: Array<{
+    id: string
+    path?: string
+    kind: "global" | "project" | "personal" | "managed" | "explicit" | "injected"
+    keys: Array<string>
+  }>
+  origins: { [x: string]: Array<string> }
+  effective: { [x: string]: JsonValue }
+  locked: Array<string>
+  flags?: { [x: string]: { enabled: boolean; source: "env" | "config" | "default" } }
+}
+
+export type ExperimentalSettingsCheckRuleInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload:
+    | {
+        readonly type: "policy"
+        readonly action:
+          | "provider.use"
+          | "tool.use"
+          | "experimental.tool.auto"
+          | "experimental.permission.save"
+          | "integration.connect"
+          | "integration.use"
+          | "mcp.use"
+          | "skill.use"
+          | "plugin.use"
+          | "websearch.use"
+        readonly resource: string
+      }
+    | { readonly type: "permission"; readonly action: string; readonly resource: string }
+}
+
+export type ExperimentalSettingsCheckRuleOutput = {
+  effect: PermissionEffect
+  match?: {
+    kind: "global" | "project" | "personal" | "managed" | "explicit" | "injected"
+    path?: string
+    ordinal: number
+  }
+}
+
+export type ExperimentalSettingsPreviewInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload: {
+    readonly scope: "global" | "project" | "personal"
+    readonly source: string
+    readonly revision: string
+    readonly key: string
+    readonly value: JsonValue | null
+  }
+}
+
+export type ExperimentalSettingsPreviewOutput = SettingsPreview
+
+export type ExperimentalSettingsApplyInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload: {
+    readonly scope: "global" | "project" | "personal"
+    readonly source: string
+    readonly revision: string
+    readonly key: string
+    readonly value: JsonValue | null
+  }
+}
+
+export type ExperimentalSettingsApplyOutput = {
+  reloaded: boolean
+  inspection: {
+    scope: "global" | "project" | "personal"
+    personalAvailable?: boolean
+    referenceNames?: Array<string>
+    target?: {
+      id: string
+      path: string
+      revision: string
+      status: "ready" | "invalid" | "linked"
+      errorOffset?: number | "Infinity" | "-Infinity" | "NaN"
+      values: { [x: string]: JsonValue }
+      hidden: Array<string>
+    }
+    sources: Array<{
+      id: string
+      path?: string
+      kind: "global" | "project" | "personal" | "managed" | "explicit" | "injected"
+      keys: Array<string>
+    }>
+    origins: { [x: string]: Array<string> }
+    effective: { [x: string]: JsonValue }
+    locked: Array<string>
+    flags?: { [x: string]: { enabled: boolean; source: "env" | "config" | "default" } }
+  }
+}
 
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

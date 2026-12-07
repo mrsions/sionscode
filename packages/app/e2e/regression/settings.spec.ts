@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
+import { Settings } from "@opencode/schema/settings"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
@@ -89,6 +90,114 @@ test("settings has its own route and returns through app history", async ({ page
   await home.click()
   await expect(page).toHaveURL("/")
   await expect(settings).toBeHidden()
+})
+
+test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
+  const file = directory + "/.opencode/opencode.jsonc"
+  const key = "compaction.auto"
+  const applied: Settings.Change[] = []
+
+  const inspect = (scope: Settings.Scope) =>
+    new Settings.Inspection({
+      scope,
+      sources: [],
+      origins: {},
+      effective: { [key]: applied.length === 0 },
+      locked: [],
+      target: new Settings.Target({
+        id: "project-file",
+        path: file,
+        revision: String(applied.length),
+        status: "ready",
+        hidden: [],
+        values: applied.length ? { [key]: false } : {},
+      }),
+    })
+
+  const { settings } = await open(page, {
+    configuration: {
+      fields: [new Settings.Field({ key, access: "edit", control: "boolean", paths: [], defaultValue: true })],
+      inspect,
+      preview: (change) => new Settings.Preview({ path: file, changed: true, before: null, after: change.value }),
+      apply: (change) => {
+        applied.push(change)
+
+        return new Settings.Saved({ reloaded: true, inspection: inspect(change.scope) })
+      },
+    },
+  })
+
+  await openProject(page)
+  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
+  await expect(settings.getByText(file, { exact: true })).toBeVisible()
+  const field = settings.getByRole("button", { name: /compaction\.auto/ })
+  await field.click()
+  await settings.getByRole("combobox", { name: "New value" }).selectOption({ label: "Off" })
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
+  await expect(settings.getByText("false", { exact: true })).toBeVisible()
+  expect(applied).toEqual([])
+  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
+  expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
+  await expect(field).toBeFocused()
+})
+
+test("a new local reference keeps its dotted alias and explicit visibility through preview and save", async ({
+  page,
+}) => {
+  const name = "design.docs"
+  const key = `references.${name}`
+  const file = directory + "/opencode.jsonc"
+  const applied: Settings.Change[] = []
+
+  const inspect = (scope: Settings.Scope) =>
+    new Settings.Inspection({
+      scope,
+      referenceNames: applied.length ? [name] : [],
+      sources: [],
+      origins: {},
+      effective: {},
+      locked: [],
+      target: new Settings.Target({
+        id: "project-file",
+        path: file,
+        revision: String(applied.length),
+        status: "ready",
+        hidden: [],
+        values: applied.length ? { [key]: applied[0].value } : {},
+      }),
+    })
+
+  const { settings } = await open(page, {
+    configuration: {
+      fields: [new Settings.Field({ key: "references", access: "file", paths: [] })],
+      inspect,
+      preview: (change) => new Settings.Preview({ path: file, changed: true, before: null, after: change.value }),
+      apply: (change) => {
+        applied.push(change)
+
+        return new Settings.Saved({ reloaded: true, inspection: inspect(change.scope) })
+      },
+    },
+  })
+
+  await openProject(page)
+  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
+  await settings.getByRole("button", { name: /Project references/ }).click()
+  await settings.getByRole("textbox", { name: "Reference alias" }).fill(name)
+  await settings.getByRole("button", { name: "Edit local reference" }).click()
+  await settings.getByRole("textbox", { name: "Directory on the server" }).fill("./docs")
+  await settings.getByRole("textbox", { name: "Description (optional)" }).fill("Design notes")
+  await settings.getByRole("combobox", { name: "Hide from suggestions" }).selectOption("false")
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await expect(settings.getByText(file, { exact: true }).last()).toBeVisible()
+  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
+  expect(applied).toMatchObject([
+    { scope: "project", key, value: { path: "./docs", description: "Design notes", hidden: false } },
+  ])
+  await expect(settings.getByRole("button", { name: /references\.design\.docs/ })).toBeFocused()
 })
 
 test("Ctrl+, opens settings as soon as the app loads", async ({ page }) => {

@@ -1,4 +1,6 @@
 import { Show, type Component } from "solid-js"
+import type { ServerSDK } from "@/runtime/server/client"
+import { ServerLabs } from "./server-labs"
 import { Switch } from "@opencode/ui/switch"
 import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -67,7 +69,7 @@ function createNavigationMigration() {
   }
 }
 
-export const SettingsExperimental: Component = () => {
+export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
 
@@ -112,6 +114,7 @@ export const SettingsExperimental: Component = () => {
       </div>
 
       <div class="settings-tab-body">
+        <Show when={props.sdk} keyed>{(sdk) => <ServerLabs sdk={sdk} />}</Show>
         <div class="settings-section">
           <SettingsList>
             <Show when={settings.general.newNavigationAvailable}>

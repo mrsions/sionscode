@@ -19,6 +19,7 @@ import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
 import { ConfigNormalize } from "./config/normalize.js"
 import { ConfigDiscovery } from "./config/discovery.js"
+import { ConfigSettings } from "./config/settings.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
 import { ManagedPolicy } from "./managed-policy.js"
@@ -48,6 +49,7 @@ export function parseInline(text: string): Option.Option<Document> {
 export type IntegrationResult = ConfigIntegration.IntegrationResult
 
 export interface Interface {
+  readonly settings?: ReturnType<typeof ConfigSettings.make>
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
   /** Compatibility roots consumed by internal compatibility plugins. */
@@ -194,6 +196,7 @@ export const layer = (options?: Options) =>
         })
       })
 
+      const fileDocuments = new WeakSet<Document>()
       const loadFile = Effect.fnUntraced(function* (filepath: string, references: Set<string>) {
         const text = yield* fs.readFileStringSafe(filepath)
         if (text === undefined) return
@@ -201,7 +204,9 @@ export const layer = (options?: Options) =>
         const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
         const info = yield* parseInfo(substituted, filepath)
         if (!info) return
-        return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
+        const document = new Document({ type: "document", path: AbsolutePath.make(filepath), info })
+        fileDocuments.add(document)
+        return document
       })
 
       const loadWellknownEntry = Effect.fnUntraced(function* (entry: WellKnown.Entry, references: Set<string>) {
@@ -538,12 +543,14 @@ export const layer = (options?: Options) =>
           const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
           const filepath =
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
-          const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
-          const updated = yield* Effect.try({
-            try: () => applyPatch(text, patch),
-            catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
-          })
-          yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
+          yield* Effect.gen(function* () {
+            const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
+            const updated = yield* Effect.try({
+              try: () => applyPatch(text, patch),
+              catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
+            })
+            yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
+          }).pipe(ConfigSettings.writes.withLock(filepath))
           yield* reload().pipe(
             Effect.provide(context),
             Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause })),
@@ -562,6 +569,19 @@ export const layer = (options?: Options) =>
             agents: Effect.filter(sources.agents, fs.isDir),
           }),
         changes: () => Stream.fromPubSub(updates),
+        settings:
+          location.workspaceID === undefined
+            ? ConfigSettings.make({
+                fs,
+                home: globalService.home,
+                project: location.project.directory,
+                personal: path.join(globalService.config, "project", location.project.id),
+                sources: () => sources,
+                entries: () => configs,
+                fileDocuments,
+                reload: () => reload().pipe(Effect.provide(context)),
+              })
+            : undefined,
         update,
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {

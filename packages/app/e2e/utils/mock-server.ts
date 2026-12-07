@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
+import type { Settings } from "@opencode/schema/settings"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
 import { Worktree } from "@opencode/schema/worktree"
@@ -70,6 +71,14 @@ export interface MockServerConfig {
   // Without it, writes answer 501 MockUnsupported.
   onFileWrite?: (input: { path: string; directory: string; body: string }) => void
   configEntries?: unknown[]
+  configuration?: {
+    fields: readonly Settings.Field[]
+    projectFlag?: boolean
+    inspect(scope: Settings.Scope): Settings.Inspection
+    checkRule?(example: Settings.RuleExample): Settings.RuleResult
+    preview?(change: Settings.Change): Settings.Preview
+    apply?(change: Settings.Change): Settings.Saved
+  }
   directory: string
   project: unknown
   // Replaces the `/api/project` inventory, which defaults to `[project]`. A location inside a listed project
@@ -968,14 +977,21 @@ function mockHandlers(
             canonical: projectSeed(config)?.canonical ?? config.directory,
           }),
         configShells: () => Effect.succeed(config.shells ?? []),
+        settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
+        settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
+        settingsCheckRule: (ctx) => Effect.sync(() => config.configuration?.checkRule?.(ctx.payload)),
+        settingsPreview: (ctx) => Effect.sync(() => config.configuration?.preview?.(ctx.payload)),
+        settingsApply: (ctx) => Effect.sync(() => config.configuration?.apply?.(ctx.payload)),
         configUpdate: () => noContent,
         websearchProviders: () =>
           Effect.sync(() => ({ location: location(config), data: resolve(config.websearchProviders ?? []) })),
         // No scenario signs in to an OpenCode Console workspace, so none has usage limits.
         usageLimits: () => Effect.succeed({ location: location(config), data: null }),
-        // No scenario turns on a feature flag, so every flag is off.
         flagList: (ctx) =>
-          Effect.sync(() => ({ location: location(config, requestDirectory(config, ctx.request)), data: {} })),
+          Effect.sync(() => ({
+            location: location(config, requestDirectory(config, ctx.request)),
+            data: config.configuration ? { web_settings: config.configuration.projectFlag ?? true } : {},
+          })),
         // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
         jobList: () => Effect.succeed({ data: [] }),
         automationList: (ctx) =>

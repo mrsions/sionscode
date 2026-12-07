@@ -100,6 +100,10 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
         {
+          hostSettings: async () => {
+            const { hostSettings } = await import("./config/settings-catalog")
+            return hostSettings()
+          },
           app: {
             name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
             version: OPENCODE_VERSION,

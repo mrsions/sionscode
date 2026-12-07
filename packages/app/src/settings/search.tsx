@@ -17,6 +17,7 @@ import { useSettingsSurface } from "./surface"
 import { useSettings } from "./model"
 import { rankSettings, type SettingsSearchResult } from "./search-results"
 import { settingsSearchIndex } from "./search-index"
+import { useConfigurationFields } from "./configuration/catalog"
 import { SettingsSearchEmpty } from "./search-empty"
 
 export function SettingsSearch() {
@@ -258,6 +259,14 @@ export function createSettingsSearchCatalog() {
   const settings = useSettings()
   const mobile = createMediaQuery("(max-width: 767px)")
 
+  const fields = useConfigurationFields(() => {
+    const server = surface.server()
+
+    if (!server || !canIndexServerSettings(server.availability)) return
+
+    return global.serverCtx(server.key)?.sdk
+  })
+
   const inventory = createMemo(() =>
     servers().map((server) => {
       // Indexed exactly while the server's pages can open, so a result never leads to its unavailable state.
@@ -266,6 +275,8 @@ export function createSettingsSearchCatalog() {
       return {
         ...server,
         connected: !!context,
+        configuration: server.key === surface.server()?.key && !!fields()?.length,
+        fields: server.key === surface.server()?.key ? fields() : undefined,
         projects: context ? context.projects.list() : [],
       }
     }),

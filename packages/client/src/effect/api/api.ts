@@ -47,6 +47,7 @@ import type { Worktree } from "@opencode/schema/worktree"
 import type { Vcs } from "@opencode/schema/vcs"
 import type { WebSearch } from "@opencode/schema/websearch"
 import type { UsageLimits } from "@opencode/schema/usage-limits"
+import type { Settings } from "@opencode/schema/settings"
 import type { Config } from "@opencode/schema/config"
 
 export type ServerInfoOutput = {
@@ -3183,6 +3184,79 @@ export interface ExperimentalFlagApi<E = never> {
   readonly get: ExperimentalFlagGetOperation<E>
 }
 
+export type ExperimentalSettingsLabsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalSettingsLabsOutput = Settings.Labs
+export type ExperimentalSettingsLabsOperation<E = never> = (
+  input?: ExperimentalSettingsLabsInput,
+) => Effect.Effect<ExperimentalSettingsLabsOutput, E>
+
+export type ExperimentalSettingsSetLabInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+  readonly enabled: boolean
+  readonly revision: string
+}
+export type ExperimentalSettingsSetLabOutput = Settings.Labs
+export type ExperimentalSettingsSetLabOperation<E = never> = (
+  input: ExperimentalSettingsSetLabInput,
+) => Effect.Effect<ExperimentalSettingsSetLabOutput, E>
+
+export type ExperimentalSettingsCatalogInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalSettingsCatalogOutput = ReadonlyArray<Settings.Field>
+export type ExperimentalSettingsCatalogOperation<E = never> = (
+  input?: ExperimentalSettingsCatalogInput,
+) => Effect.Effect<ExperimentalSettingsCatalogOutput, E>
+
+export type ExperimentalSettingsInspectInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project" | "personal"
+}
+export type ExperimentalSettingsInspectOutput = Settings.Inspection
+export type ExperimentalSettingsInspectOperation<E = never> = (
+  input: ExperimentalSettingsInspectInput,
+) => Effect.Effect<ExperimentalSettingsInspectOutput, E>
+
+export type ExperimentalSettingsCheckRuleInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload: Settings.RuleExample
+}
+export type ExperimentalSettingsCheckRuleOutput = Settings.RuleResult
+export type ExperimentalSettingsCheckRuleOperation<E = never> = (
+  input: ExperimentalSettingsCheckRuleInput,
+) => Effect.Effect<ExperimentalSettingsCheckRuleOutput, E>
+
+export type ExperimentalSettingsPreviewInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload: Settings.Change
+}
+export type ExperimentalSettingsPreviewOutput = Settings.Preview
+export type ExperimentalSettingsPreviewOperation<E = never> = (
+  input: ExperimentalSettingsPreviewInput,
+) => Effect.Effect<ExperimentalSettingsPreviewOutput, E>
+
+export type ExperimentalSettingsApplyInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly payload: Settings.Change
+}
+export type ExperimentalSettingsApplyOutput = Settings.Saved
+export type ExperimentalSettingsApplyOperation<E = never> = (
+  input: ExperimentalSettingsApplyInput,
+) => Effect.Effect<ExperimentalSettingsApplyOutput, E>
+
+export interface ExperimentalSettingsApi<E = never> {
+  readonly labs: ExperimentalSettingsLabsOperation<E>
+  readonly setLab: ExperimentalSettingsSetLabOperation<E>
+  readonly catalog: ExperimentalSettingsCatalogOperation<E>
+  readonly inspect: ExperimentalSettingsInspectOperation<E>
+  readonly checkRule: ExperimentalSettingsCheckRuleOperation<E>
+  readonly preview: ExperimentalSettingsPreviewOperation<E>
+  readonly apply: ExperimentalSettingsApplyOperation<E>
+}
+
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type ConfigGetOutput = ReadonlyArray<Config.Entry>
 export type ConfigGetOperation<E = never> = (input?: ConfigGetInput) => Effect.Effect<ConfigGetOutput, E>
@@ -3462,6 +3536,7 @@ export interface AppApi<E = never> {
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
+    readonly settings: ExperimentalSettingsApi<E>
     readonly config: ExperimentalConfigApi<E>
   }
   readonly message: MessageApi<E>
