@@ -173,7 +173,7 @@ describe("hiding from the row action", () => {
       selectAfterArchive: false,
       sessions: () => [quiet],
       selected: () => undefined,
-      view: () => ({ sections: [], order: [], empty: false, filteredOut: false }),
+      view: () => ({ sections: [], order: [], empty: false }),
       entryOf: (key) => key,
       archive: async () => true,
       unarchive: async () => true,

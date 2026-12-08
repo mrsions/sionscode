@@ -2,7 +2,7 @@
 set -euo pipefail
 APP=scode
 PACKAGE=sions
-REGISTRY=https://registry.npmjs.org
+DEFAULT_NPM_REGISTRY="https://registry.npmjs.org"
 
 MUTED='\033[0;2m'
 RED='\033[0;31m'
@@ -175,8 +175,28 @@ else
         exit 1
     fi
 
+    resolve_npm_registry() {
+        local configured="${NPM_CONFIG_REGISTRY:-${npm_config_registry:-}}"
+        while [[ "$configured" == */ ]]; do
+            configured="${configured%/}"
+        done
+        case "$configured" in
+            http://*|https://*)
+                echo "$configured"
+                ;;
+            "")
+                echo "$DEFAULT_NPM_REGISTRY"
+                ;;
+            *)
+                echo -e "${ORANGE}Warning: Ignoring invalid npm registry '$configured'${NC}" >&2
+                echo "$DEFAULT_NPM_REGISTRY"
+                ;;
+        esac
+    }
+
+    npm_registry=$(resolve_npm_registry)
     if [ -z "$requested_version" ]; then
-        metadata=$(curl -fsSL "$REGISTRY/$PACKAGE/latest")
+        metadata=$(curl -fsSL --connect-timeout 10 "$npm_registry/$PACKAGE/latest")
         specific_version=$(printf '%s' "$metadata" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
         if [ -z "$specific_version" ]; then
             echo -e "${RED}Failed to fetch version information${NC}"
@@ -191,7 +211,7 @@ else
     fi
 
     package_name="$PACKAGE-$target"
-    http_status=$(curl -s -o /dev/null -w "%{http_code}" "$REGISTRY/$package_name/$specific_version" || true)
+    http_status=$(curl -sL --connect-timeout 10 -o /dev/null -w "%{http_code}" "$npm_registry/$package_name/$specific_version" || true)
     if [ "$http_status" = "404" ]; then
         echo -e "${RED}Error: Version ${specific_version} is not available for $target${NC}"
         echo -e "${MUTED}Available versions: https://www.npmjs.com/package/$package_name?activeTab=versions${NC}"
@@ -203,7 +223,7 @@ else
     fi
 
     filename="$package_name-$specific_version.tgz"
-    url="$REGISTRY/$package_name/-/$filename"
+    url="$npm_registry/$package_name/-/$filename"
     binary_name="$APP"
     if [ "$os" = "windows" ]; then
         binary_name="$APP.exe"
@@ -296,7 +316,7 @@ download_with_progress() {
     # Read the size with ls because busybox wc -c reads the whole file.
     # Bash opens both files so a confined curl (e.g. snap) with a private /tmp can still write them.
     # npm's CDN omits content-length on HEAD, so read it from this request's headers.
-    curl -fsL -D /dev/stderr "$url" > "$output" 2> "$headers" &
+    curl -fsL --connect-timeout 10 -D /dev/stderr "$url" > "$output" 2> "$headers" &
     download_curl_pid=$!
 
     local length bytes
@@ -333,7 +353,7 @@ download_and_install() {
         # Fallback to standard curl on Windows, non-TTY environments, or if custom progress fails
         local ret=0
         # Redirect in bash instead of passing -o to curl so confined builds (e.g. snap) don't need host /tmp access.
-        curl -f -# -L "$url" > "$tmp_dir/$filename" || ret=$?
+        curl -f -# -L --connect-timeout 10 "$url" > "$tmp_dir/$filename" || ret=$?
         # curl exits 23 when it cannot write the file, usually because the temporary directory is full.
         if [ "$ret" -eq 23 ]; then
             print_message error "Could not write the download to $tmp_dir. Make sure it has enough free space, or set TMPDIR to another directory, then try again." >&2

@@ -174,6 +174,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             <SettingsRow
               title={language.t("settings.experimental.row.newTimeline.title")}
               description={language.t("settings.experimental.row.newTimeline.description")}
+              nested="parent"
             >
               <div data-action="settings-new-timeline">
                 <Switch
@@ -188,6 +189,8 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             <SettingsRow
               title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
               description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
+              nested="child"
+              disabled={!settings.general.newTimeline()}
             >
               <div data-action="settings-new-code-mode-timeline">
                 <Switch

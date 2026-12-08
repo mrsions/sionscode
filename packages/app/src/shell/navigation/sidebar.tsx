@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, startTransition, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
 import { Schema } from "effect"
 import { Menu } from "@opencode/ui/menu"
 import { uuid } from "@opencode/util/uuid"
@@ -15,19 +14,11 @@ import { inboxSuccessor } from "@/shell/titlebar/inbox-successor"
 import type { InboxEntry } from "@/shell/titlebar/inbox-model"
 import { usePins } from "@/shell/titlebar/pinned-area"
 import { nextManualGroupColor, nextManualGroupNumber } from "@/shell/titlebar/tab-groups"
-import {
-  draftKey,
-  EMPTY_FILTERS,
-  navigationKey,
-  type NavigationFilters,
-  type NavigationKey,
-  type RowKey,
-  type SessionRow,
-} from "./model"
+import { draftKey, navigationKey, type NavigationKey, type RowKey, type SessionRow } from "./model"
 import { createAutoArchive, createNavigationArchive } from "./archive"
 import type { NavigationGroupsStore } from "./groups"
 import { NavigationList } from "./list"
-import { NavigationFilterMenu } from "./filter-menu"
+import { NavigationViewMenu } from "./view-menu"
 import { NavigationRowActionButtons, toggleRowAction } from "./row-actions"
 import { createNavigationSource } from "./source"
 import { moreStep, navigationView } from "./view"
@@ -92,7 +83,7 @@ export function NavigationAnnouncer(props: { navigation: NavigationWindow }) {
 /**
  * New navigation's Sessions mode: the source and view feed the list, and its actions go to the
  * existing paths (tabs, pins, the shared manual groups, the Inbox's rename and delete). Collapsed sections and Show
- * more are kept per window; filters reset on reload. Runs under the Pins provider.
+ * more are kept per window. Runs under the Pins provider.
  */
 export function NavigationSessions(props: {
   navigation: NavigationWindow
@@ -113,8 +104,6 @@ export function NavigationSessions(props: {
     expanded: {},
   })
 
-  const [local, setLocal] = createStore<{ filters: NavigationFilters }>({ filters: EMPTY_FILTERS })
-
   const view = createMemo(() =>
     navigationView(
       {
@@ -127,7 +116,7 @@ export function NavigationSessions(props: {
         now: source.now(),
         servers: source.servers(),
         projects: source.projects(),
-        view: { filters: local.filters, collapsed: state.collapsed, expanded: state.expanded },
+        view: { collapsed: state.collapsed, expanded: state.expanded },
         hiddenUntilReply: source.hiddenUntilReply(),
       },
       settings.navigation.get(),
@@ -259,14 +248,7 @@ export function NavigationSessions(props: {
       groups={props.groups.groups()}
       loading={source.inbox.loading()}
       actions={props.actions}
-      filter={
-        <NavigationFilterMenu
-          filters={local.filters}
-          onFilters={(filters) => setLocal("filters", filters)}
-          projects={source.projects()}
-          servers={source.servers()}
-        />
-      }
+      options={<NavigationViewMenu />}
       onOpen={open}
       onToggleSection={(id) => setState("collapsed", id, !state.collapsed[id])}
       onShowMore={(id) => {
@@ -276,7 +258,6 @@ export function NavigationSessions(props: {
         setState("expanded", id, (state.expanded[id] ?? 0) + moreStep(settings.navigation.get().show))
       }}
       onNewSession={props.onNewSession}
-      onClearFilters={() => setLocal("filters", EMPTY_FILTERS)}
       onPin={pin}
       rowActions={(row) => (
         <NavigationRowActionButtons
