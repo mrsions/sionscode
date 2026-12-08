@@ -28,6 +28,9 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # GitHub's default token cannot push upstream changes under .github/workflows/.
+          # For unattended syncs, scope this token to this repo: Contents and Workflows (write).
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
 
       - name: Fast-forward fork base from upstream dev
         run: |
