@@ -45,14 +45,21 @@ describe("launching", () => {
       type: "launch.requested",
       app: "default",
       server: "remote-a",
+      workspaceID: "wrk_first",
       target: "/repo/a.txt",
       reveal: true,
     })
 
-    const second = transitionOpenInApp(first.state, { ...tree, server: "remote-b" })
+    const second = transitionOpenInApp(first.state, { ...tree, server: "remote-b", workspaceID: "wrk_second" })
 
     expect(first.effects).toEqual([
-      expect.objectContaining({ type: "run-launch", server: "remote-a", target: "/repo/a.txt", reveal: false }),
+      expect.objectContaining({
+        type: "run-launch",
+        server: "remote-a",
+        workspaceID: "wrk_first",
+        target: "/repo/a.txt",
+        reveal: false,
+      }),
     ])
     expect(second.effects).toEqual([])
     expect(second.state).toBe(first.state)

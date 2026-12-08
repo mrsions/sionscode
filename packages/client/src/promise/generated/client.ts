@@ -1644,7 +1644,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/native-paths/open`,
-              body: { path: input["path"], reveal: input["reveal"] },
+              body: { path: input["path"], reveal: input["reveal"], machine: input["machine"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 503],
               empty: true,

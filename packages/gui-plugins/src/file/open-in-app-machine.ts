@@ -41,6 +41,7 @@ export type OpenInAppEvent =
       readonly app: OpenApp
       readonly target: string
       readonly server?: string
+      readonly workspaceID?: string
       readonly openWith?: string
       /** Reveal the target in the file manager rather than open it. */
       readonly reveal: boolean
@@ -57,6 +58,7 @@ export type OpenInAppEffect =
       readonly attempt: number
       readonly target: string
       readonly server?: string
+      readonly workspaceID?: string
       readonly openWith?: string
       readonly reveal: boolean
       readonly timeoutMs: number
@@ -125,6 +127,7 @@ export function transitionOpenInApp(state: OpenInAppState, event: OpenInAppEvent
           attempt,
           target: event.target,
           server: event.server,
+          workspaceID: event.workspaceID,
           openWith: event.openWith,
           reveal: event.app === "finder" && event.reveal,
           timeoutMs: OPEN_IN_APP_LAUNCH_TIMEOUT_MS,

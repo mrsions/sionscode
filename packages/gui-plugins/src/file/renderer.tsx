@@ -241,7 +241,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
         if (!paths) throw new Error(ctx.t("common.requestFailed"))
 
-        return paths.open(target, { reveal: effect.reveal, app: effect.openWith })
+        return paths.open(target, { reveal: effect.reveal, app: effect.openWith, workspaceID: effect.workspaceID })
       }
 
       if (!desktop) throw new Error(ctx.t("common.requestFailed"))

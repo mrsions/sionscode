@@ -600,18 +600,25 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
     const global = path.join(tmp.path, "global")
     const file = path.join(global, "opencode.jsonc")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
-    yield* Effect.promise(() => fs.writeFile(file, '{\n // keep\n "experimental": {"web_settings": false, "todo": false}\n}'))
+    yield* Effect.promise(() =>
+      fs.writeFile(file, '{\n // keep\n "experimental": {"web_settings": false, "todo": false}\n}'),
+    )
     const server = yield* startServer(global)
     const url = new URL("/api/experimental/settings/labs", server.base)
     const catalog = () => fetch(new URL("/api/experimental/settings/catalog", server.base), { headers: server.headers })
-    const set = (key: string, enabled: boolean, revision: string) => fetch(url, {
-      method: "PATCH", headers: { ...server.headers, "content-type": "application/json" },
-      body: JSON.stringify({ key, enabled, revision }),
-    })
+    const set = (key: string, enabled: boolean, revision: string) =>
+      fetch(url, {
+        method: "PATCH",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ key, enabled, revision }),
+      })
     yield* Effect.promise(async () => {
       const read = async (response: Response) => Schema.decodeUnknownSync(Settings.Labs)(await response.json())
       const initial = await read(await fetch(url, { headers: server.headers }))
-      expect(initial.switches.find((item) => item.key === "web_settings")).toMatchObject({ enabled: false, writable: true })
+      expect(initial.switches.find((item) => item.key === "web_settings")).toMatchObject({
+        enabled: false,
+        writable: true,
+      })
       expect((await catalog()).status).toBe(503)
       expect((await set("all_flags", true, initial.revision)).status).toBe(400)
       const enabled = await read(await set("web_settings", true, initial.revision))
@@ -622,6 +629,62 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
       expect((await catalog()).status).toBe(503)
       expect(await fs.readFile(file, "utf8")).toContain("// keep")
       expect(disabled.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
+    })
+  }),
+)
+
+it.live("native opening requires authentication and the live native_paths and machines Labs switches", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-native-labs-")))
+    const global = path.join(tmp.path, "global")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    yield* Effect.promise(() =>
+      fs.writeFile(
+        path.join(global, "opencode.json"),
+        JSON.stringify({
+          experimental: { native_paths: false, machines: false },
+        }),
+      ),
+    )
+    const server = yield* startServer(global)
+    yield* Effect.promise(async () => {
+      const endpoint = new URL("/api/experimental/native-paths/open", server.base)
+      const labs = new URL("/api/experimental/settings/labs", server.base)
+      const headers = { ...server.headers, "content-type": "application/json" }
+      const body = JSON.stringify({ machine: "desktop", path: "/work/file" })
+      expect((await fetch(endpoint, { method: "POST", body })).status).toBe(401)
+      const rejected = async (message: string, machine = "desktop") => {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ machine, path: "/work/file" }),
+        })
+        expect(response.status).toBe(503)
+        expect(await response.json()).toMatchObject({
+          _tag: "ServiceUnavailableError",
+          service: "native-paths",
+          message: expect.stringContaining(message),
+        })
+      }
+      const set = async (key: string, enabled: boolean) => {
+        const current = Schema.decodeUnknownSync(Settings.Labs)(await (await fetch(labs, { headers })).json())
+        const response = await fetch(labs, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ key, enabled, revision: current.revision }),
+        })
+        expect(response.status).toBe(200)
+        const updated = Schema.decodeUnknownSync(Settings.Labs)(await response.json())
+        expect(updated.switches.find((item) => item.key === key)?.enabled).toBe(enabled)
+      }
+      await rejected("Enable native_paths")
+      await set("native_paths", true)
+      await rejected("Enable machines")
+      await set("machines", true)
+      await rejected('No machine named "desktop"')
+      await rejected("Choose a named worker", "")
+      await set("native_paths", false)
+      await rejected("Enable native_paths")
     })
   }),
 )

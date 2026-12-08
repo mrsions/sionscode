@@ -1,4 +1,4 @@
-import { encodeFilePath } from "@opencode/util/path"
+import { encodeFilePath, isMachinePath, parseMachinePath } from "@opencode/util/path"
 import type { Files } from "@opencode/plugin/gui"
 
 export function pathToFileUrl(filepath: string): string {
@@ -12,10 +12,14 @@ export const fileTabPath = (file: Files, id: string) => file.resolve(`file:${id}
 
 export const isFileTab = (id: string) => id.startsWith("//")
 
-export function resolveOpenInAppPath(root: string, path: string) {
+export function resolveOpenInAppPath(root: string, path: string): string {
   if (!path) return root
 
-  if (path.startsWith("skill://")) return path
+  if (path.startsWith("skill://") || isMachinePath(path)) return path
+
+  const source = parseMachinePath(root)
+
+  if (source) return `${source.machine}:${resolveOpenInAppPath(source.path, path)}`
 
   const windowsRoot = root.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(root)
 

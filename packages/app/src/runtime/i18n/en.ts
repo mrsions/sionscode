@@ -157,19 +157,36 @@ export const dict = {
   "session.kind.branch": "Branch other than main: {{branch}}",
   "session.kind.subagent": "Subagent session",
   "nativePaths.title": "Files on this computer",
+  "nativePaths.labs.title": "Native file opening",
+  "nativePaths.labs.description":
+    "Open mapped files and folders in this computer's apps. Also enable native_paths on the launcher server, and machines when using a worker.",
+  "nativePaths.labs.disabled":
+    "Enable Native file opening in Settings → Experimental to configure local opening and location mappings.",
+  "nativePaths.machine.title": "Local computer",
+  "nativePaths.machine.description":
+    "Choose this server or its worker running on the computer with your browser. The worker must run in a graphical desktop session.",
+  "nativePaths.machine.server": "Server itself",
+  "nativePaths.machine.offline": "unavailable",
+  "nativePaths.machine.unavailable":
+    "Worker list unavailable. Connect this server and enable machines in its Labs settings. The saved selection is kept.",
   "nativePaths.local.title": "Runs on this computer",
-  "nativePaths.local.description": "Use this server to open files and folders in this computer's operating system. Selecting it replaces the previous local server.",
-  "nativePaths.description": "Web browsers need a connected Sions server running on this computer to launch the default app or file manager. These settings are saved only in this browser or desktop app.",
+  "nativePaths.local.description":
+    "Use this server or one of its workers to open files on this computer. Selecting it replaces the previous local connection.",
+  "nativePaths.description":
+    "Web browsers need a connected Sions server or worker running on this computer to launch the default app or file manager. These settings are saved only in this browser or desktop app.",
   "nativePaths.mappings.title": "Location mappings",
-  "nativePaths.mappings.description": "Map a directory on this server to an existing local mount (for example Z:\\projects, \\\\nas\\share or /Volumes/share). Mount SMB shares in your OS first. Subfolders use the most specific mapping.",
+  "nativePaths.mappings.description":
+    "Map a directory on this server (or machine:/directory on one of its workers) to an existing local mount, such as Z:\\projects or /Volumes/share. Mount SMB shares in your OS first. Each machine has separate mappings; the most specific directory wins.",
   "nativePaths.mapping.source": "Directory on this server",
   "nativePaths.mapping.add": "Add mapping",
-  "nativePaths.mapping.invalid": "Enter absolute paths, without . or .. segments. Each server directory can have only one mapping.",
+  "nativePaths.mapping.invalid":
+    "Use absolute paths without . or .. segments; a source may start with a machine name, such as pi5:/home/user/projects. Each source can have only one mapping.",
   "nativePaths.mapping.target": "Directory on this computer",
-  "nativePaths.mapping.source.placeholder": "/home/user/projects",
+  "nativePaths.mapping.source.placeholder": "/home/user/projects or pi5:/home/user/projects",
   "nativePaths.mapping.target.placeholder": "Z:\\projects or /Volumes/projects",
-  "nativePaths.unavailable": "Choose a local server and configure a location mapping in server settings to open this path.",
-  "nativePaths.disconnected": "Connect the server running on this computer before opening files or folders.",
+  "nativePaths.unavailable":
+    "Enable Native file opening in Labs, then choose a local server or worker and configure a location mapping in server settings.",
+  "nativePaths.disconnected": "Connect the selected local server or worker before opening files or folders.",
   "nativePaths.missing": "The local file or folder could not be found. Check its location mapping.",
   "experiment.voiceCalls": "Voice calls",
   "automations.title": "Automations",
@@ -1166,7 +1183,8 @@ export const dict = {
   "settings.search.empty.query": '"{{query}}"',
   "settings.search.refine": "Narrow your search to see more specific results.",
   "settings.archiveDestination.title": "After archiving a session",
-  "settings.archiveDestination.description": "Choose where to go after archiving the session you’re viewing. If there’s no next session, its project home opens.",
+  "settings.archiveDestination.description":
+    "Choose where to go after archiving the session you’re viewing. If there’s no next session, its project home opens.",
   "settings.archiveDestination.projectHome": "Current project home",
   "settings.archiveDestination.allProjects": "All projects home",
   "settings.archiveDestination.nextSession": "Next session",
@@ -1632,7 +1650,8 @@ export const dict = {
 
   "settings.general.row.language.title": "Language",
   "settings.general.row.webAppName.title": "Web app name",
-  "settings.general.row.webAppName.description": "Name shown when you install this app in Chrome. Leave blank to use the default.",
+  "settings.general.row.webAppName.description":
+    "Name shown when you install this app in Chrome. Leave blank to use the default.",
   "settings.general.row.language.description": "Change the display language for OpenCode",
   "settings.general.row.shell.title": "Terminal shell",
   "settings.general.row.shell.description": "Shell used by the terminal and agent tools",

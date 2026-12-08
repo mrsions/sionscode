@@ -17,6 +17,13 @@ describe("resolveOpenInAppPath", () => {
   test("keeps in-memory skill URIs out of the workspace", () => {
     expect(resolveOpenInAppPath("/workspace", "skill://report/SKILL.md")).toBe("skill://report/SKILL.md")
   })
+
+  test("preserves the source machine for relative and absolute file nodes", () => {
+    expect(resolveOpenInAppPath("pi5:/workspace", "pi5:/workspace/file.ts")).toBe("pi5:/workspace/file.ts")
+    expect(resolveOpenInAppPath("pi5:/workspace", "/workspace/file.ts")).toBe("pi5:/workspace/file.ts")
+    expect(resolveOpenInAppPath("desktop:C:\\workspace", "src/file.ts")).toBe("desktop:C:\\workspace\\src\\file.ts")
+    expect(resolveOpenInAppPath("pi5:/workspace", "pi4:/other/file.ts")).toBe("pi4:/other/file.ts")
+  })
 })
 
 describe("openInAppParentPath", () => {

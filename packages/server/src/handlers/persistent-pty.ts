@@ -1,5 +1,4 @@
 import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
-import { NativePaths } from "@opencode/core/native-paths"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import {
@@ -30,6 +29,7 @@ import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
 import { makeMediaGet } from "./media"
 import { makePush } from "./push"
+import { makeNativePaths } from "./native-paths"
 import { makeSpace } from "./space"
 import { type Outbound, runPtySocket } from "./pty-socket"
 
@@ -51,14 +51,10 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
     const push = yield* makePush
-    const openNativePath = yield* NativePaths.make
+    const openNativePath = yield* makeNativePaths
 
     return handlers
-      .handle("nativePaths.open", (ctx) =>
-        openNativePath(ctx.payload).pipe(
-          Effect.mapError((cause) => new ServiceUnavailableError({ service: "native-paths", message: cause.message })),
-        ),
-      )
+      .handle("nativePaths.open", (ctx) => openNativePath(ctx.payload))
       .handleRaw("media.get", (ctx) => mediaGet(ctx.params.hash, ctx.request))
       .handle("blob.list", (ctx) => blob.list(ctx.query))
       .handleRaw("blob.create", (ctx) => blob.create(ctx.query, ctx.request))

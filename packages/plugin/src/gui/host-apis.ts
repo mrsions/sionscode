@@ -33,20 +33,26 @@ export interface ServerRef {
   readonly connected: boolean
   /** Native opening on this device, when the host supports it. Reads current local-server and mount settings. */
   readonly nativePaths?: {
-    /** Whether an absolute server path is local or mapped on this device.
-     * @param path - Absolute path on this server.
+    /** Whether a server, machine-prefixed or workspace path is local or mapped on this device.
+     * @param path - Absolute path, optionally prefixed with a machine name (`gpu:/work/file`).
+     * @param workspaceID - Workspace owning an unprefixed path; prevents treating sandbox files as server files.
      */
-    available(path: string): boolean
+    available(path: string, workspaceID?: string): boolean
     /** Opens the resolved local path; rejects when unmapped, disconnected or missing.
-     * @param path - Absolute path on this server.
+     * @param path - Absolute path, optionally prefixed with a machine name.
      * @param options - Reveal in the file manager or choose an app (desktop only).
      */
-    open(path: string, options?: {
-      /** Show the containing folder for a file. */
-      reveal?: boolean
-      /** Application name understood by the desktop host. Web hosts use the default application. */
-      app?: string
-    }): Promise<void>
+    open(
+      path: string,
+      options?: {
+        /** Show the containing folder for a file. */
+        reveal?: boolean
+        /** Application name understood by the desktop host. Web hosts use the default application. */
+        app?: string
+        /** Workspace owning an unprefixed path. Explicit machine prefixes take precedence. */
+        workspaceID?: string
+      },
+    ): Promise<void>
   }
 }
 

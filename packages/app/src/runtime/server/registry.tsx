@@ -235,7 +235,9 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
     const language = useLanguage()
 
     const [native, setNative] = persisted({ ...Persist.global("native-paths"), sync: true }, NativePathsState, {
+      enabled: false,
       localServer: "",
+      localMachine: "local",
       mappings: {},
     })
 
@@ -354,8 +356,15 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
       ownUrl,
       local,
       nativePaths: {
+        enabled: () => native.enabled,
+        setEnabled: (enabled: boolean) => setNative("enabled", enabled),
         localServer: () => allServers().find((conn) => ServerConnection.key(conn) === native.localServer),
-        setLocalServer: (key: string) => setNative("localServer", key),
+        localMachine: () => native.localMachine,
+        setLocalServer: (key: string, machine = "local") =>
+          batch(() => {
+            setNative("localServer", key)
+            setNative("localMachine", machine)
+          }),
         mappings: (key: string) => native.mappings[key] ?? [],
         setMappings: (key: string, mappings: readonly NativePathMapping[]) =>
           setNative(

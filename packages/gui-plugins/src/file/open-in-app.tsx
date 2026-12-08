@@ -102,7 +102,8 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   const available = (target: string) =>
     !target.startsWith("skill://") &&
     !target.startsWith("/builtin/") &&
-    (input.session.server.nativePaths?.available(target) ?? (!!desktop && input.session.server.local))
+    (input.session.server.nativePaths?.available(target, input.session.location?.workspaceID) ??
+      (!!desktop && input.session.server.local))
 
   const canOpen = () => available(input.path())
 
@@ -132,6 +133,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
       openWith,
       reveal: reveal && app === "finder",
       server: input.session.server.nativePaths ? input.session.server.id : undefined,
+      workspaceID: input.session.location?.workspaceID,
     })
   }
 

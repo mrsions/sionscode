@@ -266,20 +266,31 @@ test("opens file picker launchers when randomUUID is unavailable on insecure HTT
 })
 
 test("web file menus open mapped files and reveal their folder through the local bridge", async ({ page }) => {
-  const opens: { path: string; reveal?: boolean }[] = []
-  const directory = "/srv/project"
+  const opens: { path: string; reveal?: boolean; machine?: string }[] = []
+  const directory = "pi5:/srv/project"
   await mockRemoteServer(page, { name: "My computer", onNativePathOpen: (input) => opens.push(input) })
   await openSession(page, {
     name: "Native files",
     directory,
-    fileList: (path) => path === "mapped"
-      ? [fileNode(directory, "mapped/note.txt")]
-      : path ? [] : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
+    fileList: (path) =>
+      path === "mapped"
+        ? [fileNode(directory, "mapped/note.txt")]
+        : path
+          ? []
+          : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
     seed: {
       storage: {
         "opencode.global.dat:native-paths": {
+          enabled: true,
           localServer: REMOTE_SERVER,
-          mappings: { [SERVER]: [{ source: `${directory}/mapped`, target: "Z:\\mapped" }] },
+          localMachine: "desktop",
+          mappings: {
+            [SERVER]: [
+              { source: `${directory}/mapped`, target: "Z:\\mapped" },
+              { source: "pi4:/srv/project", target: "Y:\\wrong-worker" },
+              { source: "/srv/project", target: "X:\\wrong-server" },
+            ],
+          },
         },
       },
     },
@@ -289,18 +300,26 @@ test("web file menus open mapped files and reveal their folder through the local
   await panel.getByRole("treeitem", { name: "mapped", exact: true }).click()
   const file = panel.getByRole("treeitem", { name: "note.txt", exact: true })
   await file.click({ button: "right" })
-  const opened = page.waitForResponse((response) => response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`))
+
+  const opened = page.waitForResponse((response) =>
+    response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
+  )
+
   await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
   expect((await opened).status()).toBe(204)
-  expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false }])
+  expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false, machine: "desktop" }])
 
   await file.click({ button: "right" })
-  const revealed = page.waitForResponse((response) => response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`))
+
+  const revealed = page.waitForResponse((response) =>
+    response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
+  )
+
   await page.getByRole("menuitem", { name: "File Manager", exact: true }).click()
   expect((await revealed).status()).toBe(204)
   expect(opens).toEqual([
-    { path: "Z:\\mapped\\note.txt", reveal: false },
-    { path: "Z:\\mapped\\note.txt", reveal: true },
+    { path: "Z:\\mapped\\note.txt", reveal: false, machine: "desktop" },
+    { path: "Z:\\mapped\\note.txt", reveal: true, machine: "desktop" },
   ])
 
   await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })

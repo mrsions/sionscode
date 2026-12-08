@@ -163,7 +163,9 @@ export function SessionLocation(props: {
     return current ? server.ctx.data.location.vcs.info({ directory: current.worktree })?.branch.current : undefined
   }
 
-  const canReveal = () => !!props.directory && nativePaths.forServer(server.key).available(props.directory)
+  const canReveal = () =>
+    !!props.directory &&
+    nativePaths.forServer(server.key).available(props.directory, props.context?.session.location?.workspaceID)
 
   const onOpenChange = (open: boolean) => {
     setStore("open", open)
@@ -199,12 +201,15 @@ export function SessionLocation(props: {
     const directory = props.directory
 
     if (!canReveal() || !directory) return
-    void nativePaths.forServer(server.key).open(directory).catch((cause: unknown) =>
-      showToast({
-        title: language.t("common.requestFailed"),
-        description: errorMessage(cause, language.t("common.requestFailed")),
-      }),
-    )
+    void nativePaths
+      .forServer(server.key)
+      .open(directory, { workspaceID: props.context?.session.location?.workspaceID })
+      .catch((cause: unknown) =>
+        showToast({
+          title: language.t("common.requestFailed"),
+          description: errorMessage(cause, language.t("common.requestFailed")),
+        }),
+      )
   }
 
   const openProject = () => {

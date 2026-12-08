@@ -2,10 +2,13 @@ import { createUniqueId, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Switch } from "@opencode/ui/switch"
+import { Select } from "@opencode/ui/select"
+import { useQuery } from "@tanstack/solid-query"
 import { TextInput } from "@opencode/ui/text-input"
-import { nativePath, type NativePathMapping } from "@opencode/util/native-path"
+import { nativePath, nativeSource, type NativePathMapping } from "@opencode/util/native-path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { useGlobal } from "@/runtime/server/runtime"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 
@@ -22,9 +25,9 @@ export function NativePathsSettings(props: { server: ServerConnection.Any }) {
   }
 
   const sourceKey = (value: string) => {
-    const path = nativePath(value)
+    const path = nativeSource(value)
 
-    return path?.windows ? path.path.toLowerCase() : path?.path
+    return path && `${path.machine}:${path.windows ? path.path.toLowerCase() : path.path}`
   }
 
   const unique = (value: string, skip?: number) =>
@@ -33,46 +36,105 @@ export function NativePathsSettings(props: { server: ServerConnection.Any }) {
   return (
     <section class="settings-section" aria-label={language.t("nativePaths.title")}>
       <h3 class="settings-section-title">{language.t("nativePaths.title")}</h3>
+      <Show
+        when={settings.enabled()}
+        fallback={<p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.labs.disabled")}</p>}
+      >
+        <SettingsList>
+          <SettingsRow
+            title={language.t("nativePaths.local.title")}
+            description={language.t("nativePaths.local.description")}
+          >
+            <Switch hideLabel checked={local()} onChange={(checked) => settings.setLocalServer(checked ? key() : "")}>
+              {language.t("nativePaths.local.title")}
+            </Switch>
+          </SettingsRow>
+        </SettingsList>
+        <Show when={local()}>
+          <LocalMachine server={key()} />
+        </Show>
+        <p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.description")}</p>
+        <h4 class="settings-section-title">{language.t("nativePaths.mappings.title")}</h4>
+        <p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.mappings.description")}</p>
+        <div class="flex flex-col gap-3" data-focus-scope>
+          <For each={settings.mappings(key())}>
+            {(mapping, index) => (
+              <MappingForm
+                mapping={mapping}
+                unique={(value) => unique(value, index())}
+                onSave={(value) =>
+                  settings.setMappings(
+                    key(),
+                    settings.mappings(key()).map((item, i) => (i === index() ? value : item)),
+                  )
+                }
+                onRemove={() =>
+                  settings.setMappings(
+                    key(),
+                    settings.mappings(key()).filter((_, i) => i !== index()),
+                  )
+                }
+              />
+            )}
+          </For>
+          <MappingForm
+            unique={unique}
+            onSave={(mapping) => settings.setMappings(key(), [...settings.mappings(key()), mapping])}
+          />
+        </div>
+      </Show>
+    </section>
+  )
+}
+
+function LocalMachine(props: { server: ServerConnection.Key }) {
+  const registry = useServers()
+  const global = useGlobal()
+  const language = useLanguage()
+
+  const machines = useQuery(() => ({
+    queryKey: [props.server, "native-path-machines"],
+    queryFn: ({ signal }) => {
+      const context = global.serverCtx(props.server)
+
+      if (!context) throw new Error(language.t("nativePaths.disconnected"))
+
+      return context.sdk.api.experimental.machine.list({ signal })
+    },
+    retry: false,
+  }))
+
+  const options = () => [
+    ...new Set(["local", ...(machines.data?.map((item) => item.id) ?? []), registry.nativePaths.localMachine()]),
+  ]
+
+  const label = (machine: string) => {
+    if (machine === "local") return language.t("nativePaths.machine.server")
+    const status = machines.data?.find((item) => item.id === machine)?.status.type
+
+    return status === "online" ? machine : `${machine} (${language.t("nativePaths.machine.offline")})`
+  }
+
+  return (
+    <>
       <SettingsList>
         <SettingsRow
-          title={language.t("nativePaths.local.title")}
-          description={language.t("nativePaths.local.description")}
+          title={language.t("nativePaths.machine.title")}
+          description={language.t("nativePaths.machine.description")}
         >
-          <Switch hideLabel checked={local()} onChange={(checked) => settings.setLocalServer(checked ? key() : "")}>
-            {language.t("nativePaths.local.title")}
-          </Switch>
+          <Select
+            aria-label={language.t("nativePaths.machine.title")}
+            options={options()}
+            current={registry.nativePaths.localMachine()}
+            label={label}
+            onSelect={(machine) => machine && registry.nativePaths.setLocalServer(props.server, machine)}
+          />
         </SettingsRow>
       </SettingsList>
-      <p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.description")}</p>
-      <h4 class="settings-section-title">{language.t("nativePaths.mappings.title")}</h4>
-      <p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.mappings.description")}</p>
-      <div class="flex flex-col gap-3" data-focus-scope>
-        <For each={settings.mappings(key())}>
-          {(mapping, index) => (
-            <MappingForm
-              mapping={mapping}
-              unique={(value) => unique(value, index())}
-              onSave={(value) =>
-                settings.setMappings(
-                  key(),
-                  settings.mappings(key()).map((item, i) => (i === index() ? value : item)),
-                )
-              }
-              onRemove={() =>
-                settings.setMappings(
-                  key(),
-                  settings.mappings(key()).filter((_, i) => i !== index()),
-                )
-              }
-            />
-          )}
-        </For>
-        <MappingForm
-          unique={unique}
-          onSave={(mapping) => settings.setMappings(key(), [...settings.mappings(key()), mapping])}
-        />
-      </div>
-    </section>
+      <Show when={machines.isError}>
+        <p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.machine.unavailable")}</p>
+      </Show>
+    </>
   )
 }
 
@@ -85,7 +147,7 @@ function MappingForm(props: {
   const language = useLanguage()
   const errorID = createUniqueId()
   const [draft, setDraft] = createStore({ source: props.mapping?.source ?? "", target: props.mapping?.target ?? "" })
-  const sourceValid = () => !!nativePath(draft.source) && props.unique(draft.source)
+  const sourceValid = () => !!nativeSource(draft.source) && props.unique(draft.source)
   const valid = () => sourceValid() && !!nativePath(draft.target)
   const invalid = () => !!(draft.source || draft.target) && !valid()
 

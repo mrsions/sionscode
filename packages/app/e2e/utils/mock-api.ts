@@ -224,10 +224,12 @@ const Group = HttpApiGroup.make("mock")
       error: MockInternal.pipe(HttpApiSchema.status(500)),
     }),
   )
-  .add(HttpApiEndpoint.post("projectLogo", "/api/experimental/project/logo", {
-    payload: Schema.Struct({ source: Schema.Literals(["find", "codex"]), name: Schema.optional(Schema.String) }),
-    success: Json,
-  }))
+  .add(
+    HttpApiEndpoint.post("projectLogo", "/api/experimental/project/logo", {
+      payload: Schema.Struct({ source: Schema.Literals(["find", "codex"]), name: Schema.optional(Schema.String) }),
+      success: Json,
+    }),
+  )
   .add(HttpApiEndpoint.get("projectList", "/api/project", { success: Json }))
   .add(
     HttpApiEndpoint.patch("projectUpdate", "/api/project/:projectID", {
@@ -367,12 +369,20 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.post("fsWatch", "/api/experimental/fs/watch", { success: NoContent }))
-  .add(HttpApiEndpoint.post("nativePathOpen", "/api/experimental/native-paths/open", {
-    payload: Schema.Struct({ path: Schema.String, reveal: Schema.optional(Schema.Boolean) }),
-    success: NoContent,
-    error: Unsupported,
-  }))
+  .add(
+    HttpApiEndpoint.post("nativePathOpen", "/api/experimental/native-paths/open", {
+      payload: Schema.Struct({
+        path: Schema.String,
+        reveal: Schema.optional(Schema.Boolean),
+        machine: Schema.optional(Schema.String),
+      }),
+      success: NoContent,
+      error: Unsupported,
+    }),
+  )
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
+  .add(HttpApiEndpoint.get("machineList", "/api/experimental/machine", { success: Json }))
+  .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Settings.Labs }))
   .add(HttpApiEndpoint.get("shell", "/api/shell", { success: Json }))
   .add(
     HttpApiEndpoint.get("shellOutput", "/api/shell/:id/output", {

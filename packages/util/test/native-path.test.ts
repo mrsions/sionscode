@@ -1,7 +1,40 @@
 import { describe, expect, test } from "bun:test"
-import { nativePath, resolveNativePath } from "../src/native-path.js"
+import { nativePath, nativeSource, resolveNativePath, resolveNativeSource } from "../src/native-path.js"
 
 describe("native path mappings", () => {
+  test("equal paths on different machines and workspaces use separate mounts", () => {
+    const mappings = [
+      { source: "/srv", target: "Z:\\server" },
+      { source: "pi5:/srv", target: "Z:\\pi5" },
+      { source: "pi5:/srv/project", target: "Z:\\project" },
+      { source: "pi4:/srv", target: "Z:\\pi4" },
+      { source: "wrk_sandbox:/srv", target: "/Volumes/sandbox" },
+    ]
+    expect(resolveNativeSource("/srv/project/a.txt", mappings)).toBe("Z:\\server\\project\\a.txt")
+    expect(resolveNativeSource("pi5:/srv/project/a.txt", mappings)).toBe("Z:\\project\\a.txt")
+    expect(resolveNativeSource("pi4:/srv/project/a.txt", mappings)).toBe("Z:\\pi4\\project\\a.txt")
+    expect(resolveNativeSource("pi8:/srv/project/a.txt", mappings)).toBeUndefined()
+    expect(resolveNativeSource("wrk_sandbox:/srv/project/a.txt", mappings)).toBe("/Volumes/sandbox/project/a.txt")
+    expect(resolveNativeSource("wrk_other:/srv/project/a.txt", mappings)).toBeUndefined()
+  })
+
+  test("only the selected local machine uses an unmapped path", () => {
+    expect(resolveNativeSource("desktop:C:/work/a.txt", [], "desktop")).toBe("C:/work/a.txt")
+    expect(resolveNativeSource("desktop:C:/work/a.txt", [], "local")).toBeUndefined()
+    expect(resolveNativeSource("C:/work/a.txt", [], "desktop")).toBeUndefined()
+    expect(resolveNativeSource("C:/work/a.txt", [], "local")).toBe("C:/work/a.txt")
+    expect(resolveNativeSource("win:C:\\WORK\\a.txt", [{ source: "win:c:/work", target: "/Volumes/work" }])).toBe(
+      "/Volumes/work/a.txt",
+    )
+  })
+
+  test.each(["pi5:~/work", "pi5:/srv/../private", "local:/srv", "pi5://nas/share", "pi5:relative", "Pi5:/srv"])(
+    "rejects ambiguous machine source %j",
+    (value) => {
+      expect(nativeSource(value)).toBeUndefined()
+    },
+  )
+
   test("matches whole directories, preferring the most specific mount", () => {
     const mappings = [
       { source: "/srv", target: "Z:\\all" },

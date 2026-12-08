@@ -2864,6 +2864,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          native_paths?: boolean
           web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
@@ -4998,7 +4999,11 @@ export type ExperimentalPersistentPtyConnectTokenInput = {
 
 export type ExperimentalPersistentPtyConnectTokenOutput = { data: PtyTicketConnectToken }["data"]
 
-export type ExperimentalNativePathsOpenInput = { readonly path: string; readonly reveal?: boolean | undefined }
+export type ExperimentalNativePathsOpenInput = {
+  readonly path: string
+  readonly reveal?: boolean | undefined
+  readonly machine?: string | undefined
+}
 
 export type ExperimentalNativePathsOpenOutput = void
 

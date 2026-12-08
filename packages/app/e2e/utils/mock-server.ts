@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test"
 import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
-import type { Settings } from "@opencode/schema/settings"
+import { Settings } from "@opencode/schema/settings"
+import type { Machine } from "@opencode/schema/machine"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
 import { Worktree } from "@opencode/schema/worktree"
@@ -70,8 +71,9 @@ export interface MockServerConfig {
   // Records `POST /api/experimental/fs/write` (attachment uploads), which answers the requested path.
   // Without it, writes answer 501 MockUnsupported.
   onFileWrite?: (input: { path: string; directory: string; body: string }) => void
-  // Records OS opens on the explicitly selected local server. Unsupported unless supplied.
-  onNativePathOpen?: (input: { path: string; reveal?: boolean }) => void
+  // Records OS opens on the explicitly selected local server or worker. Unsupported unless supplied.
+  onNativePathOpen?: (input: { path: string; reveal?: boolean; machine?: string }) => void
+  machines?: readonly Machine.Info[]
   configEntries?: unknown[]
   configuration?: {
     fields: readonly Settings.Field[]
@@ -943,7 +945,7 @@ function mockHandlers(
 
             return {
               location: location(config, directory),
-              data: Predicate.isFunction(config.commands) ? config.commands(directory) : config.commands ?? [],
+              data: Predicate.isFunction(config.commands) ? config.commands(directory) : (config.commands ?? []),
             }
           }),
         skill: () => Effect.sync(() => ({ location: location(config), data: resolve(config.skills ?? []) })),
@@ -965,7 +967,11 @@ function mockHandlers(
                   data: { resources: [], templates: [] },
                 }),
           ),
-        projectLogo: (ctx) => Effect.sync(() => ({ url: config.projectLogo?.(ctx.payload.source, requestDirectory(config, ctx.request), ctx.payload.name) ?? null })),
+        projectLogo: (ctx) =>
+          Effect.sync(() => ({
+            url:
+              config.projectLogo?.(ctx.payload.source, requestDirectory(config, ctx.request), ctx.payload.name) ?? null,
+          })),
         projectList: () =>
           Effect.sync(() => {
             if (config.projects) return resolve(config.projects)
@@ -1010,8 +1016,15 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
-            const updated: AutomationInfo = { ...list[index]!, status: "paused", time: { ...list[index]!.time, updated: Date.now() } }
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            const updated: AutomationInfo = {
+              ...list[index]!,
+              status: "paused",
+              time: { ...list[index]!.time, updated: Date.now() },
+            }
+
             list[index] = updated
 
             return Effect.succeed({ data: updated })
@@ -1021,8 +1034,15 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
-            const updated: AutomationInfo = { ...list[index]!, status: "active", time: { ...list[index]!.time, updated: Date.now() } }
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            const updated: AutomationInfo = {
+              ...list[index]!,
+              status: "active",
+              time: { ...list[index]!.time, updated: Date.now() },
+            }
+
             list[index] = updated
 
             return Effect.succeed({ data: updated })
@@ -1032,7 +1052,8 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
 
             const item = list[index]!
 
@@ -1055,7 +1076,8 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
             list.splice(index, 1)
 
             return noContent
@@ -1205,6 +1227,8 @@ function mockHandlers(
           })
         },
         fsUnwatch: () => Effect.void,
+        machineList: () => Effect.succeed({ data: config.machines ?? [] }),
+        settingsLabs: () => Effect.succeed(Settings.Labs.make({ revision: "mock", switches: [] })),
         fsWrite: (ctx) => {
           const write = config.onFileWrite
 

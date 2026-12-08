@@ -1,5 +1,30 @@
-/** A server directory and the directory where this computer mounts it. */
+import { parseMachinePath } from "./path.js"
+
+/** A server or machine directory and the directory where this computer mounts it. */
 export type NativePathMapping = { readonly source: string; readonly target: string }
+
+/** Keeps machine identity separate from the path: equal paths on different computers never alias. */
+export function nativeSource(value: string) {
+  const prefixed = parseMachinePath(value)
+  const absolute = prefixed?.path ?? value
+  const parsed = nativePath(absolute)
+  if (!parsed) return
+  return { machine: prefixed?.machine ?? "local", absolute, ...parsed }
+}
+
+/** Resolve server/machine mappings without falling back to another machine's mounts. */
+export function resolveNativeSource(value: string, mappings: readonly NativePathMapping[], localMachine?: string) {
+  const source = nativeSource(value)
+  if (!source) return
+  return resolveNativePath(
+    source.absolute,
+    mappings.flatMap((mapping) => {
+      const parsed = nativeSource(mapping.source)
+      return parsed?.machine === source.machine ? [{ source: parsed.absolute, target: mapping.target }] : []
+    }),
+    source.machine === localMachine,
+  )
+}
 
 /** Absolute filesystem paths only: never URLs, shell expressions, device paths or traversal. */
 export function nativePath(value: string) {

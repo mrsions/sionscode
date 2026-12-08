@@ -3,7 +3,14 @@ import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory 
 import { Settings } from "@opencode/schema/settings"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
-import { fileNode, mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
+import {
+  fileNode,
+  mockRemoteServer,
+  mockWorkspace,
+  openSession,
+  openSettings,
+  type WorkspaceInput,
+} from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
 import { recordNotifications } from "../utils/notifications"
 import { installSseTransport } from "../utils/sse-transport"
@@ -611,7 +618,7 @@ test("single-server settings expose scoped pages without a server picker", async
 })
 
 test("native path settings persist a local bridge and route mapped folders to it", async ({ page }) => {
-  const opens: { path: string; reveal?: boolean }[] = []
+  const opens: { path: string; reveal?: boolean; machine?: string }[] = []
   const remoteOpens: { path: string; reveal?: boolean }[] = []
   const remote = "/srv/projects/demo"
   await mockRemoteServer(page, {
@@ -620,12 +627,25 @@ test("native path settings persist a local bridge and route mapped folders to it
     project: project({ id: "proj_remote", directory: remote, name: "Remote demo" }),
     onNativePathOpen: (input) => remoteOpens.push(input),
   })
-  const { settings } = await open(page, { hostname: "My computer", onNativePathOpen: (input) => opens.push(input) })
+
+  const { settings } = await open(page, {
+    hostname: "My computer",
+    onNativePathOpen: (input) => opens.push(input),
+    machines: [{ id: "desktop", status: { type: "online", os: "windows", arch: "x64" } }],
+  })
+
   await settings.getByRole("tab", { name: "Servers", exact: true }).click()
   const local = settings.getByRole("region", { name: "My computer", exact: true })
   const server = settings.getByRole("region", { name: "Build server", exact: true })
   const localSwitch = local.getByRole("switch", { name: "Runs on this computer", exact: true })
   const remoteSwitch = server.getByRole("switch", { name: "Runs on this computer", exact: true })
+  await expect(localSwitch).toHaveCount(0)
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  const enabled = settings.getByRole("switch", { name: "Native file opening", exact: true })
+  await expect(enabled).not.toBeChecked()
+  await enabled.press("Space")
+  await expect(enabled).toBeChecked()
+  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
   await expect(localSwitch).not.toBeChecked()
   await remoteSwitch.press("Space")
   await expect(remoteSwitch).toBeChecked()
@@ -638,7 +658,9 @@ test("native path settings persist a local bridge and route mapped folders to it
   await add.getByRole("textbox", { name: "Directory on this computer", exact: true }).fill("Z:\\projects")
   await add.getByRole("button", { name: "Add mapping", exact: true }).click()
   const saved = server.locator("form").filter({ has: page.getByRole("button", { name: "Save", exact: true }) })
-  await expect(saved.getByRole("textbox", { name: "Directory on this computer", exact: true })).toHaveValue("Z:\\projects")
+  await expect(saved.getByRole("textbox", { name: "Directory on this computer", exact: true })).toHaveValue(
+    "Z:\\projects",
+  )
 
   await add.getByRole("textbox", { name: "Directory on this server", exact: true }).fill("/srv/projects/")
   await add.getByRole("textbox", { name: "Directory on this computer", exact: true }).fill("Y:\\duplicate")
@@ -646,23 +668,40 @@ test("native path settings persist a local bridge and route mapped folders to it
   await page.reload()
   await expect(localSwitch).toBeChecked()
   await expect(remoteSwitch).not.toBeChecked()
-  await expect(saved.getByRole("textbox", { name: "Directory on this server", exact: true })).toHaveValue("/srv/projects")
+  await expect(saved.getByRole("textbox", { name: "Directory on this server", exact: true })).toHaveValue(
+    "/srv/projects",
+  )
 
   await openProject(page)
-  const localOpen = page.waitForResponse((response) => response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`))
+
+  const localOpen = page.waitForResponse((response) =>
+    response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`),
+  )
+
   await settings.getByRole("button", { name: "Open folder", exact: true }).click()
   expect((await localOpen).status()).toBe(204)
   expect(opens).toEqual([{ path: directory }])
 
   await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
+  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  const localComputer = local.getByRole("group", { name: "Local computer", exact: true }).getByRole("button")
+  await localComputer.click()
+  await page.getByRole("option", { name: "desktop", exact: true }).click()
+  await page.reload()
+  await expect(localComputer).toContainText("desktop")
+  await settings.getByRole("tab", { name: "Projects", exact: true }).click()
   await settings.locator('[data-action="settings-server-select"]:visible').click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await settings.getByRole("button", { name: "Other projects", exact: true }).click()
   await settings.getByRole("button", { name: "Remote demo", exact: true }).click()
-  const mappedOpen = page.waitForResponse((response) => response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`))
+
+  const mappedOpen = page.waitForResponse((response) =>
+    response.url().startsWith(`${SERVER}/api/experimental/native-paths/open`),
+  )
+
   await settings.getByRole("button", { name: "Open folder", exact: true }).click()
   expect((await mappedOpen).status()).toBe(204)
-  expect(opens).toEqual([{ path: directory }, { path: "Z:\\projects\\demo" }])
+  expect(opens).toEqual([{ path: directory }, { path: "Z:\\projects\\demo", machine: "desktop" }])
   expect(remoteOpens).toEqual([])
 
   await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
@@ -672,6 +711,13 @@ test("native path settings persist a local bridge and route mapped folders to it
   await page.reload()
   await expect(saved).toHaveCount(0)
   await expect(localSwitch).toBeChecked()
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await enabled.press("Space")
+  await expect(enabled).not.toBeChecked()
+  await page.reload()
+  await expect(enabled).not.toBeChecked()
+  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await expect(localSwitch).toHaveCount(0)
 })
 
 test("several servers share one selected server across per-server pages", async ({ page }) => {
@@ -1247,11 +1293,17 @@ test("project logo actions save the discovered and generated icons to the select
 
   await openProject(page)
 
-  for (const [label, image] of [["Find logo", images.find], ["Generate with Codex", images.codex]] as const) {
+  for (const [label, image] of [
+    ["Find logo", images.find],
+    ["Generate with Codex", images.codex],
+  ] as const) {
     const saved = patched(page)
     await settings.getByRole("button", { name: label, exact: true }).click()
     expect((await saved).postDataJSON()).toEqual({ icon: { color: "orange", override: image } })
-    await expect(settings.getByRole("button", { name: "Project icon", exact: true }).locator("img")).toHaveAttribute("src", image)
+    await expect(settings.getByRole("button", { name: "Project icon", exact: true }).locator("img")).toHaveAttribute(
+      "src",
+      image,
+    )
   }
 })
 
@@ -2660,9 +2712,7 @@ test("providers: a disconnect that finds no stored credentials keeps the provide
 })
 
 // Console sends a workspace without balance or invoicing its priced `opencode` models disabled, so only free ones list.
-for (const models of [
-  { paid: { id: "paid", name: "Paid Model", cost: { input: 3 }, limit: { context: 200_000 } } },
-]) {
+for (const models of [{ paid: { id: "paid", name: "Paid Model", cost: { input: 3 }, limit: { context: 200_000 } } }]) {
   const name = Object.values(models)[0].name
 
   test(`providers: a Console sign-in without Go or workspace connections lists ${name} at once`, async ({

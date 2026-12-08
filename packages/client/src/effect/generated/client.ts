@@ -1708,9 +1708,9 @@ const EndpointExperimentalPersistentPtyConnectToken =
 const EndpointExperimentalNativePathsOpen =
   (raw: RawClient["server.experimental"]) => (input: ExperimentalNativePathsOpenInput) =>
     preserveEffect<ExperimentalNativePathsOpenOutput>()(
-      raw["nativePaths.open"]({ payload: { path: input["path"], reveal: input["reveal"] } }).pipe(
-        Effect.mapError(mapClientError),
-      ),
+      raw["nativePaths.open"]({
+        payload: { path: input["path"], reveal: input["reveal"], machine: input["machine"] },
+      }).pipe(Effect.mapError(mapClientError)),
     )
 
 const EndpointExperimentalBlobList = (raw: RawClient["server.experimental"]) => (input?: ExperimentalBlobListInput) =>

@@ -2467,7 +2467,11 @@ export type ExperimentalPersistentPtyConnectTokenOperation<E = never> = (
   input: ExperimentalPersistentPtyConnectTokenInput,
 ) => Effect.Effect<ExperimentalPersistentPtyConnectTokenOutput, E>
 
-export type ExperimentalNativePathsOpenInput = { readonly path: string; readonly reveal?: boolean | undefined }
+export type ExperimentalNativePathsOpenInput = {
+  readonly path: string
+  readonly reveal?: boolean | undefined
+  readonly machine?: string
+}
 export type ExperimentalNativePathsOpenOutput = void
 export type ExperimentalNativePathsOpenOperation<E = never> = (
   input: ExperimentalNativePathsOpenInput,

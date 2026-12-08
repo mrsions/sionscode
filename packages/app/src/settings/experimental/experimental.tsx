@@ -6,6 +6,7 @@ import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
+import { useServers } from "@/runtime/server/registry"
 import { SettingsRow } from "@/settings/row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -72,6 +73,7 @@ function createNavigationMigration() {
 export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
+  const nativePaths = useServers().nativePaths
 
   const customizedSubagents = createCustomizedSubagents()
 
@@ -114,9 +116,19 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
       </div>
 
       <div class="settings-tab-body">
-        <Show when={props.sdk} keyed>{(sdk) => <ServerLabs sdk={sdk} />}</Show>
+        <Show when={props.sdk} keyed>
+          {(sdk) => <ServerLabs sdk={sdk} />}
+        </Show>
         <div class="settings-section">
           <SettingsList>
+            <SettingsRow
+              title={language.t("nativePaths.labs.title")}
+              description={language.t("nativePaths.labs.description")}
+            >
+              <Switch hideLabel checked={nativePaths.enabled()} onChange={nativePaths.setEnabled}>
+                {language.t("nativePaths.labs.title")}
+              </Switch>
+            </SettingsRow>
             <Show when={settings.general.newNavigationAvailable}>
               <SettingsRow
                 title={language.t("navigation.experiment.title")}

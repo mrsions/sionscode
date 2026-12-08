@@ -1,5 +1,6 @@
 import type { ServerRef } from "@opencode/plugin/gui"
-import { resolveNativePath } from "@opencode/util/native-path"
+import { resolveNativeSource } from "@opencode/util/native-path"
+import { isMachinePath } from "@opencode/util/path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -12,26 +13,44 @@ export function useNativePaths() {
   const platform = usePlatform()
   const language = useLanguage()
 
-  const resolve = (server: string, path: string) => {
+  const resolve = (server: string, path: string, workspaceID?: string) => {
     const source = registry.list.find((conn) => ServerConnection.key(conn) === server)
 
     if (!source) return
     const launcher = registry.nativePaths.localServer()
     const desktop = platform.platform === "desktop" && !!platform.openPath
 
+    // Keep the desktop's existing local integration; web opening and mount resolution are a Labs preference.
+    const enabled = registry.nativePaths.enabled()
+
+    if (!enabled && !desktop) return
+
     if (!desktop && !launcher) return
-    const local = launcher ? ServerConnection.key(launcher) === server : desktop && registry.local(source)
-    const target = resolveNativePath(path, registry.nativePaths.mappings(server), local)
+
+    const local =
+      enabled && launcher
+        ? ServerConnection.key(launcher) === server
+          ? registry.nativePaths.localMachine()
+          : undefined
+        : desktop && registry.local(source)
+          ? "local"
+          : undefined
+
+    const target = resolveNativeSource(
+      workspaceID && !isMachinePath(path) ? `${workspaceID}:${path}` : path,
+      enabled ? registry.nativePaths.mappings(server) : [],
+      local,
+    )
 
     if (!target) return
 
-    return { target, desktop, launcher }
+    return { target, desktop, launcher, machine: registry.nativePaths.localMachine() }
   }
 
   const forServer = (server: string): NonNullable<ServerRef["nativePaths"]> => ({
-    available: (path) => !!resolve(server, path),
+    available: (path, workspaceID) => !!resolve(server, path, workspaceID),
     async open(path, options) {
-      const resolved = resolve(server, path)
+      const resolved = resolve(server, path, options?.workspaceID)
 
       if (!resolved) throw new Error(language.t("nativePaths.unavailable"))
 
@@ -51,7 +70,11 @@ export function useNativePaths() {
 
       if (!client) throw new Error(language.t("nativePaths.disconnected"))
       await client.experimental.nativePaths.open(
-        { path: resolved.target, reveal: options?.reveal },
+        {
+          path: resolved.target,
+          reveal: options?.reveal,
+          machine: resolved.machine === "local" ? undefined : resolved.machine,
+        },
         { signal: AbortSignal.timeout(8_000) },
       )
     },
