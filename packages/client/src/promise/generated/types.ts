@@ -5695,6 +5695,7 @@ export type ExperimentalSettingsCheckRuleInput = {
           | "tool.use"
           | "experimental.tool.auto"
           | "experimental.permission.save"
+          | "experimental.server.pair"
           | "integration.connect"
           | "integration.use"
           | "mcp.use"
