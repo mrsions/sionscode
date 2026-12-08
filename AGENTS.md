@@ -2,7 +2,7 @@
 
 ## Branches and releases
 
-- Base worktrees and topic branches on `origin/main`; compare against and target `main`. The hourly `.github/workflows/sync-fork.yml` fast-forwards `base` from `anomalyco/opencode:dev` and integrates it into `main`. Preserve published history; fast-forward a local main checkout only when clean, including untracked files.
+- Base worktrees and topic branches on `origin/main`; compare against and target `main`. The hourly `.github/workflows/sync-fork.yml` snapshots `anomalyco/opencode:dev` into `base` except `.github/workflows/`, then integrates `base` into `main`. Each branch retains its own workflows. Preserve published history; fast-forward a local main checkout only when clean, including untracked files.
 - Keep one Korean root `README.md`. Record fork changes in `changes.md`; take `CHANGELOG.md` from upstream. Releases do not use Changesets.
 - Branch names: at most three hyphen-separated words, no slash or type prefix. Commit and PR titles: `type(scope): summary`, with at most one scope; types are `feat`, `fix`, `docs`, `chore`, `refactor`, `test`.
 

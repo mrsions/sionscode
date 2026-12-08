@@ -28,14 +28,34 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          # GitHub's default token cannot push upstream changes under .github/workflows/.
-          # For unattended syncs, scope this token to this repo: Contents and Workflows (write).
-          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
 
-      - name: Fast-forward fork base from upstream dev
+      - name: Sync upstream code to base, keeping fork workflows
+        shell: bash
         run: |
           git fetch --no-tags https://github.com/anomalyco/opencode.git refs/heads/dev
-          git push origin FETCH_HEAD:refs/heads/base
+          upstream=$(git rev-parse FETCH_HEAD)
+          base=$(git rev-parse origin/base)
+          # Before the first filtered sync, base itself is the last upstream commit.
+          previous=$(git show -s --format='%(trailers:key=Upstream-Commit,valueonly)' "$base")
+          if ! git merge-base --is-ancestor "${previous:-$base}" "$upstream"; then
+            echo "::error::Upstream history diverged from the last sync; inspect before updating base."
+            exit 1
+          fi
+
+          # Build the snapshot without checking out upstream code or pushing its workflow history.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/sync-base.index"
+          git read-tree "$base"
+          git restore --source="$upstream" --staged -- . ':(top,exclude).github/workflows'
+          tree=$(git write-tree)
+          if [[ "$tree" == "$(git rev-parse "$base^{tree}")" ]]; then
+            echo "No upstream changes outside .github/workflows"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          snapshot=$(git commit-tree "$tree" -p "$base" -m 'chore(sync): import upstream code' -m "Upstream-Commit: $upstream")
+          git push origin "$snapshot:refs/heads/base"
 
       - name: Integrate synced base into main
         if: github.event_name == 'schedule' || inputs.merge_main
@@ -52,12 +72,12 @@ jobs:
             git rev-parse --verify MERGE_HEAD >/dev/null || exit 1
           fi
 
-          # Fork documentation follows main. The upstream release history follows base.
-          git restore --source=HEAD --staged --worktree -- README.md changes.md
+          # Fork workflows and documentation follow main. The upstream release history follows base.
+          git restore --source=HEAD --staged --worktree -- .github/workflows README.md changes.md
           git restore --source=origin/base --staged --worktree -- CHANGELOG.md
           git rm -rf --ignore-unmatch -- ':(top,glob)README.*.md' CONTRIBUTING.md \
             .github/CODEOWNERS .github/ISSUE_TEMPLATE .github/pull_request_template.md \
-            '.github/workflows/triage-*.yml' .opencode/skills/pull-request \
+            .opencode/skills/pull-request \
             script/github/close-issues.ts script/github/close-prs.ts
 
           if test -n "$(git ls-files --unmerged)"; then
