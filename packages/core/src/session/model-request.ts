@@ -575,6 +575,7 @@ export const layer = Layer.effect(
       const baseURL = base.model.api.baseURL
       const modelHook = yield* hooks.trigger("session", "model.request", {
         ...scope,
+        ...(model.account ? { account: model.account, accountMethod: model.accountMethod } : {}),
         baseURL,
         headers: { ...base.http?.headers },
       })

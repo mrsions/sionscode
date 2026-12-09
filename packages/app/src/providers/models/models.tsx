@@ -291,6 +291,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
     list,
     /** The models offered as entries: every model but the ones that are another model's speed. */
     listed,
+    activeIDs: () => listed().flatMap((model) => visible({ providerID: model.provider.id, modelID: model.id }) ? [`${model.provider.id}/${model.id}`] : []),
     find,
     standard,
     speed,

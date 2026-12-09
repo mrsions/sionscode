@@ -383,6 +383,12 @@ const sketches = {
       {on && <strong>{t("model.presets.offer.off", { percent: 25 })}</strong>}
     </Line>
   ),
+  model_fallback: (on, t) => (
+    <Line icon="models">
+      <bdi>{t("settings.experimental.preview.model")}</bdi>
+      {on && <strong>→ {t("settings.experimental.preview.fastModel")}</strong>}
+    </Line>
+  ),
   model_speeds: (on, t) => (
     <div class="lab-menu">
       <Line icon="models">

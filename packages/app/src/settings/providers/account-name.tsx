@@ -4,6 +4,8 @@ import { showToast } from "@/shell/notifications/toast"
 import { createInlineRename } from "@/settings/rename"
 
 export function AccountNameInput(props: {
+  ariaLabel?: string
+  trigger?: () => HTMLElement | undefined
   value: string
   class?: string
   onSave: (label: string) => Promise<boolean>
@@ -18,6 +20,7 @@ export function AccountNameInput(props: {
     blurPolicy: "submit",
     current: () => props.value,
     input: () => input,
+    trigger: props.trigger,
     onSave: (label) => props.onSave(label),
     onClose: () => props.onClose(),
     onTimeout: () =>
@@ -30,7 +33,7 @@ export function AccountNameInput(props: {
   return (
     <InlineInput
       ref={input}
-      aria-label={language.t("settings.providers.account.name")}
+      aria-label={props.ariaLabel ?? language.t("settings.providers.account.name")}
       dir="auto"
       value={rename.draft()}
       readOnly={rename.saving()}

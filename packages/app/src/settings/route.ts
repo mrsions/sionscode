@@ -12,6 +12,7 @@ export type SettingsRootTab =
   | "models"
   | "compaction"
   | "prompts"
+  | "fallback"
   | "configuration"
   | "roles"
   | "secrets"
@@ -31,6 +32,7 @@ export type SettingsServerTab =
   | "workspaces"
   | "providers"
   | "models"
+  | "fallback"
   | "roles"
   | "secrets"
   | "extensions"
@@ -73,6 +75,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   workspaces: true,
   providers: true,
   models: true,
+  fallback: true,
   configuration: true,
   roles: true,
   secrets: true,

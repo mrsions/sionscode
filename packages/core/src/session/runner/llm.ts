@@ -16,6 +16,7 @@ import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
 import { CodeModeRepl } from "../../codemode/repl.js"
 import { SessionContext } from "../context.js"
+import { SessionFallback } from "../fallback.js"
 import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
@@ -70,6 +71,7 @@ const layer = Layer.effect(
     const hooks = yield* PluginHooks.Service
     const jobs = yield* Job.Service
     const title = yield* SessionTitle.Service
+    const openFallback = yield* SessionFallback.Service
     const steps = yield* SessionStep.make
     const cwd = yield* SessionCwd.make
     const pty = yield* PersistentPty.Service
@@ -237,7 +239,8 @@ const layer = Layer.effect(
                       onlyIfMissing: true,
                     })
                   if (promoted > 0) step = 1
-                  return { _tag: "Ready" as const, context: yield* loadContext(selected) }
+                  const turn = (yield* flags.enabled("model_fallback")) ? yield* openFallback(selected) : undefined
+                  return { _tag: "Ready" as const, context: turn ? yield* loadRouted(sessionID, turn) : yield* loadContext(selected), turn }
                 }),
               )
               if (ready) return ready
@@ -249,7 +252,7 @@ const layer = Layer.effect(
       while (true) {
         const next = yield* advanceToStep()
         if (next._tag !== "Ready") return next
-        const continuing = yield* runStep(next.context, step, input.interruption, input.stopReason)
+        const continuing = yield* runStep(next.context, step, input.interruption, input.stopReason, next.turn)
         step++
         at = continuing ? { _tag: "Continue", step } : { _tag: "BetweenTurns" }
         entering = false
@@ -281,16 +284,30 @@ const layer = Layer.effect(
       return loaded
     })
 
+    const loadRouted = Effect.fn("SessionRunner.loadRouted")(function* (sessionID: SessionSchema.ID, turn: SessionFallback.Turn) {
+      while (true) {
+        yield* plugins.awaitActivation
+        const selection = yield* context.select(sessionID, turn.route())
+        yield* InstructionState.prepare(db, bus, selection.instructions, sessionID)
+        const result = yield* loadContext(selection).pipe(Effect.result)
+        if (result._tag === "Success") return result.success
+        const error = toSessionError(result.failure)
+        if (error.type !== "provider.no-route" && error.type !== "provider.auth") return yield* Effect.fail(result.failure)
+        if (!(yield* turn.advance("unavailable", error))) return yield* Effect.fail(result.failure)
+      }
+    })
+
     /** Owns logical Step policy; each attempt owns its streaming, tools, and durable settlement. */
     const runStep = Effect.fn("SessionRunner.runStep")(function* (
       first: SessionContext.Loaded,
       step: number,
       interruption: DrainInput["interruption"],
       stopReason: DrainInput["stopReason"],
+      turn?: SessionFallback.Turn,
     ) {
       const sessionID = first.session.id
       let assistantMessageID = SessionMessage.ID.create()
-      const retry = yield* SessionRunnerRetry.make(bus, sessionID)
+      let retry = yield* SessionRunnerRetry.make(bus, sessionID)
       let initial: SessionContext.Loaded | undefined = first
       let recoverOverflow = true
       let mediaRecoveries = MAX_MEDIA_RECOVERIES
@@ -301,7 +318,7 @@ const layer = Layer.effect(
         // Reuse boundary preparation once; retries refresh context without delivering more input.
         const raw =
           initial ??
-          (yield* prepareContext(sessionID).pipe(
+          (turn ? yield* loadRouted(sessionID, turn) : yield* prepareContext(sessionID).pipe(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
@@ -309,7 +326,16 @@ const layer = Layer.effect(
         const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })
-        if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
+        if (compacted.status === "failed") {
+          const why = SessionFallback.reason(compacted.error, false)
+          if (turn && !compacted.separateModel && why && (yield* turn.advance(why, compacted.error))) {
+            retryAttempt = undefined
+            retry = yield* SessionRunnerRetry.make(bus, sessionID)
+            assistantMessageID = SessionMessage.ID.create()
+            continue
+          }
+          return yield* new StepFailedError({ error: compacted.error })
+        }
         if (compacted.status === "completed") {
           mediaLimits.clearSession(sessionID)
           assistantMessageID = SessionMessage.ID.create()
@@ -383,6 +409,7 @@ const layer = Layer.effect(
             assistantMessageID,
             agent: loaded.agent.id,
             model: loaded.model,
+            requestedModel: turn?.requestedModel,
             prepared: {
               ...prepared,
               // A tool call can arrive during a reload; its permission check reads the session's agent.
@@ -399,6 +426,10 @@ const layer = Layer.effect(
                 hook: prepared.retry,
                 retry: proposed,
               }),
+            fallback: turn && ((error, overflow) => {
+              const why = SessionFallback.reason(error, overflow)
+              return why ? turn.advance(why, error, overflow ? estimate.measured + estimate.estimated : undefined) : Effect.succeed(undefined)
+            }),
             recoverContinuation,
             recoverOverflow: Effect.suspend(() =>
               recoverOverflow
@@ -501,6 +532,13 @@ const layer = Layer.effect(
             yield* bus.publish(SessionEvent.Synthetic, { sessionID, text: CONTINUE_AFTER_OUTPUT_LIMIT })
             assistantMessageID = SessionMessage.ID.create()
           }),
+          Fallback: Effect.fnUntraced(function* () {
+            assistantMessageID = SessionMessage.ID.create()
+            retry = yield* SessionRunnerRetry.make(bus, sessionID)
+            recoverContinuation = true
+            recoverSignature = true
+            mediaRecoveries = MAX_MEDIA_RECOVERIES
+          }),
           Compacted: Effect.fnUntraced(function* () {
             recoverOverflow = false
             mediaLimits.clearSession(sessionID)
@@ -594,6 +632,7 @@ export const node = makeLocationNode({
     aiClient,
     SessionContext.node,
     SessionFolds.node,
+    SessionFallback.node,
     SessionModelTransport.node,
     SessionStore.node,
     SessionInbox.node,

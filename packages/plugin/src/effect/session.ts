@@ -76,6 +76,8 @@ export type SessionRequestKind = "primary" | "compaction" | "title" | "generate"
  * Router models such as GitHub Copilot's Auto use it. Experimental.
  */
 export interface SessionModelResolve {
+  /** Identity of the connection selected for this request, without credentials. */
+  readonly account?: string
   readonly sessionID: Session.ID
   readonly agent: Agent.ID
   readonly kind: SessionRequestKind
@@ -83,6 +85,10 @@ export interface SessionModelResolve {
 }
 
 export interface SessionModelRequest {
+  /** Identity of the connection selected for this request, without credentials. */
+  readonly account?: string
+  /** Sign-in method of an explicitly routed OpenAI request. Never contains credentials. */
+  readonly accountMethod?: string
   readonly sessionID: Session.ID
   readonly agent: Agent.ID
   readonly model: Model.Ref

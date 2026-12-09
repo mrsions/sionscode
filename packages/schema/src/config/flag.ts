@@ -5,6 +5,7 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
+  model_fallback: "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
   workspace_temp:
     "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
   session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
@@ -93,6 +94,7 @@ export const ui: readonly Key[] = [
   "action_memory",
   "catalog_discovery",
   "marketplace",
+  "model_fallback",
 ]
 
 export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
@@ -118,6 +120,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
 ])
 
 export const optInOnly: ReadonlySet<Key> = new Set([
+  "model_fallback",
   "archive_temp_compaction",
   "env_secrets",
   "model_speeds",

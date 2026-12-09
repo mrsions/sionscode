@@ -47,6 +47,7 @@ const serverGroups = {
   env_secrets: "configuration",
   execution_proxy: "models",
   litellm: "models",
+  model_fallback: "models",
   model_speeds: "models",
   model_promotions: "models",
   go_notices: "models",

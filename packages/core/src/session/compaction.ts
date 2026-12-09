@@ -85,7 +85,7 @@ export type Outcome =
   /** Only `auto` skips: the context fits, or automatic compaction is off. */
   | { readonly status: "skipped" }
   | { readonly status: "completed" }
-  | { readonly status: "failed"; readonly error: SessionError.Error }
+  | { readonly status: "failed"; readonly error: SessionError.Error; readonly separateModel?: boolean }
 
 export interface Interface extends State.Transformable<Editor> {
   readonly compact: (trigger: Trigger) => Effect.Effect<Outcome>
@@ -357,7 +357,8 @@ export const layer = Layer.effect(
               checkpoint ? { ...result, metadata: { ...result.metadata, hcm: checkpoint } } : result,
             )
           },
-          onFailure: (failure) => publish(selected, failure),
+          onFailure: (failure) => publish(selected, failure).pipe(Effect.map(outcome =>
+            outcome.status === "failed" && selected !== trigger ? { ...outcome, separateModel: true } : outcome)),
         }),
       )
     })

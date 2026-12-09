@@ -1,6 +1,7 @@
 import { Predicate, Schema, SchemaGetter } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { PersistentPty } from "@opencode/schema/persistent-pty"
+import { ModelFallback } from "@opencode/schema/model-fallback"
 import { Pty } from "@opencode/schema/pty"
 import { Settings } from "@opencode/schema/settings"
 import { Space } from "@opencode/schema/space"
@@ -433,6 +434,13 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
   .add(HttpApiEndpoint.get("machineList", "/api/experimental/machine", { success: Json }))
+  .add(HttpApiEndpoint.get("fallbackSettings", "/api/experimental/fallback/settings", { success: Json }))
+  .add(HttpApiEndpoint.patch("fallbackConfigure", "/api/experimental/fallback/configure", {
+    payload: ModelFallback.Update, success: Json,
+  }))
+  .add(HttpApiEndpoint.get("fallbackUsage", "/api/experimental/fallback/usage/:credentialID", {
+    params: { credentialID: Schema.String }, success: Json,
+  }))
   .add(HttpApiEndpoint.get("shell", "/api/shell", { success: Json }))
   .add(
     HttpApiEndpoint.get("shellOutput", "/api/shell/:id/output", {

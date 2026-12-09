@@ -50,6 +50,7 @@ export const groupNames = {
   "server.websearch": "websearch",
   "server.usage": "usage",
   "server.marketplace": "marketplace",
+  "server.fallback": "fallback",
   "server.flag": "flag",
   "server.credential": "credential",
   "server.form": "form",
