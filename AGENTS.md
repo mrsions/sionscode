@@ -13,6 +13,10 @@
 - Run `bun run typecheck` in the affected package for quick feedback; root `bun run check` runs lint then local typechecks. CI uses the official compiler: reproduce discrepancies with `bun run typecheck:tsc`, not bare `tsc`.
 - For GUI changes also run `bun run lint:changed` at the root. Root `check` lets warning-level GUI diagnostics through; the pre-push hook checks committed changes and CI compares against `HEAD^1`.
 
+## Localization
+
+- Add or update Korean translations in the same change as new or changed user-visible strings. Use the owning package’s i18n keys for labels, descriptions, accessibility text, errors, and built-in metadata shown in settings or search. Preserve placeholders and technical identifiers.
+
 ## Client and API boundaries
 
 - Maintain the TUI and browser clients. Put browser layouts and workflows in `packages/app` and browser extensions in `packages/gui-plugins`; the upstream Electron host is outside this fork's release scope.

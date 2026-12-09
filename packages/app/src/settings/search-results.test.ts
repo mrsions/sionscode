@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { dict } from "@opencode/ui/i18n/en"
 import en from "@/runtime/i18n/en"
+import { dict as korean } from "@/runtime/i18n/ko"
 import { settingsSearchIndex, type SettingsSearchServer } from "./search-index"
 import { rankSettings } from "./search-results"
 
@@ -36,6 +37,30 @@ describe("settings search index", () => {
     const single = rankSettings("models", index({ servers: [servers[0]] })).find((item) => item.topLevel)!
     expect(single.server).toBe("local")
     expect(single.view).toEqual({ type: "root", tab: "models", target: undefined, subtab: undefined })
+  })
+
+  test("finds configuration by its Korean description or raw key and preserves new server wording", () => {
+    const translations = new Map(Object.entries(korean))
+
+    const items = index({
+      servers: [
+        {
+          ...servers[0],
+          configuration: true,
+          fields: [
+            { key: "cli.theme", access: "terminal", paths: [], description: "Color theme settings" },
+            { key: "future", access: "file", paths: [], description: "New server guidance" },
+          ],
+        },
+      ],
+      translate: (key) => translations.get(key) ?? key,
+    })
+
+    expect(rankSettings("색상 테마", items)).toContainEqual(
+      expect.objectContaining({ title: korean["settings.configuration.key.cli.theme"] }),
+    )
+    expect(rankSettings("cli.theme", items)[0].view.target).toBe("config:cli.theme")
+    expect(items.find((item) => item.view.target === "config:future")?.description).toBe("New server guidance")
   })
 
   test("keeps unavailable servers discoverable without advertising unloaded settings", () => {
@@ -119,9 +144,7 @@ describe("settings search ranking", () => {
 
   test("qualifies project settings by project name on the selected server", () => {
     expect(rankSettings("opencode name", index()).map((item) => item.view.target)).toEqual(["settings-project-name"])
-    expect(rankSettings("opencode name", index({ selected: "remote" })).map((item) => item.server)).toEqual([
-      "remote",
-    ])
+    expect(rankSettings("opencode name", index({ selected: "remote" })).map((item) => item.server)).toEqual(["remote"])
     expect(rankSettings("opencode skills", index()).map((item) => item.view.subtab)).toEqual(["skills"])
   })
 

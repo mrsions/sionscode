@@ -3,7 +3,7 @@ import type { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { displayName } from "@opencode/ui/project-avatar"
 import { clientSettings, projectSettings, serverSettings } from "./search-catalog"
-import { configurationLabel } from "./configuration/labels"
+import { configurationDescription, configurationLabel } from "./configuration/labels"
 import type { SettingsField } from "./configuration/machine"
 import { pageIcons, pageLabels } from "./pages"
 import type { SettingsSearchResult } from "./search-results"
@@ -176,12 +176,14 @@ export function settingsSearchIndex(input: {
         items.push({
           id: JSON.stringify([server.key, "configuration", field.key]),
           title: configurationLabel(input.translate, field.key),
-          description: field.description ?? "",
+          description: configurationDescription(input.translate, field.description),
           keywords: [
             field.key,
             ...field.paths,
             ...(field.aliases ?? []),
-            ...Object.values(field.pathDescriptions ?? {}),
+            ...Object.values(field.pathDescriptions ?? {}).map((description) =>
+              configurationDescription(input.translate, description),
+            ),
           ].join(" "),
           owner: server.name,
           page: input.translate("settings.configuration.title"),

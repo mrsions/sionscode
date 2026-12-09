@@ -1,8 +1,57 @@
+import { configurationDescriptions } from "@/runtime/i18n/en"
 import type { useLanguage } from "@/runtime/i18n/language"
 
 type Translate = ReturnType<typeof useLanguage>["t"]
 
 export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
+  ["experimental.native_paths", "settings.configuration.key.experimental.native_paths"],
+  ["experimental.web_settings", "settings.configuration.title"],
+  ["experimental.todo", "settings.configuration.key.experimental.todo"],
+  ["experimental.media_blob", "settings.configuration.key.experimental.media_blob"],
+  ["experimental.artifacts", "settings.configuration.key.experimental.artifacts"],
+  ["experimental.console_watches", "settings.configuration.key.experimental.console_watches"],
+  ["experimental.full_codemode", "settings.configuration.key.experimental.full_codemode"],
+  ["experimental.codemode_repl", "settings.configuration.key.experimental.codemode_repl"],
+  ["experimental.codemode_agents", "settings.configuration.key.experimental.codemode_agents"],
+  ["experimental.machines", "settings.configuration.key.experimental.machines"],
+  ["experimental.home_memory", "settings.configuration.key.experimental.home_memory"],
+  ["experimental.project_overlay", "settings.configuration.key.experimental.project_overlay"],
+  ["experimental.opencode_api", "settings.configuration.key.experimental.opencode_api"],
+  ["experimental.mcp_skills", "settings.configuration.key.experimental.mcp_skills"],
+  ["experimental.compaction_jobs", "settings.configuration.key.experimental.compaction_jobs"],
+  ["experimental.sqlite_fts", "settings.configuration.key.experimental.sqlite_fts"],
+  ["experimental.google_ai_plan", "settings.configuration.key.experimental.google_ai_plan"],
+  ["experimental.browser_stream_tunnel", "settings.configuration.key.experimental.browser_stream_tunnel"],
+  ["experimental.rich_media", "settings.configuration.key.experimental.rich_media"],
+  ["agents.title.model", "settings.models.titleModel.title"],
+  ["cli.$schema", "settings.configuration.key.cli.$schema"],
+  ["cli.theme", "settings.configuration.key.cli.theme"],
+  ["cli.keybinds", "settings.configuration.key.cli.keybinds"],
+  ["cli.plugins", "settings.configuration.key.cli.plugins"],
+  ["cli.leader", "settings.configuration.key.cli.leader"],
+  ["cli.scroll", "settings.configuration.key.cli.scroll"],
+  ["cli.attention", "settings.configuration.key.cli.attention"],
+  ["cli.diffs", "settings.configuration.key.cli.diffs"],
+  ["cli.terminal", "settings.configuration.key.cli.terminal"],
+  ["cli.prompt", "settings.configuration.key.cli.prompt"],
+  ["cli.session", "settings.configuration.key.cli.session"],
+  ["cli.tabs", "settings.configuration.key.cli.tabs"],
+  ["cli.mini", "settings.configuration.key.cli.mini"],
+  ["cli.debug", "settings.configuration.key.cli.debug"],
+  ["cli.experimental", "settings.configuration.key.cli.experimental"],
+  ["cli.animations", "settings.configuration.key.cli.animations"],
+  ["cli.highlights", "settings.configuration.key.cli.highlights"],
+  ["cli.mouse", "settings.configuration.key.cli.mouse"],
+  ["cli.cursor", "settings.configuration.key.cli.cursor"],
+  ["service.updateSchedule", "settings.configuration.key.service.updateSchedule"],
+  ["service.disabled", "settings.configuration.key.service.disabled"],
+  ["service.remote", "settings.configuration.key.service.remote"],
+  ["service.remoteAccepted", "settings.configuration.key.service.remoteAccepted"],
+  ["service.hostname", "settings.configuration.key.service.hostname"],
+  ["service.port", "settings.configuration.key.service.port"],
+  ["service.password", "settings.configuration.key.service.password"],
+  ["service.cors", "settings.configuration.key.service.cors"],
+  ["service.env", "settings.configuration.key.service.env"],
   ["$schema", "settings.configuration.key.$schema"],
   ["shell", "settings.configuration.key.shell"],
   ["model", "settings.configuration.key.model"],
@@ -54,8 +103,25 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.video_generate.model", "settings.configuration.key.experimental.video_generate.model"],
 ])
 
-export function configurationLabel(translate: Translate, key: string) {
+export function configurationLabel(translate: Translate, key: string, fallback = key) {
   const label = configurationLabels.get(key)
 
-  return label ? translate(label) : key
+  return label ? translate(label) : fallback
+}
+
+type DescriptionKey = keyof typeof configurationDescriptions
+
+const descriptions = new Map<string, DescriptionKey>()
+
+for (const key in configurationDescriptions) {
+  // SAFETY: the keys come from this static dictionary.
+  const label = key as DescriptionKey
+  descriptions.set(configurationDescriptions[label], label)
+}
+
+// Match the server's wording so a newer server's guidance stays intact.
+export function configurationDescription(translate: Translate, source = "") {
+  const key = descriptions.get(source)
+
+  return key ? translate(key) : source
 }

@@ -5,6 +5,7 @@ import type { ServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
+import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
 import { configurationCatalog } from "@/settings/configuration/catalog"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
 import { showToast } from "@/shell/notifications/toast"
@@ -52,8 +53,8 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
         <For each={query.data?.switches}>
           {(item) => (
             <SettingsRow
-              title={item.key === "web_settings" ? language.t("settings.configuration.title") : item.key}
-              description={item.description}
+              title={configurationLabel(language.t, `experimental.${item.key}`, item.key)}
+              description={configurationDescription(language.t, item.description)}
             >
               <Switch
                 checked={item.enabled}
@@ -65,7 +66,7 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
                 }}
                 hideLabel
               >
-                {item.key}
+                {configurationLabel(language.t, `experimental.${item.key}`, item.key)}
               </Switch>
             </SettingsRow>
           )}

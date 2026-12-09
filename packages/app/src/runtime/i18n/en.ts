@@ -1,6 +1,288 @@
+export const configurationDescriptions = {
+  "settings.configuration.detail.cli.$schema": "JSON Schema for CLI configuration",
+  "settings.configuration.detail.cli.theme": "Color theme settings",
+  "settings.configuration.detail.cli.theme.name": "Theme name",
+  "settings.configuration.detail.cli.theme.mode": "Color mode; 'system' follows the terminal",
+  "settings.configuration.detail.cli.plugins[].package": "Plugin package name or path",
+  "settings.configuration.detail.cli.plugins[].options": "Options passed to the plugin",
+  "settings.configuration.detail.cli.leader": "Leader key behavior",
+  "settings.configuration.detail.cli.leader.timeout": "Time in milliseconds to wait for a key after the leader key",
+  "settings.configuration.detail.cli.scroll": "Scrolling behavior",
+  "settings.configuration.detail.cli.scroll.speed": "Distance scrolled per input tick",
+  "settings.configuration.detail.cli.scroll.acceleration": "Accelerate scrolling from repeated input",
+  "settings.configuration.detail.cli.attention": "System notification and sound settings",
+  "settings.configuration.detail.cli.attention.notifications": "Show system notifications",
+  "settings.configuration.detail.cli.attention.sound": "Play attention sounds",
+  "settings.configuration.detail.cli.attention.volume": "Attention sound volume from 0 to 1",
+  "settings.configuration.detail.cli.attention.sound_pack": "Active attention sound pack ID",
+  "settings.configuration.detail.cli.attention.sounds": "Sound file overrides by attention event",
+  "settings.configuration.detail.cli.diffs": "Diff presentation settings",
+  "settings.configuration.detail.cli.diffs.source":
+    "Initial diff source; defaults to 'branch' (branch and uncommitted changes). 'turn' shows the session's last turn and falls back to 'branch' outside a session",
+  "settings.configuration.detail.cli.diffs.wrap": "Line wrapping behavior in diff output",
+  "settings.configuration.detail.cli.diffs.tree": "Show the diff file tree",
+  "settings.configuration.detail.cli.diffs.single": "Show only the selected file patch",
+  "settings.configuration.detail.cli.diffs.fullscreen":
+    "Open the diff side panel full screen; remembers the last full screen toggle",
+  "settings.configuration.detail.cli.diffs.view": "Diff layout; 'auto' selects a layout from the available width",
+  "settings.configuration.detail.cli.terminal": "Terminal integration settings",
+  "settings.configuration.detail.cli.terminal.title": "Update the terminal window title",
+  "settings.configuration.detail.cli.terminal.copy": "Copy text manually or immediately after selecting it",
+  "settings.configuration.detail.cli.prompt": "Prompt input behavior",
+  "settings.configuration.detail.cli.prompt.editor": "Include the active editor file or selection as prompt context",
+  "settings.configuration.detail.cli.prompt.paste": "Display large pastes as compact placeholders or full text",
+  "settings.configuration.detail.cli.prompt.image_preview": "Show image attachment previews above the prompt input",
+  "settings.configuration.detail.cli.prompt.hints":
+    "Show the agent and command palette shortcut hints under the prompt input",
+  "settings.configuration.detail.cli.session": "Session transcript presentation settings",
+  "settings.configuration.detail.cli.session.sidebar": "Session sidebar visibility; 'auto' shows it when space permits",
+  "settings.configuration.detail.cli.session.scrollbar": "Show the session transcript scrollbar",
+  "settings.configuration.detail.cli.session.submit_scroll":
+    "Jump to the latest message when sending a prompt, or keep the current transcript position",
+  "settings.configuration.detail.cli.session.thinking": "Show or hide model reasoning by default",
+  "settings.configuration.detail.cli.session.grouping":
+    "Group related transcript items automatically or render each item separately",
+  "settings.configuration.detail.cli.session.verbosity":
+    "Transcript detail level: low summarizes each run of tools and thoughts, high opens exploration and instruction groups",
+  "settings.configuration.detail.cli.session.image_preview":
+    "Show user attachment and tool-result images in the session transcript",
+  "settings.configuration.detail.cli.session.tps": "Show output tokens per second while the model streams",
+  "settings.configuration.detail.cli.session.markdown":
+    "Show Markdown syntax markers or conceal them in rendered transcript content",
+  "settings.configuration.detail.cli.session.new_location":
+    "Start new sessions in the TUI launch directory or inherit the active session location",
+  "settings.configuration.detail.cli.session.permissions":
+    "Prompt for permission requests or accept them automatically",
+  "settings.configuration.detail.cli.tabs": "Tab strip settings",
+  "settings.configuration.detail.cli.tabs.mode":
+    "Use session tabs always, never, or when the terminal environment supports them",
+  "settings.configuration.detail.cli.tabs.enabled": "Legacy tab toggle; use mode instead",
+  "settings.configuration.detail.cli.tabs.scope":
+    "Share tabs globally or keep a separate set for each working directory",
+  "settings.configuration.detail.cli.tabs.layout": "Show tabs in a horizontal strip or vertical sidebar",
+  "settings.configuration.detail.cli.tabs.indicators": "Show status icons or always show tab numbers",
+  "settings.configuration.detail.cli.mini": "Mini transcript presentation settings",
+  "settings.configuration.detail.cli.mini.thinking": "Show or hide model reasoning",
+  "settings.configuration.detail.cli.mini.tools": "Show or hide tool calls and the assistant text that precedes them",
+  "settings.configuration.detail.cli.mini.shell_output": "Show or hide raw shell tool output",
+  "settings.configuration.detail.cli.mini.turn_summary":
+    "Show or hide the agent, model, and duration summary in scrollback",
+  "settings.configuration.detail.cli.mini.footer":
+    "Show or hide persistent activity, model, usage, and context details in the footer",
+  "settings.configuration.detail.cli.mini.splash": "Show or hide the entry and exit splash banners",
+  "settings.configuration.detail.cli.mini.work_spinner":
+    "Work spinner animation in the Mini footer (default: block-soft-slide)",
+  "settings.configuration.detail.cli.mini.mono": "Use monochrome ASCII output",
+  "settings.configuration.detail.cli.mini.replay": "Restore session history on resume and terminal resize",
+  "settings.configuration.detail.cli.mini.replay_limit": "Maximum number of newest messages restored during replay",
+  "settings.configuration.detail.cli.debug": "Debugging settings",
+  "settings.configuration.detail.cli.debug.devtools": "Show the DevTools debug bar",
+  "settings.configuration.detail.cli.debug.timing": "Show time-to-first-draw diagnostics",
+  "settings.configuration.detail.cli.debug.turn_tokens":
+    "Show per-turn token usage diagnostics, optionally with tool call inputs",
+  "settings.configuration.detail.cli.experimental": "Experimental features that may change or be removed at any time",
+  "settings.configuration.detail.cli.animations": "Enable interface animations",
+  "settings.configuration.detail.cli.highlights": "Show the release highlights once after OpenCode updates",
+  "settings.configuration.detail.cli.mouse": "Enable terminal mouse capture",
+  "settings.configuration.detail.cli.cursor": "Terminal cursor settings",
+  "settings.configuration.detail.cli.cursor.style": "Cursor shape. Use 'default' to preserve the terminal setting",
+  "settings.configuration.detail.cli.cursor.blinking":
+    "Whether the cursor blinks. Has no effect when style is 'default'",
+  "settings.configuration.detail.$schema": "JSON schema reference for configuration validation",
+  "settings.configuration.detail.shell": "Default shell to use for terminal and shell tool execution",
+  "settings.configuration.detail.model": "Default model to use when no session or agent model is selected",
+  "settings.configuration.detail.default_agent": "Default primary agent to use when no session agent is selected",
+  "settings.configuration.detail.update":
+    "Disable updates, notify when one is available, or install updates automatically",
+  "settings.configuration.detail.share":
+    "Control whether sessions may be shared manually, automatically, or not at all",
+  "settings.configuration.detail.enterprise": "Enterprise sharing service configuration",
+  "settings.configuration.detail.username": "Username displayed in conversations and used for telemetry identity",
+  "settings.configuration.detail.timezone":
+    "IANA time zone for schedules, e.g. America/Los_Angeles. Defaults to the server's local zone",
+  "settings.configuration.detail.automations":
+    "Run prompts, shell commands or Code Mode actions on a timer, on a cron schedule, or on push events from connected MCP servers. Defaults to true; set false to disable.",
+  "settings.configuration.detail.permissions": "Ordered tool permission rules applied to agent tool use",
+  "settings.configuration.detail.policies": "Ordered policies controlling access to providers, tools, and integrations",
+  "settings.configuration.detail.agents": "Named built-in agent overrides and custom agent definitions",
+  "settings.configuration.detail.snapshots": "Enable snapshots used for undo and revert behavior",
+  "settings.configuration.detail.watcher": "Filesystem watcher configuration",
+  "settings.configuration.detail.formatter": "Enable built-in formatters or configure formatter overrides",
+  "settings.configuration.detail.lsp": "Enable built-in language servers or configure server overrides",
+  "settings.configuration.detail.media": "Media processing configuration",
+  "settings.configuration.detail.tool_output": "Tool output truncation thresholds",
+  "settings.configuration.detail.mcp": "MCP server configuration",
+  "settings.configuration.detail.mcp.timeout.startup":
+    "Maximum time in milliseconds to establish and initialize the MCP server.",
+  "settings.configuration.detail.mcp.timeout.catalog":
+    "Maximum time in milliseconds to wait for MCP discovery requests such as tools/list and prompts/list.",
+  "settings.configuration.detail.mcp.timeout.execution":
+    "Maximum time in milliseconds to wait for MCP tool and prompt execution.",
+  "settings.configuration.detail.mcp.servers.*.cwd":
+    "Working directory for the MCP server process. Relative paths resolve from the workspace directory.",
+  "settings.configuration.detail.mcp.servers.*.codemode":
+    "Expose this server's tools through Code Mode. Defaults to true.",
+  "settings.configuration.detail.mcp.servers.*.protocol":
+    'MCP protocol negotiation. "auto" (default) probes for the 2026-07-28 revision and falls back to legacy when the server does not support it. "legacy" opens with the initialize handshake and speaks protocol revisions up to 2025-11-25. "2026-07-28" requires that revision and fails otherwise.',
+  "settings.configuration.detail.mcp.servers.*.pool":
+    'Share one connection to this server across every directory that configures it identically, instead of one per directory. Only connections that negotiate the 2026-07-28 revision are shared; an unset "protocol" becomes "auto", and "legacy" never shares. Defaults to false.',
+  "settings.configuration.detail.mcp.servers.*.oauth.auth_server_metadata_url":
+    "URL of the OAuth or OpenID Connect authorization server metadata document. Set when the MCP server does not publish protected resource metadata that names its authorization server.",
+  "settings.configuration.detail.compaction": "Conversation compaction behavior",
+  "settings.configuration.detail.compaction.background":
+    "Write the summary in the background as the session nears automatic compaction, so it does not wait for one (default: true). A summary that is never used still costs tokens.",
+  "settings.configuration.detail.compaction.buffer":
+    'Room kept free below the model\'s context window before automatic compaction, as a share of the window from "1%" to "99%", such as "20%" to compact at 80% full. A token count is also accepted.',
+  "settings.configuration.detail.skills": "Additional paths or URLs to discover skills from",
+  "settings.configuration.detail.commands": "Named slash command definitions",
+  "settings.configuration.detail.commands.*.subtask": "Deprecated alias for subagent.",
+  "settings.configuration.detail.instructions": "Additional paths or URLs supplying ambient instructions",
+  "settings.configuration.detail.references":
+    "Named local directories or Git repositories available as external context",
+  "settings.configuration.detail.websearch": "Web search provider selection",
+  "settings.configuration.detail.websearch.provider":
+    "Reuse a randomly selected provider until it is rate limited, then switch to another available provider.",
+  "settings.configuration.detail.plugins": "Ordered plugin enablement directives and external package declarations",
+  "settings.configuration.detail.worktree": "Directory defaults for local worktree creation",
+  "settings.configuration.detail.worktree.directory":
+    "Parent directory for new worktrees, relative to the project's primary checkout when not absolute",
+  "settings.configuration.detail.warming":
+    "Keep recently active sessions warm with transient model requests (default: false)",
+  "settings.configuration.detail.warming.prompt": "Prompt sent for keep-alive requests",
+  "settings.configuration.detail.warming.interval":
+    'Idle time between keep-alive requests (default: "auto"). "auto" uses 90% of the model\'s cache.ttl, or 4 minutes when it has none.',
+  "settings.configuration.detail.warming.duration":
+    'Time after the last active request to keep a session warm (default: "30 minutes")',
+  "settings.configuration.detail.providers.*.settings.cache.warming.interval":
+    'Duration such as "4 minutes", or "auto" (default) for 90% of the model\'s cache.ttl',
+  "settings.configuration.detail.providers.*.settings.cache.warming.duration": 'Duration such as "30 minutes"',
+  "settings.configuration.detail.providers.*.settings.tls.cert":
+    "PEM client certificate, usually `{file:/path/to/client.pem}`",
+  "settings.configuration.detail.providers.*.settings.tls.key": "PEM private key, usually `{file:/path/to/client.key}`",
+  "settings.configuration.detail.providers.*.settings.tls.passphrase": "Passphrase for an encrypted private key",
+  "settings.configuration.detail.providers.*.models.*.releaseDate": "Release date as YYYY-MM-DD or YYYY-MM",
+  "settings.configuration.detail.experimental.portable_shell_scanner":
+    "Deprecated: the built-in shell permission scanner is now always enabled.",
+  "settings.configuration.detail.experimental.codemode_vm":
+    "Deprecated: ignored because Code Mode always runs on the VM.",
+  "settings.configuration.detail.experimental.all_flags":
+    "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
+  "settings.configuration.detail.experimental.native_paths":
+    "Open files and folders on an explicitly selected local server or paired worker from the web UI. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.web_settings":
+    "Inspect configuration sources and edit supported fields from web settings. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.todo":
+    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  "settings.configuration.detail.experimental.media_blob":
+    "Store new session media once in a deduplicated blob table instead of inline in every message row. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.artifacts":
+    "Enable experimental artifacts backed by pluggable providers. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.console_watches":
+    "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.full_codemode":
+    "Enable the full Code Mode work in progress. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.codemode_repl":
+    "Keep Code Mode top-level declarations alive across execute calls within a session, persisted to SQLite with lazy unloading of cold bindings. Requires full_codemode. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.codemode_agents":
+    "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.machines":
+    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.home_memory":
+    "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.project_overlay":
+    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.opencode_api":
+    'Let Code Mode scripts call the OpenCode HTTP API with fetch("opencode:///api/..."), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.',
+  "settings.configuration.detail.experimental.mcp_skills":
+    "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.compaction_jobs":
+    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.sqlite_fts":
+    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.google_ai_plan":
+    "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
+  "settings.configuration.detail.experimental.browser_stream_tunnel":
+    "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.rich_media":
+    "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts. Defaults to on in local and dev builds and off in releases.",
+  "settings.configuration.detail.experimental.video_generate":
+    "Settings for the generate_video tool, which is offered while a connected provider has a video model.",
+  "settings.configuration.detail.experimental.video_generate.model":
+    "Default model for the generate_video tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+  "settings.configuration.detail.experimental.part_rows":
+    "Write each assistant part as its own session_part row instead of rewriting the whole message on every event. Defaults to true; set false to fall back to whole-message writes.",
+  "settings.configuration.detail.experimental.image_generate":
+    "Settings for the generate_image tool, which is offered while a connected provider has an image model.",
+  "settings.configuration.detail.experimental.image_generate.model":
+    "Default model for the generate_image tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+  "settings.configuration.detail.experimental.subagent_depth": "Maximum subagent nesting depth. Defaults to 1.",
+  "settings.configuration.detail.experimental.location_idle_timeout":
+    'How long a location can go without session activity before its services are unloaded. Running sessions and background jobs keep a location loaded. Set to false to never unload (default: "60 minutes")',
+  "settings.configuration.detail.experimental.machine_relays":
+    "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
+  "settings.configuration.detail.experimental.policies":
+    "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
+  "settings.experimental.detail.native_paths":
+    "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
+  "settings.experimental.detail.web_settings":
+    "Inspect configuration sources and edit supported fields from web settings.",
+  "settings.experimental.detail.todo":
+    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  "settings.experimental.detail.media_blob":
+    "Store new session media once in a deduplicated blob table instead of inline in every message row.",
+  "settings.experimental.detail.artifacts": "Enable experimental artifacts backed by pluggable providers.",
+  "settings.experimental.detail.console_watches":
+    "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change.",
+  "settings.experimental.detail.full_codemode": "Enable the full Code Mode work in progress.",
+  "settings.experimental.detail.codemode_repl":
+    "Keep Code Mode top-level declarations alive across execute calls within a session, persisted to SQLite with lazy unloading of cold bindings. Requires full_codemode.",
+  "settings.experimental.detail.codemode_agents":
+    "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results.",
+  "settings.experimental.detail.machines":
+    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes.",
+  "settings.experimental.detail.home_memory":
+    "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects.",
+  "settings.experimental.detail.project_overlay":
+    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own.",
+  "settings.experimental.detail.opencode_api":
+    'Let Code Mode scripts call the OpenCode HTTP API with fetch("opencode:///api/..."), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.',
+  "settings.experimental.detail.mcp_skills":
+    "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>.",
+  "settings.experimental.detail.compaction_jobs":
+    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting.",
+  "settings.experimental.detail.sqlite_fts":
+    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
+  "settings.experimental.detail.google_ai_plan":
+    "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
+  "settings.experimental.detail.browser_stream_tunnel":
+    "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
+  "settings.experimental.detail.rich_media":
+    "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts.",
+}
+
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  ...configurationDescriptions,
+  "settings.configuration.key.experimental.native_paths": "native_paths",
+  "settings.configuration.key.experimental.todo": "todo",
+  "settings.configuration.key.experimental.media_blob": "media_blob",
+  "settings.configuration.key.experimental.artifacts": "artifacts",
+  "settings.configuration.key.experimental.console_watches": "console_watches",
+  "settings.configuration.key.experimental.full_codemode": "full_codemode",
+  "settings.configuration.key.experimental.codemode_repl": "codemode_repl",
+  "settings.configuration.key.experimental.codemode_agents": "codemode_agents",
+  "settings.configuration.key.experimental.machines": "machines",
+  "settings.configuration.key.experimental.home_memory": "home_memory",
+  "settings.configuration.key.experimental.project_overlay": "project_overlay",
+  "settings.configuration.key.experimental.opencode_api": "opencode_api",
+  "settings.configuration.key.experimental.mcp_skills": "mcp_skills",
+  "settings.configuration.key.experimental.compaction_jobs": "compaction_jobs",
+  "settings.configuration.key.experimental.sqlite_fts": "sqlite_fts",
+  "settings.configuration.key.experimental.google_ai_plan": "google_ai_plan",
+  "settings.configuration.key.experimental.browser_stream_tunnel": "browser_stream_tunnel",
+  "settings.configuration.key.experimental.rich_media": "rich_media",
+
   "settings.configuration.title": "Configuration",
   "settings.configuration.description":
     "Find server and project configuration keys, see where they come from, and preview changes before saving.",
@@ -83,6 +365,34 @@ export const dict = {
   "settings.configuration.conflict": "The source changed. Read it again before applying your change.",
   "settings.configuration.requestFailed": "The preview could not be completed. Try again.",
   "settings.configuration.unknownSave": "The save could not be confirmed. Read the file again before retrying.",
+  "settings.configuration.key.cli.$schema": "CLI schema reference",
+  "settings.configuration.key.cli.theme": "Terminal theme",
+  "settings.configuration.key.cli.keybinds": "Terminal keyboard shortcuts",
+  "settings.configuration.key.cli.plugins": "Terminal plugins",
+  "settings.configuration.key.cli.leader": "Leader key",
+  "settings.configuration.key.cli.scroll": "Terminal scrolling",
+  "settings.configuration.key.cli.attention": "Notifications and sounds",
+  "settings.configuration.key.cli.diffs": "Diff display",
+  "settings.configuration.key.cli.terminal": "Terminal integration",
+  "settings.configuration.key.cli.prompt": "Prompt input",
+  "settings.configuration.key.cli.session": "Session display",
+  "settings.configuration.key.cli.tabs": "Session tabs",
+  "settings.configuration.key.cli.mini": "Mini view",
+  "settings.configuration.key.cli.debug": "Terminal debugging",
+  "settings.configuration.key.cli.experimental": "Experimental terminal features",
+  "settings.configuration.key.cli.animations": "Terminal animations",
+  "settings.configuration.key.cli.highlights": "Release highlights",
+  "settings.configuration.key.cli.mouse": "Terminal mouse input",
+  "settings.configuration.key.cli.cursor": "Terminal cursor",
+  "settings.configuration.key.service.updateSchedule": "Service update schedule",
+  "settings.configuration.key.service.disabled": "Disable service",
+  "settings.configuration.key.service.remote": "Service remote access",
+  "settings.configuration.key.service.remoteAccepted": "Remote access consent",
+  "settings.configuration.key.service.hostname": "Service hostname",
+  "settings.configuration.key.service.port": "Service port",
+  "settings.configuration.key.service.password": "Service password",
+  "settings.configuration.key.service.cors": "Allowed origins (CORS)",
+  "settings.configuration.key.service.env": "Service environment variables",
   "settings.configuration.key.$schema": "Schema reference",
   "settings.configuration.key.shell": "Terminal shell",
   "settings.configuration.key.model": "Default model and variant",

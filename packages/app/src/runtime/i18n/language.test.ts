@@ -17,6 +17,12 @@ describe("rich translations", () => {
 })
 
 describe("dictionaries", () => {
+  test("provides Korean copy for settings and navigation without English fallback", async () => {
+    const [{ dict: english }, { dict: korean }] = await Promise.all([import("./en"), import("./ko")])
+    const keys = Object.keys(english).filter((key) => /^(settings|navigation|nativePaths)\./.test(key))
+    expect(keys.filter((key) => !Object.hasOwn(korean, key))).toEqual([])
+  })
+
   test("are flat string maps in every locale", async () => {
     const modules = await Promise.all(
       DESKTOP_NATIVE_LOCALES.flatMap((locale) => [

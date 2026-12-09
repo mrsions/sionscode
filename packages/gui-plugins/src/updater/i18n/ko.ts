@@ -37,4 +37,12 @@ export default {
   "web.reset.title": "서버에서 다시 불러오기",
   "web.reset.description": "저장된 앱 사본을 지우고 서버의 현재 버전을 불러옵니다",
   "web.reset.action": "서버에서 다시 불러오기",
+  "action.unavailable": "업데이트를 사용할 수 없음",
+  "autoCheck.title": "업데이트 자동 확인",
+  "autoCheck.description": "OpenCode를 시작할 때와 실행 중 10분마다 업데이트를 확인합니다.",
+  "installOnQuit.title": "종료할 때 업데이트 설치",
+  "installOnQuit.description": "OpenCode를 종료할 때 다운로드한 업데이트를 자동으로 설치합니다.",
+  "installOnQuit.pendingMac":
+    "이미 다운로드한 업데이트는 이번에 종료할 때 설치됩니다. 다음 업데이트부터는 자동으로 설치되지 않습니다.",
+  "check.unavailable": "이 버전은 패키지 관리자 등 OpenCode 외부에서 업데이트합니다.",
 }

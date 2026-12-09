@@ -612,6 +612,7 @@ export const Pairing = Ipc.define({
 import { Schema } from "effect"
 import { Plugin, Store } from "@opencode/plugin/gui"
 import en from "./i18n/en"
+import ko from "./i18n/ko"
 import pair from "./icons/pair.svg?raw"
 
 export default Plugin.define({
@@ -620,7 +621,7 @@ export default Plugin.define({
     address: Store.global(Schema.Struct({ url: Schema.NullOr(Schema.String) }), { url: null }),
   },
   icons: { pair },
-  i18n: { en },
+  i18n: { en, ko },
 })
 ```
 

@@ -27,7 +27,7 @@ import {
   type SettingsField,
   type SettingsInspection,
 } from "./machine"
-import { configurationLabel } from "./labels"
+import { configurationDescription, configurationLabel } from "./labels"
 import { configurationCatalog } from "./catalog"
 import { RulePreview } from "./rule-preview"
 import { ReferenceAlias, ReferenceInputs } from "./reference"
@@ -228,10 +228,15 @@ function ConfigurationSource(props: {
         !query ||
         (field.control === "reference" && form()?.field === field) ||
         title(field).toLowerCase().includes(query) ||
-        field.description?.toLowerCase().includes(query) ||
-        [field.key, ...field.paths, ...(field.aliases ?? []), ...Object.values(field.pathDescriptions ?? {})].some(
-          (term) => term.toLowerCase().includes(query),
-        ),
+        configurationDescription(language.t, field.description).toLowerCase().includes(query) ||
+        [
+          field.key,
+          ...field.paths,
+          ...(field.aliases ?? []),
+          ...Object.values(field.pathDescriptions ?? {}).map((description) =>
+            configurationDescription(language.t, description),
+          ),
+        ].some((term) => term.toLowerCase().includes(query)),
     )
   })
 
@@ -361,7 +366,9 @@ function ConfigurationSource(props: {
                     </button>
                     <Show when={opened()}>
                       <div class="configuration-detail">
-                        <Show when={field.description}>{(description) => <p>{description()}</p>}</Show>
+                        <Show when={field.description}>
+                          {(description) => <p>{configurationDescription(language.t, description())}</p>}
+                        </Show>
                         <Show when={field.key === "references" && view().data?.inspection.referenceNames}>
                           <p>{language.t("settings.configuration.localReferences")}</p>
                           <ReferenceAlias
@@ -597,7 +604,7 @@ function ConfigurationSource(props: {
                                       <code dir="ltr">{path}</code>
                                     </dt>
                                     <Show when={field.pathDescriptions?.[path]}>
-                                      {(description) => <dd>{description()}</dd>}
+                                      {(description) => <dd>{configurationDescription(language.t, description())}</dd>}
                                     </Show>
                                     <For
                                       each={view().data?.inspection.sources.filter((source) =>
