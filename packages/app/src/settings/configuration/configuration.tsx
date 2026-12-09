@@ -15,9 +15,10 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useServer } from "@/runtime/server/current"
 import { LocationProvider } from "@/workspaces/location"
 import { SettingsServerDataScope } from "../server-scope"
-import { createTitleModelSelection } from "../models/title-model"
+import { createAgentModelSelection } from "../roles/agent-models"
 import { SettingsSearchField } from "../search-field"
 import { SettingsSearchEmpty } from "../search-empty"
+import { useSettings } from "../model"
 import { useSettingsSurface } from "../surface"
 import {
   configurationView,
@@ -105,6 +106,7 @@ function ConfigurationSource(props: {
   const sdk = useServerSDK()
   const client = useQueryClient()
   const server = useServer()
+  const settings = useSettings()
   const surface = useSettingsSurface()
   const dialog = useDialog()
   const models = useModels()
@@ -128,7 +130,7 @@ function ConfigurationSource(props: {
     return field
   }
 
-  const selection = createTitleModelSelection(models, {
+  const selection = createAgentModelSelection(models, {
     current: () => view().text,
     select: (value) => dispatch({ type: "input", value }),
   })
@@ -415,7 +417,7 @@ function ConfigurationSource(props: {
                                 surface.search.reveal({
                                   type: "root",
                                   server: server.key,
-                                  tab: field.key === "shell" ? "servers" : "models",
+                                  tab: field.key === "shell" ? "servers" : settings.general.modelRoles() ? "roles" : "models",
                                   target: field.key === "shell" ? "settings-shell" : "settings-title-model",
                                 })
                               }

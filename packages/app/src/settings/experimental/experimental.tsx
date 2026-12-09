@@ -4,6 +4,7 @@ import { ServerLabs } from "./server-labs"
 import { Switch } from "@opencode/ui/switch"
 import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { useServers } from "@/runtime/server/registry"
@@ -16,6 +17,7 @@ import { NavigationGroupsSchema } from "@/shell/navigation/groups"
 import { migratePins, migrateTabGroups } from "@/shell/navigation/migrate"
 import { seedNavigation } from "@/shell/navigation/seed"
 import { firstEnable } from "./first-enable"
+import { createMcpAppsController } from "./mcp-apps"
 import { EMPTY_PINS, PinsStateSchema } from "@/shell/tabs/pins"
 import { useTabs } from "@/shell/tabs/tabs"
 import { DEFAULT_TAB_GROUPS_STATE, TabGroupsStateSchema } from "@/shell/titlebar/tab-groups"
@@ -74,6 +76,8 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
   const nativePaths = useServers().nativePaths
+  const platform = usePlatform()
+  const mcpApps = createMcpAppsController()
 
   const customizedSubagents = createCustomizedSubagents()
 
@@ -172,6 +176,20 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
               </SettingsRow>
             </Show>
             <SettingsRow
+              title={language.t("settings.experimental.row.modelPresets.title")}
+              description={language.t("settings.experimental.row.modelPresets.description")}
+            >
+              <div data-action="settings-model-presets">
+                <Switch
+                  checked={settings.general.modelPresets() !== "off"}
+                  onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
+                  hideLabel
+                >
+                  {language.t("settings.experimental.row.modelPresets.title")}
+                </Switch>
+              </div>
+            </SettingsRow>
+            <SettingsRow
               title={language.t("settings.experimental.row.newTimeline.title")}
               description={language.t("settings.experimental.row.newTimeline.description")}
               nested="parent"
@@ -204,6 +222,20 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
               </div>
             </SettingsRow>
             <SettingsRow
+              title={language.t("settings.experimental.row.transcriptMedia.title")}
+              description={language.t("settings.experimental.row.transcriptMedia.description")}
+            >
+              <div data-action="settings-transcript-media">
+                <Switch
+                  checked={settings.general.transcriptMedia()}
+                  onChange={(checked) => settings.general.setTranscriptMedia(checked)}
+                  hideLabel
+                >
+                  {language.t("settings.experimental.row.transcriptMedia.title")}
+                </Switch>
+              </div>
+            </SettingsRow>
+            <SettingsRow
               title={language.t("settings.experimental.row.questionComposer.title")}
               description={language.t("settings.experimental.row.questionComposer.description")}
             >
@@ -214,6 +246,32 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                   hideLabel
                 >
                   {language.t("settings.experimental.row.questionComposer.title")}
+                </Switch>
+              </div>
+            </SettingsRow>
+            <Show when={platform.platform === "desktop" && mcpApps.available()}>
+              <SettingsRow
+                title={language.t("settings.experimental.row.mcpApps.title")}
+                description={language.t("settings.experimental.row.mcpApps.description")}
+              >
+                <div data-action="settings-mcp-apps">
+                  <Switch checked={mcpApps.enabled()} onChange={mcpApps.set} hideLabel>
+                    {language.t("settings.experimental.row.mcpApps.title")}
+                  </Switch>
+                </div>
+              </SettingsRow>
+            </Show>
+            <SettingsRow
+              title={language.t("settings.experimental.row.modelRoles.title")}
+              description={language.t("settings.experimental.row.modelRoles.description")}
+            >
+              <div data-action="settings-model-roles">
+                <Switch
+                  checked={settings.general.modelRoles()}
+                  onChange={(checked) => settings.general.setModelRoles(checked)}
+                  hideLabel
+                >
+                  {language.t("settings.experimental.row.modelRoles.title")}
                 </Switch>
               </div>
             </SettingsRow>
