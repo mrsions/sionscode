@@ -5,6 +5,7 @@ type Translate = ReturnType<typeof useLanguage>["t"]
 
 export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.native_paths", "settings.configuration.key.experimental.native_paths"],
+  ["experimental.model_fallback", "settings.fallback.title"],
   ["experimental.web_settings", "settings.configuration.title"],
   ["experimental.todo", "settings.configuration.key.experimental.todo"],
   ["experimental.media_blob", "settings.configuration.key.experimental.media_blob"],

@@ -181,6 +181,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   return {
     ready: models.ready,
     list,
+    activeIDs: () => list().flatMap((model) => visible({ providerID: model.provider.id, modelID: model.id }) ? [`${model.provider.id}/${model.id}`] : []),
     find,
     visible,
     setVisibility,

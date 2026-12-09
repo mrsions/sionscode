@@ -475,6 +475,24 @@ export type WebSearchID = string
 
 export type WebSearchResult = { url: string; title?: string; content?: string; time: { published?: number } }
 
+export type ModelFallbackPreset = "performance" | "price" | "value" | "custom"
+
+export type ModelFallbackGroup = { name: string; members: Array<string> }
+
+export type ModelFallbackBenchmark = { score?: number; price?: number }
+
+export type ModelFallbackWindow = {
+  name: "5h" | "week" | "month"
+  remaining: number
+  percentRemaining?: number
+  unit: "percent" | "USD" | "requests" | "credits"
+  limited: boolean
+  resetsAt?: number
+  category?: "chat" | "premium"
+  providerID?: string
+  shared?: string
+}
+
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
 export type SettingsLabs = {
@@ -1262,6 +1280,20 @@ export type VcsInfo = { provider?: string; branch: VcsBranch }
 
 export type WebSearchProvider = { id: WebSearchID; name: string }
 
+export type ModelFallbackOrder = { preset: ModelFallbackPreset; models: Array<string> }
+
+export type ModelFallbackLayout = {
+  groups: { [x: string]: ModelFallbackGroup }
+  labels: { [x: string]: string }
+  excluded: Array<string>
+}
+
+export type ModelFallbackAllowance = {
+  status: "available" | "unsupported" | "failed"
+  windows: Array<ModelFallbackWindow>
+  updatedAt?: number
+}
+
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
 
 export type ConfigModelCapabilities = {
@@ -1341,6 +1373,8 @@ export type SessionContextUsageWindow = {
   lastReasoning: number
   model?: ModelRef
 }
+
+export type ModelFallbackRoute = { model: ModelRef; account?: string }
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -1675,6 +1709,25 @@ export type SessionInstructionsUpdated = {
   data: { sessionID: SessionID; delta: { [x: string]: InstructionHash | "removed" }; text?: string }
 }
 
+export type SessionFallbackAdvanced = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.fallback.advanced"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: {
+    sessionID: SessionID
+    turnID: SessionMessageID
+    index: number
+    reason: string
+    excludedAccount?: string
+    excludedModel?: string
+    minInput?: number
+    description: string
+  }
+}
+
 export type SessionSynthetic = {
   id: EventID
   created: number
@@ -1731,6 +1784,7 @@ export type SessionStepStarted = {
     assistantMessageID: SessionMessageID
     agent: AgentID
     model: ModelRef
+    requestedModel?: ModelRef
     snapshot?: SnapshotID
     started: number
   }
@@ -2678,6 +2732,16 @@ export type PushDevice = {
   time: { created: number; updated: number }
 }
 
+export type ModelFallbackSettings = {
+  order: ModelFallbackOrder
+  layout?: ModelFallbackLayout
+  accounts: { [x: string]: Array<string> }
+  benchmarks: { [x: string]: ModelFallbackBenchmark }
+  keySource: "settings" | "environment" | "none"
+  updatedAt?: number
+  error?: string
+}
+
 export type SessionInboxMove = {
   id: SessionMessageID
   sessionID: SessionID
@@ -2713,6 +2777,16 @@ export type SessionStatsInfo = {
   streak: number
   activity: Array<SessionStatsActivity>
   models: Array<SessionStatsModelUsage>
+}
+
+export type SessionFallbackPlanned = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.fallback.planned"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID; turnID: SessionMessageID; requestedModel?: ModelRef; routes: Array<ModelFallbackRoute> }
 }
 
 export type ProviderRequest = {
@@ -3000,6 +3074,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          model_fallback?: boolean
           native_paths?: boolean
           web_settings?: boolean
           todo?: boolean
@@ -3210,6 +3285,7 @@ export type SessionMessageAssistant = {
   type: "assistant"
   agent: AgentID
   model: ModelRef
+  requestedModel?: ModelRef
   content: Array<SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool>
   snapshot?: { start?: SnapshotID; end?: SnapshotID; files?: Array<RelativePath> }
   finish?: "stop" | "length" | "tool-calls" | "content-filter" | "error" | "unknown"
@@ -3351,6 +3427,8 @@ export type SessionEventDurable =
   | SessionExecutionFailed
   | SessionExecutionInterrupted
   | SessionInstructionsUpdated
+  | SessionFallbackPlanned
+  | SessionFallbackAdvanced
   | SessionSynthetic
   | SessionSkillActivated
   | SessionShellStarted
@@ -3411,6 +3489,8 @@ export type V2Event =
   | SessionExecutionFailed
   | SessionExecutionInterrupted
   | SessionInstructionsUpdated
+  | SessionFallbackPlanned
+  | SessionFallbackAdvanced
   | SessionSynthetic
   | SessionSkillActivated
   | SessionShellStarted
@@ -5007,6 +5087,8 @@ export type EventSubscribeInput = {
         | "session.execution.failed"
         | "session.execution.interrupted"
         | "session.instructions.updated"
+        | "session.fallback.planned"
+        | "session.fallback.advanced"
         | "session.synthetic"
         | "session.skill.activated"
         | "session.shell.started"
@@ -5614,6 +5696,49 @@ export type WebsearchQueryOutput = {
   location: LocationPublicRef
   data: { providerID: WebSearchID; results: Array<WebSearchResult> }
 }
+
+export type ExperimentalFallbackSettingsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalFallbackSettingsOutput = { location: LocationPublicRef; data: ModelFallbackSettings }
+
+export type ExperimentalFallbackConfigureInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly order?:
+    | { readonly preset: "performance" | "price" | "value" | "custom"; readonly models: ReadonlyArray<string> }
+    | undefined
+  readonly edit?:
+    | (
+        | {
+            readonly type: "group"
+            readonly id: string
+            readonly name: string
+            readonly members: ReadonlyArray<string>
+          }
+        | { readonly type: "rename"; readonly id: string | string; readonly name: string }
+        | { readonly type: "remove" | "restore"; readonly id: string | string }
+        | { readonly type: "ungroup"; readonly id: string }
+      )
+    | undefined
+  readonly accounts?: { readonly integrationID: string; readonly ids: ReadonlyArray<string> } | undefined
+  readonly apiKey?: string | undefined
+}
+
+export type ExperimentalFallbackConfigureOutput = { location: LocationPublicRef; data: ModelFallbackSettings }
+
+export type ExperimentalFallbackRefreshInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalFallbackRefreshOutput = { location: LocationPublicRef; data: ModelFallbackSettings }
+
+export type ExperimentalFallbackUsageInput = {
+  readonly credentialID: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalFallbackUsageOutput = { location: LocationPublicRef; data: ModelFallbackAllowance }
 
 export type ExperimentalUsageLimitsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

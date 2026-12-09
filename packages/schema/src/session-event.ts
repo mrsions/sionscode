@@ -5,6 +5,7 @@ import { optional } from "./schema.js"
 import { Event } from "./event.js"
 import { FinishReason } from "./llm.js"
 import { Content } from "./tool.js"
+import { ModelFallback } from "./model-fallback.js"
 import { Model } from "./model.js"
 import { NonNegativeInt, PositiveInt, RelativePath } from "./schema.js"
 import { SessionID } from "./session-id.js"
@@ -281,6 +282,18 @@ export const InstructionsUpdated = Event.durable({
 })
 export type InstructionsUpdated = typeof InstructionsUpdated.Type
 
+/** The fixed, finite itinerary for one user message. A handoff resumes it from its last change. */
+export const FallbackPlanned = Event.durable({
+  type: "session.fallback.planned", ...options,
+  schema: { ...Base, turnID: SessionMessage.ID, requestedModel: Model.Ref.pipe(optional), routes: Schema.Array(ModelFallback.Route) },
+})
+export const FallbackAdvanced = Event.durable({
+  type: "session.fallback.advanced", ...options,
+  schema: { ...Base, turnID: SessionMessage.ID, index: NonNegativeInt, reason: Schema.String,
+    excludedAccount: optional(Schema.String), excludedModel: optional(Schema.String), minInput: optional(NonNegativeInt),
+    description: Schema.String },
+})
+
 export const Synthetic = Event.durable({
   type: "session.synthetic",
   ...options,
@@ -339,6 +352,7 @@ export namespace Step {
       assistantMessageID: SessionMessage.ID,
       agent: Agent.ID,
       model: Model.Ref,
+      requestedModel: Model.Ref.pipe(optional),
       snapshot: Snapshot.ID.pipe(optional),
       /** Request dispatch time, before waiting for provider output. */
       started: NonNegativeInt,
@@ -699,6 +713,8 @@ export const Definitions = Event.inventory(
   Execution.Failed,
   Execution.Interrupted,
   InstructionsUpdated,
+  FallbackPlanned,
+  FallbackAdvanced,
   Synthetic,
   Skill.Activated,
   Shell.Started,

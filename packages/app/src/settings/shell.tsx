@@ -18,6 +18,7 @@ import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
+import { SettingsFallback } from "./fallback/settings"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
@@ -55,6 +56,7 @@ const serverTabs = [
   configurationTab,
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
+  { value: "fallback", icon: pageIcons.fallback, label: pageLabels.fallback },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
@@ -65,6 +67,7 @@ const serverPages = {
   configuration: { title: pageLabels.configuration, description: "settings.configuration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
+  fallback: { title: pageLabels.fallback, description: "settings.fallback.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
   workspaces: { title: "settings.tab.workspaces", description: "settings.workspaces.description" },
@@ -202,12 +205,15 @@ function RootSettings() {
   const configuration = createMemo(() => !!fields()?.length)
   const prefetchWorkspaces = useWorkspacesPrefetch(reachable)
   const activeDirectory = useSettingsDirectory(reachable)
+  const fallback = useServerLab(context, () => undefined, "model_fallback")
   createEffect(() => {
     const view = surface.view()
 
     if (view.type !== "root") return
 
     if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
+
+    if (view.tab === "fallback" && fallback() === false) surface.select("models")
   })
 
   const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server))
@@ -221,11 +227,11 @@ function RootSettings() {
       .map((item) => ({ value: item.value.id, icon: item.value.icon ?? pageIcons.extensions, label: item.value.title }))
 
   const serverItems = createMemo(() => [
-    ...serverTabs.map((item) => ({
+    ...serverTabs.flatMap((item) => item.value === "fallback" && !fallback() ? [] : [{
       ...item,
       label: language.t(item.label),
       onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-    })),
+    }]),
     {
       value: "servers",
       icon: pageIcons.servers,
@@ -334,6 +340,7 @@ function RootSettings() {
             <SettingsPanel value="providers">
               <SettingsProviders
                 directory={undefined}
+                fallback={fallback()}
                 headerAction={<SettingsServerSwitcher />}
                 onSelectProvider={(providerID) => {
                   setState("modelProvider", providerID)
@@ -349,6 +356,11 @@ function RootSettings() {
                 headerAction={<SettingsServerSwitcher />}
                 onConsumeTarget={() => setState("modelProvider", undefined)}
               />
+            </SettingsPanel>
+            <SettingsPanel value="fallback">
+              <Show when={fallback() && surface.view().tab === "fallback"}>
+                <SettingsFallback headerAction={<SettingsServerSwitcher />} />
+              </Show>
             </SettingsPanel>
             <SettingsPanel value="extensions">
               <SettingsExtensions
@@ -410,9 +422,10 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
     () => props.project.id,
   )
 
-  const configuration = useConfigurationAvailable(
+  const configuration = useServerLab(
     useServerCtx(() => props.server),
     () => props.project.worktree,
+    "web_settings",
   )
 
   const items = createMemo(() =>
@@ -465,15 +478,20 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
   )
 }
 
-function useConfigurationAvailable(context: Accessor<ServerCtx | undefined>, directory: Accessor<string>) {
-  const ref = createMemo(() => ({ directory: directory() }))
+function useServerLab(context: Accessor<ServerCtx | undefined>, directory: Accessor<string | undefined>, flag: string) {
+  const ref = createMemo(() => {
+    const value = directory()
+
+    return value === undefined ? undefined : { directory: value }
+  })
+
   createEffect(
     on([context, ref], ([server, location]) => {
       void server?.data.location.flags.sync(location).catch(() => undefined)
     }),
   )
 
-  return () => context()?.data.location.flag("web_settings", ref()) === true
+  return () => context()?.data.location.flags.list(ref())?.[flag]
 }
 
 function useSettingsDirectory(server: Accessor<ServerConnection.Any | undefined>) {

@@ -536,6 +536,7 @@ export const layer = Layer.effect(
       const baseURL = ProviderShared.baseURL(base.model)
       const modelHook = yield* hooks.trigger("session", "model.request", {
         ...scope,
+        ...(model.account ? { account: model.account, accountMethod: model.accountMethod } : {}),
         baseURL,
         headers: { ...base.http?.headers },
       })

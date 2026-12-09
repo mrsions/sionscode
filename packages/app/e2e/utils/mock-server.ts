@@ -5,6 +5,8 @@ import { Settings } from "@opencode/schema/settings"
 import type { Machine } from "@opencode/schema/machine"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
+import { FallbackRanking } from "@opencode/util/fallback-ranking"
+import type { ModelFallback } from "@opencode/schema/model-fallback"
 import { Worktree } from "@opencode/schema/worktree"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
@@ -75,6 +77,11 @@ export interface MockServerConfig {
   onNativePathOpen?: (input: { path: string; reveal?: boolean; machine?: string }) => void
   machines?: readonly Machine.Info[]
   configEntries?: unknown[]
+  fallback?: {
+    enabled: boolean
+    settings: ModelFallback.Settings
+    usage: Record<string, ModelFallback.Allowance>
+  }
   configuration?: {
     fields: readonly Settings.Field[]
     projectFlag?: boolean
@@ -641,6 +648,14 @@ function mockHandlers(
   const noContent = Effect.succeed(HttpApiSchema.NoContent.make())
   const configEntries = config.configEntries ?? []
 
+  const labs = () => Settings.Labs.make({
+    revision: "mock",
+    switches: config.fallback ? [{
+      key: "model_fallback", description: "Try another connected account or model",
+      enabled: config.fallback.enabled, writable: true,
+    }] : [],
+  })
+
   // Without a persistent PTY config the mock is a server with a working daemon and no terminals, since the desktop
   // lists a session's terminals whenever its side panel renders.
   const persistentPtyEnabled = Effect.suspend(() =>
@@ -1000,7 +1015,10 @@ function mockHandlers(
         flagList: (ctx) =>
           Effect.sync(() => ({
             location: location(config, requestDirectory(config, ctx.request)),
-            data: config.configuration ? { web_settings: config.configuration.projectFlag ?? true } : {},
+            data: {
+              ...(config.configuration && { web_settings: config.configuration.projectFlag ?? true }),
+              ...(config.fallback && { model_fallback: config.fallback.enabled }),
+            },
           })),
         // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
         jobList: () => Effect.succeed({ data: [] }),
@@ -1228,7 +1246,34 @@ function mockHandlers(
         },
         fsUnwatch: () => Effect.void,
         machineList: () => Effect.succeed({ data: config.machines ?? [] }),
-        settingsLabs: () => Effect.succeed(Settings.Labs.make({ revision: "mock", switches: [] })),
+        settingsLabs: () => Effect.sync(labs),
+        settingsSetLab: ({ payload }) => Effect.sync(() => {
+          if (payload.key === "model_fallback" && config.fallback) {
+            config.fallback.enabled = payload.enabled
+            state.emit([{ id: `evt_fallback_${payload.enabled}`, created: Date.now(), type: "config.updated",
+              location: location(config), data: {} }])
+          }
+
+          return labs()
+        }),
+        fallbackSettings: () => Effect.sync(() => ({ location: location(config), data: config.fallback?.settings })),
+        fallbackConfigure: ({ payload }) => Effect.sync(() => {
+          const fallback = config.fallback
+
+          if (fallback) {
+            const { accounts, edit, order } = payload
+            const changed = edit && FallbackRanking.edit(fallback.settings.layout ?? FallbackRanking.emptyLayout, edit)
+
+            if (changed && "error" in changed) throw new Error(changed.error)
+            fallback.settings = {
+              ...fallback.settings, ...(order && { order }), ...(changed && { layout: changed.layout }),
+              ...(accounts && { accounts: { ...fallback.settings.accounts, [accounts.integrationID]: accounts.ids } }),
+            }
+          }
+
+          return { location: location(config), data: fallback?.settings }
+        }),
+        fallbackUsage: ({ params }) => Effect.sync(() => ({ location: location(config), data: config.fallback?.usage[params.credentialID] })),
         fsWrite: (ctx) => {
           const write = config.onFileWrite
 

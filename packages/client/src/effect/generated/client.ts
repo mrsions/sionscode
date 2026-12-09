@@ -379,6 +379,14 @@ import type {
   WebsearchProvidersOutput,
   WebsearchQueryInput,
   WebsearchQueryOutput,
+  ExperimentalFallbackSettingsInput,
+  ExperimentalFallbackSettingsOutput,
+  ExperimentalFallbackConfigureInput,
+  ExperimentalFallbackConfigureOutput,
+  ExperimentalFallbackRefreshInput,
+  ExperimentalFallbackRefreshOutput,
+  ExperimentalFallbackUsageInput,
+  ExperimentalFallbackUsageOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
@@ -2395,6 +2403,52 @@ const adaptGroupWebsearch = (raw: RawClient["server.websearch"]) => ({
   query: EndpointWebsearchQuery(raw),
 })
 
+const EndpointExperimentalFallbackSettings =
+  (raw: RawClient["server.fallback"]) => (input?: ExperimentalFallbackSettingsInput) =>
+    preserveEffect<ExperimentalFallbackSettingsOutput>()(
+      raw["experimental.fallback.settings"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalFallbackConfigure =
+  (raw: RawClient["server.fallback"]) => (input?: ExperimentalFallbackConfigureInput) =>
+    preserveEffect<ExperimentalFallbackConfigureOutput>()(
+      raw["experimental.fallback.configure"]({
+        query: { location: input?.["location"] },
+        payload: {
+          order: input?.["order"],
+          edit: input?.["edit"],
+          accounts: input?.["accounts"],
+          apiKey: input?.["apiKey"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalFallbackRefresh =
+  (raw: RawClient["server.fallback"]) => (input?: ExperimentalFallbackRefreshInput) =>
+    preserveEffect<ExperimentalFallbackRefreshOutput>()(
+      raw["experimental.fallback.refresh"]({ query: { location: input?.["location"] }, payload: {} }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalFallbackUsage =
+  (raw: RawClient["server.fallback"]) => (input: ExperimentalFallbackUsageInput) =>
+    preserveEffect<ExperimentalFallbackUsageOutput>()(
+      raw["experimental.fallback.usage"]({
+        params: { credentialID: input["credentialID"] },
+        query: { location: input["location"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalFallback = (raw: RawClient["server.fallback"]) => ({
+  settings: EndpointExperimentalFallbackSettings(raw),
+  configure: EndpointExperimentalFallbackConfigure(raw),
+  refresh: EndpointExperimentalFallbackRefresh(raw),
+  usage: EndpointExperimentalFallbackUsage(raw),
+})
+
 const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageLimitsInput) =>
   preserveEffect<ExperimentalUsageLimitsOutput>()(
     raw["usage.limits"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2531,6 +2585,7 @@ const adaptClient = (raw: RawClient) => {
       project: adaptGroupExperimentalProject(raw["server.project"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
+      fallback: adaptGroupExperimentalFallback(raw["server.fallback"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       settings: adaptGroupExperimentalSettings(raw["server.settings"]),

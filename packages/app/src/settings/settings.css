@@ -2381,3 +2381,186 @@
   [data-slot="tabs-v2-trigger"] {
   padding-inline: 8px;
 }
+
+.settings-fallback-accounts {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+}
+
+.settings-fallback-order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-fallback-order > li,
+.settings-fallback-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings-fallback-actions {
+  flex-wrap: wrap;
+}
+
+.settings-fallback-order > li {
+  min-inline-size: 0;
+  min-block-size: 2.125rem;
+  padding-block: 2px;
+  border-block-end: 1px solid var(--v2-border-border-muted);
+  background: var(--v2-background-bg-base);
+}
+
+.settings-fallback-handle,
+.settings-fallback-gauges {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 4px;
+  color: var(--v2-text-text-muted);
+}
+
+.settings-fallback-handle {
+  inline-size: 20px;
+  block-size: 28px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.settings-fallback-handle:active {
+  cursor: grabbing;
+}
+
+.settings-fallback-handle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-fallback-handle:focus-visible,
+.settings-fallback-gauges:focus-visible,
+.settings-fallback-excluded > summary:focus-visible,
+.settings-fallback-benchmarks > summary:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 1px;
+}
+
+.settings-fallback-number,
+.settings-fallback-detail,
+.settings-fallback-name > small {
+  color: var(--v2-text-text-muted);
+  font-size: 0.75rem;
+}
+
+.settings-fallback-number {
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 1ch;
+}
+
+.settings-fallback-name {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.settings-fallback-name > :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-fallback-name > small {
+  font-size: 0.6875rem;
+}
+
+.settings-fallback-gauges {
+  gap: 1px;
+  cursor: pointer;
+}
+
+.settings-fallback-gauge {
+  display: grid;
+  inline-size: 27px;
+  block-size: 27px;
+  place-items: center;
+  font-size: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-fallback-gauge > * { grid-area: 1 / 1; }
+.settings-fallback-gauge > svg { inline-size: 100%; block-size: 100%; }
+.settings-fallback-track { stroke: var(--v2-border-border-strong); }
+.settings-fallback-arc { stroke: var(--v2-text-text-accent); }
+.settings-fallback-gauge[data-empty] { color: var(--v2-state-fg-danger); }
+.settings-fallback-gauge[data-empty] .settings-fallback-track { stroke: currentColor; }
+.settings-fallback-gauge[data-unknown] .settings-fallback-track { stroke-dasharray: 2 3; }
+.settings-fallback-gauge[data-stale] { opacity: 0.6; }
+
+[data-component="tooltip-v2"].settings-fallback-meter-popover {
+  display: grid;
+  align-items: start;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.4;
+  max-inline-size: min(26rem, 86vw);
+  max-block-size: min(24rem, 55vh);
+  overflow: hidden;
+}
+
+.settings-fallback-meter-popover > small,
+.settings-fallback-tooltip small {
+  display: block;
+}
+
+.settings-fallback-tooltip {
+  display: grid;
+  gap: 0.75rem;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.settings-fallback-reading {
+  display: grid;
+  grid-template-columns: minmax(4rem, auto) 1fr;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+.settings-fallback-tooltip strong { display: block; margin-block: 0.25rem; }
+.settings-fallback-tooltip small { margin-block-start: 0.25rem; }
+.settings-fallback-benchmarks > summary,
+.settings-fallback-excluded > summary { cursor: pointer; }
+.settings-fallback-dialog-scroll {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 16px;
+  padding-block: 2px 16px;
+}
+
+.settings-fallback-editor {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.settings-fallback-editor > [data-component="text-input-v2"] { inline-size: 100%; }
+.settings-fallback-editor > :is(label, h3) {
+  color: var(--v2-text-text-base);
+  font-size: 0.8125rem;
+  font-weight: 530;
+}
+
+.settings-fallback-choices { display: grid; justify-items: start; }
+.settings-provider-row:has(.settings-fallback-accounts) { flex-wrap: wrap; }
+
+@media (max-width: 540px) {
+  .settings-fallback-order > li { gap: 0.25rem; }
+  .settings-fallback-gauge { inline-size: 23px; block-size: 23px; }
+}

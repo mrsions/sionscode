@@ -17,6 +17,7 @@ import { DialogConnectProvider, useProviderConnectController } from "@/providers
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
 import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts"
+import { FallbackAccounts } from "../fallback/accounts"
 import { AccountNameInput } from "./account-name"
 import { SettingsGoUsage } from "./go-usage"
 import { useProviderAccountActions } from "./account-actions"
@@ -48,6 +49,7 @@ const PROVIDER_NOTES = [
 
 export const SettingsProviders: Component<{
   directory: string | undefined
+  fallback?: boolean
   onSelectProvider?: (providerID: string) => void
   headerAction?: JSX.Element
 }> = (props) => {
@@ -504,7 +506,7 @@ export const SettingsProviders: Component<{
                         <Badge>{type(item)}</Badge>
                       </div>
                     </div>
-                    <Show when={item.id === "opencode-go"}>
+                    <Show when={item.id === "opencode-go" && !props.fallback}>
                       <SettingsGoUsage directory={props.directory} />
                     </Show>
                     <Show
@@ -520,7 +522,7 @@ export const SettingsProviders: Component<{
                       }
                     >
                       <Show
-                        when={canManageAccounts(item)}
+                        when={canManageAccounts(item) || (props.fallback && integration(item)?.connections.length)}
                         fallback={
                           <Show
                             when={canDisconnect(item)}
@@ -549,7 +551,14 @@ export const SettingsProviders: Component<{
                             </Button>
                           )}
                         </Show>
-                        <AccountMenu provider={item} />
+                        <Show when={props.fallback && integration(item)} fallback={<AccountMenu provider={item} />}>
+                          {group => <FallbackAccounts integration={group()} directory={props.directory} busy={accountView().busy}
+                            renaming={accountView().renaming} add={() => connect(item.id)}
+                            rename={account => dispatch({ type: "account.rename.started", credentialID: account.id })}
+                            saveName={(account, name) => accountActions.rename(account, name)}
+                            closeName={() => dispatch({ type: "account.rename.closed" })}
+                            remove={account => remove(item, group().name, account)} />}
+                        </Show>
                       </Show>
                     </Show>
                   </div>

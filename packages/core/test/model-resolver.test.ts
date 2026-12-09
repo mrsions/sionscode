@@ -14,6 +14,7 @@ import { Variant } from "@opencode/core/variant"
 import { ModelResolver } from "@opencode/core/model-resolver"
 import { AISDK } from "@opencode/core/aisdk"
 import { Npm } from "@opencode/util/npm"
+import { fallbackAccounts } from "./fixture/fallback-accounts"
 import { withEnv } from "./fixture/env"
 import { it } from "./lib/effect"
 
@@ -485,6 +486,42 @@ describe("ModelResolver", () => {
       }).pipe(Effect.provide(layer)),
     )
   })
+
+  it.effect("builds concurrent Codex requests with only the selected account's bearer token and account header", () =>
+    Effect.gen(function* () {
+      const providerID = Provider.ID.openai
+      const selected = model("@opencode/ai/providers/openai", {
+        providerID, modelID: "gpt-6.2-astra", headers: { "ChatGPT-Account-ID": "account-a", originator: "opencode" },
+        settings: { baseURL: "https://chatgpt.com/backend-api/codex" },
+      })
+      const ids = ["a", "b"].map(name => Credential.ID.make(name))
+      const integration = Integration.Info.make({
+        id: Integration.ID.make("openai"), name: "OpenAI", methods: [],
+        connections: ids.map(id => ({ id, type: "credential", method: "oauth", label: id })),
+      })
+      const provider = Provider.Info.empty(providerID)
+      const resolver = yield* ModelResolver.Service.pipe(Effect.provide(ModelResolver.layer.pipe(
+        Layer.provide(Layer.mock(Provider.Service, {
+          get: () => Effect.succeed(provider), snapshot: () => Effect.succeed({ records: new Map(), available: [], providers: [provider] }),
+        })),
+        Layer.provide(Layer.mock(Model.Service, {})),
+        Layer.provide(fallbackAccounts(integration, c => c.type === "credential" ? Effect.succeed(Credential.OAuth.make({
+          type: "oauth", methodID: Integration.MethodID.make("chatgpt-browser"), access: "token-" + c.id, refresh: "refresh", expires: 0,
+          metadata: { accountID: "account-" + c.id },
+        })) : Effect.die("Unexpected env credential"))),
+        Layer.provide(Layer.mock(Npm.Service, {})),
+        Layer.provide(Layer.mock(AISDK.Service, { hook: { sdk: () => Effect.die("unused"), language: () => Effect.die("unused") } })),
+      )))
+      const ref = Model.Ref.make({ id: selected.id, providerID })
+      const requests = yield* Effect.forEach(ids, id => Effect.gen(function* () {
+        const resolved = yield* resolver.resolveModel(selected, undefined, { model: ref, account: "credential:" + id })
+        return yield* sent(resolved.model)
+      }), { concurrency: 2 })
+      expect(requests.map(r => [r.url, r.headers.authorization, r.headers["chatgpt-account-id"]])).toEqual(
+        ids.map(id => ["https://chatgpt.com/backend-api/codex/responses", "Bearer token-" + id, "account-" + id]),
+      )
+    }),
+  )
 
   it.effect("keeps native provider environment auth strict when no API key is configured", () =>
     withConfigEnv({}, () =>

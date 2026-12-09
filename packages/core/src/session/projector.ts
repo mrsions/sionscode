@@ -1192,7 +1192,10 @@ function projectSession(
         yield* SessionBlob.releaseFrom(db, event.data.sessionID, boundary.seq)
         yield* repl.releaseFrom(db, event.data.sessionID, boundary.seq)
       })
+    case SessionEvent.FallbackPlanned.type:
+      return Effect.void
     case SessionEvent.MessageContentUpdated.type:
+    case SessionEvent.FallbackAdvanced.type:
     case SessionEvent.Synthetic.type:
     case SessionEvent.Skill.Activated.type:
     case SessionEvent.Shell.Started.type:

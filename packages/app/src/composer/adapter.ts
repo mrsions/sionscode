@@ -18,6 +18,7 @@ export type ComposerControls = {
   }
   model: {
     selection: ModelSelection
+    fallbackModels?: () => string[]
     providerName?: string
     label?: ComposerModelLabel
     paid: boolean
@@ -38,6 +39,7 @@ export type ComposerControls = {
 
 export type ComposerSelection = {
   agent: string
+  fallbackModels?: string[]
   model: { providerID: string; modelID: string }
   variant?: string
 }

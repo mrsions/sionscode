@@ -21,6 +21,7 @@ export class UnavailableError extends Schema.TaggedError<UnavailableError>()("Us
 
 export interface Interface {
   /** The usage limits of the OpenCode Console workspace this location is signed in to, if it is. */
+  readonly forCredential: (credential: Credential.Value) => Effect.Effect<Info | undefined, UnavailableError>
   readonly get: () => Effect.Effect<Info | undefined, UnavailableError>
 }
 
@@ -38,7 +39,10 @@ export const layer = Layer.effect(
       const credential = yield* integrations.connection
         .resolve(connection)
         .pipe(Effect.mapError((error) => new UnavailableError({ message: error.message })))
-      if (!credential || credential.type === "external") return undefined
+      return credential ? yield* forCredential(credential) : undefined
+    })
+    const forCredential = Effect.fn("UsageLimits.forCredential")(function* (credential: Credential.Value) {
+      if (credential.type === "external") return undefined
       const workspaceID = credential.metadata?.orgID
       if (typeof workspaceID !== "string") return undefined
       const server = ConsoleAccess.server(credential)
@@ -62,7 +66,7 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ get })
+    return Service.of({ get, forCredential })
   }),
 )
 

@@ -21,7 +21,6 @@ import type { PluginInternal } from "../internal.js"
 
 const clientID = "Ov23li8tweQw6odWQebz"
 const apiVersion = "2026-08-01"
-const userApiVersion = "2025-04-01"
 const pollingSafetyMargin = 3000
 const methodID = Integration.MethodID.make("device")
 
@@ -112,12 +111,12 @@ const oauth = (app: App.Info) =>
             Effect.flatMap((token) => {
               if (token.access_token) {
                 const access = token.access_token
-                return request(userURL(enterprise ? domain : undefined), {
+                return request(CopilotModels.userURL(enterprise ? domain : undefined), {
                   headers: {
                     Accept: "application/json",
                     Authorization: `Bearer ${access}`,
                     "User-Agent": App.useragent(app),
-                    "X-GitHub-Api-Version": userApiVersion,
+                    "X-GitHub-Api-Version": CopilotModels.userApiVersion,
                   },
                 }).pipe(
                   Effect.map((user) => Option.getOrUndefined(decodeUser(user))),
@@ -207,7 +206,7 @@ export const GithubCopilotPlugin = define({
                   ? HttpClient.filterStatusOk(http)
                       .execute(
                         HttpClientRequest.get(
-                          userURL(
+                          CopilotModels.userURL(
                             typeof current.metadata?.enterpriseUrl === "string"
                               ? current.metadata.enterpriseUrl
                               : undefined,
@@ -217,7 +216,7 @@ export const GithubCopilotPlugin = define({
                             Accept: "application/json",
                             Authorization: `Bearer ${current.refresh}`,
                             "User-Agent": App.useragent(ctx.app),
-                            "X-GitHub-Api-Version": userApiVersion,
+                            "X-GitHub-Api-Version": CopilotModels.userApiVersion,
                           }),
                         ),
                       )
@@ -361,7 +360,8 @@ export const GithubCopilotPlugin = define({
           evt.headers["X-Interaction-Id"] = session ? SessionAffinity.get(session) : evt.sessionID
           if (interaction !== "conversation-agent") evt.headers["x-initiator"] = "agent"
           const route = routes.get(evt.sessionID)
-          if (route?.token && route.model === evt.model.id) evt.headers["Copilot-Session-Token"] = route.token
+          const sameAccount = !evt.account || evt.account === IntegrationConnection.key(discovered.current.connection)
+          if (sameAccount && route?.token && route.model === evt.model.id) evt.headers["Copilot-Session-Token"] = route.token
         }),
       { providerID: Provider.ID.githubCopilot },
     )
@@ -433,6 +433,7 @@ export const GithubCopilotPlugin = define({
         Effect.gen(function* () {
           // Titles use Copilot's utility model, so they never route.
           if (evt.model.id !== CopilotModels.auto || evt.kind === "title") return
+          if (evt.account && evt.account !== IntegrationConnection.key(discovered.current.connection)) return
           const tier = evt.model.variant === "default" ? undefined : evt.model.variant
           // An unknown tier list leaves the tier to Copilot's router, which routes tiers it doesn't know untiered.
           if (tier && discovered.current.tiers && !discovered.current.tiers.includes(tier))
@@ -524,10 +525,6 @@ function oauthURLs(domain: string) {
   }
 }
 
-function userURL(enterprise?: string) {
-  return `${enterprise ? `https://api.${normalizeDomain(enterprise)}` : "https://api.github.com"}/copilot_internal/user`
-}
-
 function baseURL(enterprise?: string) {
   return enterprise ? `https://copilot-api.${normalizeDomain(enterprise)}` : "https://api.githubcopilot.com"
 }
@@ -541,12 +538,7 @@ export function copilotEntitlementError(user: { chat_enabled?: boolean; can_sign
   return "This GitHub account does not have GitHub Copilot access. It needs an active Copilot subscription or a seat assigned by an organization."
 }
 
-export function copilotBaseURL(metadata?: Readonly<Record<string, unknown>>) {
-  const endpoint = metadata?.apiEndpoint
-  if (typeof endpoint === "string" && endpoint) return endpoint
-  const enterprise = metadata?.enterpriseUrl
-  return baseURL(typeof enterprise === "string" ? enterprise : undefined)
-}
+export const copilotBaseURL = CopilotModels.accountURL
 
 function headers(app: App.Info) {
   return {

@@ -35,6 +35,7 @@ export type Outcome = Data.TaggedEnum<{
     readonly decision: SessionRunnerRetry.Decision
     readonly freshAssistant?: boolean
   }
+  Fallback: {}
   RecoverFull: {}
   Compacted: {}
   TrimMedia: {}
@@ -55,6 +56,7 @@ interface Input {
   readonly assistantMessageID: SessionMessage.ID
   readonly agent: Agent.ID
   readonly model: SessionRunnerModel.Resolved
+  readonly requestedModel?: SessionRunnerModel.Resolved["ref"]
   readonly prepared: Omit<SessionModelRequest.Prepared, "event">
   /** Set when this attempt runs because an earlier one in the step scheduled a retry. */
   readonly retryAttempt?: number
@@ -63,6 +65,8 @@ interface Input {
     error: SessionError.Error,
     retry: boolean,
   ) => Effect.Effect<{ readonly retry: false } | SessionRunnerRetry.Decision>
+  /** Undefined leaves retry policy unchanged; false means the turn exhausted its routes. */
+  readonly fallback?: (error: SessionError.Error, overflow: boolean) => Effect.Effect<boolean | undefined>
   readonly recoverContinuation: boolean
   /** A tool whose successful call ends this turn without another model step. */
   readonly endsTurnTool?: string
@@ -106,6 +110,7 @@ export const make = Effect.gen(function* () {
       assistantMessageID: input.assistantMessageID,
       agent: input.agent,
       model: input.model.ref,
+      requestedModel: input.requestedModel,
       metadataKey,
       pendingSnapshot: Fiber.join(pendingStartSnapshot),
       started,
@@ -328,7 +333,18 @@ export const make = Effect.gen(function* () {
           !recorded.outputStarted
         )
           return Outcome.RecoverFull()
+        const fallback = !recorded.outputStarted && !streamInterrupted && !tools.interrupted && llmFailure && llmError && input.fallback
+          ? yield* input.fallback(llmError, llmFailure.details.kind === "context-overflow")
+          : undefined
+        if (fallback && llmError) {
+          if (publisher.hasStarted() || input.retryAttempt !== undefined) {
+            yield* publisher.failAssistant(llmError)
+            yield* publisher.publishStepFailure()
+          }
+          return Outcome.Fallback()
+        }
         const retry =
+          fallback !== false &&
           llmFailure &&
           llmError &&
           llmFailure.details.kind !== "context-overflow" &&

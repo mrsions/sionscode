@@ -162,6 +162,11 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
         }),
       )
     }
+    case "session.fallback.advanced":
+      return adapter.appendMessage(SessionMessage.System.make({
+        id: SessionMessage.ID.fromEvent(event.id), type: "system", text: "",
+        description: event.data.description, time: { created },
+      }))
     case "session.synthetic":
       return adapter.appendMessage(
         SessionMessage.Synthetic.make({
@@ -252,6 +257,7 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
             type: "assistant",
             agent: event.data.agent,
             model: event.data.model,
+            requestedModel: event.data.requestedModel,
             metadata: event.metadata,
             time: { created: DateTime.makeUnsafe(event.data.started) },
             content: [],
@@ -474,6 +480,7 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
         if (current?.status === "running") return yield* adapter.updateCompaction(failed)
         yield* adapter.appendMessage(failed)
       })
+    case "session.fallback.planned":
     case "session.created":
     case "session.viewed":
     case "session.archived":

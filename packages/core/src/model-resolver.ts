@@ -13,8 +13,12 @@ import {
 import { Api, mergeTransport, ProviderShared, type ProviderPackage } from "@opencode/ai/internal"
 import { Context, Effect, Layer, Schema, Struct } from "effect"
 import { AISDK } from "./aisdk.js"
+import { ConsoleAccess } from "./console-access.js"
+import { CopilotModels } from "./github-copilot/models.js"
 import { Credential } from "./credential.js"
 import { Integration } from "./integration.js"
+import { IntegrationConnection } from "./integration/connection.js"
+import { ModelFallback } from "@opencode/schema/model-fallback"
 import { Capabilities, Compatibility, ID, Info, Model, Ref, VariantID } from "./model.js"
 import type { RuntimeInfo } from "./model.js"
 import { Npm } from "@opencode/util/npm"
@@ -120,6 +124,8 @@ export interface Resolved {
   readonly model: LanguageModel
   /** Selected catalog identity. Durable records and displays must use this, never the API model id. */
   readonly ref: Ref
+  readonly account?: string
+  readonly accountMethod?: string
   /** Catalog capabilities used to shape requests before provider lowering. */
   readonly capabilities: Capabilities
   /** Catalog pricing in dollars per million tokens. */
@@ -145,10 +151,10 @@ export type MediaError =
   | Integration.AuthorizationError
 
 export interface Interface {
-  readonly resolve: (requested?: Ref) => Effect.Effect<Resolved | undefined, Error>
+  readonly resolve: (requested?: Ref, route?: ModelFallback.Route) => Effect.Effect<Resolved | undefined, Error>
   /** The model used when nothing is selected: the configured default, or the first available text model. */
   readonly fallback: () => Effect.Effect<Info | undefined>
-  readonly resolveModel: (model: Info, variant?: VariantID) => Effect.Effect<Resolved, Error>
+  readonly resolveModel: (model: Info, variant?: VariantID, route?: ModelFallback.Route) => Effect.Effect<Resolved, Error>
   /** An enabled image model by ref, or undefined when no image model has that ref. */
   readonly resolveImage: (ref: Ref) => Effect.Effect<ImageModel | undefined, MediaError>
   /** An enabled video model by ref, or undefined when no video model has that ref. */
@@ -523,21 +529,32 @@ export const layer = Layer.effect(
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
     }
-    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID) {
+    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID, route?: ModelFallback.Route) {
       const provider = yield* providers.get(selected.providerID)
-      const connection = yield* integrations.connection.active(
-        provider?.integrationID ?? Integration.ID.make(selected.providerID),
-      )
+      const integrationID = provider?.integrationID ?? Integration.ID.make(selected.providerID)
+      const active = yield* integrations.connection.active(integrationID)
+      const connection = !route ? active : (yield* integrations.get(integrationID))?.connections.find(
+        item => IntegrationConnection.key(item) === route.account)
+      const missing = () => new ModelConfigurationError({ providerID: selected.providerID, modelID: selected.id,
+        package: selected.package ?? "", detail: "The selected fallback account is no longer available" })
+      if (route?.account && !connection) return yield* missing()
+      const alternate = route !== undefined && IntegrationConnection.key(active) !== route.account
+      if (alternate && (!connection || !canRouteAccount(selected.providerID, connection,
+        (yield* providers.snapshot()).records.get(selected.providerID)?.sourceConnection))) return yield* missing()
       const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
+      if (connection && route && !credential) return yield* missing()
       const selectedVariant = yield* withVariant(selected, variant)
       const runtimeInfo: RuntimeInfo = {
         ...selectedVariant,
         settings: Provider.mergeOverlay(provider?.settings, Provider.modelSettings(selectedVariant.settings)),
       }
-      return { provider, credential, runtimeInfo }
+      const accountInfo = alternate && credential ? forAlternateAccount(runtimeInfo, credential) : runtimeInfo
+      if (!accountInfo) return yield* missing()
+      const accountMethod = route && credential ? (credential.type === "oauth" ? credential.methodID : credential.type) : undefined
+      return { provider, credential, runtimeInfo: accountInfo, accountMethod }
     })
-    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID) {
-      const { provider, credential, runtimeInfo } = yield* prepare(selected, variant)
+    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID, route?: ModelFallback.Route) {
+      const { provider, credential, runtimeInfo, accountMethod } = yield* prepare(selected, variant, route)
       // An enabled provider without a key is a keyless host: the package gets `apiKey: false` and builds no auth. AI SDK
       // packages read their own environment, so they keep their settings.
       const keyless =
@@ -553,18 +570,20 @@ export const layer = Layer.effect(
       )
       return {
         model,
+        account: route?.account,
+        accountMethod,
         ref: Ref.make({
           id: selected.id,
           providerID: selected.providerID,
           ...(variant === undefined ? {} : { variant }),
         }),
-        capabilities: selected.capabilities,
-        cost: selected.cost,
-        limit: selected.limit,
-        compaction: runtimeInfo.settings?.compaction,
+        capabilities: runtimeInfo.capabilities,
+        cost: runtimeInfo.cost,
+        limit: runtimeInfo.limit,
+        compaction: route ? { type: "summary" as const } : runtimeInfo.settings?.compaction,
         cache: runtimeInfo.settings?.cache,
         // The WebSocket transport can't present a client certificate, so `tls` keeps the model on HTTP.
-        transport: Provider.tls(provider?.settings ?? {}) ? "http" : provider?.settings?.transport,
+        transport: route || Provider.tls(provider?.settings ?? {}) ? "http" : provider?.settings?.transport,
         chunkTimeout: Provider.timeout(provider?.settings?.chunkTimeout),
       }
     })
@@ -593,10 +612,10 @@ export const layer = Layer.effect(
       return (yield* models.available()).find((model) => hasPackage(model) && Model.supportsText(model))
     })
     return Service.of({
-      resolve: Effect.fn("ModelResolver.resolve")(function* (requested) {
+      resolve: Effect.fn("ModelResolver.resolve")(function* (requested, route) {
         const selected = requested ? yield* models.get(requested.providerID, requested.id) : yield* fallback()
         if (!selected) return undefined
-        return yield* load(selected, requested?.variant)
+        return yield* load(selected, requested?.variant, route)
       }),
       fallback,
       resolveModel: load,
@@ -612,6 +631,71 @@ export const layer = Layer.effect(
     })
   }),
 )
+
+/** A catalog discovered for an account may contain its tenant endpoint or a session token.
+ * Only adapters that can bind the alternate request themselves can reuse such a catalog. */
+const accountHeaders = new Set([
+  "authorization", "proxy-authorization", "cookie", "x-api-key", "api-key", "x-goog-api-key",
+  "chatgpt-account-id", "openai-organization", "openai-project", "x-org-id", "x-opencode-org-id",
+  "copilot-session-token", "x-codex-beta-features", "originator",
+])
+
+/** Rebuild account-owned request fields. A connection-discovered URL must never receive another account's token. */
+function forAlternateAccount(model: RuntimeInfo, credential: Credential.Value): RuntimeInfo | undefined {
+  if (credential.type === "external") return
+  const headers = Object.fromEntries(Object.entries(model.headers ?? {}).filter(([name]) => !accountHeaders.has(name.toLowerCase())))
+  const settings = Struct.omit(model.settings ?? {}, ["apiKey", "authToken", "accessToken", "organization", "project"])
+  const method = credential.type === "oauth" ? credential.methodID : credential.type
+  if (model.providerID === Provider.ID.openai) {
+    const codex = method === "chatgpt-browser" || method === "chatgpt-headless"
+    const subscription = codex || method === "chatgpt-token-sharing"
+    const url = typeof settings.baseURL === "string" ? URL.parse(settings.baseURL) : undefined
+    const stock = settings.baseURL === undefined || url?.origin === "https://api.openai.com" || url?.origin === "https://chatgpt.com"
+    if (!stock && subscription) return
+    if (codex) {
+      headers.originator = "opencode"
+      const account = credential.metadata?.accountID
+      if (typeof account === "string") headers["chatgpt-account-id"] = account
+    }
+    return {
+      ...model, headers, ...(subscription ? { cost: [] } : {}),
+      settings: {
+        ...settings, baseURL: stock ? (codex ? "https://chatgpt.com/backend-api/codex" : "https://api.openai.com/v1") : settings.baseURL,
+        encoding: subscription ? "zstd" : undefined, compaction: { type: "summary" },
+      },
+    }
+  }
+  if (model.providerID === Provider.ID.githubCopilot) {
+    // Auto's picked model and discount token belong to its own account. Use concrete candidates on another account.
+    if (model.id === CopilotModels.auto) return
+    const root = CopilotModels.accountURL(credential.metadata)
+    const endpoint = model.package === "@opencode/ai/providers/anthropic" ? "messages" :
+      model.package === "@opencode/ai/providers/openai-compatible-responses" ? "responses" : "chat"
+    const route = CopilotModels.routeFor(model.modelID ?? model.id, endpoint, root)
+    return { ...model, package: route.package, headers, settings: { ...settings, baseURL: route.baseURL } }
+  }
+  if (model.providerID === Provider.ID.opencode || model.providerID === "opencode-go") {
+    const root = URL.parse(ConsoleAccess.server(credential))
+    const base = typeof settings.baseURL === "string" ? URL.parse(settings.baseURL) : undefined
+    // Only the standard Console inference paths are portable across workspaces.
+    if (!root || (settings.baseURL !== undefined && !base?.pathname.startsWith("/zen/"))) return
+    const path = base?.pathname ?? (model.providerID === "opencode-go" ? "/zen/go/v1" : "/zen/v1")
+    const orgID = credential.metadata?.orgID
+    if (typeof orgID === "string") headers["x-opencode-org-id"] = orgID
+    return { ...model, headers, settings: { ...settings, baseURL: new URL(path, root.origin).href } }
+  }
+  return { ...model, headers, settings }
+}
+
+export function canRouteAccount(provider: Provider.ID, connection: IntegrationConnection.Info, source?: IntegrationConnection.Info) {
+  if (connection.status) return false
+  if (source && IntegrationConnection.key(source) === IntegrationConnection.key(connection)) return true
+  if (provider === Provider.ID.githubCopilot || provider === Provider.ID.openai || provider === "opencode" || provider === "opencode-go")
+    return connection.type === "env" || connection.method !== "external"
+  if (source || ["azure", "amazon-bedrock", "cloudflare-ai-gateway", "cloudflare-workers-ai", "google-vertex",
+    "gitlab", "snowflake-cortex", "claude-agent", "modal", "digitalocean"].includes(provider)) return false
+  return connection.type === "env" || connection.method === "key"
+}
 
 function hasConfiguredAuth(model: RuntimeInfo) {
   return [

@@ -27,6 +27,7 @@ import type { Workspace } from "@opencode/schema/workspace"
 import type { Instruction } from "@opencode/schema/instruction"
 import type { Snapshot } from "@opencode/schema/snapshot"
 import type { Shell } from "@opencode/schema/shell"
+import type { ModelFallback } from "@opencode/schema/model-fallback"
 import type { Generate } from "@opencode/schema/generate"
 import type { Provider } from "@opencode/schema/provider"
 import type { Integration } from "@opencode/schema/integration"
@@ -933,6 +934,42 @@ export type ExperimentalSessionLogOutput =
           readonly id: Event.ID
           readonly created: number
           readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.fallback.planned"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: {
+            readonly sessionID: Session.ID
+            readonly turnID: SessionMessage.ID
+            readonly requestedModel?: Model.Ref | undefined
+            readonly routes: ReadonlyArray<ModelFallback.Route>
+          }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.fallback.advanced"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: {
+            readonly sessionID: Session.ID
+            readonly turnID: SessionMessage.ID
+            readonly index: number
+            readonly reason: string
+            readonly excludedAccount?: string | undefined
+            readonly excludedModel?: string | undefined
+            readonly minInput?: number | undefined
+            readonly description: string
+          }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
           readonly type: "session.synthetic"
           readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
           readonly location?:
@@ -1006,6 +1043,7 @@ export type ExperimentalSessionLogOutput =
             readonly assistantMessageID: SessionMessage.ID
             readonly agent: Agent.ID
             readonly model: Model.Ref
+            readonly requestedModel?: Model.Ref | undefined
             readonly snapshot?: Snapshot.ID | undefined
             readonly started: number
           }
@@ -2181,6 +2219,8 @@ export type EventSubscribeInput = {
         | "session.execution.failed"
         | "session.execution.interrupted"
         | "session.instructions.updated"
+        | "session.fallback.planned"
+        | "session.fallback.advanced"
         | "session.synthetic"
         | "session.skill.activated"
         | "session.shell.started"
@@ -3204,6 +3244,62 @@ export interface WebsearchApi<E = never> {
   readonly query: WebsearchQueryOperation<E>
 }
 
+export type ExperimentalFallbackSettingsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalFallbackSettingsOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelFallback.Settings
+}
+export type ExperimentalFallbackSettingsOperation<E = never> = (
+  input?: ExperimentalFallbackSettingsInput,
+) => Effect.Effect<ExperimentalFallbackSettingsOutput, E>
+
+export type ExperimentalFallbackConfigureInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly order?: ModelFallback.Order | undefined
+  readonly edit?: ModelFallback.Edit | undefined
+  readonly accounts?: { readonly integrationID: string; readonly ids: ReadonlyArray<string> } | undefined
+  readonly apiKey?: string | undefined
+}
+export type ExperimentalFallbackConfigureOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelFallback.Settings
+}
+export type ExperimentalFallbackConfigureOperation<E = never> = (
+  input?: ExperimentalFallbackConfigureInput,
+) => Effect.Effect<ExperimentalFallbackConfigureOutput, E>
+
+export type ExperimentalFallbackRefreshInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalFallbackRefreshOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelFallback.Settings
+}
+export type ExperimentalFallbackRefreshOperation<E = never> = (
+  input?: ExperimentalFallbackRefreshInput,
+) => Effect.Effect<ExperimentalFallbackRefreshOutput, E>
+
+export type ExperimentalFallbackUsageInput = {
+  readonly credentialID: Credential.ID
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalFallbackUsageOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelFallback.Allowance
+}
+export type ExperimentalFallbackUsageOperation<E = never> = (
+  input: ExperimentalFallbackUsageInput,
+) => Effect.Effect<ExperimentalFallbackUsageOutput, E>
+
+export interface ExperimentalFallbackApi<E = never> {
+  readonly settings: ExperimentalFallbackSettingsOperation<E>
+  readonly configure: ExperimentalFallbackConfigureOperation<E>
+  readonly refresh: ExperimentalFallbackRefreshOperation<E>
+  readonly usage: ExperimentalFallbackUsageOperation<E>
+}
+
 export type ExperimentalUsageLimitsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3583,6 +3679,7 @@ export interface AppApi<E = never> {
     readonly project: ExperimentalProjectApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
+    readonly fallback: ExperimentalFallbackApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly settings: ExperimentalSettingsApi<E>

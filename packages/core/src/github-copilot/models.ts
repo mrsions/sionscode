@@ -161,6 +161,22 @@ export function derive(baseURL: string, remote: Snapshot, existing: readonly Mod
 /** Copilot's Auto model. Copilot's router picks the model that serves each Session from the account's Auto pool. */
 export const auto = Model.ID.make("auto")
 
+/** The authenticated account endpoint, independent of its discovered inference endpoint. */
+export function userURL(enterprise?: string) {
+  const host = enterprise ? `api.${enterprise.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : "api.github.com"
+  return `https://${host}/copilot_internal/user`
+}
+
+export const userApiVersion = "2025-04-01"
+
+/** The inference endpoint GitHub assigned this sign-in, including Enterprise deployments. */
+export function accountURL(metadata?: Readonly<Record<string, unknown>>) {
+  if (typeof metadata?.apiEndpoint === "string" && metadata.apiEndpoint) return metadata.apiEndpoint.replace(/\/+$/, "")
+  if (typeof metadata?.enterpriseUrl !== "string") return "https://api.githubcopilot.com"
+  const domain = metadata.enterpriseUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")
+  return `https://copilot-api.${domain}`
+}
+
 export function autoModel(baseURL: string, remote: Snapshot, tiers: readonly string[] = []) {
   const pool = Array.from(remote.values()).filter(
     (model) => model.auto === true || model.billing?.auto_discount !== undefined,

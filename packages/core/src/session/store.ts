@@ -60,7 +60,7 @@ export interface Interface {
   readonly list: (input?: ListInput) => Effect.Effect<Session.Info[]>
   readonly messages: (input: MessagesInput) => Effect.Effect<SessionMessage.Info[], MessageDecodeError>
   readonly context: (sessionID: Session.ID) => Effect.Effect<SessionMessage.Info[], MessageDecodeError>
-  /** The model the Session's latest assistant message ran on, read without loading the message. */
+  /** The last model selection, excluding a turn-local automatic fallback. */
   readonly lastModel: (sessionID: Session.ID) => Effect.Effect<Model.Ref | undefined>
   /**
    * The newest completed, error-free assistant message above the sequence
@@ -213,7 +213,7 @@ const layer = Layer.effect(
       context: Effect.fn("SessionStore.context")((sessionID) => SessionHistory.load(db, sessionID, "latest")),
       lastModel: Effect.fn("SessionStore.lastModel")(function* (sessionID) {
         const row = yield* db
-          .select({ model: sql<string | null>`json_extract(${SessionMessageTable.data}, '$.model')` })
+          .select({ model: sql<string | null>`coalesce(json_extract(${SessionMessageTable.data}, '$.requestedModel'), json_extract(${SessionMessageTable.data}, '$.model'))` })
           .from(SessionMessageTable)
           .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "assistant")))
           .orderBy(desc(SessionMessageTable.seq))
