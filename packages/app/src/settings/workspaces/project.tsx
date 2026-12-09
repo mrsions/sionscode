@@ -10,7 +10,7 @@ import {
 import { Select } from "@opencode/ui/select"
 import { Textarea } from "@opencode/ui/textarea"
 import { TextInput } from "@opencode/ui/text-input"
-import { For, Show, Suspense, createMemo, createSignal, lazy, type Component } from "solid-js"
+import { For, Show, Suspense, createMemo, createSignal, lazy, type JSX, type Component } from "solid-js"
 import { useNativePaths } from "@/runtime/platform/native-paths"
 import { ServerProvider } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
@@ -34,6 +34,7 @@ const DirectoryPickerDialog = lazy(() =>
 )
 
 export const SettingsProjectGeneral: Component<{
+  configuration?: () => JSX.Element
   project: LocalProject
   server: ServerConnection.Any
   onOpenServer: () => void
@@ -251,6 +252,7 @@ export const SettingsProjectGeneral: Component<{
             </div>
           </div>
         </SettingsList>
+        {props.configuration?.()}
       </div>
     </>
   )

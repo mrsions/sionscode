@@ -27,6 +27,7 @@ import { popularProviders } from "@/providers/catalog/providers"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
+import { NativeConfigurationSource } from "@/settings/configuration/origins"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { ProviderModelSections } from "@/providers/models/provider-group"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
@@ -58,6 +59,7 @@ export const SettingsModels: Component<{
   provider?: string
   /** The reveal of `provider` ended: it was shown, gave up, or the user moved on. */
   onConsumeTarget?: () => void
+  configuration?: () => JSX.Element
   headerAction?: JSX.Element
 }> = (props) => {
   const dialog = useDialog()
@@ -311,7 +313,11 @@ export const SettingsModels: Component<{
               </div>
             </SettingsRow>
           </SettingsList>
+          <Show when={props.configuration}>
+            <NativeConfigurationSource sdk={serverSdk} field="agents.title.model" />
+          </Show>
         </section>
+        {props.configuration?.()}
         <Show
           when={!list.grouped.loading}
           fallback={

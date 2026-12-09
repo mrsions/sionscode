@@ -6,7 +6,8 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
-import { configurationCatalog } from "@/settings/configuration/catalog"
+import { configurationCatalog, serverLabsQuery } from "@/settings/configuration/catalog"
+import { labTarget } from "@/settings/configuration/sections"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
 import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
@@ -15,13 +16,9 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
   const language = useLanguage()
   const cache = useQueryClient()
   const sdk = props.sdk
-  const key = [sdk.scope, "server-labs"]
-
-  const query = useQuery(() => ({
-    queryKey: key,
-    queryFn: ({ signal }) => sdk.api.experimental.settings.labs({}, { signal }),
-    retry: false,
-  }))
+  const options = serverLabsQuery(sdk)
+  const key = options.queryKey
+  const query = useQuery(() => options)
 
   onCleanup(
     sdk.event.on("config.updated", () => {
@@ -57,6 +54,7 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
               description={configurationDescription(language.t, item.description)}
             >
               <Switch
+                data-action={labTarget(item.key)}
                 checked={item.enabled}
                 disabled={!item.writable || change.isPending}
                 onChange={(enabled) => {

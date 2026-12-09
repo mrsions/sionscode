@@ -3,17 +3,25 @@ import type { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { displayName } from "@opencode/ui/project-avatar"
 import { clientSettings, projectSettings, serverSettings } from "./search-catalog"
-import { configurationDescription, configurationLabel } from "./configuration/labels"
+import {
+  configurationDescription,
+  configurationGuidance,
+  configurationLabel,
+  configurationPageLabel,
+} from "./configuration/labels"
+import { configurationDestination, configurationFields } from "./configuration/sections"
 import type { SettingsField } from "./configuration/machine"
 import { pageIcons, pageLabels } from "./pages"
 import type { SettingsSearchResult } from "./search-results"
-import type { SettingsPluginTab, SettingsHostView, SettingsServerTab, SettingsView } from "./surface"
+import type { SettingsPluginTab, SettingsHostView, SettingsRootTab, SettingsView } from "./surface"
 
 export type SettingsSearchServer = {
   key: string
   name: string
   configuration?: boolean
   fields?: readonly SettingsField[]
+  labKeys?: ReadonlySet<string>
+  hasShellControl?: boolean
   connected: boolean
   projects: readonly LocalProject[]
 }
@@ -57,7 +65,7 @@ export function settingsSearchIndex(input: {
                   : pageLabels[view.tab]),
           )
 
-    items.push({
+    const result: SettingsSearchResult = {
       id: JSON.stringify([server, project, view.tab, view.target, view.subtab, entry.label]),
       title: input.translate(entry.label),
       description: entry.description ? input.translate(entry.description) : "",
@@ -70,7 +78,11 @@ export function settingsSearchIndex(input: {
       topLevel: !view.target && !view.subtab && !project,
       icon: pageIcons[view.tab],
       view,
-    })
+    }
+
+    items.push(result)
+
+    return result
   }
 
   const plugins = input.plugins ?? []
@@ -142,7 +154,7 @@ export function settingsSearchIndex(input: {
   })
   input.servers.forEach((server) => {
     // With several servers, a result names the server its page shows.
-    const view = (tab: SettingsServerTab | "servers", target?: string, subtab?: SettingsView["subtab"]) =>
+    const view = (tab: SettingsRootTab, target?: string, subtab?: SettingsView["subtab"]) =>
       ({ type: "root", tab, server: multiple ? server.key : undefined, target, subtab }) satisfies SettingsHostView
 
     items.push({
@@ -159,7 +171,22 @@ export function settingsSearchIndex(input: {
 
     if (!server.connected || server.key !== input.selected) return
 
+    const controls = new Map<string, SettingsSearchResult>()
+
+    for (const entry of serverSettings) {
+      if (entry.target === "settings-shell" && server.hasShellControl === false) continue
+      const result = add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key)
+
+      if (entry.target) controls.set(entry.target, result)
+    }
+
     if (server.configuration) {
+      add(
+        { tab: "extensions", label: "settings.extensions.tab.tools" },
+        view("extensions", undefined, "tools"),
+        server.name,
+        server.key,
+      )
       add(
         {
           tab: "configuration",
@@ -172,28 +199,48 @@ export function settingsSearchIndex(input: {
         server.key,
       )
 
-      for (const field of server.fields ?? []) {
+      const fields = configurationFields(server.fields ?? [])
+      const keys = new Set(fields.flatMap((field) => [field.key, ...(field.aliases ?? [])]))
+
+      for (const field of fields) {
+        const title = configurationLabel(input.translate, field.key)
+        const description = configurationGuidance(input.translate, field)
+        // A child or legacy key with its own result must not also bring up its schema container.
+        const paths = field.paths.filter((path) => !keys.has(path) && !keys.has(path.replace(/\[\]$/, "")))
+
+        const keywords = [
+          field.key,
+          ...paths,
+          ...(field.aliases ?? []),
+          configurationDescription(input.translate, field.description),
+          ...paths.map((path) => configurationDescription(input.translate, field.pathDescriptions?.[path])),
+        ].join(" ")
+
+        const fallback = view("configuration", `config:${field.key}`)
+
+        const page =
+          configurationDestination(fallback, field, server.labKeys, server.hasShellControl !== false) ?? fallback
+
+        const control = page.target && controls.get(page.target)
+
+        if (control) {
+          control.keywords = [control.keywords, title, keywords].join(" ")
+          continue
+        }
+
         items.push({
           id: JSON.stringify([server.key, "configuration", field.key]),
-          title: configurationLabel(input.translate, field.key),
-          description: configurationDescription(input.translate, field.description),
-          keywords: [
-            field.key,
-            ...field.paths,
-            ...(field.aliases ?? []),
-            ...Object.values(field.pathDescriptions ?? {}).map((description) =>
-              configurationDescription(input.translate, description),
-            ),
-          ].join(" "),
+          title,
+          description,
+          keywords,
           owner: server.name,
-          page: input.translate("settings.configuration.title"),
+          page: configurationPageLabel(input.translate, page),
           server: server.key,
-          view: view("configuration", `config:${field.key}`),
+          view: page,
         })
       }
     }
 
-    serverSettings.forEach((entry) => add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key))
     // Sections on the servers page render with each server's connection.
     plugins.forEach((item) => {
       if (item.value.page !== "servers") return

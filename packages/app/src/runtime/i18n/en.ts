@@ -285,7 +285,66 @@ export const dict = {
 
   "settings.configuration.title": "Configuration",
   "settings.configuration.description":
-    "Find server and project configuration keys, see where they come from, and preview changes before saving.",
+    "Inspect JSON keys, effective values, sources, and overrides. Open a setting in its own tab to change it.",
+  "settings.configuration.section.compaction": "Long conversations",
+  "settings.configuration.section.images": "Image attachments",
+  "settings.configuration.section.agents": "Agents",
+  "settings.configuration.section.permissions": "Permissions and policies",
+  "settings.configuration.section.automation": "Automation schedules",
+  "settings.configuration.section.providers": "Provider configuration",
+  "settings.configuration.section.models": "Default model",
+  "settings.configuration.section.generation": "Generation models",
+  "settings.configuration.section.timeouts": "MCP timeouts",
+  "settings.configuration.section.skills": "Skill discovery",
+  "settings.configuration.section.plugins": "Plugin configuration",
+  "settings.configuration.section.tools": "Tool settings",
+  "settings.configuration.section.instructions": "Instructions and references",
+  "settings.configuration.section.files": "File changes",
+  "settings.configuration.section.code": "Code tools",
+  "settings.configuration.section.worktrees": "New worktree defaults",
+  "settings.configuration.section.connection": "Advanced connection settings",
+  "settings.configuration.guide.compaction.auto":
+    "Summarize older messages as the conversation approaches the model’s context limit.",
+  "settings.configuration.guide.compaction.keep.tokens":
+    "Keep this many tokens of recent messages when older messages are summarized.",
+  "settings.configuration.guide.media.image.auto_resize":
+    "Resize oversized image attachments before sending them to the model.",
+  "settings.configuration.guide.media.image.max_width": "Limit the width of resized image attachments.",
+  "settings.configuration.guide.media.image.max_height": "Limit the height of resized image attachments.",
+  "settings.configuration.guide.media.image.max_base64_bytes":
+    "Limit the size of an image attachment after Base64 encoding.",
+  "settings.configuration.guide.watcher.ignore": "Skip file change notifications for paths matching these patterns.",
+  "settings.configuration.guide.tool_output.max_lines": "Truncate long tool results after this many lines.",
+  "settings.configuration.guide.tool_output.max_bytes":
+    "Truncate tool results that exceed this size, even if they fit the line limit.",
+  "settings.configuration.guide.providers":
+    "See which configuration files declare providers or their models. Connected providers above show how they were connected.",
+  "settings.configuration.guide.mcp.timeout.startup": "How long to wait for an MCP server to connect and initialize.",
+  "settings.configuration.guide.mcp.timeout.catalog":
+    "How long to wait for a connected MCP server to list its tools or prompts.",
+  "settings.configuration.guide.mcp.timeout.execution":
+    "How long to wait for a tool or prompt to return a result. Increase this for long-running tools.",
+  "settings.configuration.guide.timezone":
+    "Choose the time zone used for new schedules, for example Asia/Seoul. Existing schedules keep their time zone.",
+  "settings.configuration.guide.automations": "Allow scheduled automations to run on this server.",
+  "settings.configuration.guide.experimental.subagent_depth": "Limit how many levels of subagents an agent can call.",
+  "settings.configuration.guide.experimental.machine_relays":
+    "Choose relay servers for remote machine connections. Restart the server to apply changes.",
+  "settings.configuration.unit.ms": "New value (milliseconds)",
+  "settings.configuration.unit.px": "New value (pixels)",
+  "settings.configuration.unit.bytes": "New value (bytes)",
+  "settings.configuration.unit.lines": "New value (lines)",
+  "settings.configuration.unit.tokens": "New value (tokens)",
+  "settings.configuration.unit.buffer": "New value (tokens or %)",
+  "settings.configuration.unit.levels": "New value (levels)",
+  "settings.extensions.tab.tools": "Tools",
+  "settings.configuration.key.experimental.machine_relays": "Machine relay servers",
+  "settings.configuration.editFile": "Edit this setting in the configuration file shown under Configuration sources.",
+  "settings.plugins.source.package": "Package: {{target}}",
+  "settings.plugins.source.local": "Local path: {{target}}",
+  "settings.configuration.declarationFile": "Declared in: {{path}}",
+  "settings.providers.declaredModels": "Configured models: {{models}}",
+  "settings.configuration.referenceGuidance": "Use this directory as a named project reference.",
   "settings.configuration.search": "Search configuration names or JSON paths",
   "settings.configuration.scope": "Save changes to",
   "settings.configuration.checkRule": "Check an example",

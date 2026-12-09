@@ -22,6 +22,7 @@ export const SettingsProjects: Component<{
   server: ServerConnection.Any
   active: boolean
   onOpenProject: (project: LocalProject) => void
+  configuration?: () => JSX.Element
   headerAction?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
@@ -193,6 +194,7 @@ export const SettingsProjects: Component<{
             </Show>
           </div>
         </Show>
+        {props.configuration?.()}
       </div>
     </>
   )

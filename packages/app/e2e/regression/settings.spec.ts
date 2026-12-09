@@ -104,22 +104,26 @@ test("project configuration previews an explicit off value before saving it to t
   const key = "compaction.auto"
   const applied: Settings.Change[] = []
 
-  const inspect = (scope: Settings.Scope) =>
-    new Settings.Inspection({
+  const inspect = (scope: Settings.Scope) => {
+    const saved = applied.filter((change) => change.scope === scope)
+
+    return new Settings.Inspection({
       scope,
+      personalAvailable: true,
       sources: [],
       origins: {},
-      effective: { [key]: applied.length === 0 },
+      effective: { [key]: saved.length === 0 },
       locked: [],
       target: new Settings.Target({
-        id: "project-file",
-        path: file,
-        revision: String(applied.length),
+        id: `${scope}-file`,
+        path: scope === "personal" ? directory + "/opencode.local.jsonc" : file,
+        revision: String(saved.length),
         status: "ready",
         hidden: [],
-        values: applied.length ? { [key]: false } : {},
+        values: saved.length ? { [key]: false } : {},
       }),
     })
+  }
 
   const { settings } = await open(page, {
     configuration: {
@@ -135,12 +139,11 @@ test("project configuration previews an explicit off value before saving it to t
   })
 
   await openProject(page)
-  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
-  await expect(settings.getByText(file, { exact: true })).toBeVisible()
-  const field = settings.getByRole("button", { name: /compaction\.auto/ })
+  const field = settings.getByRole("button", { name: /Automatically compact conversations/ })
   await field.click()
   await settings.getByRole("combobox", { name: "New value" }).selectOption({ label: "Off" })
   await settings.getByRole("button", { name: "Preview change" }).click()
+  await expect(settings.getByRole("code").filter({ hasText: file })).toBeVisible()
   await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
   await expect(settings.getByText("false", { exact: true })).toBeVisible()
   expect(applied).toEqual([])
@@ -148,6 +151,22 @@ test("project configuration previews an explicit off value before saving it to t
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
   await expect(field).toBeFocused()
+  const scope = settings.getByRole("combobox", { name: "Save changes to" })
+  await scope.selectOption("personal")
+  const developer = settings.getByRole("tab", { name: "Configuration", exact: true })
+  await developer.click()
+  await expect(scope).toHaveValue("personal")
+  await settings.getByRole("button", { name: /compaction\.auto/ }).click()
+  await expect(settings.getByRole("button", { name: "Preview change" })).toHaveCount(0)
+  await settings.getByRole("button", { name: "Open this setting" }).click()
+  await expect(developer).toHaveAttribute("aria-selected", "false")
+  await expect(scope).toHaveValue("personal")
+  await field.click()
+  await expect(settings.getByRole("combobox", { name: "New value" })).not.toHaveValue("false")
+  await scope.selectOption("project")
+  await field.click()
+  await expect(settings.getByRole("combobox", { name: "New value" })).toHaveValue("false")
+  expect(applied).toHaveLength(1)
 })
 
 test("a new local reference keeps its dotted alias and explicit visibility through preview and save", async ({
@@ -190,7 +209,6 @@ test("a new local reference keeps its dotted alias and explicit visibility throu
   })
 
   await openProject(page)
-  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
   await settings.getByRole("button", { name: /Project references/ }).click()
   await settings.getByRole("textbox", { name: "Reference alias" }).fill(name)
   await settings.getByRole("button", { name: "Edit local reference" }).click()
@@ -198,13 +216,13 @@ test("a new local reference keeps its dotted alias and explicit visibility throu
   await settings.getByRole("textbox", { name: "Description (optional)" }).fill("Design notes")
   await settings.getByRole("combobox", { name: "Hide from suggestions" }).selectOption("false")
   await settings.getByRole("button", { name: "Preview change" }).click()
-  await expect(settings.getByText(file, { exact: true }).last()).toBeVisible()
+  await expect(settings.getByRole("code").filter({ hasText: file })).toBeVisible()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([
     { scope: "project", key, value: { path: "./docs", description: "Design notes", hidden: false } },
   ])
-  await expect(settings.getByRole("button", { name: /references\.design\.docs/ })).toBeFocused()
+  await expect(settings.getByRole("button", { name: /design\.docs/ })).toBeFocused()
 })
 
 test("Ctrl+, opens settings as soon as the app loads", async ({ page }) => {

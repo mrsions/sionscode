@@ -1,4 +1,4 @@
-import { Component, Show, createMemo } from "solid-js"
+import { type JSX, Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
@@ -290,7 +290,7 @@ const LanguageSetting = () => {
   )
 }
 
-export const SettingsGeneral: Component = () => {
+export const SettingsGeneral: Component<{ configuration?: () => JSX.Element }> = (props) => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
@@ -529,6 +529,7 @@ export const SettingsGeneral: Component = () => {
         </section>
 
         <PluginSettingsSections page="general" />
+        {props.configuration?.()}
       </div>
     </>
   )

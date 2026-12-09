@@ -87,3 +87,32 @@
   border: 1px solid var(--v2-border-border-base);
   border-radius: 6px;
 }
+
+.configuration-owner {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.settings-subtabs .configuration-owner {
+  margin-block-start: 20px;
+}
+.configuration-owner .configuration-file:empty {
+  display: none;
+}
+.configuration-guidance,
+.configuration-native-origin {
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+}
+.configuration-guidance {
+  display: block;
+  margin-block-start: 2px;
+}
+.configuration-access {
+  flex-shrink: 0;
+}
+.configuration-origins {
+  display: grid;
+  gap: 4px;
+  margin-block: 4px;
+}

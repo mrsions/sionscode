@@ -90,7 +90,8 @@ test("searching a legacy key reveals the policy checker and its matching source 
 
   await settings.getByRole("combobox", { name: "Search", exact: true }).fill("experimental.policies")
   await settings.getByRole("option", { name: /Access policies/ }).click()
-  await settings.getByRole("button", { name: /Access policies.*policies/ }).click()
+  await expect(settings.getByRole("heading", { name: "Preferences", exact: true })).toBeVisible()
+  await settings.getByRole("button", { name: /Access policies/ }).click()
   const check = settings.getByRole("button", { name: "Check an example" })
   await expect(check).toBeDisabled()
   await settings.getByRole("textbox", { name: "Example resource" }).fill("team-models")
@@ -99,6 +100,68 @@ test("searching a legacy key reveals the policy checker and its matching source 
   await expect(settings.getByText("Rule 2 · Server defaults")).toBeVisible()
   await expect(settings.getByText(file, { exact: true })).toBeVisible()
   expect(checks).toEqual([{ type: "policy", action: "provider.use", resource: "team-models" }])
+})
+
+test("an MCP key opens its only editor, with units and provenance in the Extensions tab", async ({ page }) => {
+  const key = "mcp.timeout.execution"
+  const file = "/settings/opencode.jsonc"
+
+  const { settings } = await openSettings(page, {
+    name: "OpenCode",
+    directory,
+    provider: NO_PROVIDER,
+    seed: { tabs: [] },
+    configuration: {
+      fields: [
+        new Settings.Field({ key: "mcp", access: "file", paths: [key] }),
+        new Settings.Field({ key, access: "edit", control: "number", paths: [] }),
+      ],
+      inspect: (scope) =>
+        new Settings.Inspection({
+          scope,
+          sources: [new Settings.Source({ id: "server-file", kind: "global", path: file, keys: [key] })],
+          origins: { [key]: ["server-file"] },
+          effective: { [key]: 30000 },
+          locked: [],
+          target: new Settings.Target({
+            id: "server-file",
+            path: file,
+            revision: "v1",
+            status: "ready",
+            hidden: [],
+            values: { [key]: 30000 },
+          }),
+        }),
+    },
+  })
+
+  const lookup = settings.getByRole("combobox", { name: "Search", exact: true })
+  await lookup.fill(key)
+  const result = settings.getByRole("option")
+  await expect(result).toHaveCount(1)
+  await expect(result).toContainText("Extensions / MCP")
+  await result.click()
+  const field = settings.getByRole("button", { name: /MCP tool execution timeout/ })
+  await expect(field).toBeInViewport()
+  await field.click()
+  await expect(settings.getByRole("textbox", { name: "New value (milliseconds)" })).toHaveValue("30000")
+
+  const sources = settings
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: "Configuration sources" }) })
+
+  await sources.locator("summary").click()
+  await expect(sources.locator(".configuration-origins")).toContainText(file)
+  await expect(sources.locator(".configuration-origins")).toContainText(key)
+  await lookup.clear()
+  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
+  const developerRow = settings.getByRole("button", { name: /MCP tool execution timeout/ })
+  await expect(developerRow).toContainText("Extensions / MCP")
+  await developerRow.click()
+  await expect(settings.getByRole("textbox", { name: "New value (milliseconds)" })).toHaveCount(0)
+  await settings.getByRole("button", { name: "Open this setting" }).click()
+  await expect(settings.getByRole("tab", { name: "Extensions", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(field).toBeInViewport()
 })
 
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {

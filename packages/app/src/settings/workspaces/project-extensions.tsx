@@ -2,7 +2,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { Tabs } from "@opencode/ui/tabs"
-import { isLocationNotFoundError } from "@opencode/client/promise"
+import { isLocationNotFoundError, type PluginInfo } from "@opencode/client/promise"
 import {
   type Component,
   For,
@@ -20,7 +20,8 @@ import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
-import { pluginLabels } from "@/providers/catalog/plugin"
+import { pluginLabel } from "@/providers/catalog/plugin"
+import { PluginSourceLabel } from "@/runtime/plugin/extension-plugins"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
@@ -249,8 +250,9 @@ const ProjectLanguageServers: Component = () => {
 }
 
 export const ProjectSettingsExtensions: Component<{
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
-  onSubtab: (value: "mcps" | "plugins" | "skills" | "lsps") => void
+  configuration?: () => JSX.Element
+  subtab?: "mcps" | "plugins" | "skills" | "lsps" | "tools"
+  onSubtab: (value: "mcps" | "plugins" | "skills" | "lsps" | "tools") => void
 }> = (props) => {
   const language = useLanguage()
   const serverSDK = useServerSDK()
@@ -328,12 +330,16 @@ export const ProjectSettingsExtensions: Component<{
     return current.status === "ready" ? current.value : undefined
   })
 
-  const globalPlugins = createMemo(() => pluginLabels(pluginLists()?.[0] ?? []))
+  const globalPlugins = createMemo(() =>
+    (pluginLists()?.[0] ?? []).filter((plugin) => plugin.source.type !== "builtin"),
+  )
 
   const projectPlugins = createMemo(() => {
-    const shared = new Set(globalPlugins())
+    const shared = new Set(globalPlugins().map(pluginLabel))
 
-    return pluginLabels(pluginLists()?.[1] ?? []).filter((name) => !shared.has(name))
+    return (pluginLists()?.[1] ?? []).filter(
+      (plugin) => plugin.source.type !== "builtin" && !shared.has(pluginLabel(plugin)),
+    )
   })
 
   const serverSkills = createMemo(() => data.location.skill.list() ?? [])
@@ -420,7 +426,21 @@ export const ProjectSettingsExtensions: Component<{
     </For>
   )
 
-  const pluginRows = (items: string[]) => <For each={items}>{(name) => <ExtensionRow icon="cube" name={name} />}</For>
+  const pluginRows = (items: PluginInfo[], project: boolean) => (
+    <For each={items}>
+      {(plugin) => (
+        <ExtensionRow
+          icon="cube"
+          name={pluginLabel(plugin)}
+          description={
+            <Show when={props.configuration}>
+              <PluginSourceLabel plugin={plugin} file={sources.pluginFile(plugin, project)} />
+            </Show>
+          }
+        />
+      )}
+    </For>
+  )
 
   const skillRows = (items: SkillItem[]) => (
     <For each={items}>
@@ -445,9 +465,10 @@ export const ProjectSettingsExtensions: Component<{
         <ProjectFolderMissing />
         <Tabs
           variant="pill"
-          value={props.subtab ?? "mcps"}
+          value={props.subtab === "tools" && !props.configuration ? "mcps" : (props.subtab ?? "mcps")}
           onChange={(value) => {
-            if (value === "mcps" || value === "plugins" || value === "skills" || value === "lsps") props.onSubtab(value)
+            if (value === "mcps" || value === "plugins" || value === "skills" || value === "lsps" || value === "tools")
+              props.onSubtab(value)
           }}
           class="project-settings-extension-tabs settings-subtabs"
         >
@@ -456,6 +477,9 @@ export const ProjectSettingsExtensions: Component<{
             <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
             <Tabs.Trigger value="lsps">{language.t("project.settings.extensions.tab.lsps")}</Tabs.Trigger>
+            <Show when={props.configuration}>
+              <Tabs.Trigger value="tools">{language.t("settings.extensions.tab.tools")}</Tabs.Trigger>
+            </Show>
           </Tabs.List>
 
           <Tabs.Content value="mcps">
@@ -477,6 +501,7 @@ export const ProjectSettingsExtensions: Component<{
                 />
               </Show>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
 
           <Tabs.Content value="plugins">
@@ -497,10 +522,11 @@ export const ProjectSettingsExtensions: Component<{
                 />
               </Show>
               <Show when={projectPlugins().length > 0}>
-                <ExtensionCard>{pluginRows(projectPlugins())}</ExtensionCard>
+                <ExtensionCard>{pluginRows(projectPlugins(), true)}</ExtensionCard>
               </Show>
-              <SharedSection count={globalPlugins().length}>{pluginRows(globalPlugins())}</SharedSection>
+              <SharedSection count={globalPlugins().length}>{pluginRows(globalPlugins(), false)}</SharedSection>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
 
           <Tabs.Content value="skills">
@@ -526,10 +552,13 @@ export const ProjectSettingsExtensions: Component<{
                 />
               </Show>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
           <Tabs.Content value="lsps">
             <ProjectLanguageServers />
+            {props.configuration?.()}
           </Tabs.Content>
+          <Tabs.Content value="tools">{props.configuration?.()}</Tabs.Content>
         </Tabs>
       </div>
     </>

@@ -1,6 +1,6 @@
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { createMemo, For, Show, type Component } from "solid-js"
+import { createMemo, For, Show, type Component, type JSX } from "solid-js"
 import { ServerRowMenu } from "@/servers/registry/row-menu"
 import { ServerHealthIndicator } from "@/servers/registry/row"
 import { PluginServerRow } from "@/servers/registry/plugin-row"
@@ -14,11 +14,17 @@ import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
 import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
+import { NativeConfigurationSource } from "../configuration/origins"
+import { useServerCtx } from "@/runtime/server/runtime"
 import { NativePathsSettings } from "./native-paths"
 import "@/settings/settings.css"
 
 /** The only server's connection and preferences. */
-export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServer: () => void }> = (props) => {
+export const SettingsServerGeneral: Component<{
+  configuration?: () => JSX.Element
+  entry: SettingsServer
+  onAddServer: () => void
+}> = (props) => {
   const language = useLanguage()
 
   return (
@@ -40,10 +46,14 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServ
               <SettingsList>
                 <ServerShell server={server} />
               </SettingsList>
+              <Show when={props.configuration}>
+                <ShellOrigin server={server} />
+              </Show>
             </section>
           )}
         </Show>
         <Show when={props.entry.connection}>{(server) => <NativePathsSettings server={server()} />}</Show>
+        {props.configuration?.()}
       </div>
     </>
   )
@@ -51,6 +61,7 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServ
 
 /** Every server, each with its connection and terminal shell. */
 export const SettingsServerList: Component<{
+  configuration?: () => JSX.Element
   servers: readonly SettingsServer[]
   /** The server whose shell row search results reveal. */
   selected?: string
@@ -81,6 +92,12 @@ export const SettingsServerList: Component<{
                   action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
                 />
               </SettingsList>
+              <Show when={entry.key === props.selected && !!props.configuration}>
+                <Show when={!entry.source?.entry.row && serverPagesConnection(entry.availability)} keyed>
+                  {(server) => <ShellOrigin server={server} />}
+                </Show>
+                {props.configuration?.()}
+              </Show>
               <Show when={entry.connection}>{(server) => <NativePathsSettings server={server()} />}</Show>
             </section>
           )}
@@ -182,6 +199,12 @@ function ServerConnectionRow(props: {
       {(key) => <PluginServerRow server={key} controller={controller} />}
     </Show>
   )
+}
+
+function ShellOrigin(props: { server: ServerConnection.Any }) {
+  const context = useServerCtx(() => props.server)
+
+  return <Show when={context()?.sdk}>{(sdk) => <NativeConfigurationSource sdk={sdk()} field="shell" />}</Show>
 }
 
 function ServerShell(props: { server: ServerConnection.Any }) {

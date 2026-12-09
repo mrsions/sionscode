@@ -410,7 +410,66 @@ export const dict = {
 
   "settings.configuration.title": "구성",
   "settings.configuration.description":
-    "서버와 프로젝트의 구성 항목을 찾고 값의 출처를 확인하세요. 저장하기 전에 변경 사항을 미리 볼 수 있습니다.",
+    "개발자용 구성 보기입니다. JSON 키로 실제 적용된 값과 출처, 상속 및 잠금 상태를 확인하고 담당 설정으로 이동하세요.",
+  "settings.configuration.section.compaction": "긴 대화 관리",
+  "settings.configuration.section.images": "이미지 첨부",
+  "settings.configuration.section.agents": "에이전트",
+  "settings.configuration.section.permissions": "권한과 정책",
+  "settings.configuration.section.automation": "자동화 일정",
+  "settings.configuration.section.providers": "프로바이더 구성",
+  "settings.configuration.section.models": "기본 모델",
+  "settings.configuration.section.generation": "생성 모델",
+  "settings.configuration.section.timeouts": "MCP 대기 시간",
+  "settings.configuration.section.skills": "스킬을 찾을 위치",
+  "settings.configuration.section.plugins": "플러그인 구성",
+  "settings.configuration.section.tools": "도구 설정",
+  "settings.configuration.section.instructions": "지침과 참조",
+  "settings.configuration.section.files": "파일 변경",
+  "settings.configuration.section.code": "코드 도구",
+  "settings.configuration.section.worktrees": "새 워크트리 기본값",
+  "settings.configuration.section.connection": "고급 연결 설정",
+  "settings.configuration.guide.compaction.auto": "대화가 모델의 컨텍스트 한도에 가까워지면 이전 메시지를 요약합니다.",
+  "settings.configuration.guide.compaction.keep.tokens":
+    "이전 메시지를 요약할 때 최근 대화를 몇 토큰까지 원문으로 남길지 정합니다.",
+  "settings.configuration.guide.media.image.auto_resize": "큰 이미지를 모델에 보내기 전에 크기를 줄입니다.",
+  "settings.configuration.guide.media.image.max_width": "첨부 이미지의 크기를 줄일 때 적용할 최대 너비입니다.",
+  "settings.configuration.guide.media.image.max_height": "첨부 이미지의 크기를 줄일 때 적용할 최대 높이입니다.",
+  "settings.configuration.guide.media.image.max_base64_bytes":
+    "첨부 이미지를 Base64로 인코딩한 뒤 전송할 수 있는 최대 용량입니다.",
+  "settings.configuration.guide.watcher.ignore": "여기에 입력한 패턴과 일치하는 경로는 파일 변경 감시에서 제외합니다.",
+  "settings.configuration.guide.tool_output.max_lines": "도구 결과가 지정한 줄 수를 넘으면 잘라서 표시합니다.",
+  "settings.configuration.guide.tool_output.max_bytes":
+    "도구 결과가 줄 수 제한 이내여도 이 용량을 넘으면 잘라서 표시합니다.",
+  "settings.configuration.guide.providers":
+    "프로바이더나 모델을 정의한 설정 파일을 확인합니다. 위의 연결 목록에는 각 프로바이더의 연결 방식이 표시됩니다.",
+  "settings.configuration.guide.mcp.timeout.startup":
+    "MCP 서버를 시작한 뒤 연결과 초기화가 끝날 때까지 기다리는 시간입니다.",
+  "settings.configuration.guide.mcp.timeout.catalog":
+    "연결된 MCP 서버가 도구나 프롬프트 목록을 반환할 때까지 기다리는 시간입니다.",
+  "settings.configuration.guide.mcp.timeout.execution":
+    "도구나 프롬프트를 호출한 뒤 결과를 기다리는 시간입니다. 오래 걸리는 도구가 시간 초과될 때 늘리세요.",
+  "settings.configuration.guide.timezone":
+    "새 일정에 쓸 시간대입니다(예: Asia/Seoul). 기존 일정의 시간대는 바뀌지 않습니다.",
+  "settings.configuration.guide.automations": "이 서버에서 예약한 자동화를 실행할 수 있도록 허용합니다.",
+  "settings.configuration.guide.experimental.subagent_depth":
+    "에이전트가 하위 에이전트를 몇 단계까지 호출할 수 있는지 정합니다.",
+  "settings.configuration.guide.experimental.machine_relays":
+    "원격 기기 연결에 사용할 릴레이 서버를 지정합니다. 변경 사항은 서버를 다시 시작한 뒤 적용됩니다.",
+  "settings.configuration.unit.ms": "새 값(밀리초)",
+  "settings.configuration.unit.px": "새 값(픽셀)",
+  "settings.configuration.unit.bytes": "새 값(바이트)",
+  "settings.configuration.unit.lines": "새 값(줄)",
+  "settings.configuration.unit.tokens": "새 값(토큰)",
+  "settings.configuration.unit.buffer": "새 값(토큰 또는 %)",
+  "settings.configuration.unit.levels": "새 값(단계)",
+  "settings.extensions.tab.tools": "도구",
+  "settings.configuration.key.experimental.machine_relays": "원격 기기 릴레이 서버",
+  "settings.configuration.editFile": "설정 출처를 펼쳐 표시된 구성 파일에서 이 값을 변경하세요.",
+  "settings.plugins.source.package": "패키지: {{target}}",
+  "settings.plugins.source.local": "로컬 경로: {{target}}",
+  "settings.configuration.declarationFile": "선언한 파일: {{path}}",
+  "settings.providers.declaredModels": "구성한 모델: {{models}}",
+  "settings.configuration.referenceGuidance": "이 디렉터리를 이름으로 찾아 참조할 수 있습니다.",
   "settings.configuration.search": "구성 항목 이름 또는 JSON 경로 검색",
   "settings.configuration.scope": "변경 사항을 저장할 위치",
   "settings.configuration.checkRule": "예시로 규칙 확인",
@@ -437,7 +496,7 @@ export const dict = {
   "settings.configuration.linked": "연결된 경로를 사용하는 파일이므로 여기서는 편집할 수 없습니다.",
   "settings.configuration.invalidFile":
     "JSONC 문법을 수정해야 이 파일을 편집할 수 있습니다. 문자 위치 {{offset}}을 확인하세요.",
-  "settings.configuration.sources": "구성 소스",
+  "settings.configuration.sources": "설정 출처",
   "settings.configuration.source.injected": "런타임 구성",
   "settings.configuration.source.global": "서버 기본값",
   "settings.configuration.source.project": "프로젝트 파일",

@@ -62,14 +62,24 @@ export function startSettingsSearchReveal(
     return true
   }
 
-  const observer = new MutationObserver(() => {
-    if (reveal()) observer.disconnect()
-  })
+  const stopLooking = () => {
+    observer.disconnect()
+    resize.disconnect()
+  }
 
-  abort.signal.addEventListener("abort", () => observer.disconnect())
+  const retry = () => {
+    if (reveal()) stopLooking()
+  }
+
+  const observer = new MutationObserver(retry)
+  // A suspended screen can reattach with its target already mounted and no further subtree mutations.
+  const resize = new ResizeObserver(retry)
+
+  abort.signal.addEventListener("abort", stopLooking)
   queueMicrotask(() => {
     if (abort.signal.aborted || reveal()) return
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] })
+    resize.observe(root)
   })
 
   return () => abort.abort()

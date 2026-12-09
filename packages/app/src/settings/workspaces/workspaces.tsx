@@ -59,6 +59,7 @@ export const SettingsWorkspaces: Component<{
   activeDirectory?: string
   resetProjectFilter?: () => number
   projectID?: string
+  configuration?: () => JSX.Element
   headerAction?: JSX.Element
 }> = (props) => {
   const dialog = useDialog()
@@ -595,6 +596,7 @@ export const SettingsWorkspaces: Component<{
             </Key>
           </SettingsList>
         </div>
+        {props.configuration?.()}
       </div>
     </>
   )

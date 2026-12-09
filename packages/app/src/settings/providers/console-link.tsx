@@ -1,5 +1,6 @@
 import { Icon } from "@opencode/ui/icon"
-import type { SkillInfo } from "@opencode/client/promise"
+import type { PluginInfo, SkillInfo } from "@opencode/client/promise"
+import { pluginFiles } from "@/providers/catalog/plugin"
 import { createEffect, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -33,7 +34,11 @@ export function createConsoleSources(directory: () => string | undefined) {
         target ? serverSdk.api.config.get({ location: { directory: target } }, { signal }) : undefined,
       ])
 
-      return consoleMcps(entries, active ?? entries)
+      return {
+        mcps: consoleMcps(entries, active ?? entries),
+        serverPlugins: pluginFiles(entries),
+        projectPlugins: active ? pluginFiles(active) : undefined,
+      }
     },
   })
 
@@ -53,7 +58,7 @@ export function createConsoleSources(directory: () => string | undefined) {
   const mcps = () => {
     const current = sources.view()
 
-    return current.status === "ready" ? current.value : []
+    return current.status === "ready" ? current.value.mcps : []
   }
 
   const mcp = (name: string) => mcps().find((entry) => entry.name === name)
@@ -74,6 +79,13 @@ export function createConsoleSources(directory: () => string | undefined) {
   return {
     view: sources.view,
     retry: sources.retry,
+    pluginFile(plugin: PluginInfo, project = false) {
+      const current = sources.view()
+
+      if (current.status !== "ready") return
+
+      return (project ? current.value.projectPlugins : current.value.serverPlugins)?.(plugin)
+    },
     mcp,
     managed,
     links,

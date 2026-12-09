@@ -221,6 +221,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       view,
       /** The server per-server pages show; undefined only while no server is listed. */
       server,
+      hasShellControl: () => servers().length === 1 || !server()?.source?.entry.row,
       sourceServer,
       plugins,
       search: {

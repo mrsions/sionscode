@@ -31,6 +31,7 @@ export function ExtensionPlugins(props: {
   plugins: readonly PluginInfo[]
   own: boolean
   updates?: ExtensionPluginUpdates
+  sourceFile?: (plugin: PluginInfo) => string | undefined
 }) {
   const listed = () => props.plugins.filter((plugin) => plugin.source.type !== "builtin")
 
@@ -44,7 +45,12 @@ export function ExtensionPlugins(props: {
               <div class="settings-extension-row">
                 <div class="settings-extension-lead">
                   <Icon name="cube" class="text-v2-icon-icon-muted shrink-0" />
-                  <span class="settings-extension-name truncate">{pluginLabel(plugin)}</span>
+                  <div class="min-w-0">
+                    <span class="settings-extension-name truncate">{pluginLabel(plugin)}</span>
+                    <Show when={props.sourceFile}>
+                      {(file) => <PluginSourceLabel plugin={plugin} file={file()(plugin)} />}
+                    </Show>
+                  </div>
                 </div>
                 <PluginUpdateButton plugin={plugin} updates={props.updates} />
               </div>
@@ -53,7 +59,7 @@ export function ExtensionPlugins(props: {
         </SettingsList>
       }
     >
-      <OwnServerPlugins plugins={listed()} updates={props.updates} />
+      <OwnServerPlugins plugins={listed()} updates={props.updates} sourceFile={props.sourceFile} />
     </Show>
   )
 }
@@ -63,7 +69,11 @@ export function ExtensionPlugins(props: {
  * switch that turns off only the desktop UI, Reload, status and errors, and rows for plugins main lists that the
  * server list does not name. Built-ins always run and stay hidden unless they failed, which only this list reports.
  */
-function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: ExtensionPluginUpdates }) {
+function OwnServerPlugins(props: {
+  plugins: readonly PluginInfo[]
+  updates?: ExtensionPluginUpdates
+  sourceFile?: (plugin: PluginInfo) => string | undefined
+}) {
   const language = useLanguage()
   const host = usePluginHost()
   const bridge = usePlatform().plugins
@@ -183,6 +193,9 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
                 )}
               </Show>
             </div>
+            <Show when={props.sourceFile && input.plugin}>
+              {(plugin) => <PluginSourceLabel plugin={plugin()} file={props.sourceFile?.(plugin())} />}
+            </Show>
             <Show when={live()}>
               {(id) => <Show when={errorOf(id(), part)}>{(error) => <PluginError error={error()} />}</Show>}
             </Show>
@@ -233,6 +246,27 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
         <p class="text-11-regular text-v2-text-text-muted">{language.t("settings.plugins.parts.note")}</p>
       </Show>
     </>
+  )
+}
+
+export function PluginSourceLabel(props: { plugin: PluginInfo; file?: string }) {
+  const language = useLanguage()
+
+  const label = () => {
+    const source = props.plugin.source
+
+    if (source.type === "package") return language.t("settings.plugins.source.package", { target: source.target })
+
+    if (source.type === "local") return language.t("settings.plugins.source.local", { target: source.path })
+  }
+
+  return (
+    <span class="block text-11-regular text-v2-text-text-muted break-all" dir="auto">
+      {label()}
+      <Show when={props.file}>
+        {(file) => <span class="block">{language.t("settings.configuration.declarationFile", { path: file() })}</span>}
+      </Show>
+    </span>
   )
 }
 

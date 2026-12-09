@@ -17,7 +17,7 @@ import { useSettingsSurface } from "./surface"
 import { useSettings } from "./model"
 import { rankSettings, type SettingsSearchResult } from "./search-results"
 import { settingsSearchIndex } from "./search-index"
-import { useConfigurationFields } from "./configuration/catalog"
+import { useConfigurationFields, useServerLabKeys } from "./configuration/catalog"
 import { SettingsSearchEmpty } from "./search-empty"
 
 export function SettingsSearch() {
@@ -259,13 +259,19 @@ export function createSettingsSearchCatalog() {
   const settings = useSettings()
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  const fields = useConfigurationFields(() => {
+  const selectedSdk = () => {
     const server = surface.server()
 
     if (!server || !canIndexServerSettings(server.availability)) return
 
     return global.serverCtx(server.key)?.sdk
-  })
+  }
+
+  const fields = useConfigurationFields(selectedSdk)
+
+  const labKeys = useServerLabKeys(() =>
+    fields()?.some((field) => field.access === "flag") ? selectedSdk() : undefined,
+  )
 
   const inventory = createMemo(() =>
     servers().map((server) => {
@@ -275,6 +281,8 @@ export function createSettingsSearchCatalog() {
       return {
         ...server,
         connected: !!context,
+        hasShellControl: surface.hasShellControl(),
+        labKeys: server.key === surface.server()?.key ? labKeys() : undefined,
         configuration: server.key === surface.server()?.key && !!fields()?.length,
         fields: server.key === surface.server()?.key ? fields() : undefined,
         projects: context ? context.projects.list() : [],

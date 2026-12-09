@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { dict } from "@opencode/ui/i18n/en"
 import en from "@/runtime/i18n/en"
 import { dict as korean } from "@/runtime/i18n/ko"
+import type { SettingsField } from "./configuration/machine"
+import { configurationDestination } from "./configuration/sections"
 import { settingsSearchIndex, type SettingsSearchServer } from "./search-index"
 import { rankSettings } from "./search-results"
 
@@ -73,6 +75,79 @@ describe("settings search index", () => {
       subtab: undefined,
     })
     expect(rankSettings("font", items)).toHaveLength(3)
+  })
+
+  test("raw keys and aliases have one destination on the selected server, including native controls and Labs", () => {
+    const remote: SettingsSearchServer = {
+      ...servers[1],
+      configuration: true,
+      labKeys: new Set(["todo"]),
+      fields: [
+        { key: "shell", access: "existing", paths: [] },
+        { key: "agents", access: "file", paths: ["agents.title.model"] },
+        { key: "agents.title.model", access: "existing", paths: [] },
+        { key: "mcp", access: "file", paths: ["mcp.timeout.execution"] },
+        { key: "mcp.timeout.execution", access: "edit", paths: [], aliases: ["legacy.timeout"] },
+        {
+          key: "experimental",
+          access: "file",
+          paths: ["experimental.todo", "experimental.subagent_depth", "experimental.machine_relays"],
+        },
+        { key: "experimental.todo", access: "flag", paths: [] },
+        { key: "experimental.future", access: "flag", paths: [] },
+        { key: "experimental.subagent_depth", access: "edit", paths: [] },
+      ],
+    }
+
+    const items = index({ selected: remote.key, servers: [servers[0], remote] })
+
+    for (const [query, tab, target, subtab] of [
+      ["agents.title.model", "models", "settings-title-model"],
+      ["shell", "servers", "settings-shell"],
+      ["mcp.timeout.execution", "extensions", "config:mcp.timeout.execution", "mcps"],
+      ["legacy.timeout", "extensions", "config:mcp.timeout.execution", "mcps"],
+      ["experimental.subagent_depth", "general", "config:experimental.subagent_depth"],
+      ["experimental.todo", "experimental", "settings-lab:todo"],
+      ["experimental.future", "configuration", "config:experimental.future"],
+      ["experimental.machine_relays", "servers", "config:experimental.machine_relays"],
+    ] as const) {
+      expect(
+        rankSettings(query, items)
+          .filter((item) => item.server)
+          .map((item) => item.view),
+      ).toEqual([{ type: "root", server: remote.key, tab, target, subtab }])
+    }
+
+    expect(rankSettings("mcp.timeout.execution", index({ servers: [servers[0], remote] }))).toHaveLength(0)
+    const custom = index({ selected: remote.key, servers: [servers[0], { ...remote, hasShellControl: false }] })
+    expect(
+      rankSettings("shell", custom)
+        .filter((item) => item.server)
+        .map((item) => item.view.target),
+    ).toEqual(["config:shell"])
+  })
+
+  test("project and personal configuration links stay with the same project and never use a global control", () => {
+    const page = { type: "project", tab: "configuration", server: "remote", project: project.worktree } as const
+
+    for (const scope of [undefined, "personal"] as const) {
+      const view = { ...page, scope }
+      const field: SettingsField = { key: "websearch", access: "edit", paths: [] }
+      expect(configurationDestination(view, field, undefined, true)).toEqual({
+        ...view,
+        tab: "extensions",
+        subtab: "tools",
+        target: "config:websearch",
+      })
+
+      for (const field of [
+        { key: "experimental.todo", access: "flag", paths: [] },
+        { key: "shell", access: "existing", paths: [] },
+        { key: "agents.title.model", access: "existing", paths: [] },
+      ] satisfies SettingsField[]) {
+        expect(configurationDestination(view, field, new Set(["todo"]), true)).toBeUndefined()
+      }
+    }
   })
 
   test("only advertises settings supported by this platform", () => {

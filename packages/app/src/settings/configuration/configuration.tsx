@@ -7,13 +7,13 @@ import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { TextField } from "@opencode/ui/text-field"
 import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useModels } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { useServer } from "@/runtime/server/current"
 import { LocationProvider } from "@/workspaces/location"
+import { SettingsServerSwitcher } from "../servers/switcher"
 import { SettingsServerDataScope } from "../server-scope"
 import { createTitleModelSelection } from "../models/title-model"
 import { SettingsSearchField } from "../search-field"
@@ -27,66 +27,101 @@ import {
   type SettingsField,
   type SettingsInspection,
 } from "./machine"
-import { configurationDescription, configurationLabel } from "./labels"
-import { configurationCatalog } from "./catalog"
+import {
+  configurationDescription,
+  configurationGuidance,
+  configurationLabel,
+  configurationPageLabel,
+  configurationUnit,
+} from "./labels"
+import { configurationCatalog, useServerLabKeys } from "./catalog"
+import { configurationDestination, configurationFields, ownerSections } from "./sections"
+import { ConfigurationOrigins, configurationOrigins } from "./origins"
 import { RulePreview } from "./rule-preview"
 import { ReferenceAlias, ReferenceInputs } from "./reference"
 
 type Scope = SettingsInspection["scope"]
 
-export function SettingsConfiguration(props: { directory?: string; headerAction?: JSX.Element }) {
+export function SettingsConfiguration(props: { directory?: string; owner?: boolean; headerAction?: JSX.Element }) {
   const language = useLanguage()
+  const surface = useSettingsSurface()
+  const [query, setQuery] = createSignal("")
   const [personalAvailable, setPersonalAvailable] = createSignal(false)
 
-  const [options, setOptions] = createStore<{ scope: Scope; query: string }>({
-    scope: props.directory ? "project" : "global",
-    query: "",
-  })
+  const scope = (): Scope => {
+    const view = surface.view()
+
+    if (!props.directory || view.type !== "project") return "global"
+
+    return view.scope ?? "project"
+  }
+
+  const selectScope = (value: string) => {
+    const view = surface.view()
+
+    if (view.type === "project")
+      surface.replace({ ...view, scope: value === "personal" ? "personal" : undefined, target: undefined })
+  }
 
   return (
     <>
-      <div class="settings-tab-header settings-tab-header--stacked">
-        <div class="settings-tab-header-row">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h2 class="settings-tab-title">{language.t("settings.configuration.title")}</h2>
-            <p class="text-11-regular text-v2-text-text-muted">{language.t("settings.configuration.description")}</p>
+      <Show when={!props.owner}>
+        <div class="settings-tab-header settings-tab-header--stacked">
+          <div class="settings-tab-header-row">
+            <div class="flex min-w-0 flex-col gap-1">
+              <h2 class="settings-tab-title">{language.t("settings.configuration.title")}</h2>
+              <p class="text-11-regular text-v2-text-text-muted">{language.t("settings.configuration.description")}</p>
+            </div>
+            <div class="settings-tab-header-actions">{props.headerAction}</div>
           </div>
-          <div class="settings-tab-header-actions">{props.headerAction}</div>
+          <SettingsSearchField
+            active
+            value={query()}
+            onInput={setQuery}
+            placeholder={language.t("settings.configuration.search")}
+          />
         </div>
-        <SettingsSearchField
-          active
-          value={options.query}
-          onInput={(text) => setOptions("query", text)}
-          placeholder={language.t("settings.configuration.search")}
-        />
-      </div>
-      <div class="settings-tab-body settings-tab-body--sectioned configuration">
-        <Show
-          when={props.directory}
-          fallback={<h3 class="settings-section-title">{language.t("settings.configuration.scope.global")}</h3>}
-        >
-          <label class="configuration-scope">
-            {language.t("settings.configuration.scope")}
-            <select
-              value={options.scope}
-              onChange={(event) =>
-                setOptions("scope", event.currentTarget.value === "personal" ? "personal" : "project")
-              }
-            >
-              <option value="project">{language.t("settings.configuration.scope.project")}</option>
-              <option value="personal" disabled={!personalAvailable()}>
-                {language.t("settings.configuration.scope.personal")}
-              </option>
-            </select>
-          </label>
-        </Show>
-        <Show when={options.scope} keyed>
-          {(scope) => (
+      </Show>
+      <div
+        class={
+          props.owner
+            ? "configuration configuration-owner"
+            : "settings-tab-body settings-tab-body--sectioned configuration"
+        }
+      >
+        <Show when={scope()} keyed>
+          {(current) => (
             <ConfigurationSource
               directory={props.directory}
-              scope={scope}
-              query={options.query}
+              owner={props.owner}
+              scope={current}
+              query={query()}
               onInspection={(inspection) => setPersonalAvailable(inspection.personalAvailable === true)}
+              scopeControl={
+                <Show
+                  when={props.directory}
+                  fallback={
+                    <div class="configuration-scope">
+                      <span>{language.t("settings.configuration.scope.global")}</span>
+                      <Show
+                        when={props.owner && (surface.view().tab === "general" || surface.view().tab === "servers")}
+                      >
+                        <SettingsServerSwitcher />
+                      </Show>
+                    </div>
+                  }
+                >
+                  <label class="configuration-scope">
+                    {language.t("settings.configuration.scope")}
+                    <select value={scope()} onChange={(event) => selectScope(event.currentTarget.value)}>
+                      <option value="project">{language.t("settings.configuration.scope.project")}</option>
+                      <option value="personal" disabled={!personalAvailable()}>
+                        {language.t("settings.configuration.scope.personal")}
+                      </option>
+                    </select>
+                  </label>
+                </Show>
+              }
             />
           )}
         </Show>
@@ -96,6 +131,8 @@ export function SettingsConfiguration(props: { directory?: string; headerAction?
 }
 
 function ConfigurationSource(props: {
+  owner?: boolean
+  scopeControl: JSX.Element
   directory?: string
   scope: Scope
   query: string
@@ -217,8 +254,28 @@ function ConfigurationSource(props: {
       return key ? [reference(key)] : []
     })
 
-    return data.fields.flatMap((field) => (field.key === "references" ? [field, ...members] : [field]))
+    return configurationFields(data.fields).flatMap((field) =>
+      field.key === "references" ? [field, ...members] : [field],
+    )
   })
+
+  const ownerGroups = createMemo(() => ownerSections(fields(), surface.view()))
+
+  const switches = useServerLabKeys(() =>
+    !props.owner && scope === "global" && fields().some((field) => field.access === "flag") ? sdk : undefined,
+  )
+
+  const destination = (field: SettingsField) => {
+    if (props.owner) return
+    const current = surface.view()
+
+    const page =
+      current.type === "project"
+        ? current
+        : { type: "root" as const, server: server.key, tab: "configuration" as const }
+
+    return configurationDestination(page, field, switches(), surface.hasShellControl())
+  }
 
   const filtered = createMemo(() => {
     const query = props.query.toLowerCase().trim()
@@ -228,6 +285,7 @@ function ConfigurationSource(props: {
         !query ||
         (field.control === "reference" && form()?.field === field) ||
         title(field).toLowerCase().includes(query) ||
+        configurationGuidance(language.t, field).toLowerCase().includes(query) ||
         configurationDescription(language.t, field.description).toLowerCase().includes(query) ||
         [
           field.key,
@@ -244,9 +302,8 @@ function ConfigurationSource(props: {
     const inspection = view().data?.inspection
 
     if (!inspection) return []
-    const ids = inspection.origins[field.key]
 
-    return inspection.sources.filter((source) => (ids ? ids.includes(source.id) : source.keys.includes(field.key)))
+    return configurationOrigins(inspection, field.key)
   }
 
   const text = (value: JsonValue | undefined) =>
@@ -271,6 +328,292 @@ function ConfigurationSource(props: {
       </SettingsServerDataScope>
     ))
 
+  const row = (field: SettingsField) => {
+    const link = () => destination(field)
+    const guidance = () => configurationGuidance(language.t, field)
+    const opened = () => form()?.field.key === field.key
+    const locked = () => view().data?.inspection.locked.includes(field.key)
+
+    const flag = () =>
+      field.access === "flag" ? view().data?.inspection.flags?.[field.key.slice("experimental.".length)] : undefined
+
+    const effective = () =>
+      view().data?.inspection.effective[field.key] ?? (origins(field).length ? undefined : field.defaultValue)
+
+    return (
+      <li>
+        <button
+          type="button"
+          class="configuration-heading"
+          data-action={`config:${field.key}`}
+          ref={(button) => {
+            inputs.set(field.key, button)
+            onCleanup(() => inputs.delete(field.key))
+          }}
+          aria-expanded={opened()}
+          disabled={view().busy}
+          onClick={() => dispatch(opened() ? { type: "close" } : { type: "select", field })}
+        >
+          <span>
+            <strong>{title(field)}</strong>
+            <Show when={props.owner} fallback={<code dir="ltr">{field.key}</code>}>
+              <span class="configuration-guidance">{guidance()}</span>
+            </Show>
+          </span>
+          <span class="configuration-access">
+            <Show
+              when={!locked() && link()}
+              fallback={language.t(`settings.configuration.access.${locked() ? "managed" : field.access}`)}
+            >
+              {(page) => configurationPageLabel(language.t, page())}
+            </Show>
+            <Icon name={opened() ? "chevron-down" : "chevron-right"} />
+          </span>
+        </button>
+        <Show when={opened()}>
+          <div class="configuration-detail">
+            <Show when={!props.owner && field.description}>
+              {(description) => <p>{configurationDescription(language.t, description())}</p>}
+            </Show>
+            <Show when={!link() && field.key === "references" && view().data?.inspection.referenceNames}>
+              <p>{language.t("settings.configuration.localReferences")}</p>
+              <ReferenceAlias
+                disabled={target()?.status !== "ready" || view().busy}
+                open={(key) => {
+                  dispatch({ type: "select", field: reference(key) })
+                  inputs.get(key)?.focus()
+                }}
+              />
+            </Show>
+            <Show when={!link() && (field.key === "permissions" || field.key === "policies")}>
+              <RulePreview policy={field.key === "policies"} directory={props.directory} />
+            </Show>
+            <Show when={flag()}>
+              {(item) => (
+                <p>
+                  {language.t("settings.configuration.flagValue", {
+                    value: language.t(item().enabled ? "settings.configuration.on" : "settings.configuration.off"),
+                    source: language.t(`settings.configuration.flagSource.${item().source}`),
+                  })}
+                </p>
+              )}
+            </Show>
+            <Show when={link()}>
+              {(page) => (
+                <div>
+                  <Button variant="neutral" size="small" onClick={() => surface.search.reveal(page())}>
+                    {language.t("settings.configuration.openSetting")}
+                  </Button>
+                </div>
+              )}
+            </Show>
+            <Show when={field.access === "terminal" || field.access === "operator"}>
+              <p>
+                {language.t(
+                  field.access === "terminal"
+                    ? "settings.configuration.terminalLocation"
+                    : "settings.configuration.serviceLocation",
+                )}
+              </p>
+            </Show>
+            <details open={!props.owner}>
+              <summary>{language.t("settings.configuration.sources")}</summary>
+              <Show when={view().data?.inspection}>
+                {(inspection) => <ConfigurationOrigins inspection={inspection()} field={field.key} />}
+              </Show>
+              <Show when={field.aliases?.length}>
+                <p>{language.t("settings.configuration.aliases", { keys: field.aliases?.join(", ") ?? "" })}</p>
+              </Show>
+              <Show when={props.owner && target()}>
+                {(file) => (
+                  <div>
+                    {language.t("settings.configuration.destination")}
+                    <code dir="ltr">{file().path}</code>
+                  </div>
+                )}
+              </Show>
+            </details>
+            <Show when={props.owner && field.access === "file"}>
+              <p>{language.t("settings.configuration.editFile")}</p>
+            </Show>
+            <Show when={field.defaultValue !== undefined}>
+              <p>{language.t("settings.configuration.builtIn", { value: text(field.defaultValue) })}</p>
+            </Show>
+            <Show when={field.access === "edit"}>
+              <div>
+                {language.t("settings.configuration.effective")}
+                <code dir="ltr">
+                  {effective() === undefined ? language.t("settings.configuration.unspecified") : text(effective())}
+                </code>
+              </div>
+            </Show>
+            <Show when={locked()}>
+              <p>{language.t("settings.configuration.locked")}</p>
+            </Show>
+            <Show when={target()?.hidden.includes(field.key)}>
+              <p>{language.t("settings.configuration.protected")}</p>
+            </Show>
+            <Show when={view().editable && !link()}>
+              <div>
+                {language.t("settings.configuration.current")}
+                <code dir="ltr">{text(target()?.values[field.key])}</code>
+              </div>
+              <Show
+                when={!view().preview}
+                fallback={
+                  <div class="configuration-preview" aria-live="polite">
+                    <strong>{language.t("settings.configuration.preview")}</strong>
+                    <code dir="ltr">{view().preview?.path}</code>
+                    <div>
+                      {language.t("settings.configuration.before")}
+                      <code dir="ltr">{text(view().preview?.before)}</code>
+                    </div>
+                    <div>
+                      {language.t("settings.configuration.after")}
+                      <code dir="ltr">{text(view().preview?.after)}</code>
+                    </div>
+                    <Show when={field.key === "worktree.directory"}>
+                      <p>{language.t("settings.configuration.newWorktrees")}</p>
+                    </Show>
+                    <Show when={field.key === "timezone"}>
+                      <p>{language.t("settings.configuration.newSchedules")}</p>
+                    </Show>
+                    <Show when={field.key === "automations" && view().preview?.after === true}>
+                      <p>{language.t("settings.configuration.resumeAutomations")}</p>
+                    </Show>
+                    <Show when={!view().preview?.changed}>
+                      <p>{language.t("settings.configuration.noChange")}</p>
+                    </Show>
+                    <div class="configuration-actions">
+                      <Button
+                        variant="contrast"
+                        disabled={view().busy || !view().preview?.changed}
+                        onClick={() => dispatch({ type: "save" })}
+                      >
+                        {language.t("common.save")}
+                      </Button>
+                      <Button
+                        variant="neutral"
+                        disabled={view().busy}
+                        onClick={() => dispatch({ type: "input", value: form()?.draft ?? "" })}
+                      >
+                        {language.t("common.edit")}
+                      </Button>
+                    </div>
+                  </div>
+                }
+              >
+                <Show
+                  when={view().reference}
+                  fallback={
+                    <Show
+                      when={field.control === "boolean"}
+                      fallback={
+                        <TextField
+                          label={configurationUnit(language.t, field.key) ?? language.t("settings.configuration.value")}
+                          value={view().text}
+                          multiline={field.control === "list"}
+                          disabled={view().busy}
+                          description={hint(field.control)}
+                          onChange={(value) => dispatch({ type: "input", value })}
+                        />
+                      }
+                    >
+                      <label class="configuration-scope">
+                        {language.t("settings.configuration.value")}
+                        <select
+                          value={view().text}
+                          disabled={view().busy}
+                          onChange={(event) => dispatch({ type: "input", value: event.currentTarget.value })}
+                        >
+                          <option value="" disabled>
+                            {language.t("settings.configuration.choose")}
+                          </option>
+                          <option value="true">{language.t("settings.configuration.on")}</option>
+                          <option value="false">{language.t("settings.configuration.off")}</option>
+                        </select>
+                      </label>
+                    </Show>
+                  }
+                >
+                  {(draft) => (
+                    <ReferenceInputs
+                      value={draft()}
+                      disabled={view().busy}
+                      onChange={(value) => dispatch({ type: "input", value })}
+                    />
+                  )}
+                </Show>
+                <div class="configuration-actions">
+                  <Show when={field.control === "model"}>
+                    <Button variant="neutral" disabled={view().busy} onClick={chooseModel}>
+                      {language.t("settings.configuration.chooseModel")}
+                    </Button>
+                  </Show>
+                  <Button
+                    variant="neutral"
+                    disabled={view().busy || view().needsRead}
+                    onClick={() => dispatch({ type: "preview", inherit: false })}
+                  >
+                    {language.t("settings.configuration.preview")}
+                  </Button>
+                  <Show when={target()?.values[field.key] !== undefined}>
+                    <Button
+                      variant="ghost-muted"
+                      disabled={view().busy || view().needsRead}
+                      onClick={() => dispatch({ type: "preview", inherit: true })}
+                    >
+                      {language.t("settings.configuration.inherit")}
+                    </Button>
+                  </Show>
+                </div>
+              </Show>
+              <Show when={view().problem}>
+                {(problem) => <p role="alert">{language.t(`settings.configuration.${problem()}`)}</p>}
+              </Show>
+              <Show when={view().needsRead}>
+                <div>
+                  <Button variant="neutral" onClick={() => dispatch({ type: "load" })}>
+                    {language.t("settings.configuration.refreshDraft")}
+                  </Button>
+                </div>
+              </Show>
+            </Show>
+            <Show when={field.paths.length > 0}>
+              <details open={!!props.query.trim()}>
+                <summary>{language.t("settings.configuration.keys")}</summary>
+                <dl class="configuration-paths">
+                  <For each={field.paths}>
+                    {(path) => (
+                      <div>
+                        <dt>
+                          <code dir="ltr">{path}</code>
+                        </dt>
+                        <Show when={field.pathDescriptions?.[path]}>
+                          {(description) => <dd>{configurationDescription(language.t, description())}</dd>}
+                        </Show>
+                        <For each={view().data?.inspection.sources.filter((source) => source.keys.includes(path))}>
+                          {(source) => (
+                            <dd>
+                              {language.t("settings.configuration.declaredIn", {
+                                source: language.t(`settings.configuration.source.${source.kind}`),
+                              })}
+                              <Show when={source.path}>{(file) => <code dir="ltr">{file()}</code>}</Show>
+                            </dd>
+                          )}
+                        </For>
+                      </div>
+                    )}
+                  </For>
+                </dl>
+              </details>
+            </Show>
+          </div>
+        </Show>
+      </li>
+    )
+  }
+
   return (
     <>
       <Show when={view().loading}>
@@ -287,32 +630,44 @@ function ConfigurationSource(props: {
           </Button>
         </div>
       </Show>
-      <Show when={view().data}>
+      <Show when={view().data && (!props.owner || ownerGroups().length > 0)}>
+        {props.scopeControl}
         <div class="configuration-file">
-          <div class="configuration-actions">
-            <strong>{language.t("settings.configuration.destination")}</strong>
-            <Button
-              variant="ghost-muted"
-              size="small"
-              disabled={view().busy}
-              onClick={() => dispatch({ type: "load" })}
-            >
-              {language.t("settings.configuration.refresh")}
-            </Button>
-          </div>
-          <Show when={target()} fallback={<p>{language.t("settings.configuration.noTarget")}</p>}>
-            {(file) => (
-              <>
-                <code dir="ltr">{file().path}</code>
-                <Show when={file().status !== "ready"}>
-                  <p role="status">
-                    {file().status === "linked"
-                      ? language.t("settings.configuration.linked")
-                      : language.t("settings.configuration.invalidFile", { offset: file().errorOffset ?? 0 })}
-                  </p>
-                </Show>
-              </>
-            )}
+          <Show when={!props.owner}>
+            <div class="configuration-actions">
+              <strong>{language.t("settings.configuration.destination")}</strong>
+              <Button
+                variant="ghost-muted"
+                size="small"
+                disabled={view().busy}
+                onClick={() => dispatch({ type: "load" })}
+              >
+                {language.t("settings.configuration.refresh")}
+              </Button>
+            </div>
+            <Show when={target()} fallback={<p>{language.t("settings.configuration.noTarget")}</p>}>
+              {(file) => (
+                <>
+                  <code dir="ltr">{file().path}</code>
+                  <Show when={file().status !== "ready"}>
+                    <p role="status">
+                      {file().status === "linked"
+                        ? language.t("settings.configuration.linked")
+                        : language.t("settings.configuration.invalidFile", { offset: file().errorOffset ?? 0 })}
+                    </p>
+                  </Show>
+                </>
+              )}
+            </Show>
+          </Show>
+          <Show when={props.owner && target()?.status !== "ready"}>
+            <p role="status">
+              {!target()
+                ? language.t("settings.configuration.noTarget")
+                : target()?.status === "linked"
+                  ? language.t("settings.configuration.linked")
+                  : language.t("settings.configuration.invalidFile", { offset: target()?.errorOffset ?? 0 })}
+            </p>
           </Show>
           <Show when={view().notice}>
             {(notice) => <p role="status">{language.t(`settings.configuration.${notice()}`)}</p>}
@@ -325,314 +680,26 @@ function ConfigurationSource(props: {
             </div>
           </Show>
         </div>
-        <Show when={filtered().length} fallback={<SettingsSearchEmpty query={props.query} />}>
-          <ul class="configuration-fields">
-            <For each={filtered()}>
-              {(field) => {
-                const opened = () => form()?.field.key === field.key
-                const locked = () => view().data?.inspection.locked.includes(field.key)
-
-                const flag = () =>
-                  field.access === "flag"
-                    ? view().data?.inspection.flags?.[field.key.slice("experimental.".length)]
-                    : undefined
-
-                const effective = () =>
-                  view().data?.inspection.effective[field.key] ??
-                  (origins(field).length ? undefined : field.defaultValue)
-
-                return (
-                  <li>
-                    <button
-                      type="button"
-                      class="configuration-heading"
-                      data-action={`config:${field.key}`}
-                      ref={(button) => {
-                        inputs.set(field.key, button)
-                        onCleanup(() => inputs.delete(field.key))
-                      }}
-                      aria-expanded={opened()}
-                      disabled={view().busy}
-                      onClick={() => dispatch(opened() ? { type: "close" } : { type: "select", field })}
-                    >
-                      <span>
-                        <strong>{title(field)}</strong>
-                        <code dir="ltr">{field.key}</code>
-                      </span>
-                      <span class="configuration-access">
-                        {language.t(`settings.configuration.access.${locked() ? "managed" : field.access}`)}
-                        <Icon name={opened() ? "chevron-down" : "chevron-right"} />
-                      </span>
-                    </button>
-                    <Show when={opened()}>
-                      <div class="configuration-detail">
-                        <Show when={field.description}>
-                          {(description) => <p>{configurationDescription(language.t, description())}</p>}
-                        </Show>
-                        <Show when={field.key === "references" && view().data?.inspection.referenceNames}>
-                          <p>{language.t("settings.configuration.localReferences")}</p>
-                          <ReferenceAlias
-                            disabled={target()?.status !== "ready" || view().busy}
-                            open={(key) => {
-                              dispatch({ type: "select", field: reference(key) })
-                              inputs.get(key)?.focus()
-                            }}
-                          />
-                        </Show>
-                        <Show when={field.key === "permissions" || field.key === "policies"}>
-                          <RulePreview policy={field.key === "policies"} directory={props.directory} />
-                        </Show>
-                        <Show when={flag()}>
-                          {(item) => (
-                            <p>
-                              {language.t("settings.configuration.flagValue", {
-                                value: language.t(
-                                  item().enabled ? "settings.configuration.on" : "settings.configuration.off",
-                                ),
-                                source: language.t(`settings.configuration.flagSource.${item().source}`),
-                              })}
-                            </p>
-                          )}
-                        </Show>
-                        <Show when={field.aliases?.length}>
-                          <p>
-                            {language.t("settings.configuration.aliases", { keys: field.aliases?.join(", ") ?? "" })}
-                          </p>
-                        </Show>
-                        <Show when={field.access === "existing"}>
-                          <p>
-                            {language.t(
-                              field.key === "shell"
-                                ? "settings.configuration.shellLocation"
-                                : "settings.configuration.titleLocation",
-                            )}
-                          </p>
-                          <div>
-                            <Button
-                              variant="neutral"
-                              size="small"
-                              onClick={() =>
-                                surface.search.reveal({
-                                  type: "root",
-                                  server: server.key,
-                                  tab: field.key === "shell" ? "servers" : "models",
-                                  target: field.key === "shell" ? "settings-shell" : "settings-title-model",
-                                })
-                              }
-                            >
-                              {language.t("settings.configuration.openSetting")}
-                            </Button>
-                          </div>
-                        </Show>
-                        <Show when={field.access === "terminal" || field.access === "operator"}>
-                          <p>
-                            {language.t(
-                              field.access === "terminal"
-                                ? "settings.configuration.terminalLocation"
-                                : "settings.configuration.serviceLocation",
-                            )}
-                          </p>
-                        </Show>
-                        <Show when={origins(field).length > 0}>
-                          <div>
-                            {language.t("settings.configuration.sources")}
-                            <For each={origins(field)}>
-                              {(source) => (
-                                <div>
-                                  {language.t(`settings.configuration.source.${source.kind}`)}
-                                  <Show when={source.path}>{(path) => <code dir="ltr">{path()}</code>}</Show>
-                                </div>
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-                        <Show when={field.defaultValue !== undefined}>
-                          <p>{language.t("settings.configuration.builtIn", { value: text(field.defaultValue) })}</p>
-                        </Show>
-                        <Show when={field.access === "edit"}>
-                          <div>
-                            {language.t("settings.configuration.effective")}
-                            <code dir="ltr">
-                              {effective() === undefined
-                                ? language.t("settings.configuration.unspecified")
-                                : text(effective())}
-                            </code>
-                          </div>
-                        </Show>
-                        <Show when={locked()}>
-                          <p>{language.t("settings.configuration.locked")}</p>
-                        </Show>
-                        <Show when={target()?.hidden.includes(field.key)}>
-                          <p>{language.t("settings.configuration.protected")}</p>
-                        </Show>
-                        <Show when={view().editable}>
-                          <div>
-                            {language.t("settings.configuration.current")}
-                            <code dir="ltr">{text(target()?.values[field.key])}</code>
-                          </div>
-                          <Show
-                            when={!view().preview}
-                            fallback={
-                              <div class="configuration-preview" aria-live="polite">
-                                <strong>{language.t("settings.configuration.preview")}</strong>
-                                <code dir="ltr">{view().preview?.path}</code>
-                                <div>
-                                  {language.t("settings.configuration.before")}
-                                  <code dir="ltr">{text(view().preview?.before)}</code>
-                                </div>
-                                <div>
-                                  {language.t("settings.configuration.after")}
-                                  <code dir="ltr">{text(view().preview?.after)}</code>
-                                </div>
-                                <Show when={field.key === "worktree.directory"}>
-                                  <p>{language.t("settings.configuration.newWorktrees")}</p>
-                                </Show>
-                                <Show when={field.key === "timezone"}>
-                                  <p>{language.t("settings.configuration.newSchedules")}</p>
-                                </Show>
-                                <Show when={field.key === "automations" && view().preview?.after === true}>
-                                  <p>{language.t("settings.configuration.resumeAutomations")}</p>
-                                </Show>
-                                <Show when={!view().preview?.changed}>
-                                  <p>{language.t("settings.configuration.noChange")}</p>
-                                </Show>
-                                <div class="configuration-actions">
-                                  <Button
-                                    variant="contrast"
-                                    disabled={view().busy || !view().preview?.changed}
-                                    onClick={() => dispatch({ type: "save" })}
-                                  >
-                                    {language.t("common.save")}
-                                  </Button>
-                                  <Button
-                                    variant="neutral"
-                                    disabled={view().busy}
-                                    onClick={() => dispatch({ type: "input", value: form()?.draft ?? "" })}
-                                  >
-                                    {language.t("common.edit")}
-                                  </Button>
-                                </div>
-                              </div>
-                            }
-                          >
-                            <Show
-                              when={view().reference}
-                              fallback={
-                                <Show
-                                  when={field.control === "boolean"}
-                                  fallback={
-                                    <TextField
-                                      label={language.t("settings.configuration.value")}
-                                      value={view().text}
-                                      multiline={field.control === "list"}
-                                      disabled={view().busy}
-                                      description={hint(field.control)}
-                                      onChange={(value) => dispatch({ type: "input", value })}
-                                    />
-                                  }
-                                >
-                                  <label class="configuration-scope">
-                                    {language.t("settings.configuration.value")}
-                                    <select
-                                      value={view().text}
-                                      disabled={view().busy}
-                                      onChange={(event) =>
-                                        dispatch({ type: "input", value: event.currentTarget.value })
-                                      }
-                                    >
-                                      <option value="" disabled>
-                                        {language.t("settings.configuration.choose")}
-                                      </option>
-                                      <option value="true">{language.t("settings.configuration.on")}</option>
-                                      <option value="false">{language.t("settings.configuration.off")}</option>
-                                    </select>
-                                  </label>
-                                </Show>
-                              }
-                            >
-                              {(draft) => (
-                                <ReferenceInputs
-                                  value={draft()}
-                                  disabled={view().busy}
-                                  onChange={(value) => dispatch({ type: "input", value })}
-                                />
-                              )}
-                            </Show>
-                            <div class="configuration-actions">
-                              <Show when={field.control === "model"}>
-                                <Button variant="neutral" disabled={view().busy} onClick={chooseModel}>
-                                  {language.t("settings.configuration.chooseModel")}
-                                </Button>
-                              </Show>
-                              <Button
-                                variant="neutral"
-                                disabled={view().busy || view().needsRead}
-                                onClick={() => dispatch({ type: "preview", inherit: false })}
-                              >
-                                {language.t("settings.configuration.preview")}
-                              </Button>
-                              <Show when={target()?.values[field.key] !== undefined}>
-                                <Button
-                                  variant="ghost-muted"
-                                  disabled={view().busy || view().needsRead}
-                                  onClick={() => dispatch({ type: "preview", inherit: true })}
-                                >
-                                  {language.t("settings.configuration.inherit")}
-                                </Button>
-                              </Show>
-                            </div>
-                          </Show>
-                          <Show when={view().problem}>
-                            {(problem) => <p role="alert">{language.t(`settings.configuration.${problem()}`)}</p>}
-                          </Show>
-                          <Show when={view().needsRead}>
-                            <div>
-                              <Button variant="neutral" onClick={() => dispatch({ type: "load" })}>
-                                {language.t("settings.configuration.refreshDraft")}
-                              </Button>
-                            </div>
-                          </Show>
-                        </Show>
-                        <Show when={field.paths.length > 0}>
-                          <details open={!!props.query.trim()}>
-                            <summary>{language.t("settings.configuration.keys")}</summary>
-                            <dl class="configuration-paths">
-                              <For each={field.paths}>
-                                {(path) => (
-                                  <div>
-                                    <dt>
-                                      <code dir="ltr">{path}</code>
-                                    </dt>
-                                    <Show when={field.pathDescriptions?.[path]}>
-                                      {(description) => <dd>{configurationDescription(language.t, description())}</dd>}
-                                    </Show>
-                                    <For
-                                      each={view().data?.inspection.sources.filter((source) =>
-                                        source.keys.includes(path),
-                                      )}
-                                    >
-                                      {(source) => (
-                                        <dd>
-                                          {language.t("settings.configuration.declaredIn", {
-                                            source: language.t(`settings.configuration.source.${source.kind}`),
-                                          })}
-                                          <Show when={source.path}>{(file) => <code dir="ltr">{file()}</code>}</Show>
-                                        </dd>
-                                      )}
-                                    </For>
-                                  </div>
-                                )}
-                              </For>
-                            </dl>
-                          </details>
-                        </Show>
-                      </div>
-                    </Show>
-                  </li>
-                )
-              }}
-            </For>
-          </ul>
+        <Show
+          when={props.owner}
+          fallback={
+            <Show when={filtered().length} fallback={<SettingsSearchEmpty query={props.query} />}>
+              <ul class="configuration-fields">
+                <For each={filtered()}>{row}</For>
+              </ul>
+            </Show>
+          }
+        >
+          <For each={ownerGroups().map((group) => group.name)}>
+            {(name) => (
+              <section class="settings-section">
+                <h3 class="settings-section-title">{language.t(`settings.configuration.section.${name}`)}</h3>
+                <ul class="configuration-fields">
+                  <For each={ownerGroups().find((group) => group.name === name)?.fields}>{row}</For>
+                </ul>
+              </section>
+            )}
+          </For>
         </Show>
       </Show>
     </>

@@ -1,7 +1,24 @@
 import { configurationDescriptions } from "@/runtime/i18n/en"
+import { pageLabels } from "../pages"
+import type { SettingsHostView } from "../route"
+import type { SettingsField } from "./machine"
 import type { useLanguage } from "@/runtime/i18n/language"
 
 type Translate = ReturnType<typeof useLanguage>["t"]
+
+export function configurationPageLabel(translate: Translate, page: SettingsHostView) {
+  if (page.type === "project" && page.tab === "general") return translate("settings.general.section.general")
+  const tab = translate(pageLabels[page.tab])
+
+  if (page.tab !== "extensions" || !page.subtab) return tab
+
+  const subtab =
+    page.subtab === "lsps"
+      ? "project.settings.extensions.tab.lsps"
+      : (`settings.extensions.tab.${page.subtab}` as const)
+
+  return `${tab} / ${translate(subtab)}`
+}
 
 export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.native_paths", "settings.configuration.key.experimental.native_paths"],
@@ -23,6 +40,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.google_ai_plan", "settings.configuration.key.experimental.google_ai_plan"],
   ["experimental.browser_stream_tunnel", "settings.configuration.key.experimental.browser_stream_tunnel"],
   ["experimental.rich_media", "settings.configuration.key.experimental.rich_media"],
+  ["experimental.machine_relays", "settings.configuration.key.experimental.machine_relays"],
   ["agents.title.model", "settings.models.titleModel.title"],
   ["cli.$schema", "settings.configuration.key.cli.$schema"],
   ["cli.theme", "settings.configuration.key.cli.theme"],
@@ -124,4 +142,58 @@ export function configurationDescription(translate: Translate, source = "") {
   const key = descriptions.get(source)
 
   return key ? translate(key) : source
+}
+
+const guidance = new Map<string, Parameters<Translate>[0]>([
+  ["compaction.auto", "settings.configuration.guide.compaction.auto"],
+  ["compaction.keep.tokens", "settings.configuration.guide.compaction.keep.tokens"],
+  ["media.image.auto_resize", "settings.configuration.guide.media.image.auto_resize"],
+  ["media.image.max_width", "settings.configuration.guide.media.image.max_width"],
+  ["media.image.max_height", "settings.configuration.guide.media.image.max_height"],
+  ["media.image.max_base64_bytes", "settings.configuration.guide.media.image.max_base64_bytes"],
+  ["watcher.ignore", "settings.configuration.guide.watcher.ignore"],
+  ["tool_output.max_lines", "settings.configuration.guide.tool_output.max_lines"],
+  ["tool_output.max_bytes", "settings.configuration.guide.tool_output.max_bytes"],
+  ["providers", "settings.configuration.guide.providers"],
+  ["mcp.timeout.startup", "settings.configuration.guide.mcp.timeout.startup"],
+  ["mcp.timeout.catalog", "settings.configuration.guide.mcp.timeout.catalog"],
+  ["mcp.timeout.execution", "settings.configuration.guide.mcp.timeout.execution"],
+  ["timezone", "settings.configuration.guide.timezone"],
+  ["automations", "settings.configuration.guide.automations"],
+  ["experimental.subagent_depth", "settings.configuration.guide.experimental.subagent_depth"],
+  ["experimental.machine_relays", "settings.configuration.guide.experimental.machine_relays"],
+])
+
+export function configurationGuidance(translate: Translate, field: SettingsField) {
+  const key = guidance.get(field.key)
+
+  if (key) return translate(key)
+
+  if (field.control === "reference") return translate("settings.configuration.referenceGuidance")
+
+  if (field.description) return configurationDescription(translate, field.description)
+  const fallback = `settings.configuration.detail.${field.key}` as const
+
+  // SAFETY: only an own key of the static description dictionary is passed to translate.
+  return Object.hasOwn(configurationDescriptions, fallback) ? translate(fallback as DescriptionKey) : ""
+}
+
+const units = new Map<string, Parameters<Translate>[0]>([
+  ["mcp.timeout.startup", "settings.configuration.unit.ms"],
+  ["mcp.timeout.catalog", "settings.configuration.unit.ms"],
+  ["mcp.timeout.execution", "settings.configuration.unit.ms"],
+  ["media.image.max_width", "settings.configuration.unit.px"],
+  ["media.image.max_height", "settings.configuration.unit.px"],
+  ["media.image.max_base64_bytes", "settings.configuration.unit.bytes"],
+  ["tool_output.max_bytes", "settings.configuration.unit.bytes"],
+  ["tool_output.max_lines", "settings.configuration.unit.lines"],
+  ["compaction.keep.tokens", "settings.configuration.unit.tokens"],
+  ["compaction.buffer", "settings.configuration.unit.buffer"],
+  ["experimental.subagent_depth", "settings.configuration.unit.levels"],
+])
+
+export function configurationUnit(translate: Translate, key: string) {
+  const unit = units.get(key)
+
+  return unit && translate(unit)
 }

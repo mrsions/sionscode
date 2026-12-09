@@ -28,6 +28,8 @@ describe("settings route", () => {
     expect(settingsViewUrl(preferences)).toBe("/settings?server=wsl%3ADebian&tab=general")
     expect(parse(preferences)).toEqual({ ...preferences, subtab: undefined })
     expect(parse(project)).toEqual(project)
+    const personal = { ...project, scope: "personal", subtab: "tools" } as const
+    expect(parse(personal)).toEqual(personal)
   })
 
   test("opens links to a server's old settings page on the flat pages with that server selected", () => {

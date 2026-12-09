@@ -52,7 +52,6 @@ const configurationTab = {
 } as const
 
 const serverTabs = [
-  configurationTab,
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
@@ -78,9 +77,9 @@ const aboutTab = [{ value: "about", icon: pageIcons.about, label: "settings.tab.
 
 const nestedProjectTabs = [
   { value: "general", icon: pageIcons.projects, label: "settings.general.section.general" },
-  configurationTab,
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
+  configurationTab,
 ] as const
 
 export function SettingsScreen() {
@@ -200,6 +199,15 @@ function RootSettings() {
   const context = useServerCtx(reachable)
   const fields = useConfigurationFields(() => context()?.sdk)
   const configuration = createMemo(() => !!fields()?.length)
+  const owner = () => <SettingsConfiguration owner />
+
+  // General and Servers also contain client or connection settings and live outside the per-server pages.
+  const scopedOwner = () => (
+    <Show when={reachable()} keyed>
+      {(server) => <SettingsServerDataScope server={server}>{owner()}</SettingsServerDataScope>}
+    </Show>
+  )
+
   const prefetchWorkspaces = useWorkspacesPrefetch(reachable)
   const activeDirectory = useSettingsDirectory(reachable)
   createEffect(() => {
@@ -244,7 +252,7 @@ function RootSettings() {
     },
     {
       get items() {
-        return serverItems().filter((item) => item.value !== "configuration" || configuration())
+        return serverItems()
       },
     },
     {
@@ -259,6 +267,7 @@ function RootSettings() {
           ...(experimentalSettingsAvailable
             ? experimentalTab.map((item) => ({ ...item, label: language.t(item.label) }))
             : []),
+          ...(configuration() ? [{ ...configurationTab, label: language.t(configurationTab.label) }] : []),
           ...aboutTab.map((item) => ({ ...item, label: language.t(item.label) })),
         ]
       },
@@ -282,7 +291,7 @@ function RootSettings() {
       onChange={change}
     >
       <SettingsPanel value="general">
-        <SettingsGeneral />
+        <SettingsGeneral configuration={configuration() ? scopedOwner : undefined} />
       </SettingsPanel>
       <SettingsPanel value="appearance">
         <SettingsAppearance />
@@ -306,7 +315,7 @@ function RootSettings() {
         fallback={
           <Show when={surface.server()}>
             {(entry) => (
-              <For each={serverTabs}>
+              <For each={[...serverTabs, configurationTab]}>
                 {(item) => (
                   <SettingsPanel value={item.value}>
                     <SettingsServerUnavailable
@@ -333,6 +342,7 @@ function RootSettings() {
             </SettingsPanel>
             <SettingsPanel value="providers">
               <SettingsProviders
+                configuration={configuration() ? owner : undefined}
                 directory={undefined}
                 headerAction={<SettingsServerSwitcher />}
                 onSelectProvider={(providerID) => {
@@ -343,6 +353,7 @@ function RootSettings() {
             </SettingsPanel>
             <SettingsPanel value="models">
               <SettingsModels
+                configuration={configuration() ? owner : undefined}
                 active={surface.view().tab === "models"}
                 directory={activeDirectory()}
                 provider={state.modelProvider}
@@ -352,6 +363,7 @@ function RootSettings() {
             </SettingsPanel>
             <SettingsPanel value="extensions">
               <SettingsExtensions
+                configuration={configuration() ? owner : undefined}
                 directory={activeDirectory()}
                 subtab={surface.view().subtab}
                 headerAction={<SettingsServerSwitcher />}
@@ -360,6 +372,7 @@ function RootSettings() {
             </SettingsPanel>
             <SettingsPanel value="projects">
               <SettingsProjects
+                configuration={configuration() ? owner : undefined}
                 server={server}
                 active={surface.view().tab === "projects"}
                 headerAction={<SettingsServerSwitcher />}
@@ -373,6 +386,7 @@ function RootSettings() {
             </SettingsPanel>
             <SettingsPanel value="workspaces">
               <SettingsWorkspaces
+                configuration={configuration() ? owner : undefined}
                 activeDirectory={activeDirectory()}
                 resetProjectFilter={() => state.worktreeFilterReset}
                 headerAction={<SettingsServerSwitcher />}
@@ -387,13 +401,20 @@ function RootSettings() {
           fallback={
             <SettingsServerList
               servers={inventory()}
+              configuration={configuration() ? scopedOwner : undefined}
               selected={surface.server()?.key}
               onAddServer={addServer}
               onServerChange={selectServer}
             />
           }
         >
-          {(entry) => <SettingsServerGeneral entry={entry()} onAddServer={addServer} />}
+          {(entry) => (
+            <SettingsServerGeneral
+              configuration={configuration() ? scopedOwner : undefined}
+              entry={entry()}
+              onAddServer={addServer}
+            />
+          )}
         </Show>
       </SettingsPanel>
     </SettingsNavigation>
@@ -413,6 +434,12 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
   const configuration = useConfigurationAvailable(
     useServerCtx(() => props.server),
     () => props.project.worktree,
+  )
+
+  const owner = () => (
+    <Show when={props.project.worktree} keyed>
+      {(directory) => <SettingsConfiguration owner directory={directory} />}
+    </Show>
   )
 
   const items = createMemo(() =>
@@ -448,16 +475,25 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
           </SettingsPanel>
           <SettingsPanel value="general">
             <SettingsProjectGeneral
+              configuration={configuration() ? owner : undefined}
               server={props.server}
               project={props.project}
               onOpenServer={() => surface.openServers(ServerConnection.key(props.server))}
             />
           </SettingsPanel>
           <SettingsPanel value="workspaces">
-            <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
+            <SettingsWorkspaces
+              configuration={configuration() ? owner : undefined}
+              projectID={props.project.id}
+              activeDirectory={activeDirectory()}
+            />
           </SettingsPanel>
           <SettingsPanel value="extensions">
-            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={(value) => surface.subtab(value)} />
+            <ProjectSettingsExtensions
+              configuration={configuration() ? owner : undefined}
+              subtab={surface.view().subtab}
+              onSubtab={(value) => surface.subtab(value)}
+            />
           </SettingsPanel>
         </SettingsNavigation>
       </LocationProvider>

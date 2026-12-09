@@ -1,5 +1,5 @@
 import type { useLanguage } from "@/runtime/i18n/language"
-import type { SettingsProjectTab, SettingsRootTab, SettingsServerTab } from "./surface"
+import type { SettingsProjectTab, SettingsRootTab, SettingsServerTab, SettingsView } from "./surface"
 
 type Label = Parameters<ReturnType<typeof useLanguage>["t"]>[0]
 
@@ -11,7 +11,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: SettingsView["subtab"]
   available?: "desktop" | "web" | "linux" | "browser" | "mobile" | "classic-questions"
 }
 

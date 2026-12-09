@@ -27,11 +27,17 @@ export type SettingsProjectTab = "general" | "workspaces" | "extensions" | "conf
 
 type SettingsViewState = {
   target?: string
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: "mcps" | "plugins" | "skills" | "lsps" | "tools"
   searchActivation?: number
 }
 
-type SettingsProjectView = { type: "project"; server: string; project: string; tab: SettingsProjectTab }
+type SettingsProjectView = {
+  type: "project"
+  server: string
+  project: string
+  scope?: "personal"
+  tab: SettingsProjectTab
+}
 
 /** `server` on a root view is the server its per-server pages show; without it they show the default server. */
 export type SettingsView = (
@@ -74,6 +80,7 @@ const subtabs: Record<NonNullable<SettingsView["subtab"]>, true> = {
   plugins: true,
   skills: true,
   lsps: true,
+  tools: true,
 }
 
 export function parseSettingsView(
@@ -88,8 +95,20 @@ export function parseSettingsView(
   const subtab = params.get("subtab")
   const nested = subtab && isSubtab(subtab) && tab === "extensions" ? subtab : undefined
 
-  if (project && server && isProjectTab(tab))
-    return { type: "project", server, project, tab, subtab: nested, ...transient }
+  if (project && server && isProjectTab(tab)) {
+    const view: SettingsView = {
+      type: "project",
+      server,
+      project,
+      tab,
+      subtab: nested,
+      ...transient,
+    }
+
+    if (params.get("scope") === "personal") view.scope = "personal"
+
+    return view
+  }
 
   // Links to a server's own page, which the Servers page replaced, name a server without a tab.
   if (!project && server && !params.has("tab")) return { type: "root", tab: "servers", server, ...transient }
@@ -112,7 +131,11 @@ export function settingsViewUrl(view: SettingsView) {
 
   if (view.server) params.set("server", view.server)
 
-  if (view.type === "project") params.set("project", view.project)
+  if (view.type === "project") {
+    params.set("project", view.project)
+
+    if (view.scope) params.set("scope", view.scope)
+  }
 
   // A server without a tab names the Servers page, so a root view with a server always names its tab.
   if (view.tab !== "general" || (view.type === "root" && view.server)) params.set("tab", view.tab)

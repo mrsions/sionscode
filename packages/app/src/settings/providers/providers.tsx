@@ -11,6 +11,7 @@ import { useIntegrations } from "@/providers/catalog/integrations"
 import { createEffect, createMemo, createSignal, on, untrack, type Component, For, type JSX, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
+import { useData } from "@/runtime/server/current"
 import { formatServerError } from "@/runtime/server/errors"
 import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
 import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
@@ -49,11 +50,38 @@ const PROVIDER_NOTES = [
 export const SettingsProviders: Component<{
   directory: string | undefined
   onSelectProvider?: (providerID: string) => void
+  configuration?: () => JSX.Element
   headerAction?: JSX.Element
 }> = (props) => {
   const dialog = useDialog()
   const language = useLanguage()
   const serverSdk = useServerSDK()
+  const data = useData()
+  const configLocation = () => (props.directory ? { directory: props.directory } : data.location.default())
+  createEffect(() => {
+    if (!props.configuration || serverSdk.connection.status() !== "connected") return
+    void data.location.config.sync(configLocation()).catch(() => undefined)
+  })
+
+  // A connection's credential type and the files declaring that provider are independent. Only project public model IDs.
+  const declarations = createMemo(() => {
+    const providers = new Map<string, { path?: string; models: string[] }[]>()
+
+    if (!props.configuration) return providers
+
+    for (const entry of data.location.config.list(configLocation()) ?? []) {
+      if (entry.type !== "document") continue
+
+      for (const [id, provider] of Object.entries(entry.info.providers ?? {})) {
+        const items = providers.get(id) ?? []
+        items.push({ path: entry.path, models: Object.keys(provider.models ?? {}) })
+        providers.set(id, items)
+      }
+    }
+
+    return providers
+  })
+
   const providers = useProviders(() => props.directory)
   const integrations = useIntegrations(() => props.directory)
   const providerConnect = useProviderConnectController()
@@ -499,9 +527,34 @@ export const SettingsProviders: Component<{
                     <div class="settings-provider-lead">
                       <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
 
-                      <div class="settings-provider-main">
-                        <span class="settings-provider-name truncate">{item.name}</span>
-                        <Badge>{type(item)}</Badge>
+                      <div class="settings-provider-copy">
+                        <div class="settings-provider-main">
+                          <span class="settings-provider-name truncate">{item.name}</span>
+                          <Badge>{type(item)}</Badge>
+                        </div>
+                        <Show when={declarations().get(item.id)}>
+                          {(sources) => (
+                            <details class="configuration configuration-native-origin">
+                              <summary>{language.t("settings.configuration.sources")}</summary>
+                              <For each={sources()}>
+                                {(source) => (
+                                  <div>
+                                    <code dir="ltr">
+                                      {source.path ?? language.t("settings.configuration.source.injected")}
+                                    </code>
+                                    <Show when={source.models.length}>
+                                      <span>
+                                        {language.t("settings.providers.declaredModels", {
+                                          models: source.models.join(", "),
+                                        })}
+                                      </span>
+                                    </Show>
+                                  </div>
+                                )}
+                              </For>
+                            </details>
+                          )}
+                        </Show>
                       </div>
                     </div>
                     <Show when={item.id === "opencode-go"}>
@@ -559,6 +612,7 @@ export const SettingsProviders: Component<{
           </SettingsList>
         </div>
 
+        {props.configuration?.()}
         <div class="settings-section">
           <h3 class="settings-section-title">{language.t("settings.providers.section.popular")}</h3>
           <SettingsList variant="catalog">

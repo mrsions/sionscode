@@ -55,6 +55,7 @@ export const SettingsExtensions: Component<{
   directory?: string
   subtab?: SettingsView["subtab"]
   onSubtab: (value: SettingsView["subtab"]) => void
+  configuration?: () => JSX.Element
   headerAction?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
@@ -202,9 +203,10 @@ export const SettingsExtensions: Component<{
       <div class="settings-tab-body">
         <Tabs
           variant="pill"
-          value={props.subtab ?? "mcps"}
+          value={props.subtab === "tools" && !props.configuration ? "mcps" : (props.subtab ?? "mcps")}
           onChange={(value) => {
-            if (value === "mcps" || value === "plugins" || value === "skills") props.onSubtab(value)
+            if (value === "mcps" || value === "plugins" || value === "skills" || value === "tools")
+              props.onSubtab(value)
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
@@ -212,6 +214,9 @@ export const SettingsExtensions: Component<{
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
             <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
+            <Show when={props.configuration}>
+              <Tabs.Trigger value="tools">{language.t("settings.extensions.tab.tools")}</Tabs.Trigger>
+            </Show>
           </Tabs.List>
 
           <Tabs.Content value="mcps">
@@ -333,6 +338,7 @@ export const SettingsExtensions: Component<{
                 />
               </Show>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
 
           <Tabs.Content value="plugins">
@@ -363,7 +369,12 @@ export const SettingsExtensions: Component<{
               </div>
               {/* The desktop's own server also lists the plugins main runs, so its rows stay while the list loads. */}
               <Show when={own() || pluginList()}>
-                <ExtensionPlugins plugins={pluginList() ?? []} own={own()} updates={pluginUpdates} />
+                <ExtensionPlugins
+                  sourceFile={props.configuration ? sources.pluginFile : undefined}
+                  plugins={pluginList() ?? []}
+                  own={own()}
+                  updates={pluginUpdates}
+                />
               </Show>
               <Show when={plugins.view().status === "loading" && !own()}>
                 <p class="project-settings-extension-empty-description">{language.t("common.loading")}</p>
@@ -376,6 +387,7 @@ export const SettingsExtensions: Component<{
                 />
               </Show>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
 
           <Tabs.Content value="skills">
@@ -417,7 +429,9 @@ export const SettingsExtensions: Component<{
                 />
               </Show>
             </div>
+            {props.configuration?.()}
           </Tabs.Content>
+          <Tabs.Content value="tools">{props.configuration?.()}</Tabs.Content>
         </Tabs>
       </div>
     </>
