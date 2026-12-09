@@ -7,7 +7,15 @@ import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
 import { Form } from "@opencode/core/form"
-import { DateTime, Effect, Stream } from "effect"
+import { Clock, DateTime, Effect, Stream } from "effect"
+import { Database } from "@opencode/core/database/database"
+import { SessionFolds } from "@opencode/core/session/folds"
+import { Config } from "@opencode/core/config"
+import { Model } from "@opencode/core/model"
+import { WarmingPlugin } from "@opencode/core/plugin/warming"
+import { SessionHistory } from "@opencode/core/session/history"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { WarmingState } from "@opencode/core/session/warming-state"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
@@ -42,6 +50,8 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
+    const warming = yield* WarmingState.Service
+    const database = yield* Database.Service
     const requireSession = (sessionID: Session.ID) =>
       session.get(sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
     const withLiveLocation = <A, R>(
@@ -198,13 +208,44 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.folds",
+        Effect.fnUntraced(function* ({ params }) {
+          const info = yield* requireSession(params.sessionID)
+          const folds = yield* SessionFolds.Service
+          const load = (boundary: SessionHistory.Boundary) =>
+            SessionHistory.load(database.db, info.id, boundary).pipe(Effect.catchTag("Session.MessageDecodeError", failedMessageDecode))
+          let messages = yield* load("latest")
+          if (messages[0] && SessionHistory.isNativeCompaction(messages[0])) {
+            // A native window is tied to its model. Account for agent/default selections and routing overrides.
+            const models = yield* Model.Service
+            const target = yield* SessionRunnerModel.previewRef(info, models.available).pipe(Effect.orElseSucceed(() => undefined))
+            messages = yield* load(target ?? info.model ?? "local")
+          }
+          return { data: yield* folds.inspect(info.id, messages) }
+        }),
+      )
+      .handle(
+        "session.cachePolicy",
+        Effect.fnUntraced(function* ({ query }) {
+          const models = yield* Model.Service
+          const config = yield* Config.Service
+          const model = yield* models.get(query.providerID, Model.ID.make(query.modelID))
+          return { data: model ? yield* WarmingPlugin.policy(model.settings?.cache, Config.latest(yield* config.entries(), "warming")) : null }
+        }),
+      )
+      .handle(
+        "session.warming",
+        Effect.fnUntraced(function* ({ params }) {
+          yield* requireSession(params.sessionID)
+          return { data: warming.get(params.sessionID) }
+        }),
+      )
+      .handle(
         "session.get",
         Effect.fnUntraced(function* (ctx) {
-          return {
-            data: yield* session
-              .get(ctx.params.sessionID)
-              .pipe(Effect.catchTag("Session.NotFoundError", missingSession)),
-          }
+          const info = yield* requireSession(ctx.params.sessionID)
+          warming.touch(info, yield* Clock.currentTimeMillis)
+          return { data: info }
         }),
       )
       .handle(

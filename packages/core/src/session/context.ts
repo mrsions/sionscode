@@ -4,6 +4,9 @@ import { Model } from "../model.js"
 import { Permission } from "../permission.js"
 import { Context, Effect, Layer } from "effect"
 import { Agent } from "../agent.js"
+import { Bus } from "../bus.js"
+import { Config } from "../config.js"
+import { aiClient } from "../effect/app-node-platform.js"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeApi } from "../codemode/api.js"
@@ -17,6 +20,7 @@ import { FileMutation } from "../file-mutation.js"
 import { FileWrite } from "../file-write.js"
 import { Flag } from "../flag.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { FSUtil } from "@opencode/util/fs-util"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Instructions } from "../instructions/index.js"
 import { AgentInstructions } from "../instructions/agent.js"
@@ -25,12 +29,18 @@ import { Location } from "../location.js"
 import { MachineInstructions } from "../machine/instructions.js"
 import { Environments } from "../environments.js"
 import { McpInstructions } from "../mcp/instructions.js"
+import { Mcp } from "../mcp/index.js"
+import { McpUsage } from "../mcp/usage.js"
 import { McpTool } from "../tool/mcp.js"
 import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
+import { Skill } from "../skill.js"
 import { Tool } from "../tool.js"
+import { ToolCatalog } from "../tool/catalog.js"
 import { modelTools } from "../tool/model-policy.js"
 import { WebSearch } from "../websearch.js"
+import { McpCatalog } from "../mcp/catalog.js"
+import { CatalogOverview } from "./catalog-overview.js"
 import { SessionCwd } from "./cwd.js"
 import { SessionCwdInstructions } from "./cwd-instructions.js"
 import { AgentNotFoundError } from "./error.js"
@@ -57,6 +67,8 @@ export interface Loaded {
   readonly model: SessionRunnerModel.Resolved
   readonly initial: ReadonlyArray<Instructions.Rendered>
   readonly messages: ReadonlyArray<SessionMessage.Info>
+  /** A folded transcript cannot reuse provider counts measured against the original prefix. */
+  readonly invalidateMeasurement?: boolean
   readonly tools: Tool.Snapshot
 }
 
@@ -111,8 +123,11 @@ const layer = Layer.effect(
     const request = yield* SessionModelRequest.Service
     const referenceInstructions = yield* ReferenceInstructions.Service
     const skillInstructions = yield* SkillInstructions.Service
+    const config = yield* Config.Service
+    const catalogOverview = yield* CatalogOverview.make
     const store = yield* SessionStore.Service
     const registry = yield* Tool.Service
+    const mcpUsage = yield* McpUsage.Service
     const services = yield* CodeModeTool.services
     const api = yield* CodeModeApi.Service
     const agentRunner = yield* CodeModeAgents.Service
@@ -195,7 +210,12 @@ const layer = Layer.effect(
         agents: codeModeAgents,
         ...(full && replFlag ? { repl: true, ...(session.parentID !== undefined ? { subagent: true } : {}) } : {}),
       }
+      const catalogSettings = (yield* flags.enabled("catalog_discovery"))
+        ? McpCatalog.settings(yield* config.entries())
+        : undefined
       const tools = yield* registry.snapshot(policy, {
+        catalog: catalogSettings,
+        onMcpSearch: catalogSettings ? mcpUsage.searched : undefined,
         mode,
         services,
         // `opencode://` reaches this server's own API, which a confined workspace environment must not.
@@ -207,15 +227,45 @@ const layer = Layer.effect(
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
         tools: modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
       })
+      const catalog = tools.catalog && {
+        ...tools.catalog,
+        ...(yield* Effect.all(
+          {
+            skills: tools.definitions.some((tool) => tool.name === "skill")
+              ? skillInstructions.available(policy)
+              : Effect.succeed([]),
+            notes: mcpInstructions.notes(new Set(Array.from(tools.catalog.mcp.values(), (tool) => tool.server))),
+          },
+          { concurrency: "unbounded" },
+        )),
+      }
+      const foldMcp =
+        catalog && new Set(Array.from(catalog.mcp.values()).flatMap((tool) => (tool.codePath ? [tool.codePath] : [])))
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
         {
           builtins: builtins.load({ cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
           cwd: cwdInstructions.load(cwd, session.id),
           discovery: discovery.load(),
-          skills: skillInstructions.load(policy),
+          skills: catalog
+            ? Effect.succeed(
+                ToolCatalog.guidance(
+                  "core/skill-guidance",
+                  catalog.skills.length,
+                  "skills available. Use matching full skill instructions directly. For a summarized skill, load its ID with the skill tool; use skill_search to find a matching ID. Explicitly requested skills can still be loaded by ID.",
+                ),
+              )
+            : skillInstructions.load(policy),
           references: referenceInstructions.load(),
-          mcp: mcpInstructions.load(tools),
+          mcp: catalog
+            ? Effect.succeed(
+                ToolCatalog.guidance(
+                  "core/mcp-guidance",
+                  catalog.mcp.size,
+                  "MCP tools available. Use tools listed in full directly. Search for additional Code Mode tools with search() inside execute. Call native tools by their advertised names.",
+                ),
+              )
+            : mcpInstructions.load(tools),
           machines: machineInstructions.load(),
           entries: entries.load(sessionID),
         },
@@ -228,7 +278,7 @@ const layer = Layer.effect(
         // prompt-cache prefix: user-level catalog and guidance, then project instructions, then
         // the date and environment, which vary by day and directory.
         instructions: Instructions.combine([
-          CodeModeInstructions.make(tools.codeModeCatalog),
+          CodeModeInstructions.make(tools.codeModeCatalog, { foldMcp }),
           CodeModeAgents.instructions(
             codeModeAgents && tools.codeModeCatalog !== undefined,
             !Permission.Policy.isActionDenied(policy, "subagent"),
@@ -244,7 +294,9 @@ const layer = Layer.effect(
           // Last: it changes whenever the user switches agents, so the sources above stay cached.
           AgentInstructions.make(agent.info),
         ]),
-        tools,
+        tools: catalog
+          ? { ...tools, catalog: { ...catalog, overview: yield* catalogOverview(session, agent.id, catalog.notes, catalogSettings!) } }
+          : tools,
         ...(mode.repl === true ? { replModeKey: CodeModeRepl.modeKey(mode.agents) } : {}),
       }
     })
@@ -291,6 +343,9 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Agent.node,
+    Bus.node,
+    Config.node,
+    aiClient,
     CodeModeAgents.node,
     CodeModeApi.node,
     Model.node,
@@ -300,6 +355,7 @@ export const node = makeLocationNode({
     FileMutation.node,
     FileWrite.node,
     Flag.node,
+    FSUtil.node,
     InstructionBuiltIns.node,
     InstructionDiscovery.node,
     InstructionEntry.node,
@@ -307,13 +363,17 @@ export const node = makeLocationNode({
     MachineInstructions.node,
     Environments.node,
     McpInstructions.node,
+    Mcp.node,
     McpTool.node,
+    McpUsage.node,
+    Permission.node,
     ReferenceInstructions.node,
     SessionCwdInstructions.node,
     SessionRunnerModel.node,
     SessionModelRequest.node,
     SessionStore.node,
     SkillInstructions.node,
+    Skill.node,
     ThinkingSignature.node,
     Tool.node,
     WebSearch.node,

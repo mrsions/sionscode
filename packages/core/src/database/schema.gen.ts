@@ -186,6 +186,18 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`mcp_tool_observation\` (
+          \`location\` text NOT NULL,
+          \`session_id\` text NOT NULL,
+          \`tool\` text NOT NULL,
+          \`kind\` text NOT NULL,
+          \`event_id\` text NOT NULL,
+          \`time\` integer NOT NULL,
+          \`after_search\` integer DEFAULT false NOT NULL,
+          CONSTRAINT \`mcp_tool_observation_pk\` PRIMARY KEY(\`location\`, \`session_id\`, \`tool\`, \`kind\`, \`event_id\`)
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`permission\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
@@ -273,6 +285,21 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`initial_values\` text NOT NULL,
           \`current_values\` text NOT NULL,
           CONSTRAINT \`fk_instruction_state_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`session_fold\` (
+          \`session_id\` text NOT NULL,
+          \`first_id\` text NOT NULL,
+          \`source_ids\` text NOT NULL,
+          \`fingerprint\` text NOT NULL,
+          \`replacement\` text NOT NULL,
+          \`original_tokens\` integer NOT NULL,
+          \`preparation_key\` text,
+          \`time_applied\` integer,
+          CONSTRAINT \`session_fold_pk\` PRIMARY KEY(\`session_id\`, \`first_id\`),
+          CONSTRAINT \`fk_session_fold_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_fold_first_id_session_message_id_fk\` FOREIGN KEY (\`first_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`
@@ -403,6 +430,10 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(`CREATE INDEX \`job_child_session_idx\` ON \`job\` (\`child_session_id\`);`)
       yield* tx.run(`CREATE INDEX \`job_id_idx\` ON \`job\` (\`id\`);`)
       yield* tx.run(`CREATE UNIQUE INDEX \`machine_key_idx\` ON \`machine\` (\`key\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`mcp_observation_location_time\` ON \`mcp_tool_observation\` (\`location\`,\`time\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`mcp_observation_time\` ON \`mcp_tool_observation\` (\`time\`);`)
       yield* tx.run(
         `CREATE UNIQUE INDEX \`permission_project_action_resource_idx\` ON \`permission\` (\`project_id\`,\`action\`,\`resource\`);`,
       )

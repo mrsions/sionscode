@@ -87,7 +87,7 @@ const generateLayer = Layer.succeed(
   }),
 )
 
-const configLayer = Config.testLayer()
+export const pluginTestConfig = Config.testLayer()
 
 const permissionLayer = Layer.succeed(
   Permission.Service,
@@ -170,13 +170,13 @@ export const makePluginTestLayer = (
     [
       Location.node.replace(tempLocationLayer),
       Npm.node.replace(npmLayer),
-      Config.node.replace(configLayer),
+      Config.node.replace(pluginTestConfig),
       Mcp.node.replace(emptyMcpLayer),
       Generate.node.replace(generate),
       Permission.node.replace(permission),
       offlineModels,
       ...replacements,
     ],
-  ).pipe(Layer.provideMerge(configLayer))
+  ).pipe(Layer.provideMerge(pluginTestConfig))
 
 export const PluginTestLayer = makePluginTestLayer()

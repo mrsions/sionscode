@@ -3,9 +3,13 @@ import path from "node:path"
 import { expect } from "bun:test"
 import { Settings } from "@opencode/schema/settings"
 import { Config } from "@opencode/schema/config"
-import { Effect, Schema } from "effect"
+import { Mcp } from "@opencode/schema/mcp"
+import { parseInline } from "@opencode/core/config"
+import { Effect, Option, Schema } from "effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
+import { serve } from "../../core/test/mcp/fixture/http"
 import { it } from "../../core/test/lib/effect"
+import { eventually } from "../../core/test/lib/eventually"
 import { startServer } from "./fixture/server"
 import { AbsolutePath } from "@opencode/schema/schema"
 
@@ -57,6 +61,94 @@ it.live("returns ordered config entries for the requested directory", () =>
       throw new Error("Expected an MCP server config")
     expect(mcp["servers"]["docs"]).not.toHaveProperty("headers")
     expect(mcp["servers"]["docs"]).not.toHaveProperty("oauth")
+  }),
+)
+
+it.live("registers a server from Extensions and persists pins separately by scope, server and item kind", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-mcp-management-")))
+    const global = path.join(tmp.path, "global")
+    const project = path.join(tmp.path, "project")
+    const file = path.join(project, "opencode.jsonc")
+    const defaults = path.join(global, "opencode.jsonc")
+    yield* Effect.promise(async () => {
+      await Promise.all([fs.mkdir(global), fs.mkdir(project)])
+      await fs.writeFile(defaults, `{"experimental":{"catalog_discovery":false},"catalog":{"pinned_prompts":["base/review"]}}`)
+      await fs.writeFile(file, `{\n  // team configuration\n  "experimental": { "todo": false },\n  "mcp": { "servers": {} }\n}\n`)
+    })
+    const server = yield* startServer(global)
+    const request = (route: string, method = "GET", body?: unknown, directory = project) =>
+      Effect.promise(() => {
+        const url = new URL(`/api/experimental/mcp/${route}`, server.base)
+        url.searchParams.set("location[directory]", directory)
+        return fetch(url, { method, headers: { ...server.headers, "content-type": "application/json" }, body: JSON.stringify(body) })
+      })
+    const upstream = yield* serve({ era: "modern" })
+    const config = { type: "remote", url: upstream.url, disabled: true }
+    const register = { scope: "project", config }
+    // The Extensions button edits the block that controls this location. The next management
+    // call sees the setting immediately, without waiting for another location's file watcher.
+    const activate = (directory: string, scope: "global" | "project") => Effect.promise(async () => {
+      const url = new URL("/api/experimental/settings/labs", server.base)
+      url.searchParams.set("location[directory]", directory)
+      const read = await fetch(url, { headers: server.headers })
+      const labs = Schema.decodeUnknownSync(Settings.Labs)(await read.json())
+      expect(labs.scope).toBe(scope)
+      expect(labs.switches.find((s) => s.key === "catalog_discovery")).toMatchObject({ writable: true, enabled: false })
+      const response = await fetch(url, {
+        method: "PATCH", headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ revision: labs.revision, key: "catalog_discovery", enabled: true }),
+      })
+      expect(response.status).toBe(200)
+    })
+    expect((yield* request("docs/register", "POST", register)).status).toBe(503)
+    yield* activate(project, "project")
+    expect((yield* request("docs/register", "POST", register)).status).toBe(204)
+    expect((yield* request("docs/register", "POST", { ...register, config: { ...config, url: "https://different.invalid" } })).status).toBe(409)
+    expect((yield* request("other/register", "POST", { ...register, config: { ...config, url: "file:///example" } })).status).toBe(400)
+    const inventory = yield* request("docs/inventory")
+    expect(inventory.status).toBe(200)
+    expect(yield* Effect.promise(() => inventory.json())).toMatchObject({ data: [] })
+    const pin = (kind: string, key: string, pinned = true) => request("docs/pin", "PATCH", { scope: "project", kind, key, pinned })
+    for (const [kind, key] of [["tool", "echo"], ["resource", "docs://readme"], ["template", "docs://{path}"], ["prompt", "greet"]] as const) {
+      expect((yield* pin(kind, key)).status).toBe(204)
+    }
+    expect((yield* pin("tool", "echo", false)).status).toBe(204)
+    expect((yield* request("docs/connect", "POST")).status).toBe(204)
+    // Connecting publishes tools first. The prompt catalog is refreshed asynchronously.
+    const decodeInventory = Schema.decodeUnknownSync(Schema.Struct({ data: Schema.Array(Mcp.InventoryItem) }))
+    const connected = yield* eventually(
+      request("docs/inventory").pipe(Effect.flatMap((response) => Effect.promise(async () => {
+        expect(response.status).toBe(200)
+        return decodeInventory(await response.json()).data
+      }))),
+      (items) => items.some((item) => item.kind === "prompt"),
+    )
+    expect(connected).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "tool", key: "echo", pinned: false }),
+      expect.objectContaining({ kind: "resource", key: "docs://readme", pinned: true }),
+      expect.objectContaining({ kind: "template", key: "docs://{path}", pinned: true }),
+      expect.objectContaining({ kind: "prompt", key: "greet", pinned: true }),
+    ]))
+    expect(upstream.seen.methods).not.toContain("resources/read")
+    expect(upstream.seen.methods).not.toContain("prompts/get")
+    expect(upstream.seen.calls).toEqual([])
+    const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+    expect(text).toContain("// team configuration")
+    const saved = Option.getOrThrow(parseInline(text)).info
+    expect(saved.experimental).toMatchObject({ todo: false, catalog_discovery: true })
+    expect(saved.mcp?.servers?.docs).toMatchObject(config)
+    expect(saved.catalog).toMatchObject({
+      pinned_tools: [], pinned_prompts: ["base/review", "docs/greet"],
+      pinned_resources: ["docs/docs://readme"], pinned_templates: ["docs/docs://{path}"],
+    })
+    expect(yield* Effect.promise(() => fs.readFile(defaults, "utf8"))).not.toContain("docs/")
+    const inherited = path.join(tmp.path, "inherits-defaults")
+    yield* Effect.promise(() => fs.mkdir(inherited))
+    yield* activate(inherited, "global")
+    expect((yield* request("global/register", "POST", { scope: "global", config: { type: "local", command: ["mock-program", "--stdio"], disabled: true } }, inherited)).status).toBe(204)
+    expect(yield* Effect.promise(() => fs.readdir(inherited))).not.toContain("opencode.jsonc")
+    expect(yield* Effect.promise(() => fs.readFile(defaults, "utf8"))).toContain("mock-program")
   }),
 )
 
@@ -248,6 +340,12 @@ it.live(
       const projectText = `{
   // the author's note
   "timezone": "{file:region.txt}",
+  "catalog": { "mcp_notes": {\n    // keep the team note\n    "docs": "Look here for references"\n  } },
+  "warming": {
+    // keep this comment on the timing
+    "interval": "auto",
+    "duration": "15 minutes"
+  },
   "mcp": { "servers": { "docs": { "type": "remote", "url": "https://example.invalid/mcp", "headers": { "Authorization": "private-test-token" }, "disabled": true } } },
   "compaction": { "preserve_recent_tokens": 1234 },
 }
@@ -280,6 +378,11 @@ it.live(
       expect(fields.find((field) => field.key === "compaction")?.pathDescriptions?.["compaction.buffer"]).toContain(
         "context window",
       )
+      expect(fields.find((field) => field.key === "warming")).toMatchObject({
+        access: "edit",
+        control: "warming",
+        defaultValue: false,
+      })
       const inspection = yield* request("inspect")
       expect(inspection.status).toBe(200)
       const raw = yield* Effect.promise(() => inspection.text())
@@ -289,6 +392,7 @@ it.live(
       expect(raw).not.toContain("Authorization")
       const document = Schema.decodeUnknownSync(Schema.fromJsonString(Settings.Inspection))(raw)
       expect(document.effective["compaction.auto"]).toBe(true)
+      expect(document.effective.warming).toEqual({ interval: "auto", duration: "15 minutes" })
       expect(document.flags?.web_settings).toEqual({ enabled: true, source: "config" })
       const declarations = document.sources.find((source) => source.path === file)?.keys
       expect(declarations).toContain("mcp.servers.*.headers.*")
@@ -331,9 +435,35 @@ it.live(
         { key: "timezone", value: "Europe/Paris" },
         { key: "compaction.keep.tokens", value: 5000 },
         { key: "compaction.buffer", value: "101%" },
+        { key: "compaction.summary.model", value: "no-provider" },
+        { key: "compaction.action_memory.sampling", value: "unordered" },
+        { key: "compaction.precompute.tail_percent", value: 101 },
+        { key: "catalog.summary_model", value: "no-provider" },
+        { key: "catalog.summary_chars", value: 0 },
+        { key: "catalog.full_skills", value: [""] },
+        { key: "catalog.full_mcp", value: "notes" },
+        { key: "catalog.pinned_tools", value: "notes/find" },
+        { key: "catalog.mcp_notes", value: { "notes/find": 4 } },
+        { key: "warming", value: { interval: "not a duration" } },
+        { key: "warming", value: { prompt: "{file:region.txt}" } },
         { key: "permissions", value: [] },
       ]) {
         expect((yield* request("apply", "PATCH", new Settings.Change({ ...change, ...update }))).status).toBe(400)
+      }
+      for (const update of [
+        { key: "compaction.summary.prompt", value: "행동\n근거" },
+        { key: "compaction.summary.model", value: "test/model#small" },
+        { key: "compaction.action_memory.max_cues", value: 0 },
+        { key: "compaction.gemini.model", value: "gemini-flash" },
+        { key: "catalog.summary_model", value: "test/model#small" },
+        { key: "catalog.summary_chars", value: 120 },
+        { key: "catalog.full_skills", value: [] },
+        { key: "catalog.full_mcp", value: ["notes"] },
+        { key: "catalog.pinned_tools", value: ["notes/find"] },
+        { key: "warming", value: true },
+        { key: "warming", value: false },
+      ]) {
+        expect((yield* request("preview", "POST", new Settings.Change({ ...change, ...update }))).status).toBe(200)
       }
       // Both tabs started from the same bytes; only one may commit that revision.
       const replies = yield* Effect.all([request("apply", "PATCH", change), request("apply", "PATCH", change)], {
@@ -366,6 +496,24 @@ it.live(
           (source) => source.id === inherited.inspection.origins["compaction.auto"]?.[0],
         )?.path,
       ).toBe(defaults)
+      const warming = { interval: "auto", duration: "15 minutes", prompt: "Only reply:\nOK" }
+      const current = inherited.inspection.target
+      if (!current) throw new Error("Missing project settings after clearing the override")
+      const updated = yield* request(
+        "apply",
+        "PATCH",
+        new Settings.Change({ ...change, revision: current.revision, key: "warming", value: warming }),
+      )
+      expect(updated.status).toBe(200)
+      const warmed = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => updated.json()))
+      expect(warmed.inspection.effective.warming).toEqual(warming)
+      expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toContain("// keep this comment on the timing")
+      const noted = yield* request("apply", "PATCH", new Settings.Change({
+        ...change, revision: warmed.inspection.target!.revision, key: "catalog.mcp_notes",
+        value: { docs: "Look here for references", "docs/find": "Find by title." },
+      }))
+      expect(noted.status).toBe(200)
+      expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toContain("// keep the team note")
       yield* Effect.promise(() => fs.writeFile(file, "{ invalid JSONC"))
       const broken = yield* request("inspect")
       const invalid = Schema.decodeUnknownSync(Settings.Inspection)(yield* Effect.promise(() => broken.json()))
@@ -619,6 +767,7 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
         enabled: false,
         writable: true,
       })
+      expect(initial.switches.find((item) => item.key === "catalog_discovery")).toMatchObject({ enabled: false, writable: true })
       expect((await catalog()).status).toBe(503)
       expect((await set("all_flags", true, initial.revision)).status).toBe(400)
       const enabled = await read(await set("web_settings", true, initial.revision))
@@ -629,6 +778,10 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
       expect((await catalog()).status).toBe(503)
       expect(await fs.readFile(file, "utf8")).toContain("// keep")
       expect(disabled.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
+      const discovery = await read(await set("catalog_discovery", true, disabled.revision))
+      expect(discovery.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(true)
+      const restored = await read(await set("catalog_discovery", false, discovery.revision))
+      expect(restored.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(false)
     })
   }),
 )

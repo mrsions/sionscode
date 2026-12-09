@@ -12,11 +12,14 @@ export const Control = Schema.Literals([
   "boolean",
   "number",
   "text",
+  "multiline",
+  "mcp-notes",
   "buffer",
   "model",
   "list",
   "websearch",
   "reference",
+  "warming",
 ])
 export type Control = typeof Control.Type
 
@@ -99,6 +102,7 @@ export class Inspection extends Schema.Class<Inspection>("Settings.Inspection")(
 
 export class Labs extends Schema.Class<Labs>("Settings.Labs")({
   revision: Schema.String,
+  scope: optional(Schema.Literals(["global", "project"])),
   switches: Schema.Array(Schema.Struct({
     key: Schema.String,
     description: Schema.String,

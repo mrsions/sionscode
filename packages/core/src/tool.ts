@@ -26,7 +26,10 @@ export type {
 } from "@opencode/schema/tool"
 
 import { ToolDefinition, type ToolCall } from "@opencode/ai/effect"
-import { CodeMode } from "@opencode/codemode"
+import type { ConfigCatalog } from "@opencode/schema/config/catalog"
+import { McpCatalog } from "./mcp/catalog.js"
+import type { McpUsage } from "./mcp/usage.js"
+import { CodeMode, toolExpression } from "@opencode/codemode"
 import { RegistrationError, Tool } from "@opencode/schema/tool"
 import { Identifier } from "@opencode/schema/identifier"
 import { isRecord } from "@opencode/util/record"
@@ -36,6 +39,7 @@ import type { Agent } from "./agent.js"
 import { App } from "./app.js"
 import { Bus } from "./bus.js"
 import type { CodeModeAgents } from "./codemode/agents.js"
+import { ToolCatalog } from "./tool/catalog.js"
 import { CodeModeCatalog } from "./codemode/catalog.js"
 import { ServerHandoff } from "./codemode/handoff-signal.js"
 import { CodeModeRepl } from "./codemode/repl.js"
@@ -66,7 +70,9 @@ import {
   settleError,
 } from "./tool/runtime.js"
 
-type RegisteredTool = Tool.Info & { readonly id: string }
+/** Internal provenance belongs to the winning registration, not to its name or namespace. */
+type Origin = { readonly type: "mcp"; readonly server: string }
+type RegisteredTool = Tool.Info & { readonly id: string; readonly origin?: Origin }
 
 export interface Editor {
   readonly list: () => readonly RegisteredTool[]
@@ -78,7 +84,7 @@ export interface Editor {
     CMInput extends Tool.ValueSchema<any> = Input,
     CMOutput extends Tool.ValueSchema<any> | undefined = Output,
   >(
-    tool: Tool.Info<Input, Output, CMInput, CMOutput>,
+    tool: Tool.Info<Input, Output, CMInput, CMOutput> & { readonly origin?: Origin },
   ) => void
   readonly update: (id: string, update: (tool: Types.Mutable<Tool.Info>) => void) => void
   readonly remove: (id: string) => void
@@ -98,6 +104,8 @@ export interface Policy {
 }
 
 export interface SnapshotOptions {
+  readonly onMcpSearch?: McpUsage.Interface["searched"]
+  readonly catalog?: ConfigCatalog.Info
   /** How this request runs Code Mode; plain Code Mode by default. */
   readonly mode?: CodeModeTool.Mode
   /** The session's Location and file services, which full Code Mode's `path` and `Bun` globals act through. */
@@ -160,6 +168,8 @@ export interface NormalizedResult extends Tool.Result {
 export interface Snapshot {
   readonly definitions: ReadonlyArray<ToolDefinition>
   readonly codeModeCatalog?: CodeModeCatalog.Inventory
+  /** Discovery data for this snapshot. Populated when catalog discovery is enabled. */
+  readonly catalog?: ToolCatalog.Source
   readonly execute: (input: {
     readonly sessionID: SessionSchema.ID
     readonly agent: Agent.ID
@@ -543,6 +553,7 @@ const layer = Layer.effect(
 
     type CachedCatalog = {
       readonly inventory: CodeModeTool.Inventory
+      readonly mcpPaths: ReadonlyMap<string, string>
       readonly value: CodeModeCatalog.Inventory
       readonly definition: ToolDefinition
     }
@@ -629,11 +640,32 @@ const layer = Layer.effect(
           }
           const hidden = options?.tools?.hidden
           const keepDirect = options?.tools?.direct
-          const direct = new Map<string, Tool.Info>()
-          const codemodeEntries: Array<[string, Tool.Info]> = []
-          for (const [name, tool] of data.tools) {
+          const direct = new Map<string, RegisteredTool>()
+          const codemodeEntries: Array<[string, RegisteredTool]> = []
+          let definitions = data.definitions
+          const notes = options?.catalog?.mcp_notes
+          for (const [name, registered] of data.tools) {
+            let tool = registered
             if (hidden?.has(name)) continue
             if (PermissionPolicy.isActionDenied(policy, tool.options?.permission ?? name)) continue
+            if (tool.origin?.type === "mcp" && notes) {
+              const id = McpCatalog.id(tool.origin.server, tool.name)
+              const note = Object.hasOwn(notes, id) ? notes[id] : undefined
+              if (note) {
+                const overrides = tool.options?.codemode
+                const description = McpCatalog.supplement(tool.description, note)
+                const options =
+                  typeof overrides === "object" && overrides.description !== undefined
+                    ? {
+                        ...tool.options,
+                        codemode: { ...overrides, description: McpCatalog.supplement(overrides.description, note) },
+                      }
+                    : tool.options
+                tool = { ...tool, description, options }
+                if (definitions === data.definitions) definitions = new Map(definitions)
+                definitions.set(name, { ...definitions.get(name)!, description })
+              }
+            }
             if (codeModeEnabled && defaultCodeMode(tool) && !keepDirect?.has(name)) {
               codemodeEntries.push([name, tool])
               continue
@@ -645,7 +677,7 @@ const layer = Layer.effect(
           const codemode = !codeModeEnabled
             ? undefined
             : (() => {
-                const key = `${mode.full ? "1" : "0"}${mode.repl ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}`
+                const key = `${mode.full ? "1" : "0"}${mode.repl ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}\0${JSON.stringify(notes ?? null)}`
                 // Discovery is immutable for a registry revision and visible tool set. Keep executors
                 // fresh, but share the inventory, whose prepared runtime and much larger rendered catalog
                 // are cached by identity, and the execute tool's definition across steps.
@@ -657,8 +689,16 @@ const layer = Layer.effect(
                 const inventory = cached?.inventory ?? {
                   tools: new Map(codemodeEntries),
                   namespaces: data.namespaces,
-                  definitions: data.definitions,
+                  definitions,
                 }
+                const mcpPaths = cached?.mcpPaths ?? new Map(
+                  codemodeEntries.flatMap(([, item]) =>
+                    item.origin?.type === "mcp"
+                      ? [[toolExpression(CodeModeTool.qualifiedName(item)), McpCatalog.id(item.origin.server, item.name)] as const]
+                      : [],
+                  ),
+                )
+                const searched = options?.onMcpSearch
                 const tool = CodeModeTool.create({
                   inventory,
                   mode,
@@ -672,10 +712,20 @@ const layer = Layer.effect(
                   handoff,
                   db: database?.db,
                   repl,
+                  onSearch: searched
+                    ? (context, search, paths) => {
+                        const ids = paths.flatMap((path) => {
+                          const id = mcpPaths.get(path)
+                          return id ? [id] : []
+                        })
+                        return searched(context.sessionID, search, ids)
+                      }
+                    : undefined,
                 })
                 const entry = cached ?? {
                   inventory,
                   value: CodeModeTool.catalog(inventory),
+                  mcpPaths,
                   definition: definition(tool),
                 }
                 if (!cached) {
@@ -687,12 +737,14 @@ const layer = Layer.effect(
                 }
                 return { tool, inventory, catalog: entry.value, definition: entry.definition }
               })()
+          const catalog = options?.catalog ? discoveryCatalog(reachable, direct, definitions) : undefined
           return {
+            ...(catalog && { catalog }),
             ...(codemode === undefined ? {} : { codeModeCatalog: codemode.catalog }),
             definitions: [
               ...Array.from(direct)
                 .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-                .map(([name]) => data.definitions.get(name)!),
+                .map(([name]) => definitions.get(name)!),
               ...(codemode ? [codemode.definition] : []),
             ],
             execute: Effect.fnUntraced(function* (input: Parameters<Snapshot["execute"]>[0]) {
@@ -891,6 +943,33 @@ function commit(editor: Data, id: string, input: RegisteredTool) {
   }
   editor.tools.set(id, tool)
   editor.definitions.set(id, registered.success)
+}
+
+function discoveryCatalog(
+  reachable: ReadonlyMap<string, RegisteredTool>,
+  direct: ReadonlyMap<string, RegisteredTool>,
+  definitions: ReadonlyMap<string, ToolDefinition>,
+): ToolCatalog.Source {
+  const mcp = new Map<string, ToolCatalog.McpEntry>()
+  for (const [id, tool] of reachable) {
+    if (tool.origin?.type !== "mcp") continue
+    const codePath = direct.has(id) ? undefined : CodeModeTool.qualifiedName(tool)
+    const overrides = tool.options?.codemode
+    mcp.set(id, {
+      id: McpCatalog.id(tool.origin.server, tool.name),
+      server: tool.origin.server,
+      codePath,
+      definition:
+        codePath &&
+        typeof overrides === "object" &&
+        (overrides.description !== undefined || overrides.input || overrides.output)
+          ? definition(tool, true)
+          : definitions.get(id)!,
+    })
+  }
+  const list = "opencode_list_mcp_resources"
+  const resourceListTool = reachable.has(list) && !reachable.get(list)?.origin ? (direct.has(list) ? list : "execute") : undefined
+  return { mcp, skills: [], notes: new Map(), resourceListTool }
 }
 
 function* codeModeTools(registered: Data["tools"], paths: ReadonlyArray<string>) {

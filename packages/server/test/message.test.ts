@@ -103,3 +103,17 @@ it.live("rejects unknown message type filters at the HTTP boundary", () =>
     })
   }),
 )
+
+it.live("inspects the active session window without changing the original transcript or starting warming", () =>
+  Effect.gen(function* () {
+    const { api, sessionID } = yield* setup
+    yield* Effect.promise(async () => {
+      const usage = await api.experimental.session.folds({ sessionID })
+      expect(usage.lastMessageID).toBe("msg_idle")
+      expect(usage.folds).toEqual([])
+      expect(await api.experimental.session.warming({ sessionID })).toBeNull()
+      expect(await api.experimental.session.cachePolicy({ sessionID, providerID: "missing", modelID: "missing" })).toBeNull()
+      expect(await api.session.message.get({ sessionID, messageID: "msg_assistant" })).toEqual(messages[1]!)
+    })
+  }),
+)

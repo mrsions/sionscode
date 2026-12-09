@@ -1,8 +1,11 @@
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Flag } from "@opencode/core/flag"
+import { ConfigSettings } from "@opencode/core/config/settings"
+import { McpManagement } from "@opencode/core/mcp/management"
 import { Mcp } from "@opencode/core/mcp/index"
 import { PtyTicket } from "@opencode/core/pty/ticket"
-import { ForbiddenError, McpServerNotFoundError } from "@opencode/protocol/errors"
+import { ConflictError, InvalidRequestError, ServiceUnavailableError, ForbiddenError, McpServerNotFoundError } from "@opencode/protocol/errors"
 import { PTY_CONNECT_TOKEN_HEADER, PTY_CONNECT_TOKEN_HEADER_VALUE } from "@opencode/protocol/groups/pty"
 import { Effect, Queue } from "effect"
 import { HttpServerResponse } from "effect/http"
@@ -18,6 +21,18 @@ import { holdLocation, type Outbound, runPtySocket } from "./pty-socket"
 const notFound = <A, R>(effect: Effect.Effect<A, Mcp.NotFoundError, R>) =>
   effect.pipe(Effect.mapError((error) => new McpServerNotFoundError({ server: error.server, message: error.message })))
 
+const managementEnabled = Flag.enabled("catalog_discovery").pipe(Effect.flatMap((enabled) => enabled
+  ? Effect.void
+  : Effect.fail(new ServiceUnavailableError({ service: "mcp", message: "Enable catalog_discovery in Labs to manage MCP items" }))))
+
+function managementError(error: unknown) {
+  if (error instanceof ConfigSettings.Rejected) {
+    if (error.reason === "conflict") return new ConflictError({ message: "The server already exists or its configuration changed" })
+    if (error.reason === "invalid") return new InvalidRequestError({ message: "Invalid MCP name, URL or command" })
+  }
+  return new ServiceUnavailableError({ service: "mcp", message: "Cannot update MCP settings in this configuration source" })
+}
+
 export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
   Effect.gen(function* () {
     const locations = yield* LocationServiceMap.Service
@@ -32,6 +47,22 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
           const service = yield* Mcp.Service
           return yield* response(service.servers())
         }),
+      )
+      .handle("mcp.toolUsage", () => response(McpManagement.toolUsage()))
+      .handle("mcp.inventory", (ctx) =>
+        managementEnabled.pipe(Effect.andThen(response(McpManagement.inventory(ctx.params.server)))),
+      )
+      .handle("mcp.register", (ctx) =>
+        managementEnabled.pipe(
+          Effect.andThen(McpManagement.register(ctx.payload.scope, ctx.params.server, ctx.payload.config).pipe(Effect.mapError(managementError))),
+          Effect.as(HttpApiSchema.NoContent.make()),
+        ),
+      )
+      .handle("mcp.pin", (ctx) =>
+        managementEnabled.pipe(
+          Effect.andThen(McpManagement.pin(ctx.payload.scope, ctx.params.server, ctx.payload.kind, ctx.payload.key, ctx.payload.pinned).pipe(Effect.mapError(managementError))),
+          Effect.as(HttpApiSchema.NoContent.make()),
+        ),
       )
       .handle(
         "mcp.add",

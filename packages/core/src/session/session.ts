@@ -1,6 +1,7 @@
 export * as Session from "./session.js"
 
-import { DateTime, Effect, Fiber, Scope } from "effect"
+import { Clock, DateTime, Effect, Fiber, Scope } from "effect"
+import { WarmingState } from "./warming-state.js"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
 import type { Permission } from "@opencode/schema/permission"
@@ -51,6 +52,7 @@ export const make = Effect.fn("Session.make")(function* () {
   const instances = yield* Instance.Service
   const execution = yield* SessionExecution.Service
   const admission = yield* SessionInbox.Service
+  const warming = yield* WarmingState.Service
   const fs = yield* FSUtil.Service
   const scope = yield* Scope.Scope
 
@@ -69,6 +71,7 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const view = Effect.fn("Session.view")(function* (sessionID: SessionSchema.ID, input: { idle: number }) {
     const session = yield* get(sessionID)
+    warming.touch(session, yield* Clock.currentTimeMillis)
     if (
       session.time.idle === undefined ||
       input.idle > DateTime.toEpochMillis(session.time.idle) ||
@@ -200,7 +203,8 @@ export const make = Effect.fn("Session.make")(function* () {
           }).pipe(
             Effect.catchTag("SessionInbox.LifecycleConflict", () => new PromptConflictError({ sessionID, messageID })),
           )
-          if (input.resume !== false) yield* execution.wake(sessionID)
+           warming.touch(session, yield* Clock.currentTimeMillis)
+           if (input.resume !== false) yield* execution.wake(sessionID)
           // Checkpoint an accepted handoff before observing cancellation. Prompt preparation above stays interruptible.
           if (onAccepted) yield* onAccepted
           return admitted

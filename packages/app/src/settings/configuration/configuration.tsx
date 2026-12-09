@@ -6,7 +6,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { TextField } from "@opencode/ui/text-field"
-import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from "solid-js"
+import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useModels } from "@/providers/models/models"
@@ -29,8 +29,11 @@ import {
 } from "./machine"
 import { configurationDescription, configurationLabel } from "./labels"
 import { configurationCatalog } from "./catalog"
+import { CatalogSelection } from "./catalog-selection"
+import { McpNotes, McpPins } from "./mcp-tools"
 import { RulePreview } from "./rule-preview"
 import { ReferenceAlias, ReferenceInputs } from "./reference"
+import { WarmingInputs } from "./warming"
 
 type Scope = SettingsInspection["scope"]
 
@@ -515,8 +518,7 @@ function ConfigurationSource(props: {
                               </div>
                             }
                           >
-                            <Show
-                              when={view().reference}
+                            <Switch
                               fallback={
                                 <Show
                                   when={field.control === "boolean"}
@@ -524,7 +526,7 @@ function ConfigurationSource(props: {
                                     <TextField
                                       label={language.t("settings.configuration.value")}
                                       value={view().text}
-                                      multiline={field.control === "list"}
+                                      multiline={field.control === "list" || field.control === "multiline"}
                                       disabled={view().busy}
                                       description={hint(field.control)}
                                       onChange={(value) => dispatch({ type: "input", value })}
@@ -550,13 +552,51 @@ function ConfigurationSource(props: {
                                 </Show>
                               }
                             >
-                              {(draft) => (
-                                <ReferenceInputs
-                                  value={draft()}
+                              <Match when={view().reference}>
+                                {(draft) => (
+                                  <ReferenceInputs
+                                    value={draft()}
+                                    disabled={view().busy}
+                                    onChange={(value) => dispatch({ type: "input", value })}
+                                  />
+                                )}
+                              </Match>
+                              <Match when={field.key === "catalog.pinned_tools"}>
+                                <McpPins
+                                  directory={props.directory}
+                                  value={view().text}
                                   disabled={view().busy}
                                   onChange={(value) => dispatch({ type: "input", value })}
                                 />
-                              )}
+                              </Match>
+                              <Match when={view().mcpNotes}>
+                                {(draft) => (
+                                  <McpNotes
+                                    directory={props.directory}
+                                    value={draft()}
+                                    disabled={view().busy}
+                                    onChange={(value) => dispatch({ type: "input", value })}
+                                  />
+                                )}
+                              </Match>
+                              <Match when={view().warming}>
+                                {(draft) => (
+                                  <WarmingInputs
+                                    value={draft()}
+                                    disabled={view().busy}
+                                    onChange={(value) => dispatch({ type: "input", value })}
+                                  />
+                                )}
+                              </Match>
+                            </Switch>
+                            <Show when={field.key === "catalog.full_mcp" || field.key === "catalog.full_skills"}>
+                              <CatalogSelection
+                                directory={props.directory}
+                                kind={field.key === "catalog.full_mcp" ? "mcp" : "skill"}
+                                value={view().text}
+                                disabled={view().busy}
+                                onChange={(value) => dispatch({ type: "input", value })}
+                              />
                             </Show>
                             <div class="configuration-actions">
                               <Show when={field.control === "model"}>

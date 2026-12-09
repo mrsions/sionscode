@@ -236,6 +236,7 @@ export function normalize(input: unknown): Result {
     websearch: Info.fields.websearch,
     worktree: Info.fields.worktree,
     warming: Info.fields.warming,
+    catalog: Info.fields.catalog,
   }
   Object.entries(nativeAtomic).forEach(([key, schema]) => {
     if (!own(input, key)) return
@@ -395,7 +396,7 @@ function normalizeCompaction(
   unsupportedIfPresent(input.compaction, "tail_turns", ["compaction", "tail_turns"], diagnostics)
   unsupportedIfPresent(input.compaction, "prune", ["compaction", "prune"], diagnostics)
   const result: Record<string, unknown> = {}
-  for (const key of ["auto", "background"] as const) {
+  for (const key of ["auto", "background", "summary", "action_memory", "gemini", "precompute"] as const) {
     if (!own(input.compaction, key)) continue
     const value = decodeEncoded(
       ConfigCompaction.Info.fields[key],

@@ -54,6 +54,35 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionRunnerModel") {}
 
+const route = Effect.fnUntraced(function* (
+  hooks: PluginHooks.Interface,
+  sessionID: SessionSchema.ID,
+  selected: { readonly info: Model.Info; readonly variant: Model.VariantID | undefined },
+  request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID },
+) {
+  const ref = Model.Ref.make({
+    providerID: selected.info.providerID,
+    id: selected.info.id,
+    ...(selected.variant === undefined ? {} : { variant: selected.variant }),
+  })
+  const { model } = yield* hooks.trigger("session", "experimental.model.resolve", { sessionID, ...request, model: ref })
+  return { ref, model }
+})
+
+/** Same primary routing as the runner, without constructing the provider's SDK just to inspect history. */
+export const previewRef = Effect.fnUntraced(function* (
+  session: SessionSchema.Info,
+  available: () => Effect.Effect<ReadonlyArray<Model.Info>>,
+) {
+  const runner = yield* Service
+  const agents = yield* Agent.Service
+  const hooks = yield* PluginHooks.Service
+  const selected = yield* runner.select(session, available)
+  const agent = yield* agents.select(session.agent)
+  const { ref, model } = yield* route(hooks, session.id, selected, { kind: "primary", agent: agent.id })
+  return model.providerID === ref.providerID ? model : undefined
+})
+
 /** Builds a Resolved whose catalog identity mirrors the route model. Test or embedding seam. */
 export const resolved = (
   model: LanguageModel,
@@ -116,17 +145,7 @@ const layer = Layer.effect(
       select,
       resolve: Effect.fn("SessionRunnerModel.resolve")(function* (session, available, request) {
         const selected = yield* select(session, available)
-        const ref = Model.Ref.make({
-          providerID: selected.info.providerID,
-          id: selected.info.id,
-          ...(selected.variant === undefined ? {} : { variant: selected.variant }),
-        })
-        const model = (yield* hooks.trigger("session", "experimental.model.resolve", {
-          sessionID: session.id,
-          agent: request.agent,
-          kind: request.kind,
-          model: ref,
-        })).model
+        const { ref, model } = yield* route(hooks, session.id, selected, request)
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
           return yield* resolver.resolveModel(selected.info, selected.variant)
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.

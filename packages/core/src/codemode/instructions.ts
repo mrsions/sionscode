@@ -34,6 +34,8 @@ export function render(catalog: CodeModeCatalog.Summary) {
     return "No Code Mode tools are currently available. Later Code Mode catalog updates may add or remove tools. Do not call `execute` unless there is at least one available Code Mode tool."
 
   const tools = catalog.namespaces.flatMap((namespace) => namespaceLines(namespace))
+  if (catalog.foldedMcp)
+    tools.push("MCP tools: use search() in execute for available call paths and descriptions.")
 
   return `${prompt(!complete(catalog))}
 
@@ -52,7 +54,7 @@ export function update(
   const replacement = `The Code Mode tool catalog has changed. This catalog supersedes the previous Code Mode tool catalog.
 
 ${render(current)}`
-  if (current.total === 0 || previous.total === 0) return replacement
+  if (current.total === 0 || previous.total === 0 || previous.foldedMcp !== current.foldedMcp) return replacement
 
   const namespaces = Instructions.diffByKey(
     previous.namespaces,
@@ -125,7 +127,9 @@ ${render(current)}`
 }
 
 function complete(catalog: CodeModeCatalog.Summary) {
-  return catalog.namespaces.every((namespace) => namespace.entries.length === namespace.tools.length)
+  return (
+    !catalog.foldedMcp && catalog.namespaces.every((namespace) => namespace.entries.length === namespace.tools.length)
+  )
 }
 
 /** The leading listings whose cost fits `budget`, looked up only until it is spent. */
@@ -149,8 +153,8 @@ function fit(
 const key = Instructions.Key.make("core/codemode")
 const codec = Schema.toCodecJson(CodeModeCatalog.Summary)
 
-export const make = (inventory?: CodeModeCatalog.Inventory): Instructions.List => {
-  const catalog = inventory === undefined ? Instructions.removed : CodeModeCatalog.summarize(inventory)
+export const make = (inventory?: CodeModeCatalog.Inventory, options?: CodeModeCatalog.Options): Instructions.List => {
+  const catalog = inventory === undefined ? Instructions.removed : CodeModeCatalog.summarize(inventory, options)
   return Instructions.make({
     key,
     codec,

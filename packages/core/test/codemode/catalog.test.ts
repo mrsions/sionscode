@@ -34,6 +34,20 @@ const shown = (catalog: CodeModeCatalog.Summary) =>
   catalog.namespaces.reduce((total, namespace) => total + namespace.entries.length, 0)
 
 describe("CodeModeCatalog.summarize", () => {
+  test("keeps Code Mode searchable with an all-MCP inventory without listing every server", () => {
+    const tools = Array.from({ length: 100 }, (_, i) => entry(`server${i}.echo`, "Echo"))
+    const foldMcp = new Set(tools.map((tool) => tool.name))
+    const catalog = CodeModeCatalog.summarize({ tools }, { foldMcp })
+    expect(catalog).toEqual({ total: 100, foldedMcp: true, namespaces: [] })
+    const text = CodeModeInstructions.render(catalog)
+    expect(text).toContain("The catalog is partial")
+    expect(text).not.toContain("server99")
+    const pinned = { ...tools[0]!, pinned: true }
+    const mixed = CodeModeCatalog.summarize({ tools: [pinned, ...tools.slice(1)] }, { foldMcp })
+    expect(mixed.namespaces.map((namespace) => namespace.name)).toEqual(["server0"])
+    expect(CodeModeInstructions.render(mixed)).toContain(pinned.signature)
+  })
+
   test("retains namespace inventory without retaining tools outside the inline budget", () => {
     const catalog = CodeModeCatalog.summarize(
       { tools: Array.from({ length: 10_000 }, (_, index) => entry(`bulk.tool${index}`, `Tool ${index}`)) },

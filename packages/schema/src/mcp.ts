@@ -169,3 +169,31 @@ export const ResourceContent = Schema.Struct({
   uri: Schema.String,
   contents: Schema.Array(ResourceContentPart),
 }).annotate({ identifier: "Mcp.ResourceContent" })
+
+/** Model-facing MCP tool discovery activity over the past 30 days, scoped to one Location. */
+export interface ToolUsage extends Schema.Schema.Type<typeof ToolUsage> {}
+export const ToolUsage = Schema.Struct({
+  id: Schema.String,
+  server: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+  direct: Schema.Boolean,
+  calls: Schema.Int,
+  searches: Schema.Int,
+  afterSearch: Schema.Int,
+  shownSessions: Schema.Int,
+  recommendation: Schema.Literals(["pin", "unpin", "none"]),
+}).annotate({ identifier: "Mcp.ToolUsage" })
+
+export const ItemKind = Schema.Literals(["tool", "resource", "template", "prompt"])
+export type ItemKind = typeof ItemKind.Type
+
+export const InventoryItem = Schema.Struct({
+  kind: ItemKind,
+  key: Schema.String,
+  name: Schema.String,
+  description: optional(Schema.String),
+  pinned: Schema.Boolean,
+  usage: optional(ToolUsage),
+}).annotate({ identifier: "Mcp.InventoryItem" })
+export type InventoryItem = typeof InventoryItem.Type

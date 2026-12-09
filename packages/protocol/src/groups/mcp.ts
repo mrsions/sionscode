@@ -3,7 +3,7 @@ import { Location } from "@opencode/schema/location"
 import { PtyTicket } from "@opencode/schema/pty-ticket"
 import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ForbiddenError, LocationNotFoundError, McpServerNotFoundError } from "../errors.js"
+import { ConflictError, InvalidRequestError, ServiceUnavailableError, ForbiddenError, LocationNotFoundError, McpServerNotFoundError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 import { PTY_CONNECT_TICKET_QUERY, PTY_CONNECT_TOKEN_HEADER, PTY_CONNECT_TOKEN_HEADER_VALUE } from "./pty.js"
 
@@ -12,6 +12,12 @@ export const MCP_CLIENT_PATH = "/api/experimental/client-mcp"
 export function hasMcpClientTicketURL(url: URL) {
   return url.pathname === MCP_CLIENT_PATH && !!url.searchParams.get(PTY_CONNECT_TICKET_QUERY)
 }
+
+const scope = Schema.Literals(["global", "project"])
+const managementErrors = [ConflictError, InvalidRequestError, ServiceUnavailableError] as const
+const management = (name: string, summary: string) => OpenApi.annotations({
+  identifier: `experimental.mcp.${name}`, summary, description: "Experimental: may change without compatibility guarantees.",
+})
 
 const McpClientQuery = Schema.Struct({
   ...LocationQuery.fields,
@@ -37,6 +43,34 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
             description: "Retrieve configured MCP servers and their connection status.",
           }),
         ),
+    )
+    .add(
+      HttpApiEndpoint.get("mcp.toolUsage", "/api/experimental/mcp/tool-usage", {
+        query: LocationQuery,
+        success: Location.response(Schema.Array(Mcp.ToolUsage)),
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(OpenApi.annotations({
+          identifier: "experimental.mcp.toolUsage",
+          summary: "Inspect MCP tool discovery and usage",
+          description: "Experimental: may change without compatibility guarantees. List available tools and their last 30 days of local discovery and use.",
+        })),
+    )
+    .add(
+      HttpApiEndpoint.get("mcp.inventory", "/api/experimental/mcp/:server/inventory", {
+        params: { server: Schema.String }, query: LocationQuery,
+        success: Location.response(Schema.Array(Mcp.InventoryItem)), error: ServiceUnavailableError,
+      }).annotateMerge(locationQueryOpenApi).annotateMerge(management("inventory", "List one MCP server's tools, resources, templates and prompts")),
+      HttpApiEndpoint.post("mcp.register", "/api/experimental/mcp/:server/register", {
+        params: { server: Schema.String }, query: LocationQuery,
+        payload: Schema.Struct({ scope, config: Mcp.ServerConfig }),
+        success: HttpApiSchema.NoContent, error: managementErrors,
+      }).annotateMerge(locationQueryOpenApi).annotateMerge(management("register", "Save a new MCP server without replacing an existing one")),
+      HttpApiEndpoint.patch("mcp.pin", "/api/experimental/mcp/:server/pin", {
+        params: { server: Schema.String }, query: LocationQuery,
+        payload: Schema.Struct({ scope, kind: Mcp.ItemKind, key: Schema.NonEmptyString, pinned: Schema.Boolean }),
+        success: HttpApiSchema.NoContent, error: managementErrors,
+      }).annotateMerge(locationQueryOpenApi).annotateMerge(management("pin", "Set one MCP item's persistent discovery pin")),
     )
     .add(
       HttpApiEndpoint.put("mcp.add", "/api/experimental/mcp/:server", {

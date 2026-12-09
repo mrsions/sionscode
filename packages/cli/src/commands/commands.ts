@@ -96,6 +96,21 @@ const Root = Spec.make(CLI_NAME, {
     prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
   },
   commands: [
+    Spec.make("recall", {
+      description: "Read a saved Gemini action reference in the current project directory",
+      params: { reference: Argument.String("reference"), number: Argument.Int("number") },
+    }),
+    Spec.make("proxy", {
+      description: "Start Gemini CLI with Sionscode's local model proxy",
+      globalFlags: ServerFlags,
+      params: {
+        client: Argument.Literals("client", ["gemini"]),
+        args: Argument.String("args").pipe(
+          Argument.withDescription("Gemini CLI arguments (after --)"),
+          Argument.variadic({ min: 0 }),
+        ),
+      },
+    }),
     Spec.make("upgrade", {
       description: `Upgrade ${CLI_NAME} to the latest or a specific version`,
       aliases: ["update"],

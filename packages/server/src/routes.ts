@@ -1,4 +1,5 @@
 import { Database } from "@opencode/core/database/database"
+import { WarmingState } from "@opencode/core/session/warming-state"
 import { V1Migration } from "@opencode/core/database/v1-migration"
 import { App } from "@opencode/core/app"
 import { CodeModeApi } from "@opencode/core/codemode/api"
@@ -89,6 +90,7 @@ const applicationServiceNodes = [
   Database.node,
   KV.node,
   Bus.node,
+  WarmingState.node,
   // Before the jobs and sessions, so they are released after them: a shutdown's interrupted shell calls and jobs
   // still reach the daemon to stop their commands, and a command being created never falls back to spawning.
   PersistentPty.node,

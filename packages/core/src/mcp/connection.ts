@@ -125,7 +125,7 @@ export interface Connection {
     client: McpClient.Connection,
     run: (client: McpClient.Connection) => Effect.Effect<A, E>,
   ) => Effect.Effect<A, E>
-  readonly catalog: (client: McpClient.Connection) => Effect.Effect<Catalog, Error>
+  readonly catalog: (client: McpClient.Connection, cached?: boolean) => Effect.Effect<Catalog, Error>
 }
 
 interface Connected {
@@ -162,6 +162,9 @@ export const invalid = (events: Events, error: McpError.InvalidConfigError): Con
 
 export function make(input: Input): Connection {
   let state: State = { _tag: "Idle" }
+  // Model requests may reuse metadata on the same connection until a list-change notification.
+  // Interactive listing still reads fresh. An invalidated in-flight read only fills its old cell.
+  const catalogs = new WeakMap<McpClient.Connection, { value?: Catalog }>()
   const current = (): Connected | undefined => {
     switch (state._tag) {
       case "Connected":
@@ -260,7 +263,10 @@ export function make(input: Input): Connection {
     client.onToolsChanged(() => live(refreshTools(client).pipe(Effect.andThen(input.events.changed("tools")))))
     client.onPromptsChanged(() => live(refreshPrompts(client)))
     // MCP Skills announces a changed skill list as a resource list change.
-    client.onResourcesChanged(() => live(input.events.changed("resources").pipe(Effect.andThen(refreshSkills(client)))))
+    client.onResourcesChanged(() => {
+      catalogs.delete(client)
+      live(input.events.changed("resources").pipe(Effect.andThen(refreshSkills(client))))
+    })
   }
 
   const start: Effect.Effect<void> = Effect.suspend(() =>
@@ -377,6 +383,11 @@ export function make(input: Input): Connection {
     start,
     stop,
     recovering,
-    catalog: (client) => recovering(client, readCatalog),
+    catalog: (client, cached) => recovering(client, (target) => {
+      const cell = catalogs.get(target) ?? {}
+      if (cached && cell.value) return Effect.succeed(cell.value)
+      catalogs.set(target, cell)
+      return readCatalog(target).pipe(Effect.tap((value) => Effect.sync(() => { cell.value = value })))
+    }),
   }
 }

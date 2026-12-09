@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { Pty } from "@opencode/schema/pty"
 import { Settings } from "@opencode/schema/settings"
+import { Mcp } from "@opencode/schema/mcp"
 import { Worktree } from "@opencode/schema/worktree"
 
 // Handlers answer plain fixture data: undefined properties are dropped, and other non-JSON values become null.
@@ -204,6 +205,20 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.get("plugin", "/api/plugin", { success: Json }))
   .add(HttpApiEndpoint.get("mcp", "/api/mcp", { success: Json }))
+  .add(HttpApiEndpoint.get("mcpToolUsage", "/api/experimental/mcp/tool-usage", { success: Json }))
+  .add(HttpApiEndpoint.get("mcpInventory", "/api/experimental/mcp/:server/inventory", {
+    params: { server: Schema.String }, success: Json,
+  }))
+  .add(HttpApiEndpoint.post("mcpRegister", "/api/experimental/mcp/:server/register", {
+    params: { server: Schema.String }, success: NoContent,
+    payload: Schema.Struct({ scope: Schema.Literals(["global", "project"]), config: Mcp.ServerConfig }),
+    error: MockUnsupported.pipe(HttpApiSchema.status(501)),
+  }))
+  .add(HttpApiEndpoint.patch("mcpPin", "/api/experimental/mcp/:server/pin", {
+    params: { server: Schema.String }, success: NoContent,
+    payload: Schema.Struct({ scope: Schema.Literals(["global", "project"]), kind: Mcp.ItemKind, key: Schema.String, pinned: Schema.Boolean }),
+    error: MockUnsupported.pipe(HttpApiSchema.status(501)),
+  }))
   .add(
     HttpApiEndpoint.post("mcpConnect", "/api/experimental/mcp/:server/connect", {
       params: { server: Schema.String },
@@ -240,6 +255,11 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
   .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
+  .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Json }))
+  .add(HttpApiEndpoint.patch("settingsSetLab", "/api/experimental/settings/labs", {
+    payload: Schema.Struct({ key: Schema.String, enabled: Schema.Boolean, revision: Schema.String }),
+    success: Json, error: MockUnsupported.pipe(HttpApiSchema.status(501)),
+  }))
   .add(
     HttpApiEndpoint.get("settingsInspect", "/api/experimental/settings/inspect", {
       query: { scope: Settings.Scope },
@@ -618,6 +638,11 @@ const Group = HttpApiGroup.make("mock")
       success: NoContent,
     }),
   )
+  .add(HttpApiEndpoint.get("sessionFolds", "/api/experimental/session/:sessionID/folds", { params: SessionParams, success: Json }))
+  .add(HttpApiEndpoint.get("sessionWarming", "/api/experimental/session/:sessionID/warming", { params: SessionParams, success: Json }))
+  .add(HttpApiEndpoint.get("sessionCachePolicy", "/api/experimental/session/:sessionID/cache-policy", {
+    params: SessionParams, query: { providerID: Schema.String, modelID: Schema.String }, success: Json,
+  }))
   .add(
     HttpApiEndpoint.post("sessionRevertStage", "/api/session/:sessionID/revert/stage", {
       params: SessionParams,

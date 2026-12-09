@@ -28,6 +28,7 @@ import { Slug } from "./util/slug.js"
 import path from "path"
 import { SessionRunner } from "./session/runner/index.js"
 import { SessionStore } from "./session/store.js"
+import { WarmingState } from "./session/warming-state.js"
 import { SessionExecution } from "./session/execution.js"
 import {
   AttachmentError,
@@ -607,6 +608,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     SessionModelTransport.node,
     aiClient,
     SessionStore.node,
+    WarmingState.node,
     Instance.node,
     SessionInbox.node,
     SessionMove.node,

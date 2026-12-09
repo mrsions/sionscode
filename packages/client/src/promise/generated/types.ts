@@ -25,7 +25,14 @@ export type ProviderCompaction = { type: "summary" } | { type: "native" }
 
 export type ProviderCacheTTL = `${number}${"ms" | "s" | "m" | "h" | "d"}`
 
-export type ProviderCacheWarming = boolean | { interval?: "auto" | (string & {}); duration?: string }
+export type ProviderCacheWarming =
+  | boolean
+  | {
+      interval?: "auto" | (string & {})
+      duration?: string
+      max_attempts?: number
+      activity?: "requests" | "session" | "location"
+    }
 
 export type ProviderTransport = "http" | "websocket"
 
@@ -154,6 +161,21 @@ export type SessionStatsToolUsage = {
 }
 
 export type SessionStatsActivity = { date: string; steps: number }
+
+export type ContextUsageWarming = {
+  providerID: string
+  modelID: string
+  status: "scheduled" | "waiting" | "sending" | "limit" | "expired" | "miss"
+  attempts: number
+  maxAttempts: number | null
+  intervalMs: number
+  ttlMs: number
+  ttlKnown: boolean
+  activity: "requests" | "session" | "location"
+  until: number
+  cacheUntil: number
+  nextAt: number | null
+}
 
 export type SessionContextUsageCacheTokens = { input: number; cacheRead: number; cacheWrite: number }
 
@@ -333,6 +355,19 @@ export type McpResourceTemplate = {
   mimeType?: string
 }
 
+export type McpToolUsage = {
+  id: string
+  server: string
+  name: string
+  description: string
+  direct: boolean
+  calls: number
+  searches: number
+  afterSearch: number
+  shownSessions: number
+  recommendation: "pin" | "unpin" | "none"
+}
+
 export type PtyTicketConnectToken = { ticket: string; expires_in: number }
 
 export type CredentialKey = { type: "key"; key: string; metadata?: { [x: string]: JsonValue } }
@@ -477,11 +512,6 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
-export type SettingsLabs = {
-  revision: string
-  switches: Array<{ key: string; description: string; enabled: boolean; writable: boolean }>
-}
-
 export type SettingsPreview = { path: string; before: JsonValue | null; after: JsonValue | null; changed: boolean }
 
 export type ConfigModelShort = string
@@ -514,6 +544,15 @@ export type LocationPublicInfo = {
 }
 
 export type ModelRef = { id: string; providerID: ProviderID; variant?: string }
+
+export type ContextUsageCachePolicy = {
+  ttl?: ProviderCacheTTL
+  rule: "Warm" | "Off" | "InvalidInterval" | "CacheOutlivesWindow"
+  intervalMs?: number
+  durationMs?: number
+  maxAttempts?: number
+  activity?: "requests" | "session" | "location"
+}
 
 export type ProviderCache = { ttl?: ProviderCacheTTL; warming?: ProviderCacheWarming }
 
@@ -572,6 +611,15 @@ export type SessionMessageCompactionRunning = {
   status: "running"
   reason: "auto" | "manual"
   summary: string
+}
+
+export type ContextUsageFold = {
+  sourceIDs: Array<SessionMessageID>
+  status: "candidate" | "prepared" | "applied" | "archived"
+  replacement: string
+  originalTokens: number
+  replacementTokens: number
+  appliedAt?: number
 }
 
 export type UsageLimitsBudgetModel = { providerID: ProviderID; modelID: string; name: string; spent?: MoneyUSD }
@@ -1019,6 +1067,15 @@ export type McpServer = {
 
 export type McpResourceCatalog = { resources: Array<McpResource>; templates: Array<McpResourceTemplate> }
 
+export type McpInventoryItem = {
+  kind: "tool" | "resource" | "template" | "prompt"
+  key: string
+  name: string
+  description?: string
+  pinned: boolean
+  usage?: McpToolUsage
+}
+
 export type Project = {
   id: ProjectID
   canonical: AbsolutePath
@@ -1384,6 +1441,15 @@ export type ModelVariant = {
 export type PermissionRuleset = Array<PermissionRule>
 
 export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: AutomationTarget }
+
+export type ContextUsageInfo = {
+  enabled: boolean
+  preparing?: boolean
+  messageCount: number
+  lastMessageID?: SessionMessageID
+  protectedFrom?: SessionMessageID
+  folds: Array<ContextUsageFold>
+}
 
 export type UsageLimitsBudget = {
   id: string
@@ -2076,6 +2142,15 @@ export type SessionUsageUpdated = {
   type: "session.usage.updated"
   location?: LocationRef
   data: { sessionID: SessionID; cost: MoneyUSD; tokens: TokenUsageInfo }
+}
+
+export type SessionFoldsUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.folds.updated"
+  location?: LocationRef
+  data: { sessionID: SessionID }
 }
 
 export type SessionTextDelta = {
@@ -2920,7 +2995,45 @@ export type ConfigEntry =
                 }
           }
         }
+        catalog?: {
+          summary_model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+          summary_chars?: number
+          full_mcp?: Array<string>
+          pinned_tools?: Array<string>
+          pinned_resources?: Array<string>
+          pinned_templates?: Array<string>
+          pinned_prompts?: Array<string>
+          mcp_notes?: { [x: string]: string }
+          full_skills?: Array<string>
+        }
         compaction?: {
+          summary?: {
+            model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+            fallback?: "agent" | "session"
+            prompt?: string
+            update_prompt?: string
+            headings?: Array<string>
+            retry_prompt?: string
+            max_output_tokens?: number
+          }
+          action_memory?: {
+            precompute?: boolean
+            model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+            max_output_tokens?: number
+            cache_margin_ms?: number
+            protect_messages?: number
+            range_messages?: number
+            min_saved_tokens?: number
+            instruction?: string
+            sampling?: "uniform" | "recent" | "earliest"
+            kinds?: Array<"user" | "assistant" | "tool" | "shell">
+            keywords?: Array<string>
+            max_cues?: number
+            cue_chars?: number
+            recall_messages?: number
+          }
+          gemini?: { model?: string; prompt?: string; max_edit_bytes?: number }
+          precompute?: { lead_tokens?: number; cache_margin_ms?: number; tail_percent?: number; max_failures?: number }
           auto?: boolean
           background?: boolean
           keep?: { tokens?: number }
@@ -2947,7 +3060,15 @@ export type ConfigEntry =
         websearch?: false | { provider: "random" | WebSearchID }
         plugins?: Array<string | { package: string; options?: { [x: string]: JsonValue } }>
         worktree?: ConfigWorktree
-        warming?: boolean | { prompt?: string; interval?: "auto" | (string & {}); duration?: string }
+        warming?:
+          | boolean
+          | {
+              prompt?: string
+              interval?: "auto" | (string & {})
+              duration?: string
+              max_attempts?: number
+              activity?: "requests" | "session" | "location"
+            }
         providers?: {
           [x: string]: {
             canonical?: ProviderID
@@ -3001,6 +3122,9 @@ export type ConfigEntry =
           codemode_vm?: boolean
           all_flags?: boolean
           native_paths?: boolean
+          action_memory?: boolean
+          catalog_discovery?: boolean
+          execution_proxy?: boolean
           web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
@@ -3400,6 +3524,7 @@ export type V2Event =
   | SessionArchived
   | SessionUnarchived
   | SessionUsageUpdated
+  | SessionFoldsUpdated
   | SessionDeleted
   | SessionForked
   | SessionInboxDelivered
@@ -4440,6 +4565,22 @@ export type ExperimentalSessionExportInput = { readonly sessionID: string; reado
 
 export type ExperimentalSessionExportOutput = { data: SessionTransferData }["data"]
 
+export type ExperimentalSessionFoldsInput = { readonly sessionID: string }
+
+export type ExperimentalSessionFoldsOutput = { data: ContextUsageInfo }["data"]
+
+export type ExperimentalSessionCachePolicyInput = {
+  readonly sessionID: string
+  readonly providerID: string
+  readonly modelID: string
+}
+
+export type ExperimentalSessionCachePolicyOutput = { data: ContextUsageCachePolicy | null }["data"]
+
+export type ExperimentalSessionWarmingInput = { readonly sessionID: string }
+
+export type ExperimentalSessionWarmingOutput = { data: ContextUsageWarming | null }["data"]
+
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: string
   readonly id: string
@@ -4726,6 +4867,70 @@ export type McpResourceCatalogInput = { readonly location?: { readonly directory
 
 export type McpResourceCatalogOutput = { location: LocationPublicRef; data: McpResourceCatalog }
 
+export type ExperimentalMcpToolUsageInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMcpToolUsageOutput = { location: LocationPublicRef; data: Array<McpToolUsage> }
+
+export type ExperimentalMcpInventoryInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMcpInventoryOutput = { location: LocationPublicRef; data: Array<McpInventoryItem> }
+
+export type ExperimentalMcpRegisterInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly config:
+    | {
+        readonly type: "local"
+        readonly command: ReadonlyArray<string>
+        readonly cwd?: string
+        readonly environment?: { readonly [x: string]: string }
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+    | {
+        readonly type: "remote"
+        readonly url: string
+        readonly headers?: { readonly [x: string]: string }
+        readonly oauth?:
+          | {
+              readonly client_id?: string
+              readonly client_secret?: string
+              readonly scope?: string
+              readonly callback_port?: number
+              readonly redirect_uri?: string
+              readonly auth_server_metadata_url?: string
+            }
+          | false
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+}
+
+export type ExperimentalMcpRegisterOutput = void
+
+export type ExperimentalMcpPinInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly kind: "tool" | "resource" | "template" | "prompt"
+  readonly key: string
+  readonly pinned: boolean
+}
+
+export type ExperimentalMcpPinOutput = void
+
 export type ExperimentalMcpAddInput = {
   readonly server: string
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -4996,6 +5201,7 @@ export type EventSubscribeInput = {
         | "session.archived"
         | "session.unarchived"
         | "session.usage.updated"
+        | "session.folds.updated"
         | "session.deleted"
         | "session.forked"
         | "session.inbox.delivered"
@@ -5629,7 +5835,11 @@ export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
 
-export type ExperimentalSettingsLabsOutput = SettingsLabs
+export type ExperimentalSettingsLabsOutput = {
+  revision: string
+  scope?: "global" | "project"
+  switches: Array<{ key: string; description: string; enabled: boolean; writable: boolean }>
+}
 
 export type ExperimentalSettingsSetLabInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -5638,7 +5848,11 @@ export type ExperimentalSettingsSetLabInput = {
   readonly revision: string
 }
 
-export type ExperimentalSettingsSetLabOutput = SettingsLabs
+export type ExperimentalSettingsSetLabOutput = {
+  revision: string
+  scope?: "global" | "project"
+  switches: Array<{ key: string; description: string; enabled: boolean; writable: boolean }>
+}
 
 export type ExperimentalSettingsCatalogInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -5651,7 +5865,18 @@ export type ExperimentalSettingsCatalogOutput = Array<{
   aliases?: Array<string>
   description?: string
   access: "edit" | "file" | "managed" | "compatibility" | "metadata" | "terminal" | "operator" | "existing" | "flag"
-  control?: "boolean" | "number" | "text" | "buffer" | "model" | "list" | "websearch" | "reference"
+  control?:
+    | "boolean"
+    | "number"
+    | "text"
+    | "multiline"
+    | "mcp-notes"
+    | "buffer"
+    | "model"
+    | "list"
+    | "websearch"
+    | "reference"
+    | "warming"
   defaultValue?: JsonValue
 }>
 

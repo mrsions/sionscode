@@ -58,6 +58,8 @@ const Handlers = Runtime.handlers(Commands, {
     service: () => import("./commands/handlers/worker/service"),
   },
   $: () => import("./commands/handlers/default"),
+  proxy: () => import("./commands/handlers/proxy"),
+  recall: () => import("./commands/handlers/recall"),
   upgrade: () => import("./commands/handlers/upgrade"),
   uninstall: () => import("./commands/handlers/uninstall"),
   acp: () => import("./commands/handlers/acp"),

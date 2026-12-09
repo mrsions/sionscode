@@ -16,6 +16,7 @@ import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gu
 import { catalogModel, syncCatalog } from "./catalog"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
+import { FoldInspector } from "./folds"
 import {
   createContextScrollState,
   createSessionExportState,
@@ -399,6 +400,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           </For>
         </div>
 
+        <Show keyed when={props.session.server.connected && props.session.id && `${props.session.key}:${props.session.directory ?? ""}`}>
+          {(_key) => <FoldInspector session={props.session} sessionID={props.session.id!} last={messages().at(-1)} model={info()?.model ?? context()?.message.model} />}
+        </Show>
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="text-12-regular text-text-weak">{ctx.t("rawMessages.title")}</div>

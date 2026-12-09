@@ -179,6 +179,12 @@ export const UsageUpdated = Event.ephemeral({
 })
 export type UsageUpdated = typeof UsageUpdated.Type
 
+/** The range inspector should reload its projection; original session messages have not changed. */
+export const FoldsUpdated = Event.ephemeral({
+  type: "session.folds.updated",
+  schema: Base,
+})
+
 export const Deleted = Event.durable({
   type: "session.deleted",
   durable: {
@@ -688,6 +694,7 @@ export const Definitions = Event.inventory(
   Archived,
   Unarchived,
   UsageUpdated,
+  FoldsUpdated,
   Deleted,
   Forked,
   InboxDelivered,

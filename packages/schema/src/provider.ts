@@ -53,6 +53,12 @@ export const CacheTTL = Schema.TemplateLiteral([Schema.Number, Schema.Literals([
   .annotate({ identifier: "Provider.CacheTTL" })
 export type CacheTTL = typeof CacheTTL.Type
 
+const ttlUnits = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 }
+export function cacheLifetimeMs(ttl: string | undefined) {
+  const match = ttl?.match(/^(\d+)(ms|s|m|h|d)$/)
+  if (match) return Number(match[1]) * ttlUnits[match[2] as keyof typeof ttlUnits]
+}
+
 /** Keep-alive requests for this provider's or model's sessions; overrides the top-level `warming`. */
 export const CacheWarming = Schema.Union([
   Schema.Boolean,
@@ -62,6 +68,8 @@ export const CacheWarming = Schema.Union([
       .pipe(optional)
       .annotate({ description: 'Duration such as "4 minutes", or "auto" (default) for 90% of the model\'s cache.ttl' }),
     duration: Schema.String.pipe(optional).annotate({ description: 'Duration such as "30 minutes"' }),
+    max_attempts: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(optional),
+    activity: Schema.Literals(["requests", "session", "location"]).pipe(optional),
   }),
 ]).annotate({ identifier: "Provider.CacheWarming" })
 export type CacheWarming = typeof CacheWarming.Type

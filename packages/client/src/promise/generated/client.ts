@@ -91,6 +91,12 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionFoldsInput,
+  ExperimentalSessionFoldsOutput,
+  ExperimentalSessionCachePolicyInput,
+  ExperimentalSessionCachePolicyOutput,
+  ExperimentalSessionWarmingInput,
+  ExperimentalSessionWarmingOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -158,6 +164,14 @@ import type {
   McpListOutput,
   McpResourceCatalogInput,
   McpResourceCatalogOutput,
+  ExperimentalMcpToolUsageInput,
+  ExperimentalMcpToolUsageOutput,
+  ExperimentalMcpInventoryInput,
+  ExperimentalMcpInventoryOutput,
+  ExperimentalMcpRegisterInput,
+  ExperimentalMcpRegisterOutput,
+  ExperimentalMcpPinInput,
+  ExperimentalMcpPinOutput,
   ExperimentalMcpAddInput,
   ExperimentalMcpAddOutput,
   ExperimentalMcpRemoveInput,
@@ -1182,6 +1196,40 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+        folds: (input: ExperimentalSessionFoldsInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionFoldsOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/folds`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        cachePolicy: (input: ExperimentalSessionCachePolicyInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionCachePolicyOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/cache-policy`,
+              query: { providerID: input["providerID"], modelID: input["modelID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        warming: (input: ExperimentalSessionWarmingInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionWarmingOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/warming`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         skill: (input: ExperimentalSessionSkillInput, requestOptions?: RequestOptions) =>
           request<ExperimentalSessionSkillOutput>(
             {
@@ -1406,6 +1454,56 @@ export function make(options: ClientOptions) {
         },
       },
       mcp: {
+        toolUsage: (input?: ExperimentalMcpToolUsageInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMcpToolUsageOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/mcp/tool-usage`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        inventory: (input: ExperimentalMcpInventoryInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMcpInventoryOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/inventory`,
+              query: { location: input["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        register: (input: ExperimentalMcpRegisterInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMcpRegisterOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/register`,
+              query: { location: input["location"] },
+              body: { scope: input["scope"], config: input["config"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        pin: (input: ExperimentalMcpPinInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMcpPinOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/pin`,
+              query: { location: input["location"] },
+              body: { scope: input["scope"], kind: input["kind"], key: input["key"], pinned: input["pinned"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: true,
+            },
+            requestOptions,
+          ),
         add: (input: ExperimentalMcpAddInput, requestOptions?: RequestOptions) =>
           request<ExperimentalMcpAddOutput>(
             {
