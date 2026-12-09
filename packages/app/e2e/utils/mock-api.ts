@@ -255,11 +255,14 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
   .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
-  .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Json }))
-  .add(HttpApiEndpoint.patch("settingsSetLab", "/api/experimental/settings/labs", {
-    payload: Schema.Struct({ key: Schema.String, enabled: Schema.Boolean, revision: Schema.String }),
-    success: Json, error: MockUnsupported.pipe(HttpApiSchema.status(501)),
-  }))
+  .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Settings.Labs }))
+  .add(
+    HttpApiEndpoint.patch("settingsSetLab", "/api/experimental/settings/labs", {
+      payload: Schema.Struct({ key: Schema.String, enabled: Schema.Boolean, revision: Schema.String }),
+      success: Settings.Labs,
+      error: MockUnsupported.pipe(HttpApiSchema.status(501)),
+    }),
+  )
   .add(
     HttpApiEndpoint.get("settingsInspect", "/api/experimental/settings/inspect", {
       query: { scope: Settings.Scope },
@@ -402,7 +405,6 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
   .add(HttpApiEndpoint.get("machineList", "/api/experimental/machine", { success: Json }))
-  .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Settings.Labs }))
   .add(HttpApiEndpoint.get("shell", "/api/shell", { success: Json }))
   .add(
     HttpApiEndpoint.get("shellOutput", "/api/shell/:id/output", {

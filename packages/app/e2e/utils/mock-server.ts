@@ -675,10 +675,14 @@ function mockHandlers(
 
   let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
 
-  const catalogLabs = () => ({
-    revision: String(catalogEnabled),
-    switches: [{ key: "catalog_discovery", enabled: catalogEnabled, writable: true, description: "MCP discovery" }],
-  })
+  const catalogLabs = () => {
+    if (!config.mcpManagement) return Settings.Labs.make({ revision: "mock", switches: [] })
+
+    return Settings.Labs.make({
+      revision: String(catalogEnabled),
+      switches: [{ key: "catalog_discovery", enabled: catalogEnabled, writable: true, description: "MCP discovery" }],
+    })
+  }
 
   const mcpServers = (directory: string) =>
     (Predicate.isFunction(config.mcp) ? config.mcp(directory) : (config.mcp ?? [])).map((server) => {
@@ -1030,7 +1034,7 @@ function mockHandlers(
         configShells: () => Effect.succeed(config.shells ?? []),
         settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
-        settingsLabs: () => Effect.succeed(catalogLabs()),
+        settingsLabs: () => Effect.sync(catalogLabs),
         settingsSetLab: (ctx) => Effect.suspend(() => {
           if (!config.mcpManagement || ctx.payload.key !== "catalog_discovery" || ctx.payload.revision !== String(catalogEnabled))
             return unsupported("update a feature switch", "mcpManagement")
@@ -1277,7 +1281,6 @@ function mockHandlers(
         },
         fsUnwatch: () => Effect.void,
         machineList: () => Effect.succeed({ data: config.machines ?? [] }),
-        settingsLabs: () => Effect.succeed(Settings.Labs.make({ revision: "mock", switches: [] })),
         fsWrite: (ctx) => {
           const write = config.onFileWrite
 
