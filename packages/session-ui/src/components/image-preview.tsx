@@ -1,53 +1,78 @@
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useI18n } from "@opencode/ui/context/i18n"
+import { useMediaGallery } from "@opencode/ui/context/media-gallery"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { createMemo, createSignal } from "solid-js"
 
-// Marks an element that opens a preview: the image itself, or a tile that holds one.
 const ITEM = "data-image-preview-item"
 
-type PreviewItem = { src: string; alt?: string; origin: HTMLElement }
+type PreviewItem = { src: string; alt?: string; origin: HTMLElement; videoSlide?: boolean }
 
-/**
- * Opens the preview for `item.origin`, a previewable image or a tile holding one. The arrow keys step through the other
- * images of the same agent reply, in the order the page shows them.
- */
+/** Snapshot the visible reply or attachment group on open, never as transcript tokens arrive. */
 export function showImagePreview(dialog: ReturnType<typeof useDialog>, item: PreviewItem) {
-  const items = replyItems(item.origin)
-  const start = items.findIndex((candidate) => candidate.origin === item.origin)
+  return dialog.show(() => {
+    const enhanced = useMediaGallery()
+    const items = previewItems(item.origin, enhanced())
+    const start = items.findIndex((candidate) => candidate.origin === item.origin)
 
-  if (start < 0 || items.length < 2) return dialog.show(() => <ImagePreview {...item} />)
-  dialog.show(() => <ReplyImagePreview items={items} start={start} />)
+    if (start < 0 || items.length < 2) return <ImagePreview {...item} />
+    items[start] = item
+    const [index, setIndex] = createSignal(start)
+    const current = createMemo(() => items[index()])
+
+    return (
+      <ImagePreview
+        src={current().src}
+        alt={current().alt}
+        origin={current().origin}
+        videoSlide={current().videoSlide}
+        previous={index() > 0}
+        next={index() + 1 < items.length}
+        onStep={(offset) => setIndex((i) => Math.min(Math.max(i + offset, 0), items.length - 1))}
+      />
+    )
+  })
 }
 
-function ReplyImagePreview(props: { items: PreviewItem[]; start: number }) {
-  const [index, setIndex] = createSignal(props.start)
-  const item = createMemo(() => props.items[index()])
+function previewItems(origin: HTMLElement, enhanced: boolean): PreviewItem[] {
+  const attachments = origin.closest('[data-slot="user-message-attachments"], [data-component="composer-attachments"]')
 
-  return (
-    <ImagePreview
-      src={item().src}
-      alt={item().alt}
-      origin={item().origin}
-      onStep={(offset) => setIndex((current) => Math.min(Math.max(current + offset, 0), props.items.length - 1))}
-    />
-  )
-}
-
-// The previewable images of the agent reply holding `origin`: every assistant row of its turn. A user's own message
-// stands alone.
-function replyItems(origin: HTMLElement): PreviewItem[] {
+  if (attachments && !enhanced) return []
   const row = origin.closest<HTMLElement>("[data-timeline-row][data-message-id]")
   const turn = row?.dataset.messageId
 
-  if (!row || !turn || row.dataset.timelineRow === "UserMessage") return []
-  const rows = `[data-timeline-row][data-message-id="${CSS.escape(turn)}"]:not([data-timeline-row="UserMessage"])`
+  const rows =
+    turn && !attachments && row?.dataset.timelineRow !== "UserMessage"
+      ? `[data-timeline-row][data-message-id="${CSS.escape(turn)}"]:not([data-timeline-row="UserMessage"]) `
+      : ""
 
-  return [...document.querySelectorAll<HTMLElement>(`${rows} [${ITEM}]`)].flatMap((element) => {
-    const image = element instanceof HTMLImageElement ? element : element.querySelector("img")
-    const src = image?.currentSrc || image?.getAttribute("src")
+  const scope =
+    attachments ??
+    (rows
+      ? (origin.closest("[data-pane-row]") ?? document)
+      : enhanced && origin.closest("[data-markdown-gallery], [data-component=markdown]"))
 
-    return src ? [{ src, alt: image?.alt || undefined, origin: element }] : []
+  if (!scope) return []
+  const selector = `${rows}[${ITEM}]` + (enhanced ? `, ${rows}video[data-markdown-embed]` : "")
+
+  return Array.from(scope.querySelectorAll<HTMLElement>(selector)).flatMap((element): PreviewItem[] => {
+    const media =
+      element instanceof HTMLMediaElement || element instanceof HTMLImageElement
+        ? element
+        : element.querySelector("img")
+
+    const src = media?.currentSrc || media?.getAttribute("src")
+
+    if (!src || !media) return []
+
+    return [
+      {
+        src,
+        origin: element,
+        videoSlide: media instanceof HTMLVideoElement,
+        alt: media instanceof HTMLImageElement ? media.alt : (media.getAttribute("aria-label") ?? undefined),
+      },
+    ]
   })
 }
 

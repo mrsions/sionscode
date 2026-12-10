@@ -8,6 +8,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
 import { useServerCtx } from "@/runtime/server/runtime"
+import { createSessionDragSource } from "@/session/drag-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { displayName, ProjectAvatar } from "@opencode/ui/project-avatar"
@@ -22,6 +23,7 @@ import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
 import {
   isMacContextClick,
+  isSidebarSelectionModifier,
   SidebarBulkMenuItems,
   sidebarSelectableItem,
   useSidebarSelection,
@@ -113,6 +115,19 @@ export function TabNavItem(
   },
 ) {
   const language = useLanguage()
+
+  const drag = createSessionDragSource(
+    () => props.server,
+    () => props.session,
+  )
+
+  const dragHandle = (event: MouseEvent) =>
+    drag.draggable &&
+    event.target instanceof Element &&
+    !!event.target.closest("[data-session-drag-handle]") &&
+    !isSidebarSelectionModifier(event) &&
+    !isMacContextClick(event)
+
   const sidebarSelection = useSidebarSelection()
   const actions = "onClose" in props ? props : undefined
 
@@ -552,15 +567,15 @@ export function TabNavItem(
           )
             return
 
-          if (props.suppressNavigation) return
+          if (props.suppressNavigation || dragHandle(event)) return
           sidebarSelection?.clear()
           props.onNavigate()
         }}
         onClick={(event) => {
           event.preventDefault()
 
-          // Mouse navigation already happened on mousedown; detail 0 means keyboard activation.
-          if (event.detail > 0) return
+          // A drag handle waits for release; ordinary mouse navigation already happened on mousedown.
+          if (event.detail > 0 && !dragHandle(event)) return
 
           if (editing()) return
 
@@ -577,7 +592,16 @@ export function TabNavItem(
         }}
         class="flex h-full min-w-0 flex-1 flex-row items-center gap-1.5 text-[13px] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base group-data-[editing='true']:text-v2-text-text-base [-webkit-user-drag:none]"
       >
-        <span data-slot="project-avatar-slot" class="flex size-4 shrink-0 items-center justify-center">
+        <span
+          {...drag}
+          data-session-drag-handle={drag.draggable ? "" : undefined}
+          title={drag.draggable ? language.t("webSession.drag") : undefined}
+          onPointerDown={(event) => {
+            if (event.button === 0 && dragHandle(event)) event.stopPropagation()
+          }}
+          data-slot="project-avatar-slot"
+          class="flex size-4 shrink-0 items-center justify-center"
+        >
           <Show
             when={props.session?.location.directory ?? props.fallbackDirectory}
             fallback={

@@ -31,7 +31,7 @@ type OpenPopover = Exclude<ComposerPopoverState, { type: "closed" } | { type: "b
 // The draft's `mode` is the only record of the composer mode; the machine reads it and asks for changes.
 export type ComposerInteractionState = {
   readonly popover: ComposerPopoverState
-  readonly drag: "idle" | "active"
+  readonly drag: "idle" | "active" | "session"
   readonly focus: "editor" | "command-search" | "history-search" | "external"
   readonly activeContextID?: string
 }
@@ -73,7 +73,7 @@ export type ComposerInteractionEvent =
   | { readonly type: "mode.normal" }
   /** Something other than this machine wrote the draft's mode: hydration, a queue edit or a send. */
   | { readonly type: "mode.synced"; readonly mode: ComposerMode }
-  | { readonly type: "drag.enter" }
+  | { readonly type: "drag.enter"; readonly session?: boolean }
   | { readonly type: "drag.leave" }
   | { readonly type: "focus.editor" }
   | { readonly type: "focus.external" }
@@ -186,8 +186,11 @@ export function transitionComposer(
     return changed({ ...state, popover: CLOSED })
   }
 
-  if (event.type === "drag.enter")
-    return state.drag === "active" ? unchanged(state) : changed({ ...state, drag: "active" })
+  if (event.type === "drag.enter") {
+    const drag = event.session ? "session" : "active"
+
+    return state.drag === drag ? unchanged(state) : changed({ ...state, drag })
+  }
 
   if (event.type === "drag.leave") return state.drag === "idle" ? unchanged(state) : changed({ ...state, drag: "idle" })
 

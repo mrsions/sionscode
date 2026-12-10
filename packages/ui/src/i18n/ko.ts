@@ -116,6 +116,8 @@ export const dict = {
   "ui.textField.copyLink": "링크 복사",
   "ui.textField.copied": "복사됨",
 
+  "ui.imagePreview.previous": "이전 미디어",
+  "ui.imagePreview.next": "다음 미디어",
   "ui.imagePreview.alt": "이미지 미리보기",
   "ui.scrollView.ariaLabel": "스크롤 가능한 콘텐츠",
 

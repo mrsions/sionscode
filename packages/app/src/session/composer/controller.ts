@@ -78,7 +78,8 @@ export function createSessionComposerController(input: {
     queue,
     composer,
     drop: {
-      active: () => editable() && composer.state.drag === "active",
+      active: () => editable() && composer.state.drag !== "idle",
+      session: () => composer.state.drag === "session",
       input: () => composer.model.selection.current()?.capabilities.input,
     },
   }

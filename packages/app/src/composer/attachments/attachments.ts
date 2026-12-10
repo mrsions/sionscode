@@ -2,6 +2,8 @@ import { onCleanup, onMount } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { dragOutText, draggingOut } from "@/runtime/platform/drag-out"
+import type { ServerConnection } from "@/runtime/server/registry"
+import { droppedSession, sessionDragType } from "@/session/drag-link"
 import { uuid } from "@opencode/util/uuid"
 import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
@@ -18,6 +20,7 @@ type PromptTarget = {
 }
 
 export type ComposerAttachmentConfig = {
+  sessionServer?: () => ServerConnection.Key | undefined
   picker?: (
     options: { defaultPath?: string; multiple?: boolean; accept?: string[] },
     onFile: (file: File) => Promise<boolean>,
@@ -42,7 +45,7 @@ export function createComposerAttachments(
     editor: () => HTMLElement | undefined
     focusEditor: () => void
     addPart: (part: ComposerPrompt[number]) => boolean
-    setDraggingType: (type: "image" | "@mention" | null) => void
+    setDraggingType: (type: "image" | "@mention" | "session" | null) => void
     shouldMentionPaste?: () => boolean
   },
 ) {
@@ -279,10 +282,34 @@ export function createComposerAttachments(
     put()
   }
 
+  const sessionDestination = (event: DragEvent) => {
+    const editor = input.editor()
+
+    if (!editor?.isConnected || editor.closest("[inert]") || !(event.target instanceof Node)) return
+
+    const area =
+      editor.closest('[data-slot="session-chat-panel"], [data-component="new-session"]') ??
+      editor.closest('[data-component="composer"]')
+
+    return area?.contains(event.target) ? input.sessionServer?.() : undefined
+  }
+
   const handleDrop = async (event: DragEvent) => {
     if (input.isDialogActive()) return
     event.preventDefault()
     clearDrag()
+
+    if (event.dataTransfer?.types.includes(sessionDragType)) {
+      const server = sessionDestination(event)
+      const part = server && droppedSession(event.dataTransfer.getData(sessionDragType), server)
+
+      if (part) {
+        input.focusEditor()
+        input.addPart(part)
+      }
+
+      return
+    }
 
     const plainText =
       event.dataTransfer?.getData("text/plain") ||
@@ -308,8 +335,19 @@ export function createComposerAttachments(
     makeEventListener(document, "dragover", (event) => {
       if (input.isDialogActive()) return
       event.preventDefault()
+
+      if (event.dataTransfer?.types.includes(sessionDragType)) {
+        const accepts = !!sessionDestination(event)
+
+        if (accepts) event.dataTransfer.dropEffect = "copy"
+        input.setDraggingType(accepts ? "session" : null)
+
+        return
+      }
+
       input.setDraggingType(dragType(event.dataTransfer))
     })
+    makeEventListener(document, "dragend", clearDrag)
     makeEventListener(document, "dragleave", (event) => {
       if (!input.isDialogActive() && !event.relatedTarget) clearDrag()
     })

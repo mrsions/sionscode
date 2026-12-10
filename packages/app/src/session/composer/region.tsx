@@ -386,6 +386,7 @@ export function createActiveSessionRegion(input: {
     focused: () => !!promptRef?.contains(document.activeElement),
     drop: {
       active: () => active()?.drop.active() ?? false,
+      session: () => active()?.drop.session(),
       input: () => active()?.drop.input(),
     },
     quote: {

@@ -11,6 +11,7 @@ export type SessionReferenceMenuTarget = { sessionID: string; x: number; y: numb
 
 export function SessionReferenceMenu(props: {
   target: SessionReferenceMenuTarget | undefined
+  link?: (id: string) => string
   currentSessionID: string | undefined
   onOpenSession: (sessionID: string) => void
   onClose: () => void
@@ -82,6 +83,23 @@ export function SessionReferenceMenu(props: {
                 >
                   {language.t("command.session.copyID")}
                 </Menu.Item>
+                <Show when={props.link?.(sessionID())}>
+                  {(url) => (
+                    <>
+                      <Menu.Item
+                        onSelect={() =>
+                          void copy(url(), {
+                            title: language.t("provider.connect.copyFailed"),
+                            description: language.t("common.requestFailed"),
+                          })
+                        }
+                      >
+                        {language.t("ui.textField.copyLink")}
+                      </Menu.Item>
+                      <Menu.Item onSelect={() => platform.openExternal(url())}>{language.t("webLink.open")}</Menu.Item>
+                    </>
+                  )}
+                </Show>
                 <Show when={title()}>
                   {(value) => (
                     <Menu.Item

@@ -1054,7 +1054,7 @@ export function TitlebarTabStrip(props: {
                   (vertical() && !!sidebarSelection && isSidebarSelectionModifier(event)) ||
                   (event.target instanceof Element &&
                     !!event.target.closest(
-                      '[data-slot="tab-close"], [data-group-menu-trigger], [contenteditable="true"], [contenteditable="plaintext-only"]',
+                      '[data-session-drag-handle], [data-slot="tab-close"], [data-group-menu-trigger], [contenteditable="true"], [contenteditable="plaintext-only"]',
                     )),
               }),
             ]}
