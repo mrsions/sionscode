@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# GitHub repository activity records when main moved, even for fast-forwards to old commits.
 set -euo pipefail
 repo="repos/$GITHUB_REPOSITORY"
-activity=$(gh api "$repo/activity?ref=refs%2Fheads%2Fmain&per_page=1")
-sha=$(jq -er '.[0].after' <<< "$activity")
-updated=$(jq -er '.[0].timestamp' <<< "$activity")
+sha=$GITHUB_SHA
 head=$(gh api "$repo/git/ref/heads/main" --jq '.object.sha')
-if [[ "$sha" != "$head" || "$head" != "$GITHUB_SHA" ]]; then
+if [[ "$sha" != "$head" ]]; then
   echo "main moved; a later run will check the new head."
   exit 0
 fi
-if (( $(date +%s) - $(date -d "$updated" +%s) < 600 )); then
-  echo "main has been quiet for less than ten minutes."
-  exit 0
+if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+  # Recovery checks use branch activity, not the age of the commit being promoted.
+  activity=$(gh api "$repo/activity?ref=refs%2Fheads%2Fmain&per_page=1")
+  updated=$(jq -er '.[0].timestamp' <<< "$activity")
+  if [[ "$(jq -er '.[0].after' <<< "$activity")" != "$sha" ]] || (( $(date +%s) - $(date -d "$updated" +%s) < 600 )); then
+    echo "No matching main update at least ten minutes old."
+    exit 0
+  fi
 fi
 # Serialize claims in the workflow. A pending claim also survives a killed runner.
 context=sions/npm

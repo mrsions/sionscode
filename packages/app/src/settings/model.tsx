@@ -7,6 +7,8 @@ import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@op
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { usePlatform } from "@/runtime/platform/platform"
+import { withBasePath } from "@/runtime/platform/base-path"
+import { WEB_APP_ICONS, webAppIconAssets, type WebAppIcon } from "@/runtime/platform/web-app-icons"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import {
   AUTO_ARCHIVES,
@@ -129,6 +131,8 @@ const placementOnlySchema = Persistence.struct({ placement: placementSchema })
 
 const generalSchema = Persistence.struct({
   webAppName: Persistence.optional(Schema.String),
+  webAppIcon: Persistence.optional(Schema.Literals(WEB_APP_ICONS)),
+  webAppIconsEnabled: Persistence.optional(Schema.Boolean),
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
   showFileTree: Persistence.optional(Schema.Boolean),
@@ -481,13 +485,31 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
     const prototypes = recentSessionsAvailable(platform.platform, import.meta.env.VITE_OPENCODE_CHANNEL)
 
     const webAppName = withFallback(() => store.general?.webAppName, "")
+    const webAppIconsEnabled = withFallback(() => store.general?.webAppIconsEnabled, true)
+    const webAppIcon = createMemo(() => (webAppIconsEnabled() ? (store.general?.webAppIcon ?? "classic") : "classic"))
+
     createEffect(() => {
       if (platform.platform !== "web" || typeof document === "undefined") return
+      const icon = webAppIcon()
+      const assets = webAppIconAssets(icon, import.meta.env.VITE_OPENCODE_CHANNEL)
+      const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+      const href = withBasePath(`/${assets.favicon}`)
+
+      if (favicon && favicon.getAttribute("href") !== href) {
+        favicon.type = assets.faviconType
+        favicon.setAttribute("href", href)
+      }
+
+      const touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
+      const appleTouch = withBasePath(`/${assets.appleTouch}`)
+
+      if (touch && touch.getAttribute("href") !== appleTouch) touch.setAttribute("href", appleTouch)
       const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
 
       if (!link) return
 
       const url = new URL(link.href)
+      url.pathname = withBasePath(`/${assets.manifest}`)
       const name = webAppName().trim()
 
       if (name) url.searchParams.set("name", name)
@@ -572,6 +594,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         webAppName,
         setWebAppName(value: string) {
           setStore("general", "webAppName", value)
+        },
+        webAppIcon,
+        setWebAppIcon(value: WebAppIcon) {
+          setStore("general", "webAppIcon", value)
+        },
+        webAppIconsEnabled,
+        setWebAppIconsEnabled(value: boolean) {
+          setStore("general", "webAppIconsEnabled", value)
         },
         timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
         setTimelineDetail(value: TimelineDetail) {

@@ -41,7 +41,8 @@ function serveUI(
   const key = url.pathname.replace(/^\//, "")
   // A browser that takes brotli gets the embedded bytes as they are, so the server decompresses nothing. The HTML stays
   // decoded, because its CSP hashes the inline theme script.
-  const installName = key === "site.webmanifest" ? url.searchParams.get("name")?.trim() : undefined
+  const isManifest = key === "site.webmanifest" || /^icons\/[^/]+\/site\.webmanifest$/.test(key)
+  const installName = isManifest ? url.searchParams.get("name")?.trim() : undefined
   const encoded =
     !installName && key !== "index.html" && acceptsBrotli(request.headers["accept-encoding"]) ? brotli?.[key] : undefined
   const requested = encoded ?? assets[key]
@@ -65,7 +66,7 @@ function serveUI(
     ...(encoded ? { "content-encoding": "br" } : {}),
   }
   if (request.method === "HEAD") return Effect.succeed(HttpServerResponse.empty({ status: 200, headers }))
-  if (installName && name === "site.webmanifest") {
+  if (installName && name === key) {
     const manifest = JSON.parse(typeof file === "string" ? file : new TextDecoder().decode(file))
     return Effect.succeed(
       HttpServerResponse.jsonUnsafe(

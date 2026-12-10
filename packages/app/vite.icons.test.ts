@@ -83,13 +83,16 @@ test.each(["dev", "beta", "prod"])("serves %s app icons", async (channel) => {
 
     if (!url) throw new Error("Expected a local URL")
 
-    const manifestURL = new URL("site.webmanifest", url)
-    const original = await (await fetch(manifestURL)).json()
     const name = "작업 & Dev #1"
-    manifestURL.searchParams.set("name", name)
-    const named = await fetch(manifestURL)
-    expect(named.headers.get("content-type")).toBe("application/manifest+json")
-    expect(await named.json()).toEqual({ ...original, name, short_name: name })
+
+    for (const path of ["site.webmanifest", "icons/orbit/site.webmanifest"]) {
+      const manifestURL = new URL(path, url)
+      const original = await (await fetch(manifestURL)).json()
+      manifestURL.searchParams.set("name", name)
+      const named = await fetch(manifestURL)
+      expect(named.headers.get("content-type")).toBe("application/manifest+json")
+      expect(await named.json()).toEqual({ ...original, name, short_name: name })
+    }
 
     await check(channel, async (path) => {
       const response = await fetch(new URL(path, url))
@@ -108,33 +111,44 @@ test.each(["dev", "beta", "prod"])("serves %s app icons", async (channel) => {
 
 async function check(channel: string, read: (path: string) => Promise<Uint8Array>, base = "/") {
   const html = new TextDecoder().decode(await read("/index.html"))
-  const actual: typeof manifest = JSON.parse(new TextDecoder().decode(await read("/site.webmanifest")))
-  expect(actual.icons.some((icon) => icon.purpose === "maskable")).toBe(true)
-  expect(actual).toEqual({
-    ...manifest,
-    id: base,
-    start_url: base,
-    scope: base,
-    icons: manifest.icons.map((icon) => ({ ...icon, src: `${base}icons/${channel}${icon.src}` })),
-  })
   expect(html).toContain(`href="${base}favicon.ico?v=sions"`)
   expect(await read("/favicon.ico")).toEqual(await Bun.file(new URL("../ui/src/assets/favicon/favicon.ico", import.meta.url)).bytes())
   expect(html).toContain(`href="${base}icons/${channel}/apple-touch-icon.png"`)
   expect(html).toContain(`href="${base}site.webmanifest"`)
   expect(html).not.toContain("%OPENCODE_")
 
-  await Promise.all(
-    ["favicon.ico", "apple-touch-icon.png", "web-app-manifest-192x192.png", "web-app-manifest-512x512.png"].map(
-      async (name) => {
-        const bytes = await read(`/icons/${channel}/${name}`)
-        const directory = channel === "prod" ? "../ui/src/assets/favicon" : `./src/assets/channel-icons/${channel}`
+  const classic = channel === "prod" ? "../ui/src/assets/favicon" : `./src/assets/channel-icons/${channel}`
+
+  for (const set of [channel, "terminal", "orbit", "sunrise", "prism"]) {
+    const directory = set === channel ? classic : `./src/assets/web-app-icons/${set}`
+    const path = set === channel ? "/site.webmanifest" : `/icons/${set}/site.webmanifest`
+    const actual: typeof manifest = JSON.parse(new TextDecoder().decode(await read(path)))
+    expect(actual.icons.some((icon) => icon.purpose === "maskable")).toBe(true)
+    expect(actual).toEqual({
+      ...manifest,
+      id: base,
+      start_url: base,
+      scope: base,
+      icons: manifest.icons.map((icon) => ({ ...icon, src: `${base}icons/${set}${icon.src}` })),
+    })
+
+    const files = [
+      set === channel ? ["favicon.ico", 0] : ["favicon.png", 64],
+      ["apple-touch-icon.png", 180],
+      ["web-app-manifest-192x192.png", 192],
+      ["web-app-manifest-512x512.png", 512],
+    ] as const
+
+    await Promise.all(
+      files.map(async ([name, size]) => {
+        const bytes = await read(`/icons/${set}/${name}`)
         expect(bytes).toEqual(await Bun.file(new URL(`${directory}/${name}`, import.meta.url)).bytes())
 
-        if (!name.endsWith(".png")) return
-        const size = name === "apple-touch-icon.png" ? 180 : Number(name.match(/(192|512)/)?.[0])
-        expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(16)).toBe(size)
-        expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(20)).toBe(size)
-      },
-    ),
-  )
+        if (size === 0) return
+        const header = new DataView(bytes.buffer, bytes.byteOffset)
+        expect(header.getUint32(16)).toBe(size)
+        expect(header.getUint32(20)).toBe(size)
+      }),
+    )
+  }
 }
