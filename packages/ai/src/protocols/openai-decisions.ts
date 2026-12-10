@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect"
 import { DecisionResponse, type DecisionAnswer, type DecisionPart, type DecisionRequest } from "../decision.js"
 import { Api } from "../api.js"
-import { DecisionRoute } from "../route/decision.js"
 import { MediaProtocol } from "../route/media-protocol.js"
 import { AIError, UnsupportedOperationError, mergeJsonRecords, type NativeOptions } from "../schema/index.js"
 import { encodeJson } from "../utils/json.js"
@@ -94,7 +93,7 @@ const inputPart = (request: DecisionRequest, part: DecisionPart): Effect.Effect<
   if (part.type === "text") return Effect.succeed({ type: "input_text", text: part.text })
   if (part.type === "json")
     return Effect.succeed(
-      isObject(part.value) || (Array.isArray(part.value) && part.value.every(isObject))
+      ProviderShared.isRecord(part.value) || (Array.isArray(part.value) && part.value.every(ProviderShared.isRecord))
         ? { type: "input_json", data: part.value }
         : { type: "input_text", text: encodeJson(part.value) },
     )
@@ -114,11 +113,9 @@ const inputPart = (request: DecisionRequest, part: DecisionPart): Effect.Effect<
   )
 }
 
-const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value)
-
 const decodeDocument = MediaProtocol.identity({ id: ID, name: NAME, provider: "openai" }).decodeJson(Response)
 
-export const protocol = DecisionRoute.protocol({
+export const protocol: Api.Decision["protocol"] = {
   id: ID,
   name: NAME,
   body: { from: fromRequest },
@@ -150,7 +147,7 @@ export const protocol = DecisionRoute.protocol({
       })
     }),
   },
-})
+}
 
 /** The API any host of this format binds with its own base URL and auth. */
 export const api = Api.http({

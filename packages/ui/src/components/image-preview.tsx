@@ -1,8 +1,10 @@
 import { Dialog as Kobalte, useDialogContext } from "@kobalte/core/dialog"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
+import { idleTouch, transitionPreviewTouch } from "./image-preview-touch"
+import { useMediaGallery } from "../context/media-gallery"
 import { useDialogLayer } from "../context/dialog"
 import { useI18n } from "../context/i18n"
 import { Button } from "@opencode/ui/button"
@@ -66,6 +68,10 @@ export interface ImagePreviewProps {
    * flies out of its place and back, and returns it once the close lands.
    */
   video?: HTMLVideoElement
+  /** A gallery video owns its player; the inline player and its gallery layout stay in place. */
+  videoSlide?: boolean
+  previous?: boolean
+  next?: boolean
   /**
    * Called when the left or right arrow key asks for the previous (-1) or next (1) image. The caller swaps `src`,
    * `alt` and `origin` in place; the preview stays open and fits the new image.
@@ -93,6 +99,7 @@ const SETTLED: PreviewFlightEvent = Object.freeze({ type: "motion.settled" })
 let closingPreviews = 0
 
 export function ImagePreview(props: ImagePreviewProps) {
+  const gallery = useMediaGallery()
   const i18n = useI18n()
   const dialog = useDialogContext()
   const layer = useDialogLayer()
@@ -101,7 +108,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   let content!: HTMLDivElement
   let viewport!: HTMLDivElement
   // For a video, an empty canvas of its size: the box it fits to in the window.
-  let image!: HTMLImageElement | HTMLCanvasElement
+  let image!: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
   let standIn: HTMLImageElement | undefined
   // Where a borrowed video was on the page, holding its size until it comes back.
   let holder: HTMLElement | undefined
@@ -478,7 +485,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   const originFrame = () => {
     const origin = home()
 
-    if (prefersReducedMotion() || !origin?.isConnected || !natural.width) return
+    if (props.videoSlide || prefersReducedMotion() || !origin?.isConnected || !natural.width) return
     const rect = origin.getBoundingClientRect()
 
     if (!rect.width || !rect.height) return
@@ -542,15 +549,25 @@ export function ImagePreview(props: ImagePreviewProps) {
   )
 
   // From the center of the box zoom is measured in: the window's for an image, the frame's for a video.
-  const point = (event: MouseEvent) => {
+  const point = (event: Pick<MouseEvent, "clientX" | "clientY">) => {
     const rect = (props.video ? image : viewport).getBoundingClientRect()
 
     return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 }
   }
 
   const measure = () => {
-    natural.width = image instanceof HTMLImageElement ? image.naturalWidth : image.width
-    natural.height = image instanceof HTMLImageElement ? image.naturalHeight : image.height
+    natural.width =
+      image instanceof HTMLImageElement
+        ? image.naturalWidth
+        : image instanceof HTMLVideoElement
+          ? image.videoWidth
+          : image.width
+    natural.height =
+      image instanceof HTMLImageElement
+        ? image.naturalHeight
+        : image instanceof HTMLVideoElement
+          ? image.videoHeight
+          : image.height
 
     if (!natural.width || !image.offsetWidth) return
     bounds.width = image.offsetWidth
@@ -613,7 +630,7 @@ export function ImagePreview(props: ImagePreviewProps) {
       button: event.button,
       target,
       onBackdrop,
-      zoomed: scaleSpring.value > 1,
+      zoomed: scaleSpring.value > 1 && !(gallery() && event.pointerType === "touch"),
     })
 
     if (!selectPanPointer(untrack(zoom), event.pointerId)) return
@@ -647,6 +664,70 @@ export function ImagePreview(props: ImagePreviewProps) {
   const release = (event: PointerEvent) => dispatchZoom({ type: "pointer.up", pointerId: event.pointerId })
   const cancel = (event: PointerEvent) => dispatchZoom({ type: "pointer.cancel", pointerId: event.pointerId })
 
+  const direction = (offset: -1 | 1) => (getComputedStyle(root).direction === "rtl" ? (offset === 1 ? -1 : 1) : offset)
+
+  onMount(() => {
+    let gesture = idleTouch
+
+    const touch = (type: "start" | "move" | "end" | "cancel", event: TouchEvent) => {
+      if (!gallery() || !interactive()) {
+        gesture = idleTouch
+
+        return
+      }
+
+      if (
+        type === "start" &&
+        gesture.type === "idle" &&
+        event.target instanceof HTMLVideoElement &&
+        event.touches[0]?.clientY >= event.target.getBoundingClientRect().bottom - CONTROLS
+      )
+        return
+
+      if (gesture.type === "idle" && type !== "start") return
+      const points = Array.from(event.touches, (touch) => ({ x: touch.clientX, y: touch.clientY }))
+      const end = event.changedTouches[0]
+
+      const next = transitionPreviewTouch(gesture, {
+        type,
+        points,
+        zoomed: scaleSpring.value > 1,
+        end: end && { x: end.clientX, y: end.clientY },
+      })
+
+      gesture = next.state
+
+      if (next.handled && event.cancelable) event.preventDefault()
+      const effect = next.effect
+
+      if (!effect) return
+
+      if (effect.type === "swipe") return props.onStep?.(direction(effect.direction))
+      const current = view()
+
+      const scaled =
+        effect.type === "pinch"
+          ? zoomAt(
+              current,
+              current.scale * effect.factor,
+              point({ clientX: effect.anchor.x, clientY: effect.anchor.y }),
+              bounds,
+            )
+          : current
+
+      const result = panBy(scaled, effect.delta, bounds)
+      follow(result.scale, result.x, result.y)
+    }
+
+    for (const surface of [viewport, props.video]) {
+      if (!surface) continue
+      makeEventListener(surface, "touchstart", (event: TouchEvent) => touch("start", event), { passive: false })
+      makeEventListener(surface, "touchmove", (event: TouchEvent) => touch("move", event), { passive: false })
+      makeEventListener(surface, "touchend", (event: TouchEvent) => touch("end", event), { passive: false })
+      makeEventListener(surface, "touchcancel", (event: TouchEvent) => touch("cancel", event), { passive: false })
+    }
+  })
+
   if (props.video) {
     const video = props.video
     makeEventListener(video, "pointerdown", (event: PointerEvent) => {
@@ -676,9 +757,10 @@ export function ImagePreview(props: ImagePreviewProps) {
       if (!inside) return
       const current = view()
 
-      const next = pinch
-        ? zoomAt(current, current.scale * wheelZoomFactor(wheelPixels(event, event.deltaY)), point(event), bounds)
-        : panBy(current, wheelPan(event), bounds)
+      const next =
+        pinch || (gallery() && !event.shiftKey && Math.abs(event.deltaY) >= Math.abs(event.deltaX))
+          ? zoomAt(current, current.scale * wheelZoomFactor(wheelPixels(event, event.deltaY)), point(event), bounds)
+          : panBy(current, wheelPan(event), bounds)
 
       follow(next.scale, next.x, next.y)
     },
@@ -709,7 +791,7 @@ export function ImagePreview(props: ImagePreviewProps) {
         event.preventDefault()
         event.stopPropagation()
 
-        return props.onStep(event.key === "ArrowLeft" ? -1 : 1)
+        return props.onStep(direction(event.key === "ArrowLeft" ? -1 : 1))
       }
 
       const action = bare ? (event.key === "0" ? "fit" : undefined) : event.altKey ? undefined : zoomShortcut(event.key)
@@ -728,6 +810,7 @@ export function ImagePreview(props: ImagePreviewProps) {
     <div
       ref={root}
       data-component="image-preview"
+      data-gallery={gallery() ? "" : undefined}
       data-stage={selectFlightStage(flight())}
       // Zoomed in, the first Escape zooms back out; the dialog stack leaves it to the preview.
       data-owns-escape={shown.ownsEscape ? "" : undefined}
@@ -753,6 +836,9 @@ export function ImagePreview(props: ImagePreviewProps) {
         }}
         onPointerDown={(event: PointerEvent) => {
           const target = event.target
+
+          if (target instanceof HTMLVideoElement && event.clientY >= target.getBoundingClientRect().bottom - CONTROLS)
+            return
           const body = target instanceof Node && viewport.contains(target)
           press(event, body ? "viewport" : "content", target === content || target === viewport)
         }}
@@ -778,18 +864,37 @@ export function ImagePreview(props: ImagePreviewProps) {
           <Show
             when={props.video}
             fallback={
-              <img
-                ref={(element) => (image = element)}
-                src={props.src}
-                alt={props.alt ?? i18n.t("ui.imagePreview.alt")}
-                data-slot="image-preview-image"
-                draggable={false}
-                onLoad={() => {
-                  measure()
-                  dispatchFlight({ type: "image.loaded" })
-                }}
-                onError={() => dispatchFlight({ type: "image.failed" })}
-              />
+              <Show
+                when={props.videoSlide}
+                fallback={
+                  <img
+                    ref={(element) => (image = element)}
+                    src={props.src}
+                    alt={props.alt ?? i18n.t("ui.imagePreview.alt")}
+                    data-slot="image-preview-image"
+                    draggable={false}
+                    onLoad={() => {
+                      measure()
+                      dispatchFlight({ type: "image.loaded" })
+                    }}
+                    onError={() => dispatchFlight({ type: "image.failed" })}
+                  />
+                }
+              >
+                <video
+                  ref={(element) => (image = element)}
+                  src={props.src}
+                  aria-label={props.alt}
+                  data-slot="image-preview-image"
+                  controls
+                  playsinline
+                  onLoadedMetadata={() => {
+                    measure()
+                    dispatchFlight({ type: "slide.ready" })
+                  }}
+                  onError={() => dispatchFlight({ type: "image.failed" })}
+                />
+              </Show>
             }
           >
             {(video) => (
@@ -802,6 +907,26 @@ export function ImagePreview(props: ImagePreviewProps) {
             )}
           </Show>
         </div>
+        <Show when={gallery() && props.onStep}>
+          <IconButton
+            data-slot="image-preview-previous"
+            icon={<Icon name="chevron-left" />}
+            aria-label={i18n.t("ui.imagePreview.previous")}
+            aria-disabled={props.previous === false}
+            onClick={() => {
+              if (props.previous !== false) props.onStep?.(-1)
+            }}
+          />
+          <IconButton
+            data-slot="image-preview-next"
+            icon={<Icon name="chevron-right" />}
+            aria-label={i18n.t("ui.imagePreview.next")}
+            aria-disabled={props.next === false}
+            onClick={() => {
+              if (props.next !== false) props.onStep?.(1)
+            }}
+          />
+        </Show>
         <div data-slot="image-preview-controls">
           <IconButton
             data-slot="image-preview-zoom-out"
@@ -839,7 +964,7 @@ export function ImagePreview(props: ImagePreviewProps) {
         </div>
       </Kobalte.Content>
       <div data-slot="image-preview-surface" ref={surface} />
-      <Show when={!props.video}>
+      <Show when={!props.video && !props.videoSlide}>
         <img data-slot="image-preview-flight" src={props.src} alt="" aria-hidden="true" ref={standIn} />
       </Show>
       <div data-slot="image-preview-edge" ref={edge} />

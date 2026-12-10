@@ -14,7 +14,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Pa
 import { useProviders } from "@/providers/catalog/providers"
 import { LocalProvider } from "@/providers/models/selection"
 import type { ServerConnection } from "@/runtime/server/registry"
-import { sessionHref } from "@/shell/routes/session"
+import { sessionHref, sessionURL } from "@/shell/routes/session"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -398,6 +398,7 @@ export function SessionUIProvider(
           <SessionExportProvider>{props.children}</SessionExportProvider>
           <SessionReferenceMenu
             target={referenceMenu()}
+            link={settings.general.webInteraction("linkMenu") ? (id) => sessionURL(props.server, id) : undefined}
             currentSessionID={params.id}
             onOpenSession={openReferencedSession}
             onClose={() => setReferenceMenu(undefined)}

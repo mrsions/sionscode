@@ -5,6 +5,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
 
 export function ComposerDropzone(props: {
+  session?: boolean
   active: boolean
   input?: { image?: boolean; pdf?: boolean }
   identity?: () => string | undefined
@@ -13,6 +14,8 @@ export function ComposerDropzone(props: {
   const [elements, setElements] = createStore<{ dropzone?: HTMLDivElement }>({})
 
   const label = createMemo(() => {
+    if (props.session) return language.t("webSession.drop")
+
     if (!props.input?.image && !props.input?.pdf) return language.t("ui.promptInput.dropFiles")
 
     if (!props.input.pdf) return language.t("ui.promptInput.dropFiles.image")

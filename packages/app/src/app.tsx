@@ -27,7 +27,10 @@ import { GlobalProvider } from "@/runtime/server/runtime"
 import { SessionTitleRegeneratorProvider } from "@/session/commands/regenerate-title"
 import { LanguageProvider, UiI18nBridge, type Locale } from "@/runtime/i18n/language"
 import { ServerConnection, ServersProvider } from "@/runtime/server/registry"
-import { SettingsProvider } from "@/settings/model"
+import { WebInteractionsContext } from "@/settings/web-interactions"
+import { MediaGalleryContext } from "@opencode/ui/context/media-gallery"
+import { WebLinkActions } from "@/runtime/platform/web-link-actions"
+import { SettingsProvider, useSettings } from "@/settings/model"
 import { TabsProvider } from "@/shell/tabs/tabs"
 import { ErrorPage } from "@/shell/errors/error"
 import { AppRoutes, File, preloadRoute } from "@/shell/routes/routes"
@@ -48,6 +51,19 @@ function QueryProvider(props: ParentProps) {
   })
 
   return <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
+}
+
+function WebInteractions(props: ParentProps) {
+  const enabled = useSettings().general.webInteraction
+
+  return (
+    <WebInteractionsContext.Provider value={enabled}>
+      <MediaGalleryContext.Provider value={() => enabled("mediaGallery")}>
+        <WebLinkActions />
+        {props.children}
+      </MediaGalleryContext.Provider>
+    </WebInteractionsContext.Provider>
+  )
 }
 
 function BodyTypography() {
@@ -121,8 +137,10 @@ export function AppInterface(props: {
             <CommandProvider>
               <DesktopCommands />
               <VoiceProvider>
-                {props.children}
-                {rootProps.children}
+                <WebInteractions>
+                  {props.children}
+                  {rootProps.children}
+                </WebInteractions>
                 <VoiceOverlay />
               </VoiceProvider>
               <KeySequenceHint />

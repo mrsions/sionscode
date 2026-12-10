@@ -8,9 +8,12 @@ import { Menu } from "@opencode/ui/menu"
 import { displayName } from "@opencode/ui/project-avatar"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { getFilename } from "@opencode/util/path"
+import { createSessionDragSource } from "@/session/drag-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
+import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { useWebInteractions } from "@/settings/web-interactions"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { draftHref, tabHref } from "@/shell/tabs/tabs"
 import { GroupSquare } from "@/shell/titlebar/pinned-area"
@@ -109,6 +112,7 @@ const SLOT_STATUSES: Status[] = ["working", "approval", "question", "failed"]
  */
 export function NavigationSessionRow(props: { ctx: NavigationRowContext; row: SessionRow; section: Section }) {
   const language = useLanguage()
+  const web = useWebInteractions()
 
   const global = useGlobal()
 
@@ -197,6 +201,9 @@ export function NavigationSessionRow(props: { ctx: NavigationRowContext; row: Se
   const menu = (rename: () => void): JSX.Element => (
     <>
       <Menu.Item onSelect={() => props.ctx.actions.onOpen(key())}>{language.t("common.open")}</Menu.Item>
+      <Show when={web("linkMenu")}>
+        <SessionCopyMenu server={session().server} session={info()} />
+      </Show>
       <Menu.Separator />
       <SessionReadMenuItem server={session().server} session={info()} />
       <Show when={props.ctx.actions.rowMenu}>{(extra) => extra()(props.row, "hideUntilReply")}</Show>
@@ -445,6 +452,12 @@ function DetailedRow(props: {
   menu: (rename: () => void) => JSX.Element
 }) {
   const language = useLanguage()
+
+  const drag = createSessionDragSource(
+    () => props.row.session.server,
+    () => props.info,
+  )
+
   const sidebarSelection = useSidebarSelection()
 
   const [renaming, setRenaming] = createSignal(false)
@@ -495,6 +508,7 @@ function DetailedRow(props: {
         <Menu.Context.Trigger
           as="button"
           type="button"
+          {...drag}
           data-slot="navigation-row-link"
           data-sidebar-select-key={sidebarSelection ? selectionKey() : undefined}
           data-selected={multiSelected() ? "true" : undefined}

@@ -23,6 +23,7 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Menu } from "@opencode/ui/menu"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
+import { createSessionDragSource } from "@/session/drag-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -618,6 +619,11 @@ function HomeSessionSearchResultRow(
     onHoverSession: (sessionID: string | undefined) => void
   },
 ) {
+  const drag = createSessionDragSource(
+    () => props.server,
+    () => props.record.session,
+  )
+
   const title = createMemo(() => sessionLabel(props.record.session))
   const location = createMemo(() => props.location(props.record))
   const showProjectName = () => props.showProjectName && props.record.projectName
@@ -628,6 +634,7 @@ function HomeSessionSearchResultRow(
       type="button"
       id={`home-session-search-option-${key()}`}
       data-key={key()}
+      {...drag}
       data-component="home-session-search-row"
       data-project-name={!!showProjectName()}
       role="option"
@@ -723,6 +730,11 @@ function HomeSessionRow(
     onHoverSession: (sessionID: string | undefined) => void
   },
 ) {
+  const drag = createSessionDragSource(
+    () => props.server,
+    () => props.record.session,
+  )
+
   const title = createMemo(() => sessionLabel(props.record.session))
   const location = createMemo(() => props.location(props.record))
   const showProjectName = () => props.showProjectName && props.record.projectName
@@ -812,6 +824,7 @@ function HomeSessionRow(
       >
         <button
           type="button"
+          {...drag}
           data-component="home-session-row"
           aria-haspopup="menu"
           aria-expanded={!!menu()}

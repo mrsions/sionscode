@@ -1,4 +1,4 @@
-import { Show, type Component } from "solid-js"
+import { For, Show, type Component } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { ServerLabs } from "./server-labs"
 import { Switch } from "@opencode/ui/switch"
@@ -8,6 +8,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { useServers } from "@/runtime/server/registry"
+import { webInteractions } from "@/settings/web-interactions"
 import { SettingsRow } from "@/settings/row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -125,6 +126,24 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
         </Show>
         <div class="settings-section">
           <SettingsList>
+            <Show when={platform.platform === "web"}>
+              <For each={webInteractions}>
+                {(key) => (
+                  <SettingsRow
+                    title={language.t(`webInteraction.${key}.title`)}
+                    description={language.t(`webInteraction.${key}.description`)}
+                  >
+                    <Switch
+                      hideLabel
+                      checked={settings.general.webInteraction(key)}
+                      onChange={(value) => settings.general.setWebInteraction(key, value)}
+                    >
+                      {language.t(`webInteraction.${key}.title`)}
+                    </Switch>
+                  </SettingsRow>
+                )}
+              </For>
+            </Show>
             <SettingsRow
               title={language.t("nativePaths.labs.title")}
               description={language.t("nativePaths.labs.description")}

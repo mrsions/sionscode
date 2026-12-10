@@ -2,8 +2,8 @@
 
 ## Branches and releases
 
-- Base topic work on `origin/dev` and merge it into `dev`. The hourly `.github/workflows/sync-fork.yml` imports `anomalyco/opencode:dev` into `base` except `.github/workflows/`, then merges `base` directly into `main`. Only `base` and `main` participate in this sync; each retains its own workflows.
-- Integrate `dev` separately when a release is requested. In a clean temporary branch, rebase the unreleased `origin/dev` changes onto the latest `origin/main`, verify them, and merge the result into `main` as one release commit. Record the source `origin/dev` SHA in its `Dev-Commit` trailer. Preserve published history; fast-forward local checkouts only when clean, including untracked files.
+- Base worktrees and topic branches on `origin/dev`; compare against and merge into `dev`. The hourly `.github/workflows/sync-fork.yml` snapshots `anomalyco/opencode:dev` into `base` except `.github/workflows/`, then integrates `base` into `dev`. Each branch retains its own workflows.
+- Reserve `main` for npm releases. Fetch both branches and verify `git merge-base --is-ancestor origin/main origin/dev` before promotion. If `main` has moved separately, merge it into `dev`, resolve conflicts there, and retest. From the latest `origin/main`, run `git merge --squash origin/dev`, verify `git diff --cached --exit-code origin/dev --`, and push the resulting single commit to `main`. Merge that release commit back into `dev` so the next promotion starts at the previous release. Preserve published history; fast-forward local checkouts only when clean, including untracked files.
 - Keep one Korean root `README.md`. Record fork changes in `changes.md`; take `CHANGELOG.md` from upstream. Releases do not use Changesets.
 - Branch names: at most three hyphen-separated words, no slash or type prefix. Commit and PR titles: `type(scope): summary`, with at most one scope; types are `feat`, `fix`, `docs`, `chore`, `refactor`, `test`.
 

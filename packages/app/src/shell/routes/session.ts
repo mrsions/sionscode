@@ -1,9 +1,15 @@
 import { base64Encode } from "@opencode/util/encode"
 import { ServerConnection } from "@/runtime/server/registry"
+import { withBasePath } from "@/runtime/platform/base-path"
 import { decode64 } from "@/runtime/persistence/base64"
 
 export function sessionHref(server: ServerConnection.Key, sessionID: string) {
   return `/server/${base64Encode(server)}/session/${sessionID}`
+}
+
+/** A shareable address retains the web client’s mount path on paired servers. */
+export function sessionURL(server: ServerConnection.Key, sessionID: string) {
+  return new URL(withBasePath(sessionHref(server, sessionID)), window.location.origin).href
 }
 
 export function requireServerKey(segment: string | undefined) {

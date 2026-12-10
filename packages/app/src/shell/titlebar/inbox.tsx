@@ -37,6 +37,7 @@ import { sessionLabel, sessionTitle } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { createSessionDragSource } from "@/session/drag-link"
 import { sessionArchiveAction } from "@/session/commands/archive-session"
 import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
@@ -375,6 +376,10 @@ export function SidebarInbox() {
         <Show when={inbox.byKey().get(key)}>
           {(entry) => (
             <InboxSessionCard
+              drag={createSessionDragSource(
+                () => entry().server,
+                () => entry().session,
+              )}
               ref={(element) => {
                 rowRefs.set(key, element)
                 onCleanup(() => rowRefs.get(key) === element && rowRefs.delete(key))
@@ -975,6 +980,7 @@ export function InboxSessionMenuItems(props: {
 }
 
 export function InboxSessionCard(props: {
+  drag?: ReturnType<typeof createSessionDragSource>
   ref?: (element: HTMLButtonElement) => void
   // A session changing section remounts its card, and focus rescue follows this key to the new one.
   focusKey?: string
@@ -1053,6 +1059,7 @@ export function InboxSessionCard(props: {
         ref={props.ref}
         as="button"
         type="button"
+        {...props.drag}
         id={id}
         tabIndex={navigation ? (navigation() === id ? 0 : -1) : 0}
         aria-current={props.selected ? "page" : undefined}

@@ -36,7 +36,14 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
     expect(result.status).toBe(200)
     expect(result.body).toEqual({
       location: expect.objectContaining({ directory: result.project }),
-      data: { full_codemode: true, web_settings: true, mcp_apps: true, env_secrets: false, sidebar_multi_select: true },
+      data: {
+        full_codemode: true,
+        web_settings: true,
+        mcp_apps: true,
+        env_secrets: false,
+        sidebar_multi_select: true,
+        go_notices: true,
+      },
     })
   }),
 )
@@ -44,7 +51,14 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
 it.live("reports full_codemode and web_settings off by default in releases", () =>
   Effect.gen(function* () {
     const result = yield* request({ channel: "latest" })
-    expect(result.body.data).toEqual({ full_codemode: false, web_settings: false, mcp_apps: false, env_secrets: false, sidebar_multi_select: false })
+    expect(result.body.data).toEqual({
+      full_codemode: false,
+      web_settings: false,
+      mcp_apps: false,
+      env_secrets: false,
+      sidebar_multi_select: false,
+      go_notices: false,
+    })
   }),
 )
 
@@ -58,8 +72,22 @@ it.live("follows the project's opencode.json", () =>
       channel: "dev",
       project: { experimental: { full_codemode: false, web_settings: false } },
     })
-    expect(on.body.data).toEqual({ full_codemode: true, web_settings: true, mcp_apps: false, env_secrets: false, sidebar_multi_select: false })
-    expect(off.body.data).toEqual({ full_codemode: false, web_settings: false, mcp_apps: true, env_secrets: false, sidebar_multi_select: true })
+    expect(on.body.data).toEqual({
+      full_codemode: true,
+      web_settings: true,
+      mcp_apps: false,
+      env_secrets: false,
+      sidebar_multi_select: false,
+      go_notices: false,
+    })
+    expect(off.body.data).toEqual({
+      full_codemode: false,
+      web_settings: false,
+      mcp_apps: true,
+      env_secrets: false,
+      sidebar_multi_select: true,
+      go_notices: true,
+    })
   }),
 )
 
@@ -71,14 +99,35 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       project: { experimental: { full_codemode: false } },
     })
     const off = yield* request({ channel: "dev", overrides: "-full_codemode" })
-    expect(on.body.data).toEqual({ full_codemode: true, web_settings: false, mcp_apps: false, env_secrets: false, sidebar_multi_select: false })
-    expect(off.body.data).toEqual({ full_codemode: false, web_settings: true, mcp_apps: true, env_secrets: false, sidebar_multi_select: true })
+    expect(on.body.data).toEqual({
+      full_codemode: true,
+      web_settings: false,
+      mcp_apps: false,
+      env_secrets: false,
+      sidebar_multi_select: false,
+      go_notices: false,
+    })
+    expect(off.body.data).toEqual({
+      full_codemode: false,
+      web_settings: true,
+      mcp_apps: true,
+      env_secrets: false,
+      sidebar_multi_select: true,
+      go_notices: true,
+    })
   }),
 )
 
 it.live("only reports allowlisted flags", () =>
   Effect.gen(function* () {
     const result = yield* request({ channel: "dev", overrides: "all" })
-    expect(Object.keys(result.body.data)).toEqual(["full_codemode", "web_settings", "mcp_apps", "env_secrets", "sidebar_multi_select"])
+    expect(Object.keys(result.body.data)).toEqual([
+      "full_codemode",
+      "web_settings",
+      "mcp_apps",
+      "env_secrets",
+      "sidebar_multi_select",
+      "go_notices",
+    ])
   }),
 )

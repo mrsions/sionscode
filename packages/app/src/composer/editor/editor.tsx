@@ -1080,6 +1080,7 @@ function ComposerAttachments(props: {
                         {(value) => (
                           <img
                             src={value()}
+                            data-image-preview-item
                             alt={attachment.filename}
                             class="w-[78px] h-[52px] rounded-[6px] object-cover"
                             onMouseDown={(event) => {

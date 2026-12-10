@@ -6,6 +6,7 @@ import { createSimpleContext } from "@opencode/ui/context"
 import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@opencode/session-ui/timeline/detail"
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
+import type { WebInteraction } from "./web-interactions"
 import { usePlatform } from "@/runtime/platform/platform"
 import { withBasePath } from "@/runtime/platform/base-path"
 import { WEB_APP_ICONS, webAppIconAssets, type WebAppIcon } from "@/runtime/platform/web-app-icons"
@@ -163,6 +164,10 @@ const generalSchema = Persistence.struct({
   transcriptMedia: Persistence.optional(Schema.Boolean),
   // The model preset menu in the composer, and how it shows the provider behind each preset. Off until it ships.
   modelPresets: Persistence.optional(Schema.Literals(MODEL_PRESET_STYLES)),
+  linkTooltips: Persistence.optional(Schema.Boolean),
+  linkMenu: Persistence.optional(Schema.Boolean),
+  mediaGallery: Persistence.optional(Schema.Boolean),
+  sessionDrag: Persistence.optional(Schema.Boolean),
   // The redesigned session timeline, off until it ships.
   newTimeline: Persistence.optional(Schema.Boolean),
   // Flatten Code Mode scripts into native rows in the New timeline, off until it ships.
@@ -633,6 +638,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         wrapCodeBlocks: withFallback(() => store.general?.wrapCodeBlocks, defaultSettings.general.wrapCodeBlocks),
         setWrapCodeBlocks(value: boolean) {
           setStore("general", "wrapCodeBlocks", value)
+        },
+        webInteraction: (key: WebInteraction) => platform.platform === "web" && (store.general?.[key] ?? true),
+        setWebInteraction(key: WebInteraction, enabled: boolean) {
+          setStore("general", key, enabled)
         },
         newTimeline: withFallback(() => store.general?.newTimeline, false),
         setNewTimeline(value: boolean) {

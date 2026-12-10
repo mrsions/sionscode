@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
-import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
+import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session, sessionHref } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import {
   fileNode,
@@ -3457,3 +3457,64 @@ for (const viewport of [
     }
   })
 }
+
+test("enables all four web interactions from Experimental and keeps them on reload", async ({ page }) => {
+  const { session } = await openSession(page, {
+    name: "WebPreferences",
+    fileContent: () =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle cx="20" cy="20" r="12"/></svg>',
+    pageMessages: () => ({
+      items: [
+        {
+          id: "msg_labs",
+          type: "assistant",
+          agent: "build",
+          model: { id: "test", providerID: "opencode" },
+          time: { created: 1, completed: 2 },
+          content: [
+            {
+              type: "text",
+              text: "[Review site](https://example.org/)\n\n![First poster](first.svg) ![Second poster](second.svg)",
+            },
+          ],
+        },
+      ],
+    }),
+    seed: { settings: { general: { linkTooltips: false, linkMenu: false, mediaGallery: false, sessionDrag: false } } },
+  })
+
+  const tab = page.locator("[data-titlebar-tab-link]").filter({ hasText: "WebPreferences" })
+  const site = page.getByRole("link", { name: "Review site" })
+  await site.hover()
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+  await expect(tab.locator("[data-session-drag-handle]")).toHaveCount(0)
+  await site.click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const poster = page.getByRole("button", { name: "First poster" })
+  await poster.click()
+  const preview = page.locator('[data-component="image-preview"]')
+  await expect(preview).toHaveAttribute("data-stage", "rest")
+  await expect(preview.locator('[data-slot="image-preview-next"]')).toHaveCount(0)
+  await preview.getByRole("button", { name: "Close", exact: true }).click()
+  await page.goto("/settings")
+  const settings = page.getByTestId("settings-screen")
+  await settings.getByRole("tab", { name: "Experimental" }).click()
+
+  for (const name of ["Link address tooltips", "Link context menu", "Media gallery controls", "Drag session links"]) {
+    const toggle = settings.getByRole("switch", { name, exact: true })
+    await expect(toggle).not.toBeChecked()
+    await toggle.press("Space")
+    await expect(toggle).toBeChecked()
+  }
+
+  await page.goto(sessionHref(session.id))
+  await expect(tab.locator("[data-session-drag-handle]")).toHaveAttribute("draggable", "true")
+  await site.hover()
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveText("https://example.org/")
+  await site.click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await poster.click()
+  await expect(preview.locator('[data-slot="image-preview-next"]')).toBeVisible()
+})

@@ -198,7 +198,7 @@ export function createComposerEditor(input: {
   function addPart(part: ComposerPersistedState["prompt"][number]) {
     if (isAttachment(part)) return false
 
-    if (part.type === "file" || part.type === "agent") {
+    if (part.type === "file" || part.type === "agent" || part.type === "session") {
       draft.addMention(part)
 
       return true
@@ -228,7 +228,8 @@ export function createComposerEditor(input: {
         editor: () => editor,
         focusEditor: () => editor?.focus(),
         addPart,
-        setDraggingType: (type) => dispatch({ type: type ? "drag.enter" : "drag.leave" }),
+        setDraggingType: (type) =>
+          dispatch(type ? { type: "drag.enter", session: type === "session" } : { type: "drag.leave" }),
         shouldMentionPaste: () => mode() === "normal",
       })
     : undefined
