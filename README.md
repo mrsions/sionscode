@@ -117,7 +117,7 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발 브랜치는 `dev`, npm 배포 브랜치는 `main`입니다. 새 작업은 `origin/dev`에서 시작해 `dev`에 모읍니다. 배포할 때는 최신 `origin/main`에서 `git merge --squash origin/dev`로 검증한 변경을 커밋 하나로 묶어 `main`에 푸시합니다. 배포 커밋을 다시 `dev`에 병합해 다음 배포의 기준점으로 삼습니다.
+개발 브랜치는 `dev`, npm 배포 브랜치는 `main`입니다. 새 작업은 `origin/dev`에서 시작해 `dev`에 모읍니다. 배포 전에는 최신 `main`의 변경이 모두 `dev`에 포함됐는지 확인합니다. 빠진 변경이 있으면 먼저 `dev`에 병합하고 다시 검증합니다. 배포할 때는 최신 `origin/main`에서 `git merge --squash origin/dev`를 실행하고, 배포할 파일이 검증한 `dev`와 일치할 때만 단일 커밋으로 `main`에 푸시합니다. 배포 커밋을 다시 `dev`에 병합해 다음 배포의 기준점으로 삼습니다.
 
 GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/workflows/`를 제외한 내용을 `base`에 동기화한 뒤 `dev`에 병합합니다. 두 브랜치는 각자의 워크플로를 유지합니다. 워크플로만 바뀌면 `base`에 커밋을 만들지 않고, 다른 변경이 있으면 `Upstream-Commit`에 원본 SHA를 기록합니다. 충돌은 `dev`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
