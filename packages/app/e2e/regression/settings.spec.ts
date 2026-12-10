@@ -244,6 +244,42 @@ test("a settings page survives refresh", async ({ page }) => {
   await expect(page).toHaveURL("/settings?tab=appearance")
 })
 
+test("web app icon changes the tab and install icons and survives refresh", async ({ page }) => {
+  const { settings } = await openSettings(page, {
+    name: "Web app icons",
+    seed: { settings: { general: { webAppName: "Studio" } } },
+  })
+
+  const picker = settings.getByRole("button", { name: /^Web app icon/ })
+  const favicon = page.locator('link[rel="icon"]')
+  const manifest = page.locator('link[rel="manifest"]')
+  await expect(picker).toHaveText("Classic S")
+  await picker.press("Enter")
+  const options = page.getByRole("listbox").getByRole("option")
+  await expect(options).toHaveText(["Classic S", "Mint Terminal", "Blue Orbit", "Amber Sunrise", "Violet Prism"])
+  await options.getByText("Blue Orbit", { exact: true }).click()
+  await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/icons/orbit/apple-touch-icon.png")
+  await expect(manifest).toHaveAttribute("href", /\/icons\/orbit\/site\.webmanifest\?name=Studio$/)
+
+  await page.reload()
+  await expect(picker).toHaveText("Blue Orbit")
+  await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Custom web app icons" })
+  await toggle.press("Space")
+  await expect(favicon).toHaveAttribute("href", "/favicon.ico?v=sions")
+  await expect(manifest).toHaveAttribute("href", new URL("/site.webmanifest?name=Studio", page.url()).href)
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
+  await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
+  await expect(picker).toBeDisabled()
+  await expect(picker).toHaveText("Classic S")
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await toggle.press("Space")
+  await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
+})
+
 // The Arabic dictionary chunks: built (`_assets/ar-<hash>.js`) and dev (`.../i18n/ar.ts`), for the app and the UI.
 const arabic = /\/(?:_assets\/ar-[\w-]+\.js|i18n\/ar\.ts)(?:\?|$)/
 

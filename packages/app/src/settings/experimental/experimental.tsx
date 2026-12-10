@@ -133,6 +133,22 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                 {language.t("nativePaths.labs.title")}
               </Switch>
             </SettingsRow>
+            <Show when={platform.platform === "web"}>
+              <SettingsRow
+                title={language.t("settings.experimental.row.webAppIcons.title")}
+                description={language.t("settings.experimental.row.webAppIcons.description")}
+              >
+                <div data-action="settings-web-app-icons-enabled">
+                  <Switch
+                    hideLabel
+                    checked={settings.general.webAppIconsEnabled()}
+                    onChange={settings.general.setWebAppIconsEnabled}
+                  >
+                    {language.t("settings.experimental.row.webAppIcons.title")}
+                  </Switch>
+                </div>
+              </SettingsRow>
+            </Show>
             <Show when={settings.general.newNavigationAvailable}>
               <SettingsRow
                 title={language.t("navigation.experiment.title")}

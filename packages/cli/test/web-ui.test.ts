@@ -112,20 +112,18 @@ describe("web UI", () => {
   test("sends embedded brotli bytes as they are to browsers that accept them", async () => {
     const script = "console.log('compressed')".repeat(50)
     const html = "<html><body>compressed</body></html>"
-    const manifest = JSON.stringify({ id: "/", start_url: "/", name: "Default", short_name: "Default" })
-    const brotli = {
-      "_assets/app.js": brotliCompressSync(script),
-      "index.html": brotliCompressSync(html),
-      "site.webmanifest": brotliCompressSync(manifest),
+    const manifest = { id: "/", start_url: "/", name: "Default", short_name: "Default" }
+    const manifests = {
+      "site.webmanifest": JSON.stringify(manifest),
+      "icons/orbit/site.webmanifest": JSON.stringify({ ...manifest, icons: [{ src: "/icons/orbit/icon.png" }] }),
     }
+    const assets = { "_assets/app.js": script, "index.html": html, ...manifests }
+    const brotli = Object.fromEntries(Object.entries(assets).map(([key, text]) => [key, brotliCompressSync(text)]))
 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const transform = yield* WebUi.handler({
-            assets: { "_assets/app.js": script, "index.html": html, "site.webmanifest": manifest },
-            brotli,
-          })
+          const transform = yield* WebUi.handler({ assets, brotli })
           const http = yield* NodeHttpServer.make(createServer, { host: "127.0.0.1", port: 0 })
           yield* http.serve(transform(Effect.succeed(HttpServerResponse.empty({ status: 404 }))))
           const origin = HttpServer.formatAddress(http.address)
@@ -158,17 +156,19 @@ describe("web UI", () => {
           expect(new TextDecoder().decode(page.body)).toBe(html)
 
           const name = "작업 & Dev #1"
-          const named = yield* get(`/site.webmanifest?${new URLSearchParams({ name })}`, "br")
-          expect(named.headers.get("content-encoding")).toBeNull()
-          expect(named.headers.get("content-type")).toContain("application/manifest+json")
-          expect(named.headers.get("cache-control")).toBe("no-store")
-          expect(JSON.parse(new TextDecoder().decode(named.body))).toEqual({
-            ...JSON.parse(manifest),
-            name,
-            short_name: name,
-          })
-          const reset = yield* get("/site.webmanifest", "br")
-          expect(reset.body).toEqual(new Uint8Array(brotli["site.webmanifest"]))
+          for (const [path, source] of Object.entries(manifests)) {
+            const named = yield* get(`/${path}?${new URLSearchParams({ name })}`, "br")
+            expect(named.headers.get("content-encoding")).toBeNull()
+            expect(named.headers.get("content-type")).toContain("application/manifest+json")
+            expect(named.headers.get("cache-control")).toBe("no-store")
+            expect(JSON.parse(new TextDecoder().decode(named.body))).toEqual({
+              ...JSON.parse(source),
+              name,
+              short_name: name,
+            })
+            const reset = yield* get(`/${path}`, "br")
+            expect(reset.body).toEqual(new Uint8Array(brotli[path]!))
+          }
         }),
       ).pipe(Effect.provide(NodeFileSystem.layer)),
     )
