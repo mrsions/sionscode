@@ -22,6 +22,7 @@ import { SessionID } from "@opencode/schema/session-id"
 import { absurd, Context, Effect, Layer, Schema, Stream } from "effect"
 import { HttpClient } from "effect/http"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { App } from "./app.js"
 import { AIHttpClient, aiClient, aiHttpClient } from "./effect/app-node-platform.js"
 import { Integration } from "./integration.js"
 import { ModelResolver } from "./model-resolver.js"
@@ -137,6 +138,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Ge
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const app = yield* App.Service
     const llm = yield* AI.Service
     const resolver = yield* ModelResolver.Service
     const models = yield* Model.Service
@@ -240,6 +242,7 @@ export const layer = Layer.effect(
               : part,
           ),
           questions: input.questions,
+          http: { headers: { "User-Agent": App.useragent(app) } },
         })
         .pipe(
           Effect.provideService(AI.Service, llm),
@@ -365,8 +368,9 @@ const providerFailure = {
   InvalidProviderOutput: "provider",
   UnknownProvider: "provider",
   Timeout: "provider",
-  // `runText` calls `generate`, not `ai.text`, so it never sees a cut-off answer.
-  AnswerCutOff: "provider",
+  // `runText` calls `generate`, not `ai.text` or `ai.object`, so it never sees these.
+  Incomplete: "provider",
+  StructuredOutput: "provider",
   JobIncomplete: "provider",
 } satisfies Record<Exclude<AIError["reason"]["_tag"], "UnsupportedOperation">, typeof ProviderFailure.Type>
 
@@ -392,5 +396,5 @@ function providerError(ref: Model.Ref, error: AIError) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Model.node, aiClient, aiHttpClient],
+  deps: [App.node, ModelResolver.node, Model.node, aiClient, aiHttpClient],
 })
