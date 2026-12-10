@@ -7,6 +7,8 @@ import { Icon } from "@opencode/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { withBasePath } from "@/runtime/platform/base-path"
+import { WEB_APP_ICONS, webAppIconAssets, type WebAppIcon } from "@/runtime/platform/web-app-icons"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import {
@@ -261,6 +263,47 @@ const TimelineWidthSetting = () => {
   )
 }
 
+const WebAppIconSetting = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+  const label = (icon: WebAppIcon) => language.t(`settings.general.webAppIcon.${icon}`)
+
+  const preview = (icon: WebAppIcon) =>
+    withBasePath(`/${webAppIconAssets(icon, import.meta.env.VITE_OPENCODE_CHANNEL).favicon}`)
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.webAppIcon.title")}
+      description={language.t(
+        settings.general.webAppIconsEnabled()
+          ? "settings.general.row.webAppIcon.description"
+          : "settings.general.row.webAppIcon.disabled",
+      )}
+      disabled={!settings.general.webAppIconsEnabled()}
+    >
+      <div class="flex items-center gap-2">
+        <img src={preview(settings.general.webAppIcon())} alt="" width="24" height="24" class="rounded-sm" />
+        <Select
+          data-action="settings-web-app-icon"
+          aria-label={language.t("settings.general.row.webAppIcon.title")}
+          options={[...WEB_APP_ICONS]}
+          current={settings.general.webAppIcon()}
+          label={label}
+          disabled={!settings.general.webAppIconsEnabled()}
+          onSelect={(icon) => icon && settings.general.setWebAppIcon(icon)}
+        >
+          {(icon) => (
+            <span class="flex items-center gap-2">
+              <img src={preview(icon)} alt="" width="20" height="20" class="rounded-sm" />
+              {label(icon)}
+            </span>
+          )}
+        </Select>
+      </div>
+    </SettingsRow>
+  )
+}
+
 const LanguageSetting = () => {
   const language = useLanguage()
 
@@ -354,6 +397,7 @@ export const SettingsGeneral: Component = () => {
               />
             </div>
           </SettingsRow>
+          <WebAppIconSetting />
         </Show>
 
         <Show when={!desktop()}>

@@ -1,75 +1,72 @@
 import { readFileSync } from "node:fs"
 import type { Connect, Plugin } from "vite"
 import manifest from "./manifest.json" with { type: "json" }
+import { WEB_APP_ICONS, webAppIconAssets } from "./src/runtime/platform/web-app-icons.ts"
 
 export function icons(channel: string): Plugin {
-  const selected = channel === "beta" || channel === "prod" ? channel : "dev"
-  const prefix = `icons/${selected}`
+  const files = new Map<string, { fileName: string; source: string | Buffer; type: string }>()
+  const classic = webAppIconAssets("classic", channel)
 
-  const directory = selected === "prod" ? "../ui/src/assets/favicon" : `./src/assets/channel-icons/${selected}`
+  const channelDirectory =
+    classic.set === "prod" ? "../ui/src/assets/favicon" : `./src/assets/channel-icons/${classic.set}`
 
-  const favicon = {
-    fileName: "favicon.ico",
-    source: readFileSync(new URL("../ui/src/assets/favicon/favicon.ico", import.meta.url)),
-    type: "image/x-icon",
-  }
-
-  const iconFiles = [
-    "favicon.ico",
-    "apple-touch-icon.png",
-    "web-app-manifest-192x192.png",
-    "web-app-manifest-512x512.png",
-  ].map((name) => ({
-    fileName: `${prefix}/${name}`,
-    source: readFileSync(new URL(`${directory}/${name}`, import.meta.url)),
-    type: name.endsWith(".ico") ? "image/x-icon" : "image/png",
-  }))
-
-  // Vite's resolved `base`, such as `/opencode/` for `vite build --base=/opencode/`.
   let base = "/"
-
-  const webManifest = (name?: string) => ({
-    fileName: "site.webmanifest",
-    source: JSON.stringify({
-      ...manifest,
-      ...(name && { name, short_name: name }),
-      id: base,
-      start_url: base,
-      scope: base,
-      icons: manifest.icons.map((icon) => ({ ...icon, src: `${base}${prefix}${icon.src}` })),
-    }),
-    type: "application/manifest+json",
-  })
-
-  const files = () => [favicon, ...iconFiles, webManifest()]
 
   const namedManifest: Connect.NextHandleFunction = (request, response, next) => {
     const url = URL.parse(request.url ?? "", "http://localhost")
+    const file = url && files.get(url.pathname)
+    const name = url?.searchParams.get("name")?.trim()
 
-    if (url?.pathname !== `${base}site.webmanifest`) return next()
+    if (!name || file?.type !== "application/manifest+json") return next()
 
-    const name = url.searchParams.get("name")?.trim()
-
-    if (!name) return next()
-
-    const file = webManifest(name)
     response.setHeader("Content-Type", file.type)
     response.setHeader("Cache-Control", "no-store")
-    response.end(file.source)
+    response.end(JSON.stringify({ ...JSON.parse(file.source.toString()), name, short_name: name }))
   }
 
   return {
     name: "opencode-app:icons",
     configResolved(config) {
       base = config.base
+
+      const add = (fileName: string, source: string | Buffer, type: string) =>
+        files.set(`${base}${fileName}`, { fileName, source, type })
+
+      const read = (path: string) => readFileSync(new URL(path, import.meta.url))
+
+      add("favicon.ico", read("../ui/src/assets/favicon/favicon.ico"), "image/x-icon")
+
+      for (const icon of WEB_APP_ICONS) {
+        const assets = webAppIconAssets(icon, channel)
+        const directory = icon === "classic" ? channelDirectory : `./src/assets/web-app-icons/${icon}`
+        const prefix = `icons/${assets.set}`
+        const favicon = icon === "classic" ? "favicon.ico" : "favicon.png"
+        add(`${prefix}/${favicon}`, read(`${directory}/${favicon}`), assets.faviconType)
+
+        for (const name of ["apple-touch-icon.png", "web-app-manifest-192x192.png", "web-app-manifest-512x512.png"]) {
+          add(`${prefix}/${name}`, read(`${directory}/${name}`), "image/png")
+        }
+
+        add(
+          assets.manifest,
+          JSON.stringify({
+            ...manifest,
+            id: base,
+            start_url: base,
+            scope: base,
+            icons: manifest.icons.map((item) => ({ ...item, src: `${base}${prefix}${item.src}` })),
+          }),
+          "application/manifest+json",
+        )
+      }
     },
     generateBundle() {
-      files().forEach((file) => this.emitFile({ type: "asset", fileName: file.fileName, source: file.source }))
+      files.forEach((file) => this.emitFile({ type: "asset", fileName: file.fileName, source: file.source }))
     },
     configureServer(server) {
       server.middlewares.use(namedManifest)
       server.middlewares.use((request, response, next) => {
-        const file = files().find((file) => `${base}${file.fileName}` === request.url?.split("?")[0])
+        const file = files.get(request.url?.split("?")[0] ?? "")
 
         if (!file) return next()
         response.setHeader("Content-Type", file.type)
@@ -83,8 +80,8 @@ export function icons(channel: string): Plugin {
       order: "pre",
       handler(html) {
         return html
-          .replace("%OPENCODE_FAVICON%", `${base}${favicon.fileName}?v=sions`)
-          .replace("%OPENCODE_APPLE_TOUCH_ICON%", `${base}${prefix}/apple-touch-icon.png`)
+          .replace("%OPENCODE_FAVICON%", `${base}${classic.favicon}`)
+          .replace("%OPENCODE_APPLE_TOUCH_ICON%", `${base}${classic.appleTouch}`)
       },
     },
   }

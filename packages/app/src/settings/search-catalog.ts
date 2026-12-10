@@ -38,6 +38,22 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
+    label: "settings.general.row.webAppIcon.title",
+    description: "settings.general.row.webAppIcon.description",
+    target: "settings-web-app-icon",
+    keywords: "favicon pwa browser tab 파비콘",
+    available: "web",
+  },
+  {
+    tab: "experimental",
+    label: "settings.experimental.row.webAppIcons.title",
+    description: "settings.experimental.row.webAppIcons.description",
+    target: "settings-web-app-icons-enabled",
+    keywords: "favicon pwa browser tab 파비콘",
+    available: "web",
+  },
+  {
+    tab: "general",
     label: "settings.general.row.interfaceMode.title",
     target: "settings-tab-layout",
     keywords: "top side tabs inbox sidebar mode layout vertical horizontal focus pro",
