@@ -1,13 +1,13 @@
 name: Sync sions
-run-name: ${{ (github.event_name == 'schedule' || inputs.merge_main) && 'Sync base and main' || 'Sync base' }}
+run-name: ${{ (github.event_name == 'schedule' || inputs.merge_dev) && 'Sync base and dev' || 'Sync base' }}
 
 on:
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
-      merge_main:
-        description: Merge the refreshed base branch into main
+      merge_dev:
+        description: Merge the refreshed base branch into dev
         type: boolean
         default: false
 
@@ -23,10 +23,10 @@ jobs:
     if: github.repository == 'mrsions/sionscode' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out main
+      - name: Check out dev
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
 
       - name: Sync upstream code to base, keeping fork workflows
@@ -57,12 +57,12 @@ jobs:
           snapshot=$(git commit-tree "$tree" -p "$base" -m 'chore(sync): import upstream code' -m "Upstream-Commit: $upstream")
           git push origin "$snapshot:refs/heads/base"
 
-      - name: Integrate synced base into main
-        if: github.event_name == 'schedule' || inputs.merge_main
+      - name: Integrate synced base into dev
+        if: github.event_name == 'schedule' || inputs.merge_dev
         shell: bash
         run: |
           if git merge-base --is-ancestor origin/base HEAD; then
-            echo "main already contains base"
+            echo "dev already contains base"
             exit 0
           fi
 
@@ -72,7 +72,7 @@ jobs:
             git rev-parse --verify MERGE_HEAD >/dev/null || exit 1
           fi
 
-          # Fork workflows and documentation follow main. The upstream release history follows base.
+          # Fork workflows and documentation follow dev. The upstream release history follows base.
           git restore --source=HEAD --staged --worktree -- .github/workflows README.md changes.md
           git restore --source=origin/base --staged --worktree -- CHANGELOG.md
           git rm -rf --ignore-unmatch -- ':(top,glob)README.*.md' CONTRIBUTING.md \
@@ -81,7 +81,7 @@ jobs:
             script/github/close-issues.ts script/github/close-prs.ts
 
           if test -n "$(git ls-files --unmerged)"; then
-            echo "::error::Resolve these merge conflicts on main:"
+            echo "::error::Resolve these merge conflicts on dev:"
             git diff --name-only --diff-filter=U
             exit 1
           fi
@@ -90,6 +90,6 @@ jobs:
             git merge --abort
             git merge --ff-only origin/base
           else
-            git commit -m 'chore(sync): merge base into main'
+            git commit -m 'chore(sync): merge base into dev'
           fi
-          git push origin HEAD:refs/heads/main
+          git push origin HEAD:refs/heads/dev

@@ -117,18 +117,18 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발은 `main`에서 진행합니다. GitHub Actions가 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/workflows/`를 제외한 내용을 `base`에 동기화한 뒤 `main`에 반영합니다. `base`와 `main`은 각각 기존 워크플로를 유지합니다. 업스트림에서 워크플로만 바뀌면 `base`에 새 커밋을 만들지 않습니다. 다른 변경이 있으면 `base` 커밋의 `Upstream-Commit`에 원본 SHA를 기록합니다.
+개발 브랜치는 `dev`, npm 배포 브랜치는 `main`입니다. 새 작업은 `origin/dev`에서 시작해 `dev`에 모읍니다. 배포할 때는 최신 `origin/main`에서 `git merge --squash origin/dev`로 검증한 변경을 커밋 하나로 묶어 `main`에 푸시합니다. 배포 커밋을 다시 `dev`에 병합해 다음 배포의 기준점으로 삼습니다.
 
-매시 10분에 Codex가 해당 정각 실행의 결과를 확인합니다. 성공하면 로컬 작업 폴더가 `main`에 있고 미커밋 변경과 미추적 파일이 없을 때만 `origin/main`까지 fast-forward합니다. 예약 실행은 GitHub 실행 대기열에 따라 늦어질 수 있습니다. 코드 충돌이 발생하면 실행 기록에서 파일을 확인하고 `main`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
+GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/workflows/`를 제외한 내용을 `base`에 동기화한 뒤 `dev`에 병합합니다. 두 브랜치는 각자의 워크플로를 유지합니다. 워크플로만 바뀌면 `base`에 커밋을 만들지 않고, 다른 변경이 있으면 `Upstream-Commit`에 원본 SHA를 기록합니다. 충돌은 `dev`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
 | 파일 | 기록 대상 |
 | --- | --- |
 | [CHANGELOG.md](CHANGELOG.md) | 원본 OpenCode 릴리스 |
-| [changes.md](changes.md) | scode `main`의 변경 사항 |
+| [changes.md](changes.md) | `dev`에 모아 `main`으로 배포하는 scode 변경 사항 |
 
 ## npm 자동 배포
 
-GitHub Actions가 10분마다 `main`을 확인합니다. 마지막 브랜치 갱신 후 10분이 지났고 해당 커밋에 npm 배포 시도 기록이 없으면 TUI와 웹이 포함된 CLI를 빌드합니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 빌드나 발행에 실패해도 같은 커밋을 자동으로 재시도하지 않습니다. 원인을 수정한 다음 커밋이 새 배포 대상이 됩니다.
+`main`에 배포 커밋을 푸시하면 GitHub Actions가 TUI와 웹이 포함된 CLI의 npm 빌드를 시작합니다. `dev` 푸시로는 npm을 발행하지 않습니다. 예약 워크플로는 10분 주기로 `main`을 확인해 마지막 갱신 후 10분이 지난 미처리 커밋을 찾습니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 같은 커밋을 두 번 발행하지 않습니다. 실패하면 `dev`에서 원인을 수정한 뒤 새 배포 커밋을 만듭니다.
 
 버전은 `0.1.<워크플로 실행 번호>`입니다. Linux·macOS·Windows용 `sions-*` 바이너리 12개를 먼저 발행하고, 모든 버전이 레지스트리에 보이면 `sionscode`를 `latest`로 발행합니다.
 
