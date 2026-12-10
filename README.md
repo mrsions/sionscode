@@ -117,9 +117,8 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발 브랜치는 `dev`, npm 배포 브랜치는 `main`입니다. 새 작업은 `origin/dev`에서 시작해 `dev`에 모읍니다. 배포할 때는 최신 `origin/main`에서 `git merge --squash origin/dev`로 검증한 변경을 커밋 하나로 묶어 `main`에 푸시합니다. 배포 커밋을 다시 `dev`에 병합해 다음 배포의 기준점으로 삼습니다.
-
-GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/workflows/`를 제외한 내용을 `base`에 동기화한 뒤 `dev`에 병합합니다. 두 브랜치는 각자의 워크플로를 유지합니다. 워크플로만 바뀌면 `base`에 커밋을 만들지 않고, 다른 변경이 있으면 `Upstream-Commit`에 원본 SHA를 기록합니다. 충돌은 `dev`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
+- **업스트림 자동 동기화: `anomalyco/opencode:dev → base → main`.** [동기화 워크플로](.github/workflows/sync-fork.yml)는 매시 정각에 업스트림 코드를 `base`에 반영한 뒤 `main`에 병합합니다. `.github/workflows/`는 제외하므로 두 브랜치는 각자의 워크플로를 유지합니다. 워크플로만 바뀌면 `base`에 커밋을 만들지 않고, 코드가 바뀌면 `Upstream-Commit`에 원본 SHA를 기록합니다.
+- **포크 개발: `dev`에 모으고 배포할 때 별도로 병합합니다.** 새 작업은 `origin/dev`에서 시작합니다. 배포할 때는 임시 브랜치에서 아직 배포하지 않은 `dev` 변경을 최신 `origin/main` 위로 리베이스하고 검증한 뒤, `main`에 단일 커밋으로 병합합니다. 배포 커밋의 `Dev-Commit`에 반영한 `origin/dev`의 SHA를 남깁니다. 자동 동기화는 `dev`를 변경하지 않습니다.
 
 | 파일 | 기록 대상 |
 | --- | --- |
@@ -128,7 +127,7 @@ GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/w
 
 ## npm 자동 배포
 
-`main`에 배포 커밋을 푸시하면 GitHub Actions가 TUI와 웹이 포함된 CLI의 npm 빌드를 시작합니다. `dev` 푸시로는 npm을 발행하지 않습니다. 예약 워크플로는 10분 주기로 `main`을 확인해 마지막 갱신 후 10분이 지난 미처리 커밋을 찾습니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 같은 커밋을 두 번 발행하지 않습니다. 실패하면 `dev`에서 원인을 수정한 뒤 새 배포 커밋을 만듭니다.
+`main`에 직접 푸시하면 GitHub Actions가 TUI와 웹이 포함된 CLI의 npm 빌드를 시작합니다. `dev` 푸시로는 npm을 발행하지 않습니다. 동기화 워크플로가 기본 `GITHUB_TOKEN`으로 `main`을 갱신하면 별도 `push` 실행이 생기지 않으므로, 10분 주기의 예약 워크플로가 마지막 갱신 후 10분이 지난 미처리 커밋을 확인합니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 같은 커밋을 두 번 발행하지 않습니다. 실패하면 `dev`에서 원인을 수정한 뒤 새 배포 커밋을 만듭니다.
 
 버전은 `0.1.<워크플로 실행 번호>`입니다. Linux·macOS·Windows용 `sions-*` 바이너리 12개를 먼저 발행하고, 모든 버전이 레지스트리에 보이면 `sionscode`를 `latest`로 발행합니다.
 
