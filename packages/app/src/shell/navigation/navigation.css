@@ -149,6 +149,7 @@
   margin-inline-end: -8px;
 }
 
+[data-slot="navigation-row"][data-under-project]:is(:hover, :focus-within) [data-session-drag-handle],
 [data-shortcut-hints] [data-slot="navigation-row"][data-under-project] [data-slot="project-avatar-slot"] {
   width: 16px;
   margin-inline-end: 0;

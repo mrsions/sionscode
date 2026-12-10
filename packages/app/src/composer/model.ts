@@ -1,3 +1,4 @@
+import { showImagePreview } from "@opencode/session-ui/image-preview"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { useDialog } from "@opencode/ui/context/dialog"
 import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
@@ -23,6 +24,7 @@ import { formatServerError } from "@/runtime/server/errors"
 import { Skill } from "@opencode/schema/skill"
 import { Session } from "@opencode/schema/session"
 import { abort } from "@opencode/util/abort"
+import { useWebInteractions } from "@/settings/web-interactions"
 import { parseSessionMention } from "@opencode/util/session-mention"
 import { createKnownServerSessions, createServerSessionEntries } from "@/shell/commands/palette"
 import { rankSessionTitle } from "./session-match"
@@ -85,6 +87,7 @@ const sendFailedTitle = {
 export function createComposerModel(adapter: ComposerAdapter, options?: { queue?: ComposerQueue }): ComposerModel {
   const sdk = useWorkspaceLocation()
   const data = useData()
+  const web = useWebInteractions()
   const server = useServer()
 
   const available = () =>
@@ -532,6 +535,8 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     openAttachment(attachment, origin) {
       void controller.previewAttachment(attachment).then((src) => {
+        if (src && origin) return showImagePreview(dialog, { src, alt: attachment.filename, origin })
+
         if (src) dialog.show(() => createComponent(ImagePreview, { src, alt: attachment.filename, origin }))
       })
     },
@@ -590,6 +595,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       return () => command.trigger(selected.id, "slash")
     },
     attachments: {
+      sessionServer: () => (web("sessionDrag") ? server.key : undefined),
       picker: platform.openAttachmentPickerDialog,
       directory: () => sdk().directory,
       destination: useAttachmentDestination(adapter.controls),

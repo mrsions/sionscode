@@ -33,7 +33,7 @@ import { SourcesChip } from "../sources/sources-chip"
 import { TurnMediaGallery } from "../media/turn-gallery"
 import type { TurnMediaFiles } from "../media/turn-media"
 import type { TurnSources } from "../sources/sources"
-import { ImagePreview } from "@opencode/ui/image-preview"
+import { showImagePreview } from "../components/image-preview"
 import { getFilename } from "@opencode/util/path"
 import { AttachmentCard } from "./attachment-card"
 import { UserMessageQuotes } from "./user-message-quotes"
@@ -582,6 +582,7 @@ export function CurrentUserMessageDisplay(props: {
                 fallback={
                   <div
                     data-slot="user-message-attachment"
+                    data-image-preview-item
                     data-type="image"
                     data-clickable={media.view().clickable ? "true" : undefined}
                     data-placeholder={media.view().placeholder ? "true" : undefined}
@@ -591,7 +592,7 @@ export function CurrentUserMessageDisplay(props: {
                       const src = media.view().src
                       const origin = event.currentTarget
 
-                      if (src) return dialog.show(() => <ImagePreview src={src} alt={name()} origin={origin} />)
+                      if (src) return showImagePreview(dialog, { src, alt: name(), origin })
 
                       if (media.view().canRetry) media.retry()
                     }}

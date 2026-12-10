@@ -17,6 +17,7 @@
     "./copy": "./src/components/copy.ts",
     "./dock-prompt": "./src/components/dock-prompt.tsx",
     "./file": "./src/components/file.tsx",
+    "./image-preview": "./src/components/image-preview.tsx",
     "./file-media": "./src/components/file-media.tsx",
     "./file-search": "./src/components/file-search.tsx",
     "./linked-text": "./src/components/linked-text.tsx",

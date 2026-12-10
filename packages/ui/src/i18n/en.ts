@@ -277,6 +277,8 @@ const source = {
   "ui.textField.copyLink": "Copy link",
   "ui.textField.copied": "Copied",
 
+  "ui.imagePreview.previous": "Previous media",
+  "ui.imagePreview.next": "Next media",
   "ui.imagePreview.alt": "Image preview",
   "ui.imagePreview.zoomIn": "Zoom in",
   "ui.imagePreview.zoomOut": "Zoom out",

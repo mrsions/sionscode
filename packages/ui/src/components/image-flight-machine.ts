@@ -30,7 +30,7 @@ export type PreviewFlightState =
 export type PreviewFlightEvent =
   | { readonly type: "src.changed" }
   | { readonly type: "image.loaded" }
-  | { readonly type: "image.failed" }
+  | { readonly type: "image.failed" | "slide.ready" }
   | { readonly type: "decode.ready"; readonly attempt: number; readonly origin: FlightFrame | undefined }
   | { readonly type: "video.ready"; readonly origin: FlightFrame | undefined }
   | { readonly type: "close.started"; readonly origin: FlightFrame | undefined }
@@ -137,7 +137,7 @@ function reveal(
     return { state: { status: "decoding", attempt }, effects: [...cancel, { type: "decode.start", attempt }] }
   }
 
-  if (event.type === "image.failed") return open(cancel, undefined, false)
+  if (event.type === "image.failed" || event.type === "slide.ready") return open(cancel, undefined, false)
 
   if (event.type === "decode.ready" && state.status === "decoding" && event.attempt === state.attempt) {
     return open(cancel, event.origin, false)

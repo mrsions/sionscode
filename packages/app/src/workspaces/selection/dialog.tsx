@@ -129,14 +129,18 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
 
   const subtitle = createMemo(() => (servers.local(props.server) ? undefined : serverName(props.server)))
 
-  const location = createMemo(
+  const location = createMemo<LocationRef | undefined>(
     () => {
-      const directory = props.location?.directory ?? treeView().locationDirectory
+      if (props.location) return props.location
+      const directory = treeView().locationDirectory
 
       return directory ? { directory } : undefined
     },
     undefined,
-    { equals: (previous, next) => previous?.directory === next?.directory },
+    {
+      equals: (previous, next) =>
+        previous?.directory === next?.directory && previous?.workspaceID === next?.workspaceID,
+    },
   )
 
   const start = createMemo(

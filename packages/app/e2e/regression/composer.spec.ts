@@ -1754,3 +1754,89 @@ test("pastes into the composer from the session view but not into other inputs",
   await expect(page.locator("#elsewhere")).toBeFocused()
   await expect.poll(() => editor.innerText()).toBe("pasted from the timeline")
 })
+
+const side = { tabLayout: "vertical", sidebarOpen: true }
+
+for (const mode of [
+  {
+    name: "top tabs",
+    settings: { appearance: { tabLayout: "horizontal" } },
+    row: '[data-slot="titlebar-tabs"] [data-titlebar-tab-link]',
+    icon: true,
+  },
+  {
+    name: "side tabs",
+    settings: { appearance: side },
+    row: '[data-slot="vertical-tabs-sidebar"] [data-titlebar-tab-link]',
+    icon: true,
+  },
+  {
+    name: "Recent in the sessions sidebar",
+    settings: {
+      appearance: side,
+      navigation: { enabled: true, seeded: true, mode: "sessions", show: "all", groupBy: "status" },
+    },
+    row: '[data-section="status:recent"] [data-titlebar-tab-link]',
+    icon: true,
+  },
+  {
+    name: "a project group in the sessions sidebar",
+    settings: {
+      appearance: side,
+      navigation: { enabled: true, seeded: true, mode: "sessions", show: "all", groupBy: "project" },
+    },
+    row: '[data-section^="project:"] [data-titlebar-tab-link]',
+    icon: true,
+  },
+  {
+    name: "the inbox sidebar",
+    settings: { appearance: { tabLayout: "inbox", sidebarOpen: true } },
+    row: '[data-slot="sidebar-inbox-item"]',
+    icon: false,
+  },
+  {
+    name: "the detailed sessions sidebar",
+    settings: {
+      appearance: side,
+      navigation: { enabled: true, seeded: true, mode: "sessions", show: "all", rowDetails: "detailed" },
+    },
+    row: '[data-slot="navigation-row-link"]',
+    icon: false,
+  },
+]) {
+  test(`dragging from ${mode.name} inserts a session link without navigating or sending`, async ({ page }) => {
+    const source = "ses_0123456789abcdefghijklmnop"
+    const sent: string[] = []
+
+    const { editor, session } = await openSession(page, {
+      name: "DesignReview",
+      seed: { settings: mode.settings },
+      sessions: [
+        { id: "ses_discussion", title: "Design review" },
+        { id: source, title: "Gallery prototype" },
+      ],
+      onPrompt: ({ body }) => void sent.push(String(body.text)),
+    })
+
+    await editor.fill("See ")
+
+    const row = page.locator(mode.row).filter({ hasText: "Gallery prototype" })
+    await expect(row).toBeInViewport()
+    await row.hover()
+    const href = new URL(sessionHref(source), page.url()).href
+    await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveText(href)
+    await row.click({ button: "right" })
+    await expect(page.getByRole("menuitem", { name: "Open in browser", exact: true })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Copy", exact: true }).hover()
+    await page.getByRole("menuitem", { name: "Copy link", exact: true }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(href)
+    const handle = mode.icon ? row.locator("[data-session-drag-handle]") : row
+    await row.hover()
+    await handle.dragTo(editor)
+    await expect(editor.locator('[data-mention="session"]')).toHaveText("@Gallery prototype")
+    await expect(page).toHaveURL(new RegExp(`${session.id}$`))
+    expect(sent).toEqual([])
+    await editor.press("Enter")
+    await expect.poll(() => sent).toEqual([`See @session:${source} `])
+  })
+}

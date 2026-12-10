@@ -164,6 +164,34 @@
     box-shadow: var(--v2-elevation-floating);
   }
 
+  &[data-gallery] [data-slot="image-preview-body"],
+  &[data-gallery] > video {
+    touch-action: none;
+  }
+
+  :is([data-slot="image-preview-previous"], [data-slot="image-preview-next"]) {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 40px;
+    min-height: 40px;
+    background: var(--v2-background-bg-layer-01);
+    box-shadow: var(--v2-elevation-floating);
+
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+    }
+    &:dir(rtl) svg {
+      transform: scaleX(-1);
+    }
+  }
+  [data-slot="image-preview-previous"] {
+    inset-inline-start: 8px;
+  }
+  [data-slot="image-preview-next"] {
+    inset-inline-end: 8px;
+  }
+
   [data-slot="image-preview-zoom-level"] {
     min-width: 52px;
     justify-content: center;

@@ -515,6 +515,7 @@
   visibility: hidden;
 }
 
+[data-titlebar-tab]:is(:hover, :focus-within)[data-avatar="hidden"] [data-session-drag-handle],
 [data-shortcut-hints] [data-titlebar-tab][data-avatar="hidden"] [data-slot="project-avatar-slot"] {
   visibility: visible;
 }

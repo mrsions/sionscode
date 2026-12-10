@@ -1577,6 +1577,25 @@ export const dict = {
   "settings.experimental.serverLabs": "Server feature switches",
   "settings.experimental.serverLabsUnavailable": "This server could not provide its feature switches.",
   "settings.experimental.description": "Try experimental features",
+  "webInteraction.linkTooltips.title": "Link address tooltips",
+  "webInteraction.linkTooltips.description": "Show the full destination when hovering over or focusing a link.",
+  "webInteraction.linkMenu.title": "Link context menu",
+  "webInteraction.linkMenu.description":
+    "Right-click a link to copy its text or address, open its destination, or save a file.",
+  "webInteraction.mediaGallery.title": "Media gallery controls",
+  "webInteraction.mediaGallery.description":
+    "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",
+  "webInteraction.sessionDrag.title": "Drag session links",
+  "webInteraction.sessionDrag.description":
+    "Drop a session from the list or its tab icon into a conversation to reference it.",
+  "webLink.copyText": "Copy text",
+  "webLink.open": "Open in browser",
+  "webLink.saveAs": "Save as…",
+  "webLink.saveExternal": "This link could not be downloaded directly",
+  "webLink.saveInBrowser": "Open the link in your browser and use its Save as command.",
+  "webLink.filename": "File name",
+  "webSession.drag": "Drag session link",
+  "webSession.drop": "Drop to insert a session link",
   "settings.experimental.row.newTimeline.title": "New timeline",
   "settings.experimental.row.newTimeline.description":
     "A redesigned session timeline that groups what the agent did, with one status line below the turn",

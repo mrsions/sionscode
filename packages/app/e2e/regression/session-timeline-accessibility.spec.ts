@@ -1,4 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+import { openSession } from "../utils/workspace"
 import {
   assistantMessage,
   renderedPartID,
@@ -212,5 +214,144 @@ for (const visible of [false, true]) {
       if (visible) await expect(item).toContainText(/^Build\s*·/, { useInnerText: true })
       else await expect(item).not.toContainText("Build")
     }
+  })
+}
+
+for (const tabLayout of ["horizontal", "vertical"] as const) {
+  test.describe(`web links and media with ${tabLayout} tabs`, () => {
+    test.use({ permissions: ["clipboard-read", "clipboard-write"] })
+
+    test("shows full link targets and copies or saves the selected destination", async ({ page }) => {
+      const address = "https://example.org/design/review?version=2#gallery"
+      const bytes = "Approved design\n"
+      await openSession(page, {
+        name: "DesignReview",
+        seed: { settings: { appearance: { tabLayout, sidebarOpen: true } } },
+        fileContent: () => bytes,
+        fileList: () => [],
+        pageMessages: () => ({
+          items: [
+            {
+              id: "msg_links",
+              type: "assistant",
+              agent: "build",
+              model: { id: "test", providerID: "opencode" },
+              content: [
+                {
+                  type: "text",
+                  text: `## Design review\n\n[Review site](${address}) · [\`project/notes.md\`](notes.txt)`,
+                },
+              ],
+              time: { created: 1, completed: 2 },
+            },
+          ],
+        }),
+      })
+      const site = page.getByRole("link", { name: "Review site" })
+      const notes = page.getByRole("link", { name: "project/notes.md" }).locator("code")
+      const tooltip = page.locator('[data-component="web-link-tooltip"]')
+
+      if (tabLayout === "vertical") await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeInViewport()
+      await site.hover()
+      await expect(tooltip).toHaveText(address)
+      await site.click({ button: "right" })
+      await page.context().route("https://example.org/**", (route) => route.fulfill({ body: "Review site" }))
+      const opened = page.waitForEvent("popup")
+      await page.getByRole("menuitem", { name: "Open in browser" }).click()
+      const browser = await opened
+      await expect(browser).toHaveURL(address)
+      await browser.close()
+      await site.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Copy text", exact: true }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Review site")
+      await site.focus()
+      await site.press("Shift+F10")
+      await page.getByRole("menuitem", { name: "Copy link", exact: true }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(address)
+
+      await notes.hover()
+      await expect(tooltip).toHaveText("file:///C:/OpenCode/DesignReview/notes.txt")
+      await notes.click({ button: "right" })
+      await expect(page.getByRole("menuitem", { name: "Open folder" })).toBeVisible()
+      page.once("dialog", (dialog) => dialog.accept("review-copy.txt"))
+      const saved = page.waitForEvent("download")
+      await page.getByRole("menuitem", { name: "Save as…" }).click()
+      const file = await saved
+      expect(file.suggestedFilename()).toBe("review-copy.txt")
+      expect(await readFile((await file.path())!, "utf8")).toBe(bytes)
+      await notes.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Open folder" }).click()
+      await expect(page.getByRole("dialog")).toContainText("DesignReview")
+    })
+
+    test("zooms with the wheel and two contacts, then swipes from an image to a playable video", async ({
+      page,
+      context,
+    }) => {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" rx="18" fill="#284e65"/><circle cx="220" cy="150" r="64" fill="#e5af6a"/><path d="M0 400 260 185 380 277 490 160 640 310V400" fill="#8dc8aa"/></svg>'
+
+      const movie = await readFile(new URL("../../../tui/test/fixture/media/video-only.mp4", import.meta.url))
+      await openSession(page, {
+        name: "MediaReview",
+        seed: { settings: { appearance: { tabLayout, sidebarOpen: true }, general: { transcriptMedia: true } } },
+        fileList: () => [],
+        fileContent: (path) =>
+          path.endsWith(".mp4") ? { type: "binary", content: movie.toString("base64"), encoding: "base64" } : svg,
+        pageMessages: () => ({
+          items: [
+            {
+              id: "msg_media",
+              type: "assistant",
+              agent: "build",
+              model: { id: "test", providerID: "opencode" },
+              content: [{ type: "text", text: "## Gallery prototype\n\n`poster.svg` and `motion.mp4`" }],
+              time: { created: 1, completed: 2 },
+            },
+          ],
+        }),
+      })
+
+      if (tabLayout === "vertical") await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeInViewport()
+      const inline = page.locator('[data-component="markdown"]')
+      await expect(inline.locator("video[data-markdown-embed]").first()).toBeVisible()
+      await inline.locator('img[data-markdown-embed="poster.svg"]').first().click()
+      const lightbox = page.locator('[data-component="image-preview"]')
+      const body = lightbox.locator('[data-slot="image-preview-body"]')
+      const fit = lightbox.locator('[data-slot="image-preview-zoom-level"]')
+      await expect(lightbox).toHaveAttribute("data-stage", "rest")
+      await body.hover()
+      await page.mouse.wheel(0, -90)
+      await expect(body).toHaveAttribute("data-zoomed", "")
+      await page.mouse.wheel(0, 240)
+      await expect(body).not.toHaveAttribute("data-zoomed", "")
+      const cdp = await context.newCDPSession(page)
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 })
+      const box = (await body.boundingBox())!
+
+      const point = (offset: number, id: number) => ({
+        x: box.x + box.width / 2 + offset,
+        y: box.y + box.height / 2,
+        id,
+      })
+
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(-50, 1), point(50, 2)] })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(-90, 1), point(90, 2)] })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect(body).toHaveAttribute("data-zoomed", "")
+      await fit.click()
+      await expect(body).not.toHaveAttribute("data-zoomed", "")
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(80, 1)] })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(-115, 1)] })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      const video = lightbox.locator("video[controls]")
+      await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0)
+      await video.evaluate((el: HTMLVideoElement) => el.play())
+      await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(0)
+      await lightbox.locator('[data-slot="image-preview-previous"]').click()
+      await expect(lightbox.locator("img[alt='poster.svg']")).toBeVisible()
+      await lightbox.locator('[data-slot="image-preview-next"]').click()
+      await expect(video).toBeVisible()
+    })
   })
 }

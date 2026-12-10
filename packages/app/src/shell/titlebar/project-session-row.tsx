@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
 import { TextInput } from "@opencode/ui/text-input"
+import { createSessionDragSource } from "@/session/drag-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -59,6 +60,11 @@ export function ProjectSessionRow(props: {
   selectionKey?: string
   onOpen: () => void
 }) {
+  const drag = createSessionDragSource(
+    () => props.server,
+    () => props.session,
+  )
+
   const language = useLanguage()
 
   const global = useGlobal()
@@ -167,6 +173,7 @@ export function ProjectSessionRow(props: {
       <Menu.Context.Trigger
         as="button"
         type="button"
+        {...drag}
         data-titlebar-tab-action
         data-sidebar-select-key={sidebarSelection ? selectionKey() : undefined}
         data-selected={multiSelected() ? "true" : undefined}

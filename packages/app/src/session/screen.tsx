@@ -1,5 +1,7 @@
 import {
   batch,
+  lazy,
+  Suspense,
   ErrorBoundary,
   For,
   Show,
@@ -18,6 +20,8 @@ import { ResizeHandle } from "@opencode/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
+import { registerWebLinkPane } from "@/runtime/platform/web-link-target"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
@@ -51,6 +55,10 @@ import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-ac
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 
+const DirectoryPickerDialog = lazy(() =>
+  import("@/workspaces/selection/dialog").then((module) => ({ default: module.DirectoryPickerDialog })),
+)
+
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
   const mounted = createMountedSession(props.session)
@@ -82,6 +90,7 @@ function SessionScreenContent(props: {
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
+  const dialog = useDialog()
   const isDesktop = session.isDesktop
   const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
@@ -380,6 +389,7 @@ function SessionScreenContent(props: {
     <>
       <ComposerDropzone
         active={composer.drop.active()}
+        session={composer.drop.session()}
         input={composer.drop.input()}
         identity={session.layout.tabKey}
       />
@@ -479,7 +489,31 @@ function SessionScreenContent(props: {
   return (
     <>
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-        <div ref={screen.panel.ref} data-pane-row class="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2">
+        <div
+          ref={(element) => {
+            screen.panel.ref(element)
+            registerWebLinkPane(element, {
+              session: props.view,
+              files: props.screen.file,
+              browse(directory) {
+                const location = props.view().location
+                void dialog.push(() => (
+                  <Suspense>
+                    <DirectoryPickerDialog
+                      server={server.conn}
+                      title={directory}
+                      mode="file"
+                      start={directory}
+                      location={location}
+                    />
+                  </Suspense>
+                ))
+              },
+            })
+          }}
+          data-pane-row
+          class="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2"
+        >
           <div
             ref={chat}
             class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
