@@ -1485,14 +1485,15 @@ declare module "opencode:plugin" {
       home_memory?: boolean
       project_overlay?: boolean
       opencode_api?: boolean
-      mcp_skills?: boolean
       compaction_jobs?: boolean
       sqlite_fts?: boolean
       litellm?: boolean
+      go_notices?: boolean
       browser_stream_tunnel?: boolean
       identities?: boolean
       rich_media?: boolean
       mcp_apps?: boolean
+      sidebar_multi_select?: boolean
       env_secrets?: boolean
       video_generate?: boolean | {
         model?: ConfigModelShort | {
@@ -2134,6 +2135,7 @@ declare module "opencode:plugin" {
     cost?: MoneyUSD
     tokens?: GenerateUsage
     native?: GenerateNative
+    warnings?: string[]
   }
 
   /** Provider-specific data the shared fields do not cover */
@@ -2245,6 +2247,7 @@ declare module "opencode:plugin" {
     instructions: string
     mode: "auto" | "code"
     paste?: true
+    notice?: string
     time: {
       created: number | "Infinity" | "-Infinity" | "NaN"
       expires: number | "Infinity" | "-Infinity" | "NaN"

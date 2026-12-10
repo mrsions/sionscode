@@ -13725,9 +13725,19 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
           }
         },
-        "description": "Delete a blob and its bytes. Experimental: may change without compatibility guarantees.",
+        "description": "Delete a blob and its bytes. Returns 409 if it is still referenced by a session. Experimental: may change without compatibility guarantees.",
         "summary": "Delete blob"
       }
     },
@@ -22192,9 +22202,6 @@
               "opencode_api": {
                 "type": "boolean"
               },
-              "mcp_skills": {
-                "type": "boolean"
-              },
               "compaction_jobs": {
                 "type": "boolean"
               },
@@ -22202,6 +22209,9 @@
                 "type": "boolean"
               },
               "litellm": {
+                "type": "boolean"
+              },
+              "go_notices": {
                 "type": "boolean"
               },
               "browser_stream_tunnel": {
@@ -24759,6 +24769,12 @@
           },
           "native": {
             "$ref": "#/components/schemas/Generate.Native"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": ["images"],
@@ -25197,6 +25213,9 @@
           "paste": {
             "type": "boolean",
             "enum": [true]
+          },
+          "notice": {
+            "type": "string"
           },
           "time": {
             "type": "object",

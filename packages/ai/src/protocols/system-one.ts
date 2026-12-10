@@ -9,7 +9,6 @@ import {
 } from "../decision.js"
 import { Api } from "../api.js"
 import type { Media } from "../media.js"
-import { DecisionRoute } from "../route/decision.js"
 import { MediaProtocol } from "../route/media-protocol.js"
 import { AIError, UnsupportedOperationError, Usage, mergeJsonRecords } from "../schema/index.js"
 import { encodeJson } from "../utils/json.js"
@@ -169,7 +168,7 @@ const placeMedia = Effect.fnUntraced(function* (request: DecisionRequest, mediaI
     assets: Object.fromEntries(
       inline.map((item, index) => [
         reference(index),
-        { type: "image", format: item.mime.slice("image/".length), data_base64: item.base64 },
+        { type: "image", format: item.mediaType.slice("image/".length), data_base64: item.base64 },
       ]),
     ),
   }
@@ -199,7 +198,7 @@ const stateItem = (
       if (asset.kind === "image") return { type: "image_url", image_url: { url: inline.dataUrl } }
       if (asset.kind === "video") return { type: "video_url", video_url: { url: inline.dataUrl } }
       if (asset.kind === "audio") {
-        const format = inline.mime.slice("audio/".length).toLowerCase()
+        const format = inline.mediaType.slice("audio/".length).toLowerCase()
         return { type: "input_audio", input_audio: { data: inline.base64, format: audioFormats[format] ?? format } }
       }
       return {
@@ -295,7 +294,7 @@ const toAnswer = (question: DecisionQuestion, answer: typeof Answer.Type): Decis
 
 const decodeDocument = MediaProtocol.identity({ id: ID, name: NAME, provider: "typesafe-ai" }).decodeJson(Response)
 
-export const protocol = DecisionRoute.protocol({
+export const protocol: Api.Decision["protocol"] = {
   id: ID,
   name: NAME,
   inlineMedia: true,
@@ -308,7 +307,7 @@ export const protocol = DecisionRoute.protocol({
         Effect.flatMap((output) => toResponse(output.value, context.request, context.metadataKey, output.invalid)),
       ),
   },
-})
+}
 
 /** The API any host of this format binds with its own base URL and auth. */
 export const api = Api.http({

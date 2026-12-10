@@ -1,13 +1,12 @@
 import { internal } from "./api-internal.js"
 import { Effect, Schema } from "effect"
-import type { HttpClientResponse } from "effect/http"
 import { Api } from "./api.js"
 import type { Model } from "./model.js"
 import { resolve } from "./route/credential.js"
 import { Endpoint } from "./route/endpoint.js"
 import { MediaProtocol } from "./route/media-protocol.js"
 import { MediaRoute } from "./route/media.js"
-import { AIError, InvalidRequestError, type RequestHttpOptions } from "./schema/index.js"
+import { AIError, HttpTimeout, InvalidRequestError, RequestEncoding, type RequestHttpOptions } from "./schema/index.js"
 import { Secret } from "./secret.js"
 
 /**
@@ -45,16 +44,7 @@ export const jsonRouteOf = <Request extends MediaRoute.MediaRequest, Response>(
     readonly name: string
     readonly path: Endpoint.EndpointPart<MediaProtocol.Body, Request>
     readonly headers?: Record<string, string>
-    readonly protocol: {
-      readonly name: string
-      readonly body: { readonly from: (request: Request) => Effect.Effect<Record<string, unknown>, AIError> }
-      readonly response: {
-        readonly decode: (
-          response: HttpClientResponse.HttpClientResponse,
-          context: { readonly request: Request; readonly metadataKey: string },
-        ) => Effect.Effect<Response, AIError>
-      }
-    }
+    readonly protocol: MediaProtocol.Json<Request, Response>
   },
 ) => {
   const model = request.model
@@ -95,8 +85,21 @@ export const tryRequest = <A>(make: () => A): Effect.Effect<A, AIError> =>
           }),
   })
 
-// `http` can carry `fetch`, so it passes through unchecked.
-const RequestHttp = Schema.declare((_: unknown): _ is RequestHttpOptions => true)
+const Strings = Schema.optional(Schema.Record(Schema.String, Schema.String))
+const Timeout = Schema.optional(HttpTimeout)
+const Tls = Schema.Struct({ cert: Schema.String, key: Schema.String, passphrase: Schema.optional(Schema.String) })
+
+const RequestHttp: Schema.Codec<RequestHttpOptions> = Schema.Struct({
+  headers: Strings,
+  timeout: Schema.optional(
+    Schema.Union([HttpTimeout, Schema.Struct({ total: Timeout, headers: Timeout, chunk: Timeout })]),
+  ),
+  query: Strings,
+  body: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  encoding: Schema.optional(RequestEncoding),
+  tls: Schema.optional(Tls),
+  fetch: Schema.optional(Schema.declare((value): value is typeof globalThis.fetch => typeof value === "function")),
+})
 
 // A secret is kept as the instance it is, so its value stays hidden.
 const RequestApiKey = Schema.declare(
