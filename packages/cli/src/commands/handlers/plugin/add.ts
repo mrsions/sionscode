@@ -24,7 +24,7 @@ export default Runtime.handler(
 
     if (target === "server") {
       const global = yield* Global.Service
-      const configPath = yield* Effect.promise(() => resolveConfigPath(global.config))
+      const configPath = yield* Effect.promise(() => resolveConfigPath(global.config, true))
       const changed = yield* Effect.promise(() => writePluginConfig(configPath, input.package))
       process.stdout.write(
         changed
@@ -44,7 +44,7 @@ export default Runtime.handler(
 )
 
 // The server lists packages with a server or GUI part, and the TUI loads their TUI parts from that list; the desktop
-// app reads GUI parts only from the global opencode.json. Only a TUI-only package belongs in the TUI's own config.
+// app reads GUI parts only from the global configuration file. Only a TUI-only package belongs in the TUI's own config.
 export function configurationTarget(entrypoints: Host.Entrypoints) {
   if (entrypoints.server || entrypoints.gui) return "server" as const
   if (entrypoints.tui) return "tui" as const

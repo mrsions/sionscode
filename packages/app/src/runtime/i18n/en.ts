@@ -167,6 +167,8 @@ export const configurationDescriptions = {
     "Deprecated: ignored because Code Mode always runs on the VM.",
   "settings.configuration.detail.experimental.all_flags":
     "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
+  "settings.configuration.detail.experimental.profile_import":
+    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.native_paths":
     "Open files and folders on an explicitly selected local server or paired worker from the web UI. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.web_settings":
@@ -222,6 +224,8 @@ export const configurationDescriptions = {
     "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
   "settings.configuration.detail.experimental.policies":
     "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
+  "settings.experimental.detail.profile_import":
+    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   "settings.experimental.detail.native_paths":
     "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   "settings.experimental.detail.web_settings":
@@ -264,6 +268,7 @@ import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
   ...configurationDescriptions,
+  "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.native_paths": "native_paths",
   "settings.configuration.key.experimental.todo": "todo",
   "settings.configuration.key.experimental.media_blob": "media_blob",

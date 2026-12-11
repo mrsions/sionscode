@@ -10,7 +10,7 @@ Use current, non-deprecated fields when writing configuration.
 
 Terminal and TUI preferences (`run`, `mini`, themes, input, sessions, tabs,
 diffs, alerts, keybindings, terminal plugins, debugging) live in global
-`~/.config/sions/cli.json` (or `$XDG_CONFIG_HOME/sions/cli.json`).
+`~/.config/sionscode/cli.json` (or `$XDG_CONFIG_HOME/sionscode/cli.json`).
 There is no project-local CLI config. `OPENCODE_CLI_CONFIG_CONTENT` merges
 inline JSON over it. Most settings are also under `Ctrl+P` → **Open settings**.
 
@@ -32,7 +32,7 @@ Server and project configuration uses JSON or JSONC with the published schema:
 }
 ```
 
-Global config lives at `~/.config/sions/opencode.json(c)`. Project config
+Global config lives at `~/.config/sionscode/globalconfig.json`. Project config
 lives in any directory as `opencode.json(c)` or `.opencode/opencode.json(c)`.
 Discovery walks from the filesystem root down to the current Location directory,
 merging direct `opencode.json(c)` files first, then `.opencode/opencode.json(c)`

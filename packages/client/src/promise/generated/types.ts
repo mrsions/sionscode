@@ -3065,6 +3065,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          profile_import?: boolean
           native_paths?: boolean
           web_settings?: boolean
           todo?: boolean

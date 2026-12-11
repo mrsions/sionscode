@@ -10,7 +10,7 @@ import { AbsolutePath } from "../schema.js"
 import type { Options } from "../config.js"
 import { ConfigHost } from "#config-host"
 
-export const names = ["opencode.json", "opencode.jsonc"]
+export const names = Global.projectConfigNames
 
 /** Eligible sources in priority order, including paths that may appear later. */
 export interface Sources {
