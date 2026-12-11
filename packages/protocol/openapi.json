@@ -22157,6 +22157,9 @@
               "all_flags": {
                 "type": "boolean"
               },
+              "profile_import": {
+                "type": "boolean"
+              },
               "native_paths": {
                 "type": "boolean"
               },

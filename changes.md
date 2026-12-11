@@ -1,5 +1,10 @@
 # sions 변경 기록
 
+## 2026-12-11
+
+- 전역 설정 위치가 `~/.config/sionscode/globalconfig.json`으로 바뀌었습니다. 설정 → 실험 기능에서 **프로필 및 대화 가져오기**를 켠 후 `scode import sions --dry-run`으로 확인하고 `scode import sions`로 기존 `~/.config/sions`의 설정과 플러그인을 가져오세요. `XDG_CONFIG_HOME`도 지원합니다. 기존 설정값과 원본 파일은 보존하며 세션 DB는 옮기지 않습니다.
+- `scode import opencode`는 OpenCode 프로필을, `scode import claude`와 `scode import codex`는 대화 기록을 가져옵니다. 모두 `--dry-run`을 지원합니다.
+
 ## 2026-12-10
 
 - 업스트림 코드는 `base`를 거쳐 `dev`에 병합한다. 배포할 때는 `dev`가 최신 `main`을 포함하는지 확인하고 검증된 `dev`와 파일 내용이 같은 단일 커밋을 `main`에 올린다. `main` 푸시가 npm 빌드를 시작하며, 예약 실행은 누락된 배포를 확인한다.

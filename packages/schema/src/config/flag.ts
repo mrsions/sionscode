@@ -8,6 +8,7 @@ export const wildcard = "all"
  * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
  */
 export const registry = {
+  profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
   todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",

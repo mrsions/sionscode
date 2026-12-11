@@ -4,6 +4,7 @@ import type { useLanguage } from "@/runtime/i18n/language"
 type Translate = ReturnType<typeof useLanguage>["t"]
 
 export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
+  ["experimental.profile_import", "settings.configuration.key.experimental.profile_import"],
   ["experimental.native_paths", "settings.configuration.key.experimental.native_paths"],
   ["experimental.web_settings", "settings.configuration.title"],
   ["experimental.todo", "settings.configuration.key.experimental.todo"],

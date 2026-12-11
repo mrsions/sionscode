@@ -12,7 +12,7 @@ export function roots(app: string) {
   return {
     data: path.join(data!, app),
     cache: path.join(cache!, app),
-    config: path.join(config!, app),
+    config: path.join(config!, app === "sions" ? "sionscode" : app),
     state: path.join(state!, app),
     tmp: path.join(os.tmpdir(), app),
   }

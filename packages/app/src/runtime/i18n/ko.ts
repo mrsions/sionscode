@@ -299,6 +299,8 @@ export const dict = {
     "이전 설정입니다. Code Mode는 항상 VM에서 실행되므로 이 설정을 무시합니다.",
   "settings.configuration.detail.experimental.all_flags":
     "OPENCODE_FLAGS=all처럼 모든 빌드 채널에서 명시적 동의가 필요한 기능을 제외한 모든 플래그를 켭니다. 개별 플래그 설정이 all_flags보다 우선하며, false이면 빌드 기본값을 유지합니다.",
+  "settings.configuration.detail.experimental.profile_import":
+    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.native_paths":
     "웹에서 선택한 로컬 서버 또는 페어링된 워커로 파일과 폴더를 엽니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.web_settings":
@@ -355,7 +357,10 @@ export const dict = {
     "컴퓨터 연결용 Iroh 릴레이 서버 URL(http:// 또는 https://)입니다. 생략하면 n0의 공개 릴레이를 사용하고, false 또는 []이면 직접 UDP 연결만 사용합니다. 사용자 지정 URL을 하나 이상 지정할 수도 있습니다. 서버를 다시 시작하면 적용됩니다.",
   "settings.configuration.detail.experimental.policies":
     "이전 설정입니다. 구성된 리소스에 대한 접근 정책은 최상위 policies에 순서대로 지정하세요.",
+  "settings.experimental.detail.profile_import":
+    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다.",
   "settings.experimental.detail.native_paths": "웹에서 선택한 로컬 서버 또는 페어링된 워커로 파일과 폴더를 엽니다.",
+  "settings.configuration.key.experimental.profile_import": "프로필 및 대화 가져오기",
   "settings.configuration.key.experimental.native_paths": "기본 앱으로 파일 열기",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
   "settings.experimental.detail.todo":

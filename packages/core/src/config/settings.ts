@@ -20,6 +20,7 @@ import { isRecord } from "@opencode/util/record"
 import { KeyedMutex } from "../effect/keyed-mutex.js"
 import { ManagedPolicy } from "../managed-policy.js"
 import { PermissionPolicy } from "../permission/policy.js"
+import { Global } from "@opencode/util/global"
 import { ConfigDiscovery } from "./discovery.js"
 import { SettingsCatalog } from "./settings-catalog.js"
 
@@ -156,14 +157,15 @@ export function make(input: {
       [sources.global, sources.system?.path].some((dir) => dir && FSUtil.contains(dir, project))
     )
       return
+    const names = scope === "global" ? Global.configNames : ConfigDiscovery.names
     const candidates =
       scope === "project"
         ? [...direct, ...(nested ? ConfigDiscovery.names.map((name) => path.join(nested.path, name)) : [])]
-        : ConfigDiscovery.names.map((name) => path.join(base, name))
+        : names.map((name) => path.join(base, name))
     const nestedLink = nested && (yield* stat(nested.path))?.type === "SymbolicLink"
     const found = yield* Effect.forEach(candidates, (file) => stat(file).pipe(Effect.map((info) => ({ file, info }))))
     const selected = found.findLast((candidate) => candidate.info)
-    const file = selected?.file ?? path.join(base, "opencode.jsonc")
+    const file = selected?.file ?? path.join(base, names.at(-1)!)
     if (!candidates.includes(file)) return
     // lstat the parent even for an absent file: writing through a linked .opencode or personal dir is not a project edit.
     const parent = path.dirname(file)

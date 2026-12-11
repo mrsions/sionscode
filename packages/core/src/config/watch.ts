@@ -2,6 +2,7 @@ export * as ConfigWatch from "./watch.js"
 
 import path from "path"
 import { Effect } from "effect"
+import { Global } from "@opencode/util/global"
 import { FSUtil } from "@opencode/util/fs-util"
 import type { Watcher } from "../filesystem/watcher.js"
 import { ConfigDiscovery } from "./discovery.js"
@@ -25,7 +26,9 @@ export const inputs = Effect.fnUntraced(function* (sources: ConfigDiscovery.Sour
   const paths = new Set(
     [
       ...roots,
-      ...roots.flatMap((root) => ConfigDiscovery.names.map((name) => path.join(root, name))),
+      ...roots.flatMap((root) =>
+        (root === sources.global ? Global.configNames : ConfigDiscovery.names).map((name) => path.join(root, name)),
+      ),
       ...sources.direct,
       ...sources.claude,
       ...sources.agents,

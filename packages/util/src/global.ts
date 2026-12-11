@@ -15,6 +15,9 @@ const app =
   process.env.SIONS_PROFILE === "1" || (typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "sions")
     ? "sions"
     : "opencode"
+export const projectConfigNames = ["opencode.json", "opencode.jsonc"] as const
+export const configNames = app === "sions" ? (["globalconfig.json"] as const) : projectConfigNames
+export const openCodePaths = roots("opencode")
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

@@ -96,6 +96,30 @@ const Root = Spec.make(CLI_NAME, {
     prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
   },
   commands: [
+    Spec.make("import", {
+      description: "Import legacy Sions configuration, an OpenCode profile, or local Claude Code / Codex conversations",
+      params: {
+        source: Argument.Literals("source", ["opencode", "sions", "claude", "codex"]),
+        from: Flag.String("from").pipe(
+          Flag.withDescription("Source home (OpenCode), legacy config directory (Sions), Claude config directory, or Codex home"),
+          Flag.optional,
+        ),
+        database: Flag.String("database").pipe(
+          Flag.withDescription("OpenCode source SQLite file (default: opencode.db in the source data directory)"),
+          Flag.optional,
+        ),
+        directory: Flag.String("directory").pipe(
+          Flag.withDescription(
+            "Import Claude or Codex conversations under this directory instead of their recorded cwd",
+          ),
+          Flag.optional,
+        ),
+        dryRun: Flag.Boolean("dry-run").pipe(
+          Flag.withDescription("Preview the import without saving it"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("upgrade", {
       description: `Upgrade ${CLI_NAME} to the latest or a specific version`,
       aliases: ["update"],
