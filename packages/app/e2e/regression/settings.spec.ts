@@ -3625,6 +3625,39 @@ for (const viewport of [
   })
 }
 
+test("Experimental shows the original project of each feature and remembers hiding origins", async ({ page }) => {
+  const { settings } = await open(page, {
+    labs: [
+      { key: "todo", enabled: false, writable: true, description: "Task list" },
+      { key: "profile_import", enabled: true, writable: true, description: "Profile importer" },
+      { key: "newer_feature", enabled: false, writable: false, description: "Newer server" },
+    ],
+  })
+
+  const search = settings.getByRole("combobox", { name: "Search", exact: true })
+  await search.fill("Show feature origins")
+  await settings.getByRole("option", { name: /Show feature origins/ }).click()
+
+  const origins = settings.getByRole("switch", { name: "Show feature origins", exact: true })
+  const lab = (name: string) => settings.getByRole("group", { name, exact: true })
+  await expect(origins).toBeChecked()
+  await expect(lab("todo OpenCode")).toBeVisible()
+  await expect(lab("Import profiles and conversations Sionscode")).toBeVisible()
+  await expect(lab("newer_feature Unknown origin").getByRole("switch")).toBeDisabled()
+  await expect(lab("Link address tooltips Sionscode")).toBeVisible()
+  await expect(lab("Media in the timeline OpenCode")).toBeVisible()
+
+  await origins.press("Space")
+  await expect(settings.getByText(/^(OpenCode|Sionscode|Unknown origin)$/)).toHaveCount(0)
+  await page.reload()
+  await expect(origins).not.toBeChecked()
+  await expect(settings.getByRole("switch", { name: "Import profiles and conversations" })).toBeChecked()
+  await expect(settings.getByRole("switch", { name: "Link address tooltips" })).toBeChecked()
+  await origins.press("Space")
+  await expect(lab("todo OpenCode")).toBeVisible()
+  await expect(lab("Link address tooltips Sionscode")).toBeVisible()
+})
+
 test("enables all four web interactions from Experimental and keeps them on reload", async ({ page }) => {
   const { session } = await openSession(page, {
     name: "WebPreferences",

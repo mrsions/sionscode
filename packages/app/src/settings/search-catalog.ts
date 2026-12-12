@@ -28,6 +28,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "shortcuts", label: "settings.shortcuts.title", keywords: "keybind keyboard hotkey" },
   { tab: "about", label: "settings.tab.about", keywords: "version license credits" },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
+  {
+    tab: "experimental",
+    label: "settings.experimental.showOrigins",
+    target: "settings-lab-origins",
+    keywords: "opencode sionscode",
+    available: "web",
+  },
   { tab: "general", label: "settings.general.row.language.title", target: "settings-language" },
   {
     tab: "general",

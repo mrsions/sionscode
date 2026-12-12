@@ -662,6 +662,23 @@
   display: none;
 }
 
+[data-action="settings-lab-origins"] [data-slot="switch-label"] {
+  height: 32px;
+  font-size: 13px;
+  color: var(--v2-text-text-base);
+}
+
+[data-component="tag"][data-lab-origin] {
+  flex-shrink: 0;
+  color: var(--v2-text-text-base);
+}
+
+[data-component="tag"][data-lab-origin="sionscode"] {
+  color: var(--v2-text-text-accent-hover);
+  background: color-mix(in srgb, var(--v2-background-bg-accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--v2-background-bg-accent) 24%, transparent);
+}
+
 .settings-server-switcher[data-component="button-v2"] {
   max-width: 240px;
   gap: 6px;

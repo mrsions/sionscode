@@ -3,6 +3,7 @@ import "@/settings/settings.css"
 
 export interface SettingsRowProps {
   title: string | JSX.Element
+  titleId?: string
   description: string | JSX.Element
   children: JSX.Element
   align?: "start"
@@ -14,12 +15,16 @@ export const SettingsRow: Component<SettingsRowProps> = (props) => {
   return (
     <div
       data-component="settings-row"
+      role={props.titleId ? "group" : undefined}
+      aria-labelledby={props.titleId}
       data-align={props.align}
       data-nested={props.nested}
       data-disabled={props.disabled ? "" : undefined}
     >
       <div data-slot="settings-row-copy">
-        <div data-slot="settings-row-title">{props.title}</div>
+        <div data-slot="settings-row-title" id={props.titleId}>
+          {props.title}
+        </div>
         <div data-slot="settings-row-description">{props.description}</div>
       </div>
       <div data-slot="settings-row-control">{props.children}</div>

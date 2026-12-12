@@ -1,15 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { ConfigFlag } from "@opencode/schema/config/flag"
 import { Switch } from "@opencode/ui/switch"
 import { For, onCleanup, Show } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
-import { SettingsRow } from "@/settings/row"
+import { LabRow } from "./lab-row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
 import { configurationCatalog } from "@/settings/configuration/catalog"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
 import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
+
+function serverLabOrigin(key: string) {
+  if (Object.hasOwn(ConfigFlag.sionscode, key)) return "sionscode"
+
+  if (Object.hasOwn(ConfigFlag.registry, key)) return "opencode"
+
+  // A connected server may advertise flags this browser build has never seen.
+  return "unknown"
+}
 
 export function ServerLabs(props: { sdk: ServerSDK }) {
   const language = useLanguage()
@@ -52,7 +62,8 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
       <SettingsList>
         <For each={query.data?.switches}>
           {(item) => (
-            <SettingsRow
+            <LabRow
+              origin={serverLabOrigin(item.key)}
               title={configurationLabel(language.t, `experimental.${item.key}`, item.key)}
               description={configurationDescription(language.t, item.description)}
             >
@@ -68,7 +79,7 @@ export function ServerLabs(props: { sdk: ServerSDK }) {
               >
                 {configurationLabel(language.t, `experimental.${item.key}`, item.key)}
               </Switch>
-            </SettingsRow>
+            </LabRow>
           )}
         </For>
       </SettingsList>

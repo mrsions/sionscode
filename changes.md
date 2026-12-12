@@ -1,5 +1,9 @@
 # sions 변경 기록
 
+## 2026-12-12
+
+- 웹 **설정 → 실험 기능**에서 서버와 브라우저 각 항목에 처음 기능을 추가한 프로젝트(OpenCode 또는 Sionscode)를 표시합니다. 상단 **기능 출처 표시** 스위치로 배지를 숨기거나 다시 표시할 수 있습니다.
+
 ## 2026-12-11
 
 - 전역 설정 위치가 `~/.config/sionscode/globalconfig.json`으로 바뀌었습니다. 설정 → 실험 기능에서 **프로필 및 대화 가져오기**를 켠 후 `scode import sions --dry-run`으로 확인하고 `scode import sions`로 기존 `~/.config/sions`의 설정과 플러그인을 가져오세요. `XDG_CONFIG_HOME`도 지원합니다. 기존 설정값과 원본 파일은 보존하며 세션 DB는 옮기지 않습니다.

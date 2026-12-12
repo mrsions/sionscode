@@ -761,6 +761,12 @@ export const dict = {
   "nativePaths.missing": "로컬 파일이나 폴더를 찾을 수 없습니다. 경로 매핑을 확인하세요.",
   "settings.servers.hidden": "숨김",
   "settings.experimental.serverLabs": "서버 기능 스위치",
+  "settings.experimental.browserLabs": "브라우저 설정",
+  "settings.experimental.showOrigins": "기능 출처 표시",
+  "settings.experimental.origin.opencode": "OpenCode",
+  "settings.experimental.origin.sionscode": "Sionscode",
+  "settings.experimental.origin.unknown": "출처 미확인",
+  "settings.experimental.origin.label": "기능 출처: {{name}}",
   "settings.experimental.serverLabsUnavailable": "이 서버에서 기능 스위치 목록을 가져올 수 없습니다.",
   "settings.experimental.row.newCodeModeTimeline.title": "새 Code Mode 타임라인",
   "settings.experimental.row.newCodeModeTimeline.description":

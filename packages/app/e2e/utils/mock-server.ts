@@ -76,6 +76,7 @@ export interface MockServerConfig {
   onNativePathOpen?: (input: { path: string; reveal?: boolean; machine?: string }) => void
   machines?: readonly Machine.Info[]
   configEntries?: unknown[]
+  labs?: Settings.Labs["switches"]
   configuration?: {
     fields: readonly Settings.Field[]
     projectFlag?: boolean
@@ -678,7 +679,7 @@ function mockHandlers(
   let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
 
   const catalogLabs = () => {
-    if (!config.mcpManagement) return Settings.Labs.make({ revision: "mock", switches: [] })
+    if (!config.mcpManagement) return Settings.Labs.make({ revision: "mock", switches: config.labs ?? [] })
 
     return Settings.Labs.make({
       revision: String(catalogEnabled),
