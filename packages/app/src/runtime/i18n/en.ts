@@ -340,10 +340,10 @@ export const dict = {
   "settings.configuration.key.experimental.home_memory": "Shared memory workspace",
   "settings.configuration.key.experimental.project_overlay": "Personal project configuration",
   "settings.configuration.key.experimental.opencode_api": "OpenCode API in Code Mode",
-  "settings.configuration.key.experimental.mcp_skills": "mcp_skills",
+  "settings.configuration.key.experimental.mcp_skills": "Skills from MCP servers",
   "settings.configuration.key.experimental.compaction_jobs": "Keep job status after compaction",
   "settings.configuration.key.experimental.sqlite_fts": "Search conversation history",
-  "settings.configuration.key.experimental.google_ai_plan": "google_ai_plan",
+  "settings.configuration.key.experimental.google_ai_plan": "Google AI plan sign-in",
   "settings.configuration.key.experimental.browser_stream_tunnel": "Remote browser streaming",
   "settings.configuration.key.experimental.rich_media": "Videos in the terminal",
 
@@ -351,6 +351,9 @@ export const dict = {
   "settings.configuration.description":
     "Find server and project configuration keys, see where they come from, and preview changes before saving.",
   "settings.configuration.search": "Search configuration names or JSON paths",
+  "settings.configuration.showOtherTabs": "Show settings from other tabs",
+  "settings.configuration.showOtherTabs.description":
+    "Include server defaults in Configuration even when another tab has a control for them.",
   "settings.configuration.scope": "Save changes to",
   "settings.configuration.checkRule": "Check an example",
   "settings.configuration.policyScope":
@@ -610,7 +613,7 @@ export const dict = {
   "nativePaths.machine.server": "Server itself",
   "nativePaths.machine.offline": "unavailable",
   "nativePaths.machine.unavailable":
-    "Worker list unavailable. Connect this server and enable machines in its Labs settings. The saved selection is kept.",
+    "Worker list unavailable. Connect this server and enable Connected computers (workers) in Experimental → Files & connected computers. The saved selection is kept.",
   "nativePaths.local.title": "Runs on this computer",
   "nativePaths.local.description":
     "Use this server or one of its workers to open files on this computer. Selecting it replaces the previous local connection.",
@@ -1414,6 +1417,7 @@ export const dict = {
   "session.tab.more": "More...",
   "session.view.select": "Session view",
   "session.tab.add": "Add tab",
+  "session.tab.closeAll": "Close all tabs",
   "session.tab.closeOthers": "Close other tabs",
   "session.tab.recentHint": "Hold {{key}} for recently closed",
   "session.tab.showMore": "Show more",
@@ -1746,7 +1750,8 @@ export const dict = {
   "settings.experimental.group.web": "Web app & links",
   "settings.experimental.scope.local": "This computer’s server",
   "settings.experimental.serverLabsUnavailable": "This server could not provide its feature switches.",
-  "settings.experimental.description": "Try experimental features",
+  "settings.experimental.description":
+    "Related features are grouped together. Browser/app settings apply here; server settings apply to the selected server.",
   "webInteraction.linkTooltips.title": "Link address tooltips",
   "webInteraction.linkTooltips.description": "Show the full destination when hovering over or focusing a link.",
   "webInteraction.linkMenu.title": "Link context menu",
@@ -1778,6 +1783,9 @@ export const dict = {
   "settings.experimental.row.modelPresets.title": "Model favorites",
   "settings.experimental.row.modelPresets.description":
     "Switch model, effort and speed from one menu of favorites, grouped by who you pay",
+  "settings.experimental.row.closeAllSideTabs.title": "Close all side panel tabs",
+  "settings.experimental.row.closeAllSideTabs.description":
+    "Show a tab menu action to close all unpinned, closable tabs in the current pane.",
   "settings.experimental.row.questionComposer.title": "New question UI",
   "settings.experimental.row.questionComposer.description": "Answer with a click, a number key or by typing",
   "settings.experimental.row.mcpApps.title": "MCP Apps",
@@ -2044,7 +2052,7 @@ export const dict = {
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
   "settings.plugins.parts.note":
-    'Switches turn off only a plugin\'s desktop UI. Add "-<id>" to plugins in your global opencode.json to turn off its server part, or "-" and its TUI plugin\'s ID to plugins in cli.json to turn off its TUI part.',
+    'Switches turn off only a plugin\'s desktop UI. Add "-<id>" to plugins in your global configuration file to turn off its server part, or "-" and its TUI plugin\'s ID to plugins in cli.json to turn off its TUI part.',
   "settings.tab.about": "About",
   "settings.about.version": "Version {{version}}",
   "settings.about.devVersion": "development",
@@ -2153,7 +2161,7 @@ export const dict = {
   "settings.extensions.mcp.pin": "Pin",
   "settings.extensions.mcp.pinItem": "Pin {{name}}",
   "settings.extensions.availableAll": "Available to all projects",
-  "settings.extensions.manageConfig": "Manage in opencode.json",
+  "settings.extensions.manageConfig": "Manage in the configuration file",
   "settings.extensions.addSkills": "How to add skills",
   "settings.extensions.plugins.loadFailed": "Could not load plugins",
   "settings.extensions.sources.loadFailed": "Could not load extension sources",

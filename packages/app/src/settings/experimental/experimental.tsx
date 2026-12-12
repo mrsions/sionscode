@@ -1,5 +1,6 @@
 import { For, Show, type Component } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
+import { OtherTabSettings } from "../configuration/other-tab-settings"
 import { LabGroups } from "./server-labs"
 import { Switch } from "@opencode/ui/switch"
 import { Select } from "@opencode/ui/select"
@@ -138,6 +139,16 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                 </Switch>
               </SettingsRow>
             ),
+            configuration: (
+              <SettingsRow
+                title={language.t("settings.configuration.showOtherTabs")}
+                description={language.t("settings.configuration.showOtherTabs.description")}
+              >
+                <div data-action="settings-show-other-tabs">
+                  <OtherTabSettings hideLabel />
+                </div>
+              </SettingsRow>
+            ),
             navigation: (
               <>
                 <Show when={settings.general.newNavigationAvailable}>
@@ -182,6 +193,20 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                     />
                   </SettingsRow>
                 </Show>
+                <SettingsRow
+                  title={language.t("settings.experimental.row.closeAllSideTabs.title")}
+                  description={language.t("settings.experimental.row.closeAllSideTabs.description")}
+                >
+                  <div data-action="settings-close-all-side-tabs">
+                    <Switch
+                      checked={settings.general.closeAllSideTabs()}
+                      onChange={settings.general.setCloseAllSideTabs}
+                      hideLabel
+                    >
+                      {language.t("settings.experimental.row.closeAllSideTabs.title")}
+                    </Switch>
+                  </div>
+                </SettingsRow>
               </>
             ),
             conversation: (

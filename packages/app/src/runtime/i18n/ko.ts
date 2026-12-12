@@ -476,6 +476,9 @@ export const dict = {
   "settings.configuration.description":
     "서버와 프로젝트의 구성 항목을 찾고 값의 출처를 확인하세요. 저장하기 전에 변경 사항을 미리 볼 수 있습니다.",
   "settings.configuration.search": "구성 항목 이름 또는 JSON 경로 검색",
+  "settings.configuration.showOtherTabs": "다른 탭의 설정도 보기",
+  "settings.configuration.showOtherTabs.description":
+    "다른 탭에서 변경할 수 있는 서버 기본값도 구성 목록에 표시합니다.",
   "settings.configuration.scope": "변경 사항을 저장할 위치",
   "settings.configuration.checkRule": "예시로 규칙 확인",
   "settings.configuration.policyScope":
@@ -753,7 +756,7 @@ export const dict = {
   "nativePaths.machine.server": "서버 자체",
   "nativePaths.machine.offline": "사용할 수 없음",
   "nativePaths.machine.unavailable":
-    "워커 목록을 가져올 수 없습니다. 서버에 연결하고 서버의 실험실 설정에서 machines를 켜세요. 기존 선택은 유지됩니다.",
+    "워커 목록을 가져올 수 없습니다. 서버에 연결하고 실험 기능 → 파일 및 컴퓨터 연결에서 ‘연결된 컴퓨터(워커)’를 켜세요. 기존 선택은 유지됩니다.",
   "nativePaths.local.title": "이 컴퓨터에서 실행",
   "nativePaths.local.description":
     "이 서버 또는 연결된 워커로 이 컴퓨터의 파일을 엽니다. 선택하면 이전 로컬 연결을 대체합니다.",
@@ -793,6 +796,9 @@ export const dict = {
   "settings.experimental.row.newCodeModeTimeline.title": "새 Code Mode 타임라인",
   "settings.experimental.row.newCodeModeTimeline.description":
     "새 타임라인을 사용할 때 Code Mode 스크립트의 각 작업을 타임라인에 개별 행으로 표시합니다",
+  "settings.experimental.row.closeAllSideTabs.title": "우측 패널의 모든 탭 닫기",
+  "settings.experimental.row.closeAllSideTabs.description":
+    "탭 우클릭 메뉴에서 현재 영역의 고정되지 않은 탭 중 닫을 수 있는 탭을 한 번에 닫습니다.",
   "settings.experimental.row.questionComposer.title": "새 질문 화면",
   "settings.experimental.row.questionComposer.description": "클릭하거나 숫자 키를 누르거나 직접 입력해 답변합니다",
   "settings.experimental.row.tabGroups.title": "탭 그룹",
@@ -1445,7 +1451,7 @@ export const dict = {
   "settings.extensions.tab.mcps": "MCP",
   "settings.extensions.tab.skills": "스킬",
   "settings.extensions.availableAll": "모든 프로젝트에서 사용 가능",
-  "settings.extensions.manageConfig": "opencode.json에서 관리",
+  "settings.extensions.manageConfig": "설정 파일에서 관리",
   "settings.extensions.addSkills": "스킬 추가 방법",
   "project.settings.extensions.description": "이 프로젝트에서 사용할 수 있는 확장 보기",
   "project.settings.extensions.tab.lsps": "LSP",
@@ -1541,7 +1547,8 @@ export const dict = {
   "session.search.noResults": "일치하는 항목 없음",
   "titlebar.tabs": "탭",
   "settings.tab.experimental": "실험 기능",
-  "settings.experimental.description": "실험적인 기능을 사용해 보세요",
+  "settings.experimental.description":
+    "관련 기능을 한곳에 모았습니다. 브라우저·앱 설정은 현재 앱에, 서버 설정은 선택한 서버에 적용됩니다.",
   "settings.tab.about": "정보",
   "settings.about.version": "버전 {{version}}",
   "settings.about.devVersion": "개발",
@@ -1620,6 +1627,7 @@ export const dict = {
   "toast.migration.progress.working.progress": "데이터 마이그레이션 중 ({{current}}/{{total}})",
   "home.workspaceTip": "변경 사항을 격리하려면 새 워크스페이스에서 다음 세션 시작",
   "session.tab.add": "탭 추가",
+  "session.tab.closeAll": "모든 탭 닫기",
   "session.tab.closeOthers": "다른 탭 닫기",
   "session.queue.attachments.one": "첨부 파일 {{count}}개",
   "session.queue.attachments.other": "첨부 파일 {{count}}개",
@@ -2196,7 +2204,7 @@ export const dict = {
   "settings.plugins.part.server": "서버",
   "settings.plugins.part.tui": "TUI",
   "settings.plugins.parts.note":
-    '스위치는 플러그인의 데스크톱 UI만 끕니다. 서버 부분을 끄려면 전역 opencode.json의 plugins에 "-<id>"를 추가하고, TUI 부분을 끄려면 cli.json의 plugins에 "-"와 해당 TUI 플러그인의 ID를 추가하세요.',
+    '스위치는 플러그인의 데스크톱 UI만 끕니다. 서버 부분을 끄려면 전역 설정 파일의 plugins에 "-<id>"를 추가하고, TUI 부분을 끄려면 cli.json의 plugins에 "-"와 해당 TUI 플러그인의 ID를 추가하세요.',
   "settings.about.copyVersionFailed": "버전을 복사하지 못했습니다",
   "settings.about.notices.title": "서드파티 고지",
   "settings.about.notices.description": "OpenCode에는 다음 오픈 소스 소프트웨어가 포함되어 있습니다.",

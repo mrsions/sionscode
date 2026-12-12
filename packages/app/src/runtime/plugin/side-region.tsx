@@ -21,6 +21,7 @@ import { useCommand } from "@/shell/commands/command"
 import { guardClosingFocus, setPanelResizing } from "@/shell/panel-motion"
 import { useLanguage } from "@/runtime/i18n/language"
 import { same } from "@/runtime/persistence/equality"
+import { useSettings } from "@/settings/model"
 import { useLayout } from "@/shell/state/layout"
 import { useSessionLayout } from "@/session/session-layout"
 import type { Sizing } from "@/session/helpers"
@@ -202,6 +203,7 @@ export function PaneTabs(props: {
   toggle?: JSX.Element
 }) {
   const language = useLanguage()
+  const settings = useSettings()
   const { tabs } = useSessionLayout()
   const menu = createSessionPanelMenuEntries()
   const primary = createMemo(() => menu().find((entry) => entry.item.primary))
@@ -400,6 +402,17 @@ export function PaneTabs(props: {
               <Menu.Item disabled={after().length === 0} onSelect={() => after().forEach(props.region.close)}>
                 {language.t(language.direction() === "rtl" ? "common.closeTabsToLeft" : "common.closeTabsToRight")}
               </Menu.Item>
+              <Show when={props.pane.id !== "bottom" && settings.general.closeAllSideTabs()}>
+                <Menu.Item
+                  disabled={closable().length === 0 && props.region.newTabs(props.pane.id).length === 0}
+                  onSelect={() => {
+                    props.region.newTabs(props.pane.id).forEach(props.region.dismissNewTab)
+                    closable().forEach(props.region.close)
+                  }}
+                >
+                  {language.t("session.tab.closeAll")}
+                </Menu.Item>
+              </Show>
             </Menu.Content>
           </Menu.Portal>
         </Menu>

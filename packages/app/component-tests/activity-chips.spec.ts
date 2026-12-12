@@ -32,6 +32,24 @@ test("opens a background shell's output in the menu and returns focus on the way
   await expect(panel.locator('[data-slot="session-activity-shell-output"]')).toHaveText(/\$ shl_test\s+Ready\./)
   await expect(panel.locator('[data-slot="session-activity-back"]')).toBeFocused()
 
+  const command = panel.locator('[data-slot="session-activity-shell-command"]')
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await page.keyboard.press("PageDown")
+  await expect
+    .poll(() =>
+      command.evaluate((el) => {
+        const range = document.createRange()
+        const text = el.firstChild!
+        range.setStart(text, text.textContent!.indexOf("src/session/final.test.ts"))
+        range.setEndAfter(text)
+        const last = range.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+
+        return last.top >= box.top && last.bottom <= box.bottom && last.right <= box.right
+      }),
+    )
+    .toBe(true)
+
   await page.keyboard.press("Enter")
   await expect(panel.getByRole("menuitem", { name: /bun test --watch/ })).toBeFocused()
 

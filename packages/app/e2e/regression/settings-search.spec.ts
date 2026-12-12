@@ -126,6 +126,51 @@ test("search reveals server Labs switches even when the configuration editor is 
   await expect(settings.getByText("todo", { exact: true })).toBeInViewport()
 })
 
+test("Configuration hides settings owned by other tabs and search reveals the server's Labs switch", async ({
+  page,
+}) => {
+  const { settings } = await openSettings(page, {
+    name: "OpenCode",
+    directory,
+    provider: NO_PROVIDER,
+    labs: { switches: [{ key: "todo", description: "Use todos", enabled: true, writable: true }] },
+    configuration: {
+      fields: [
+        new Settings.Field({ key: "shell", access: "existing", paths: [] }),
+        new Settings.Field({ key: "experimental.todo", access: "flag", paths: [] }),
+        new Settings.Field({ key: "experimental.subagent_depth", access: "edit", paths: [] }),
+      ],
+      inspect: (scope) => new Settings.Inspection({ scope, sources: [], origins: {}, effective: {}, locked: [] }),
+    },
+  })
+
+  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Show settings from other tabs" })
+  const shell = settings.getByRole("button", { name: /Terminal shell/ })
+  const todo = settings.getByRole("button", { name: /experimental\.todo/ })
+  await expect(settings.getByRole("button", { name: /Maximum subagent depth/ })).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await expect(shell).toHaveCount(0)
+  await expect(todo).toHaveCount(0)
+  await toggle.press("Space")
+  await expect(todo).toBeVisible()
+  const filter = settings.getByRole("searchbox", { name: /Search configuration/ })
+  await filter.fill("shell")
+  await expect(shell).toBeVisible()
+  await expect(filter).toHaveValue("shell")
+  await expect(todo).toHaveCount(0)
+  await toggle.press("Space")
+  await expect(shell).toHaveCount(0)
+
+  await settings.getByRole("combobox", { name: "Search", exact: true }).fill("experimental.todo")
+  const option = settings.getByRole("option")
+  await expect(option).toHaveCount(1)
+  await option.click()
+  const lab = page.getByRole("switch", { name: "Task list tool", exact: true })
+  await expect(lab).toBeChecked()
+  await expect(settings.getByText("todo", { exact: true })).toBeInViewport()
+})
+
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")

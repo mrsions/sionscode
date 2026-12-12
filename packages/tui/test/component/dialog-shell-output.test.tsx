@@ -21,12 +21,12 @@ import { createApi, createEventStream, createFetch, json } from "../fixture/tui-
 import { TestTuiContexts } from "../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../fixture/tui-runtime"
 
-async function setup(width: number, output = "", newDesigns = false) {
+async function setup(width: number, output = "", newDesigns = false, command = "render-scene --quality high") {
   const temporary = await tmpdir()
   const location = { directory: `${temporary.path}/original` }
   const shell: ShellInfo = {
     id: "sh_fixture",
-    command: "render-scene --quality high",
+    command,
     cwd: location.directory,
     shell: "/bin/sh",
     file: `${temporary.path}/capture.out`,
@@ -102,7 +102,7 @@ async function setup(width: number, output = "", newDesigns = false) {
     { width, height: 30, kittyKeyboard: true, targetFps: 60 },
   )
   app.renderer.start()
-  await app.waitForFrame((frame) => frame.includes(shell.command))
+  await app.waitForFrame((frame) => frame.includes(command.split("\n", 1)[0]))
   return {
     ...app,
     state,
@@ -171,6 +171,15 @@ test.each([40, 100])("shell output opens, follows, scrolls, and survives exit at
   const count = app.requests.length
   await Bun.sleep(60)
   expect(app.requests).toHaveLength(count)
+})
+
+test("Home reveals the full multiline command above the output", async () => {
+  const command = ["build", "test", "package", "verify-artifacts"].join("\n")
+  await using app = await setup(40, "Working\n".repeat(30), false, command)
+  app.mockInput.pressEnter()
+  await app.waitForFrame((frame) => frame.includes("Shell output") && frame.includes("Working"))
+  app.mockInput.pressKey("HOME")
+  await app.waitForFrame((frame) => frame.includes("build") && frame.includes("verify-artifacts"))
 })
 
 test("empty output explains redirection, retries errors, and preserves output after removal", async () => {

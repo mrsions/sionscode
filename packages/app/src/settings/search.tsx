@@ -289,6 +289,7 @@ export function createSettingsSearchCatalog() {
         connected: !!context,
         configuration: server.key === surface.server()?.key && !!fields()?.length,
         fields: server.key === surface.server()?.key ? fields() : undefined,
+        hasShellControl: surface.hasShellControl(),
         labs: server.key === surface.server()?.key && labs.isSuccess ? labs.data.switches : undefined,
         projects: context ? context.projects.list() : [],
       }

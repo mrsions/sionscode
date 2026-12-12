@@ -43,7 +43,15 @@ const subagents = [
 
 const shells = [
   { id: "shl_dev", command: "bun run dev -- --port 4444", age: 3_720_000 },
-  { id: "shl_test", command: "bun test --watch src/session", age: 341_000 },
+  {
+    id: "shl_test",
+    command: [
+      "bun test --watch \\",
+      ...Array.from({ length: 12 }, (_, i) => `  src/session/scenario-${i + 1}.test.ts \\`),
+      "  src/session/final.test.ts",
+    ].join("\n"),
+    age: 341_000,
+  },
 ]
 
 const subagentItem = (index: number): SessionActivityItem => {

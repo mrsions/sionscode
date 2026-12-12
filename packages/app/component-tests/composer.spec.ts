@@ -683,6 +683,19 @@ for (const draft of ["empty-draft", "multiline-draft", "mixed-attachments"]) {
 test.describe("touch attachments", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("deletes a tapped mention and keeps typing at its position", async ({ mount, page }) => {
+    const component = await mount("opencode-composer-flow--mixed-attachments")
+    const input = component.getByRole("textbox", { name: "Prompt", exact: true })
+    await input.locator('[data-mention="skill"]').tap()
+    await page.keyboard.press("Backspace")
+    await expect(input).toHaveText("Review @src/app.tsx with @review and ")
+    await expect(input).toBeFocused()
+
+    await page.keyboard.insertText("https://example.org/a")
+    await page.keyboard.press("Backspace")
+    await expect(input).toHaveText("Review @src/app.tsx with @review and https://example.org/")
+  })
+
   test("keeps attachment remove buttons visible without hover", async ({ mount, page }) => {
     const component = await mount("opencode-composer-flow--mixed-attachments")
     expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true)

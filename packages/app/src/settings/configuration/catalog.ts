@@ -1,5 +1,5 @@
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { createEffect, onCleanup, type Accessor } from "solid-js"
+import { createEffect, createMemo, onCleanup, type Accessor } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 
 export function serverLabsQuery(sdk?: ServerSDK) {
@@ -12,6 +12,12 @@ export function serverLabsQuery(sdk?: ServerSDK) {
     staleTime: 30_000,
     retry: false,
   })
+}
+
+export function useServerLabKeys(server: Accessor<ServerSDK | undefined>) {
+  const query = useQuery(() => serverLabsQuery(server()))
+
+  return createMemo(() => (query.isSuccess ? new Set(query.data.switches.map((item) => item.key)) : undefined))
 }
 
 // The global endpoint resolves the flag at the server's config directory; the current project can override it.
