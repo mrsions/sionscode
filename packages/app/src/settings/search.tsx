@@ -1,5 +1,6 @@
 import { createEffect, createMemo, on, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
+import { useQuery } from "@tanstack/solid-query"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
@@ -18,7 +19,7 @@ import { useSettingsSurface } from "./surface"
 import { useSettings } from "./model"
 import { rankSettings, type SettingsSearchResult } from "./search-results"
 import { settingsSearchIndex } from "./search-index"
-import { useConfigurationFields } from "./configuration/catalog"
+import { serverLabsQuery, useConfigurationFields } from "./configuration/catalog"
 import { SettingsSearchEmpty } from "./search-empty"
 
 export function SettingsSearch() {
@@ -267,13 +268,16 @@ export function createSettingsSearchCatalog() {
 
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  const fields = useConfigurationFields(() => {
+  const selectedSDK = createMemo(() => {
     const server = surface.server()
 
     if (!server || !canIndexServerSettings(server.availability)) return
 
     return global.serverCtx(server.key)?.sdk
   })
+
+  const fields = useConfigurationFields(selectedSDK)
+  const labs = useQuery(() => serverLabsQuery(selectedSDK()))
 
   const inventory = createMemo(() =>
     servers().map((server) => {
@@ -285,6 +289,7 @@ export function createSettingsSearchCatalog() {
         connected: !!context,
         configuration: server.key === surface.server()?.key && !!fields()?.length,
         fields: server.key === surface.server()?.key ? fields() : undefined,
+        labs: server.key === surface.server()?.key && labs.isSuccess ? labs.data.switches : undefined,
         projects: context ? context.projects.list() : [],
       }
     }),

@@ -402,9 +402,25 @@ export const dict = {
     "이전 설정입니다. 구성된 리소스에 대한 접근 정책은 최상위 policies에 순서대로 지정하세요.",
   "settings.experimental.detail.profile_import":
     "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다.",
+  "settings.experimental.detail.model_promotions": "모델 목록에 models.dev에서 제공하는 무료 이용 또는 기간 한정 할인 정보를 표시합니다.",
+  "settings.experimental.detail.model_speeds": "같은 모델의 서비스 등급을 별도 모델로 나열하지 않고 모델 목록에서 fast, flex 등의 응답 속도를 선택할 수 있게 합니다.",
+  "settings.experimental.detail.litellm": "/connect에서 프록시 로그인이나 키로 LiteLLM에 연결하고 허용된 모델과 사용 한도, 도구 및 이미지 지원 여부를 불러옵니다.",
+  "settings.experimental.detail.go_notices": "OpenCode Go에서 요청이 거절되거나 사용 한도에 도달하면 알림과 함께 갱신, 결제 수단 변경 등 콘솔에서 할 수 있는 다음 작업을 안내합니다.",
+  "settings.experimental.detail.identities": "제공업체와 원격 MCP 서버가 identities에 등록된 회사 로그인(OpenID Connect)이나 토큰 발급 명령을 선택해 인증 토큰을 전송할 수 있게 합니다.",
+  "settings.experimental.detail.mcp_apps": "데스크톱 앱에서 MCP 서버가 제공하는 대화형 화면을 도구 호출 아래의 격리된 프레임에 표시합니다. 이 화면은 세션 권한으로 해당 서버의 도구를 호출할 수 있으며 앱 전용 도구는 모델에 노출되지 않습니다.",
+  "settings.experimental.detail.sidebar_multi_select": "사이드바에서 Shift 또는 Cmd/Ctrl 키를 누른 채 세션이나 탭을 여러 개 선택해 보관, 삭제, 고정, 알림 끄기, 읽음 처리, 제목 다시 생성, 탭 닫기를 한 번에 실행합니다.",
+  "settings.experimental.detail.env_secrets": "읽어 올 수 없는 보안 값을 저장해 셸 명령에 전달하고 도구 출력에서 가립니다. 로컬 및 개발 빌드에서도 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=env_secrets 또는 experimental.env_secrets: true로 켤 수 있습니다.",
   "settings.experimental.detail.native_paths": "웹에서 선택한 로컬 서버 또는 페어링된 워커로 파일과 폴더를 엽니다.",
   "settings.configuration.key.experimental.profile_import": "프로필 및 대화 가져오기",
-  "settings.configuration.key.experimental.native_paths": "기본 앱으로 파일 열기",
+  "settings.configuration.key.experimental.model_promotions": "모델 할인 및 혜택",
+  "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",
+  "settings.configuration.key.experimental.litellm": "LiteLLM 연결",
+  "settings.configuration.key.experimental.go_notices": "OpenCode Go 사용 알림",
+  "settings.configuration.key.experimental.identities": "공유 로그인 계정",
+  "settings.configuration.key.experimental.mcp_apps": "MCP 앱",
+  "settings.configuration.key.experimental.sidebar_multi_select": "세션 및 탭 여러 개 선택",
+  "settings.configuration.key.experimental.env_secrets": "환경 변수 보안 값",
+  "settings.configuration.key.experimental.native_paths": "파일 및 폴더 열기",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
   "settings.experimental.detail.todo":
     "실험적 todowrite 도구를 켭니다. 로컬 및 개발 빌드를 포함한 모든 빌드에서 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=todo 또는 experimental.todo: true로 켤 수 있습니다.",
@@ -427,7 +443,7 @@ export const dict = {
   "settings.configuration.key.experimental.codemode_agents": "Code Mode 에이전트",
   "settings.experimental.detail.machines":
     "gpu:/work/train.py처럼 도구 경로에 컴퓨터 이름을 지정해 해당 컴퓨터의 파일과 프로세스를 다룹니다.",
-  "settings.configuration.key.experimental.machines": "원격 컴퓨터",
+  "settings.configuration.key.experimental.machines": "연결된 컴퓨터(워커)",
   "settings.experimental.detail.home_memory":
     "세션에서 memory/, docs/, scripts/를 공유합니다. 에이전트가 자유롭게 사용하며, 매일 유지 관리 세션이 여러 프로젝트의 최근 대화를 읽고 정리합니다.",
   "settings.configuration.key.experimental.home_memory": "전역 공유 메모리",
@@ -436,7 +452,7 @@ export const dict = {
   "settings.configuration.key.experimental.project_overlay": "프로젝트별 개인 구성",
   "settings.experimental.detail.opencode_api":
     'Code Mode에서 fetch("opencode:///api/...")로 로그인된 OpenCode HTTP API를 프로세스 내에서 호출합니다. 호출에는 해당 opencode api 셸 명령과 같은 권한 검사를 적용합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있으며 릴리스에서는 사용할 수 없습니다.',
-  "settings.configuration.key.experimental.opencode_api": "OpenCode API",
+  "settings.configuration.key.experimental.opencode_api": "Code Mode에서 OpenCode API 사용",
   "settings.experimental.detail.mcp_skills":
     "io.modelcontextprotocol/skills 확장을 지원하는 MCP 서버에서 <server>:<skill> 이름으로 스킬을 불러옵니다.",
   "settings.configuration.key.experimental.mcp_skills": "MCP 스킬",
@@ -451,7 +467,7 @@ export const dict = {
   "settings.configuration.key.experimental.google_ai_plan": "Google AI 요금제",
   "settings.experimental.detail.browser_stream_tunnel":
     "원격 데스크톱 브라우저의 TCP 트래픽을 청크별 RPC 대신 브라우저 연결마다 미리 열고 티켓으로 인증한 바이너리 WebSocket 하나로 전송합니다.",
-  "settings.configuration.key.experimental.browser_stream_tunnel": "브라우저 스트림 터널",
+  "settings.configuration.key.experimental.browser_stream_tunnel": "원격 브라우저 스트리밍",
   "settings.experimental.detail.rich_media":
     "터미널 UI에서 동영상을 인라인, 전체 화면 또는 화면 속 화면으로 보고 프롬프트에 첨부합니다.",
   "settings.configuration.key.experimental.rich_media": "터미널 동영상",
@@ -728,11 +744,9 @@ export const dict = {
   "settings.configuration.serviceLocation":
     "이 설정은 호스트 서비스에서 관리합니다. 호스트 자격 증명과 생성된 페어링 정보는 비공개입니다.",
   "nativePaths.title": "이 컴퓨터의 파일",
-  "nativePaths.labs.title": "기본 앱으로 파일 열기",
-  "nativePaths.labs.description":
-    "매핑된 파일과 폴더를 이 컴퓨터의 앱에서 엽니다. 파일을 열 서버에서 native_paths를 켜세요. 워커를 사용한다면 machines도 켜세요.",
-  "nativePaths.labs.disabled":
-    "설정 → 실험실에서 ‘기본 앱으로 파일 열기’를 켜면 파일을 열 위치와 경로 매핑을 설정할 수 있습니다.",
+  "nativePaths.labs.title": "파일 및 폴더 열기",
+  "nativePaths.labs.description": "이 브라우저나 앱에서 파일·폴더 열기 기능을 표시합니다. 아래 서버 항목에서도 같은 이름의 옵션을 켜세요.",
+  "nativePaths.labs.disabled": "설정 → 실험 기능 → 파일 및 컴퓨터 연결에서 ‘파일 및 폴더 열기’를 켜면 파일을 열 위치와 경로 매핑을 설정할 수 있습니다.",
   "nativePaths.machine.title": "로컬 컴퓨터",
   "nativePaths.machine.description":
     "브라우저와 같은 컴퓨터에서 실행 중인 서버 또는 해당 서버의 워커를 선택하세요. 워커는 그래픽 데스크톱 세션에서 실행 중이어야 합니다.",
@@ -755,12 +769,26 @@ export const dict = {
   "nativePaths.mapping.target": "이 컴퓨터의 디렉터리",
   "nativePaths.mapping.source.placeholder": "/home/user/projects 또는 pi5:/home/user/projects",
   "nativePaths.mapping.target.placeholder": "Z:\\projects 또는 /Volumes/projects",
-  "nativePaths.unavailable":
-    "실험실에서 ‘기본 앱으로 파일 열기’를 켠 다음 서버 설정에서 로컬 서버 또는 워커를 선택하고 경로 매핑을 설정하세요.",
+  "nativePaths.unavailable": "설정 → 실험 기능 → 파일 및 컴퓨터 연결에서 ‘파일 및 폴더 열기’를 켠 다음 서버 설정에서 로컬 컴퓨터와 경로 매핑을 지정하세요.",
   "nativePaths.disconnected": "파일이나 폴더를 열기 전에 선택한 로컬 서버 또는 워커에 연결하세요.",
   "nativePaths.missing": "로컬 파일이나 폴더를 찾을 수 없습니다. 경로 매핑을 확인하세요.",
   "settings.servers.hidden": "숨김",
   "settings.experimental.serverLabs": "서버 기능 스위치",
+  "settings.experimental.group.files": "파일 및 컴퓨터 연결",
+  "settings.experimental.group.navigation": "탐색 및 탭",
+  "settings.experimental.group.conversation": "대화 및 타임라인",
+  "settings.experimental.group.codemode": "Code Mode",
+  "settings.experimental.group.tools": "도구 및 자동화",
+  "settings.experimental.group.media": "미디어 및 아티팩트",
+  "settings.experimental.group.memory": "기억 및 검색",
+  "settings.experimental.group.configuration": "설정 및 연동",
+  "settings.experimental.group.other": "기타 서버 기능",
+  "settings.experimental.scope.client": "이 브라우저·앱",
+  "settings.experimental.scope.server": "선택한 서버",
+  "settings.experimental.files.description": "내 컴퓨터에서 파일을 열려면 ‘파일 및 폴더 열기’를 브라우저·앱과 서버에서 모두 켜세요. 워커를 사용한다면 ‘연결된 컴퓨터(워커)’도 켜세요. 그다음 서버 설정에서 로컬 컴퓨터와 경로 매핑을 지정하세요.",
+  "settings.experimental.group.models": "모델 및 제공업체",
+  "settings.experimental.group.web": "웹 앱 및 링크",
+  "settings.experimental.scope.local": "이 컴퓨터의 서버",
   "settings.experimental.serverLabsUnavailable": "이 서버에서 기능 스위치 목록을 가져올 수 없습니다.",
   "settings.experimental.row.newCodeModeTimeline.title": "새 Code Mode 타임라인",
   "settings.experimental.row.newCodeModeTimeline.description":

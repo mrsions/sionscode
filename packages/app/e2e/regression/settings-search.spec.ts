@@ -101,6 +101,31 @@ test("searching a legacy key reveals the policy checker and its matching source 
   expect(checks).toEqual([{ type: "policy", action: "provider.use", resource: "team-models" }])
 })
 
+test("search reveals server Labs switches even when the configuration editor is off", async ({ page }) => {
+  const { settings } = await openSettings(page, {
+    name: "OpenCode",
+    directory,
+    provider: NO_PROVIDER,
+    labs: {
+      switches: [
+        { key: "native_paths", description: "", enabled: false, writable: true },
+        { key: "todo", description: "", enabled: true, writable: true },
+      ],
+    },
+  })
+
+  const search = settings.getByRole("combobox", { name: "Search", exact: true })
+  const results = settings.getByRole("listbox", { name: "Settings results", exact: true })
+  await search.fill("native_paths")
+  await expect(results.getByRole("option", { name: /Open files and folders/ })).toHaveCount(2)
+  await search.fill("experimental.todo")
+  await results.getByRole("option", { name: /Task list tool/ }).click()
+  await expect(settings.getByRole("heading", { name: "Experimental", exact: true })).toBeVisible()
+  const toggle = settings.getByRole("switch", { name: "Task list tool", exact: true })
+  await expect(toggle).toBeChecked()
+  await expect(settings.getByText("todo", { exact: true })).toBeInViewport()
+})
+
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")

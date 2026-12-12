@@ -2,6 +2,18 @@ import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/sol
 import { createEffect, onCleanup, type Accessor } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 
+export function serverLabsQuery(sdk?: ServerSDK) {
+  return queryOptions({
+    queryKey: [sdk?.scope, "server-labs"],
+    queryFn: sdk
+      ? ({ signal }) =>
+          sdk.api.experimental.settings.labs({}, { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) })
+      : skipToken,
+    staleTime: 30_000,
+    retry: false,
+  })
+}
+
 // The global endpoint resolves the flag at the server's config directory; the current project can override it.
 export function configurationCatalog(sdk?: ServerSDK) {
   return queryOptions({

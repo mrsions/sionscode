@@ -380,8 +380,9 @@ to show its folder in the file manager. Explicit `machine:/path` paths select th
 workspace ID keeps a workspace's paths separate from the server's. Availability can change with settings and does
 not guarantee that a mount or worker is reachable; handle rejection.
 
-In the web app, enable **Native file opening** in Labs and `native_paths` on the launcher server (`machines` too for
-a worker). In Server settings, designate the server or one of its workers as this computer. A selected worker opens
+In **Settings → Experimental → Files & connected computers**, enable **Open files and folders** for both the
+browser and the selected launcher server (`native_paths`). For a worker, also enable **Connected computers (workers)**
+(`machines`). In Server settings, designate the server or one of its workers as this computer. A selected worker opens
 through its existing process connection and must run in a graphical desktop session; an unavailable worker never
 falls back to the server. Remote sources require a location mapping to an existing SMB share, network drive or
 local mount. For example, `pi5:/srv/project` maps only that worker, while `/srv/project` maps the server itself.

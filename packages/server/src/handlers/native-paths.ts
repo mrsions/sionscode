@@ -23,12 +23,12 @@ export const makeNativePaths = Effect.gen(function* () {
     function* (input: { path: string; reveal?: boolean; machine?: string }) {
       if (!(yield* enabled))
         return yield* new NativePaths.OpenError({
-          message: "Enable native_paths in Settings → Experimental → Server Labs on this server.",
+          message: "Enable native_paths in Settings → Experimental → Files & connected computers on this server.",
         })
       if (input.machine === undefined) return yield* local(input)
       if (!(yield* machines))
         return yield* new NativePaths.OpenError({
-          message: "Enable machines in Settings → Experimental → Server Labs on this server.",
+          message: "Enable machines in Settings → Experimental → Files & connected computers on this server.",
         })
       yield* remote({ ...input, machine: input.machine })
     },
