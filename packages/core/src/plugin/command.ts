@@ -5,6 +5,7 @@ import { Effect, Stream } from "effect"
 import { Bus } from "../bus.js"
 import { Command } from "../command.js"
 import { Location } from "../location.js"
+import { McpCatalog } from "../mcp/catalog.js"
 import { Mcp } from "../mcp/index.js"
 import PROMPT_INITIALIZE from "./command/initialize.txt"
 import PROMPT_REVIEW from "./command/review.txt"
@@ -46,7 +47,7 @@ export const Plugin = define({
         })
       }
       for (const prompt of loaded.prompts) {
-        const name = mcpCommandName(prompt.server, prompt.name)
+        const name = McpCatalog.promptCommand(prompt.server, prompt.name)
         const declared = prompt.arguments ?? []
         editor.add({
           name,
@@ -108,12 +109,4 @@ function promptMessageText(content: Mcp.PromptResult["messages"][number]["conten
   // An embedded text resource is part of the prompt; binary resources and media have no text to send.
   if (content.type === "resource" && "text" in content.resource) return content.resource.text
   return ""
-}
-
-function mcpCommandName(server: string, prompt: string) {
-  return `${sanitize(server)}:${sanitize(prompt)}`
-}
-
-function sanitize(value: string) {
-  return value.replace(/[^a-zA-Z0-9_-]/g, "_")
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
+import type { ConfigEntry, ExperimentalMcpRegisterInput, McpInventoryItem, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session, sessionHref } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
@@ -148,6 +148,111 @@ test("project configuration previews an explicit off value before saving it to t
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
   await expect(field).toBeFocused()
+})
+
+test("catalog settings pin individual tools from usage, keep offline IDs, and add usage notes", async ({ page }) => {
+  const file = directory + "/opencode.jsonc"
+  const applied: Settings.Change[] = []
+
+  const fields = ["catalog.full_mcp", "catalog.full_skills", "catalog.pinned_tools"].map(
+    (key) => new Settings.Field({ key, access: "edit", control: "list", paths: [], defaultValue: [] }),
+  )
+
+  fields.push(new Settings.Field({ key: "catalog.mcp_notes", access: "edit", control: "mcp-notes", paths: [], defaultValue: {} }))
+
+  const inspect = (scope: Settings.Scope) => {
+    const values = Object.fromEntries(applied.map((change) => [change.key, change.value]))
+
+    return new Settings.Inspection({
+      scope,
+      sources: [],
+      origins: {},
+      effective: {
+        "catalog.full_mcp": ["offline-server"],
+        "catalog.pinned_tools": ["offline/read", "notes/archive"],
+        "catalog.mcp_notes": { "offline/read": "Keep this note" },
+        ...values,
+      },
+      locked: [],
+      target: new Settings.Target({
+        id: "project-file",
+        path: file,
+        revision: String(applied.length),
+        status: "ready",
+        hidden: [],
+        values,
+      }),
+    })
+  }
+
+  const { settings } = await open(page, {
+    mcp: [{ name: "github", status: { status: "connected" } }],
+    mcpToolUsage: (workspace) => workspace === directory ? [
+      { id: "notes/find", server: "notes", name: "find", description: "Find a notebook", direct: false, calls: 6, afterSearch: 4, searches: 7, shownSessions: 0, recommendation: "pin" },
+      { id: "notes/archive", server: "notes", name: "archive", description: "Archive notes", direct: false, calls: 0, afterSearch: 0, searches: 0, shownSessions: 5, recommendation: "unpin" },
+    ] : [],
+    skills: [{ id: "review", name: "Code review", path: "skill://review/SKILL.md", description: "Review changes" }],
+    configuration: {
+      fields,
+      inspect,
+      preview: (change) => new Settings.Preview({ path: file, changed: true, before: null, after: change.value }),
+      apply: (change) => {
+        applied.push(change)
+
+        return new Settings.Saved({ reloaded: true, inspection: inspect(change.scope) })
+      },
+    },
+  })
+
+  await openProject(page)
+  await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
+
+  for (const [key, id, expected] of [
+    ["catalog.full_mcp", "github", ["offline-server", "github"]],
+    ["catalog.full_skills", "review", ["review"]],
+  ] as const) {
+    const field = settings.getByRole("button", { name: new RegExp(key.replace(".", "\\.")) })
+    await field.click()
+    const checkbox = settings.getByRole("checkbox", { name: id, exact: true })
+    await checkbox.press("Space")
+    await expect(checkbox).toBeChecked()
+    await expect(settings.getByRole("textbox", { name: "New value" })).toHaveValue(expected.join("\n"))
+    await settings.getByRole("button", { name: "Preview change" }).click()
+    await settings.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(field).toBeFocused()
+  }
+
+  const pins = settings.getByRole("button", { name: /catalog\.pinned_tools/ })
+  await pins.click()
+  await expect(settings.getByText("Calls: 6 · Search appearances: 7 · Used after search: 4 · Sessions shown: 0")).toBeVisible()
+  await expect(settings.getByText("Suggested: show before search", { exact: true })).toBeVisible()
+  await expect(settings.getByText("Suggested: return to search only", { exact: true })).toBeVisible()
+  const pin = settings.getByRole("checkbox", { name: "notes/find", exact: true })
+  await expect(pin).not.toBeChecked()
+  await pin.press("Space")
+  await settings.getByRole("checkbox", { name: "notes/archive", exact: true }).press("Space")
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(pins).toBeFocused()
+
+  const notes = settings.getByRole("button", { name: /catalog\.mcp_notes/ })
+  await notes.click()
+  const target = settings.getByRole("combobox", { name: "MCP server or tool ID" })
+  await target.fill("notes/find")
+  await expect(settings.getByText("Find a notebook", { exact: true })).toBeVisible()
+  await settings.getByRole("textbox", { name: "Usage note", exact: true }).fill("Search by book title.")
+  await target.fill("offline/read")
+  await expect(settings.getByRole("textbox", { name: "Usage note", exact: true })).toHaveValue("Keep this note")
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(notes).toBeFocused()
+
+  expect(applied.map(({ key, value }) => [key, value])).toEqual([
+    ["catalog.full_mcp", ["offline-server", "github"]],
+    ["catalog.full_skills", ["review"]],
+    ["catalog.pinned_tools", ["offline/read", "notes/find"]],
+    ["catalog.mcp_notes", { "offline/read": "Keep this note", "notes/find": "Search by book title." }],
+  ])
 })
 
 test("a new local reference keeps its dotted alias and explicit visibility through preview and save", async ({
@@ -1078,6 +1183,68 @@ test("a project plugin list that fails to load offers Retry instead of an empty 
   await panel.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(panel.getByText("project-plugin", { exact: true })).toBeVisible()
   await expect(panel.getByRole("status")).toHaveCount(0)
+})
+
+test("Extensions adds an MCP server and pins its individual items without opening Configuration", async ({ page }) => {
+  const registrations: ExperimentalMcpRegisterInput[] = []
+
+  const items: McpInventoryItem[] = [
+    { kind: "tool", name: "find", key: "find", description: "Search the team handbook.", pinned: false },
+    { kind: "resource", name: "Team handbook", key: "docs://handbook", pinned: false },
+    { kind: "template", name: "Chapter", key: "docs://chapters/{id}", pinned: false },
+    { kind: "prompt", name: "find", key: "find", description: "Guide a documentation search.", pinned: false },
+  ]
+
+  const pins = new Set<string>()
+
+  const { settings } = await open(page, {
+    mcp: () => registrations.map((input) => ({ name: input.server, status: { status: "connected" } })),
+    mcpManagement: {
+      initiallyEnabled: false,
+      register: (input) => registrations.push(input),
+      inventory: (server) => server === "team-docs" ? items.map((item) => ({
+        ...item, pinned: pins.has(`${item.kind}/${item.key}`),
+      })) : [],
+      pin: (input) => {
+        const id = `${input.kind}/${input.key}`
+
+        if (input.pinned) pins.add(id)
+        else pins.delete(id)
+      },
+    },
+  })
+
+  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
+  await settings.getByRole("button", { name: "Enable MCP management" }).click()
+  await settings.getByRole("button", { name: "Add MCP server" }).click()
+
+  const dialog = page.getByRole("dialog", { name: "Add MCP server" })
+  await expect(dialog.getByRole("button", { name: "Add MCP server" })).toBeDisabled()
+  await dialog.getByLabel("Server name", { exact: true }).fill("team-docs")
+  await dialog.getByLabel("Server URL", { exact: true }).fill("https://docs.example.test/mcp")
+  await dialog.getByRole("button", { name: "Add MCP server" }).click()
+  await expect(dialog).toBeHidden()
+  expect(registrations).toMatchObject([{ server: "team-docs", scope: "global", config: { type: "remote", url: "https://docs.example.test/mcp" } }])
+
+  const disclose = settings.getByRole("button", { name: "Items from team-docs" })
+  await disclose.press("Enter")
+  await expect(disclose).toHaveAttribute("aria-expanded", "true")
+  const groups = [["Tools", "find"], ["Resources", "Team handbook"], ["Resource templates", "Chapter"], ["Prompts", "find"]] as const
+  const pin = (group: string, name: string) => settings.getByRole("region", { name: group, exact: true }).getByRole("switch", { name: `Pin ${name}`, exact: true })
+
+  for (const [group, name] of groups) {
+    await settings.getByRole("region", { name: group, exact: true }).getByText("Pin", { exact: true }).click()
+    await expect(pin(group, name)).toBeChecked()
+  }
+
+  await pin("Tools", "find").press("Space")
+  await expect(pin("Tools", "find")).not.toBeChecked()
+  await page.reload()
+  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
+  await disclose.click()
+  await expect(pin("Tools", "find")).not.toBeChecked()
+  await expect(pin("Prompts", "find")).toBeChecked()
+  await expect(pin("Resources", "Team handbook")).toBeChecked()
 })
 
 test("project extensions link Console MCPs and skills and offer sign-in as the server-wide page does", async ({

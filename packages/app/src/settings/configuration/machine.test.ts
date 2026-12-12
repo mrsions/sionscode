@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import type { JsonValue } from "@opencode/client/promise"
 import { transitionRule, type RuleExample } from "./rule-machine"
 import {
   configurationView,
@@ -34,7 +35,7 @@ test("rule checks ignore duplicate requests and stale results, and clear the dec
   expect(transitionRule(disposed, { type: "checked", example, result })).toBe(disposed)
 })
 
-function catalog(revision: string, values: Record<string, boolean>) {
+function catalog(revision: string, values: Record<string, JsonValue>) {
   const inspection: SettingsInspection = {
     scope: "project",
     origins: {},
@@ -46,6 +47,30 @@ function catalog(revision: string, values: Record<string, boolean>) {
 
   return { fields: [field], inspection }
 }
+
+test("warming previews booleans and custom settings without rewriting existing object defaults", () => {
+  const warming: SettingsField = { key: "warming", paths: [], access: "edit", control: "warming", defaultValue: false }
+
+  const open = (value?: JsonValue) =>
+    transitionConfiguration(
+      { status: "ready", data: catalog("1", value === undefined ? {} : { warming: value }) },
+      { type: "select", field: warming },
+    )
+
+  const preview = (state: ConfigurationState) => transitionConfiguration(state, { type: "preview", inherit: false })
+
+  const defaults = transitionConfiguration(open(false), { type: "input", value: { enabled: true } })
+  expect(preview(defaults)).toMatchObject({ change: { value: true } })
+  expect(configurationView(open()).warming).toEqual({ enabled: false })
+  expect(preview(open({}))).toMatchObject({ change: { value: {} } })
+  const options = { interval: "auto", duration: "15 minutes", prompt: "Only reply:\nOK" }
+  const custom = open(options)
+  expect(configurationView(custom).warming).toEqual({ enabled: true, ...options })
+  expect(preview(custom)).toMatchObject({ change: { value: options } })
+  const off = transitionConfiguration(custom, { type: "input", value: { enabled: false, ...options } })
+  expect(preview(off)).toMatchObject({ change: { value: false } })
+  expect(transitionConfiguration(custom, { type: "preview", inherit: true })).toMatchObject({ change: { value: null } })
+})
 
 test("a conflicting preview requires reading again, keeps the typed draft, and ignores results after disposal", () => {
   const ready: ConfigurationState = { status: "ready", data: catalog("1", {}) }

@@ -234,7 +234,7 @@ export interface Interface extends State.Transformable<Editor> {
     readonly name: string
     readonly args?: Record<string, string>
   }) => Effect.Effect<PromptResult | undefined, NotFoundError | Error>
-  readonly resourceCatalog: () => Effect.Effect<ResourceCatalog>
+  readonly resourceCatalog: (servers?: ReadonlySet<string>, cached?: boolean) => Effect.Effect<ResourceCatalog>
   readonly resources: (input: { readonly server: ServerName | string }) => Effect.Effect<ResourceCatalog, Error>
   readonly readResource: (input: {
     readonly server: ServerName | string
@@ -1491,13 +1491,13 @@ export const layer = (options?: Options) =>
             connection.prompt({ name: input.name, args: input.args }),
           )
         }),
-        resourceCatalog: Effect.fn("MCP.resourceCatalog")(function* () {
+        resourceCatalog: Effect.fn("MCP.resourceCatalog")(function* (servers, cached) {
           const empty = ResourceCatalog.make({ resources: [], templates: [] })
           const catalogs = yield* Effect.forEach(
-            Array.from(entries),
+            Array.from(entries).filter(([name]) => !servers || servers.has(name)),
             ([name, entry]) =>
               entry.connection.client
-                ? entry.connection.catalog(entry.connection.client).pipe(
+                ? entry.connection.catalog(entry.connection.client, cached).pipe(
                     Effect.map((catalog) => toCatalog(name, catalog)),
                     Effect.orElseSucceed(() => empty),
                   )

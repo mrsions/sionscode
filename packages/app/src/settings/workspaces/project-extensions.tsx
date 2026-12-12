@@ -23,7 +23,8 @@ import { useData } from "@/runtime/server/current"
 import { pluginLabels } from "@/providers/catalog/plugin"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
-import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
+import { McpManagementAction, McpServerRow, useMcpManagement } from "@/settings/providers/mcp-management"
+import { ConsoleName, createConsoleSources } from "@/settings/providers/console-link"
 import { ProjectFolderMissing } from "./project-folder-missing"
 import { configuredLanguageServers } from "./project-lsp"
 import { SettingsList } from "@/settings/list"
@@ -52,30 +53,15 @@ const statusLabels = {
 
 const ExtensionRow: Component<{
   icon?: "cube" | "post-skill" | "code"
-  /** An MCP server's status, shown as a dot in the icon's place, as on the server-wide page. */
-  status?: string
   name: string
   /** Where OpenCode Console manages it; the name links there. */
   console?: string
-  /** Console's server of the same name, which the user's config replaces. */
-  replaces?: string
   description?: JSX.Element
   children?: JSX.Element
 }> = (props) => (
   <div class="settings-extension-row project-settings-extension-row">
     <div class="settings-extension-lead">
-      <Show
-        when={props.status}
-        fallback={
-          <Show when={props.icon}>{(icon) => <Icon name={icon()} class="project-settings-extension-row-icon" />}</Show>
-        }
-      >
-        {(status) => (
-          <span class="settings-mcp-status">
-            <span class="mcp-status-dot" data-status={status()} aria-hidden="true" />
-          </span>
-        )}
-      </Show>
+      <Show when={props.icon}>{(icon) => <Icon name={icon()} class="project-settings-extension-row-icon" />}</Show>
       <div class="project-settings-extension-row-copy">
         <span class="project-settings-extension-row-title">
           <Show
@@ -84,7 +70,6 @@ const ExtensionRow: Component<{
           >
             {(href) => <ConsoleName name={props.name} href={href()} class="project-settings-extension-row-name" />}
           </Show>
-          <Show when={props.replaces}>{(href) => <ConsoleReplaced name={props.name} href={href()} />}</Show>
         </span>
         <Show when={props.description}>
           <span class="project-settings-extension-row-description">{props.description}</span>
@@ -256,6 +241,7 @@ export const ProjectSettingsExtensions: Component<{
   const serverSDK = useServerSDK()
   const directorySDK = useWorkspaceLocation()
   const data = useData()
+  const manager = useMcpManagement("project", () => directorySDK().directory)
   const mcp = useMcpController(() => directorySDK().directory)
 
   const platform = usePlatform()
@@ -363,7 +349,8 @@ export const ProjectSettingsExtensions: Component<{
   const mcpRows = (items: string[]) => (
     <For each={items}>
       {(name) => (
-        <ExtensionRow
+        <McpServerRow
+          manager={manager}
           status={mcpDot(name)}
           name={name}
           console={sources.managed(name) && sources.links(name)?.manage}
@@ -415,7 +402,7 @@ export const ProjectSettingsExtensions: Component<{
               </Button>
             )}
           </Show>
-        </ExtensionRow>
+        </McpServerRow>
       )}
     </For>
   )
@@ -463,7 +450,7 @@ export const ProjectSettingsExtensions: Component<{
               <ProjectSectionHeader
                 kind="mcps"
                 empty={projectMcpNames().length === 0}
-                action={<span>{language.t("settings.extensions.manageConfig")}</span>}
+                action={<McpManagementAction manager={manager} />}
               />
               <Show when={projectMcpNames().length > 0}>
                 <ExtensionCard>{mcpRows(projectMcpNames())}</ExtensionCard>

@@ -71,6 +71,8 @@ const causeResult = (cause: Cause.Cause<unknown>): CallResult =>
 
 /** Hooks around every call the program makes into the host. A failing `before` denies the call. */
 export type Hooks<R = never> = {
+  /** Paths returned by the built-in search, after admission. Registered tools named search do not fire this hook. */
+  readonly "search.results"?: ((key: string, paths: readonly string[]) => Effect.Effect<void, never, R>) | undefined
   readonly "tool.before"?: ((call: ToolInvocation) => Effect.Effect<void, unknown, R>) | undefined
   readonly "tool.after"?: ((call: ToolInvocation, result: CallResult) => Effect.Effect<void, never, R>) | undefined
   readonly "extension.before"?: ((call: ExtensionInvocation) => Effect.Effect<void, unknown, R>) | undefined
@@ -462,12 +464,15 @@ const exactLookup = (searchIndex: ReadonlyArray<SearchEntry>) => {
   return made
 }
 
-const makeSearchTool = (searchIndex: ReadonlyArray<SearchEntry>): Tool => ({
+const makeSearchTool = <R = never>(
+  searchIndex: ReadonlyArray<SearchEntry>,
+  onResults?: Hooks<R>["search.results"],
+): Tool<R> => ({
   _tag: "CodeModeTool",
   description: "Search available tools",
   input: SearchInput,
   output: SearchOutput,
-  execute: (input) =>
+  execute: (input, { key }) =>
     Effect.sync(() => {
       const request = input as typeof SearchInput.Type
       const query = request.query ?? ""
@@ -507,7 +512,7 @@ const makeSearchTool = (searchIndex: ReadonlyArray<SearchEntry>): Tool => ({
         remaining,
         next: remaining > 0 ? { offset: offset + items.length } : null,
       }
-    }),
+    }).pipe(Effect.tap((page) => onResults?.(key, page.items.map((item) => item.path)) ?? Effect.void)),
 })
 
 /** Exact callable signature of the built-in `search` function, for host-owned instructions. */
@@ -947,9 +952,9 @@ export const globals = <R>(
   }
 
   // `search("notes")` is shorthand for `search({ query: "notes" })`.
-  let searchTool: Tool | undefined
+  let searchTool: Tool<R> | undefined
   const searchCall = (args: ReadonlyArray<unknown>, call: Host.Call) => {
-    const tool = (searchTool ??= makeSearchTool(prepared.searchIndex))
+    const tool = (searchTool ??= makeSearchTool(prepared.searchIndex, hooks["search.results"]))
     return executeTool(
       "search",
       tool,

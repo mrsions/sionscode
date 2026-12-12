@@ -36,6 +36,7 @@ import { ReferenceInstructions } from "@opencode/core/reference/instructions"
 import { AbsolutePath } from "@opencode/core/schema"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionContext } from "@opencode/core/session/context"
+import { SessionFolds } from "@opencode/core/session/folds"
 import { SessionGenerate } from "@opencode/core/session/generate"
 import { InstructionState } from "@opencode/core/session/instruction-state"
 import { SessionMessage } from "@opencode/core/session/message"
@@ -160,6 +161,7 @@ const it = testEffect(
       Agent.node,
       InstructionBuiltIns.node,
       SessionContext.node,
+      SessionFolds.node,
       PluginHooks.node,
       aiClient,
     ]),
@@ -237,6 +239,7 @@ const setup = Effect.gen(function* () {
   const projects = yield* Project.Service
   const instructionBuiltIns = yield* InstructionBuiltIns.Service
   const context = yield* SessionContext.Service
+  const folds = yield* SessionFolds.Service
   const store = yield* SessionStore.Service
   yield* agents.transform((editor) =>
     editor.update(Agent.ID.make("build"), (agent) => {
@@ -269,6 +272,7 @@ const setup = Effect.gen(function* () {
         Effect.provide(
           Layer.mergeAll(
             Layer.succeed(SessionContext.Service, context),
+            Layer.succeed(SessionFolds.Service, folds),
             Layer.mock(Plugin.Service, { awaitActivation: Effect.void }),
           ) as Layer.Layer<Instance.Services>,
         ),

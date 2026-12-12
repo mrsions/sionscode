@@ -14,7 +14,7 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 
 ### Login
 
-- opencode runs the user's own `claude`, found on `PATH` or set with `OPENCODE_CLAUDE_PATH`. It only uses the public SDK. It never sits between Claude Code and Anthropic or changes Claude Code's requests.
+- opencode runs the user's own `claude`, found on `PATH` or set with `OPENCODE_CLAUDE_PATH`, through the public SDK. By default Claude connects directly. With the `execution_proxy` Labs flag, chats using the Anthropic endpoint receive a loopback `ANTHROPIC_BASE_URL` that forwards to the configured upstream. The login check stays direct.
 - opencode never reads Claude Code's saved login. Users sign in with `claude` in their terminal. `/connect` only records that they chose this login method.
 - Any existing login works: a subscription, an API key or a cloud account.
 

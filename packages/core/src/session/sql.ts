@@ -106,6 +106,22 @@ export const SessionMessageTable = sqliteTable(
   ],
 )
 
+/** A fold is a reversible model-facing projection. The messages and their tool results remain in their own tables. */
+export const SessionFoldTable = sqliteTable(
+  "session_fold",
+  {
+    session_id: text().$type<SessionSchema.ID>().notNull().references(() => SessionTable.id, { onDelete: "cascade" }),
+    first_id: text().$type<SessionMessage.ID>().notNull().references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    source_ids: text({ mode: "json" }).$type<readonly SessionMessage.ID[]>().notNull(),
+    fingerprint: text().notNull(),
+    replacement: text().notNull(),
+    original_tokens: integer().notNull(),
+    preparation_key: text(),
+    time_applied: integer(),
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.first_id] })],
+)
+
 export const SessionPartTable = sqliteTable(
   "session_part",
   {

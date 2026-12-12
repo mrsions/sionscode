@@ -1,7 +1,9 @@
 export * as ConfigWarming from "./warming.js"
 
 import { Schema } from "effect"
-import { optional } from "../schema.js"
+import { NonNegativeInt, optional } from "../schema.js"
+
+export const Activity = Schema.Literals(["requests", "session", "location"])
 
 export class Info extends Schema.Class<Info>("Config.Warming")({
   prompt: Schema.String.pipe(optional).annotate({
@@ -15,6 +17,12 @@ export class Info extends Schema.Class<Info>("Config.Warming")({
     }),
   duration: Schema.DurationFromString.pipe(optional).annotate({
     description: 'Time after the last active request to keep a session warm (default: "30 minutes")',
+  }),
+  max_attempts: NonNegativeInt.pipe(optional).annotate({
+    description: "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
+  }),
+  activity: Activity.pipe(optional).annotate({
+    description: "Extend a live warming window on model requests (default), session views and writes, or views and writes across its location. Activity never resets the attempt count.",
   }),
 }) {}
 

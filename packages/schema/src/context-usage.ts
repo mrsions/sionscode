@@ -1,0 +1,52 @@
+export * as ContextUsage from "./context-usage.js"
+
+import { Schema } from "effect"
+import { SessionMessage } from "./session-message.js"
+import { ConfigWarming } from "./config/warming.js"
+import { Provider } from "./provider.js"
+
+export const CachePolicy = Schema.Struct({
+  ttl: Schema.optionalKey(Provider.CacheTTL),
+  rule: Schema.Literals(["Warm", "Off", "InvalidInterval", "CacheOutlivesWindow"]),
+  intervalMs: Schema.optionalKey(Schema.Number),
+  durationMs: Schema.optionalKey(Schema.Number),
+  maxAttempts: Schema.optionalKey(Schema.Int),
+  activity: Schema.optionalKey(ConfigWarming.Activity),
+}).annotate({ identifier: "ContextUsage.CachePolicy" })
+export type CachePolicy = typeof CachePolicy.Type
+
+export const Fold = Schema.Struct({
+  sourceIDs: Schema.Array(SessionMessage.ID),
+  status: Schema.Literals(["candidate", "prepared", "applied", "archived"]),
+  replacement: Schema.String,
+  originalTokens: Schema.Int,
+  replacementTokens: Schema.Int,
+  appliedAt: Schema.optionalKey(Schema.Number),
+}).annotate({ identifier: "ContextUsage.Fold" })
+export type Fold = typeof Fold.Type
+
+export const Warming = Schema.Struct({
+  providerID: Schema.String,
+  modelID: Schema.String,
+  status: Schema.Literals(["scheduled", "waiting", "sending", "limit", "expired", "miss"]),
+  attempts: Schema.Int,
+  maxAttempts: Schema.NullOr(Schema.Int),
+  intervalMs: Schema.Number,
+  ttlMs: Schema.Number,
+  ttlKnown: Schema.Boolean,
+  activity: ConfigWarming.Activity,
+  until: Schema.Number,
+  cacheUntil: Schema.Number,
+  nextAt: Schema.NullOr(Schema.Number),
+}).annotate({ identifier: "ContextUsage.Warming" })
+export type Warming = typeof Warming.Type
+
+export const Info = Schema.Struct({
+  enabled: Schema.Boolean,
+  preparing: Schema.optionalKey(Schema.Boolean),
+  messageCount: Schema.Int,
+  lastMessageID: Schema.optionalKey(SessionMessage.ID),
+  protectedFrom: Schema.optionalKey(SessionMessage.ID),
+  folds: Schema.Array(Fold),
+}).annotate({ identifier: "ContextUsage.Info" })
+export type Info = typeof Info.Type

@@ -16,6 +16,7 @@ import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { aiClient } from "@opencode/core/effect/app-node-platform"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Bus } from "@opencode/core/bus"
+import { Config } from "@opencode/core/config"
 import { EventTable } from "@opencode/core/event/sql"
 import { Instructions } from "@opencode/core/instructions/index"
 import { Flag } from "@opencode/core/flag"
@@ -28,6 +29,7 @@ import type { SessionContext } from "@opencode/core/session/context"
 import { MessageDecodeError } from "@opencode/core/session/error"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionHistory } from "@opencode/core/session/history"
+import { SessionFolds } from "@opencode/core/session/folds"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -47,10 +49,11 @@ import { Agent } from "@opencode/core/agent"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
+import type { Document } from "@opencode/schema/config"
 import { Money } from "@opencode/schema/money"
 import { Skill } from "@opencode/schema/skill"
 import { Shell } from "@opencode/schema/shell"
-import { DateTime, Deferred, Effect, Fiber, Layer, Schema, Stream, Tracer } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer, Option, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq, inArray, sql } from "drizzle-orm"
 import { testEffect } from "./lib/effect"
@@ -111,13 +114,14 @@ const resolved = SessionRunnerModel.resolved(model, {
   cost,
   limit: { context: 200_000, output: 32_000 },
 })
-const layer = AppNodeBuilder.build(
+const buildLayer = (config?: Document) => AppNodeBuilder.build(
   LayerNode.group([
     Database.node,
     Bus.node,
     Job.node,
     SessionProjector.node,
     SessionStore.node,
+    SessionFolds.node,
     SessionCompaction.node,
     SessionModelRequest.node,
     PluginHooks.node,
@@ -126,11 +130,138 @@ const layer = AppNodeBuilder.build(
     Bus.node.replace(Bus.configured({ persist: true })),
     aiClient.replace(client),
     Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
+    ...(config ? [Config.node.replace(Config.testLayer([config]))] : []),
   ],
 )
+const layer = buildLayer()
 // Tests channels keep flags off; the subagent tests turn theirs on.
 const it = testEffect(layer)
 const flagged = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "compaction_jobs"))))
+
+testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
+  "a range preview matches the next model request; reads, warming and compaction never mutate the original tools",
+  () => Effect.gen(function* () {
+    const session = yield* insertSession(Session.ID.make("ses_fold_projection"))
+    const folds = yield* SessionFolds.Service
+    const store = yield* SessionStore.Service
+    const old = movementAction()
+    const initial = textUser("Why does Move stall?")
+    const tail = [1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`))
+    yield* storeMessages(session.id, [initial, old, ...tail])
+    const history = yield* store.context(session.id)
+    const before = yield* folds.inspect(session.id, history)
+    expect(before.protectedFrom).toBe(tail[0]!.id)
+    expect(before.folds).toMatchObject([{ status: "candidate", sourceIDs: [old.id] }])
+    expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(history)
+    const sent = yield* folds.project(session.id, history, "primary")
+    const replacement = before.folds[0]!.replacement
+    expect(replacement).toContain("PlayerMove.cs")
+    expect(JSON.stringify(toLLMMessages(sent.messages, resolved.ref))).toContain("Folded actions")
+    expect(sent.messages).toMatchObject([initial, { type: "synthetic", id: old.id, text: replacement }, ...tail])
+    expect((yield* folds.inspect(session.id, history)).folds).toMatchObject([{ status: "applied", replacement }])
+    expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(sent.messages)
+    expect((yield* store.message(old.id))?.message).toEqual(old)
+    const revised = history.map((message) => message.id === old.id ? { ...old, content: [] } : message)
+    expect((yield* folds.project(session.id, revised, "replay")).messages).toEqual(revised)
+    expect((yield* folds.inspect(session.id, [completedSummary("Later checkpoint")])).folds)
+      .toMatchObject([{ status: "archived", replacement, sourceIDs: [old.id] }])
+    const reverted = history.slice(0, 2)
+    expect((yield* folds.project(session.id, reverted, "primary")).messages).toEqual(reverted)
+  }),
+)
+
+function movementAction() {
+  return Schema.decodeUnknownSync(SessionMessage.Assistant)({
+    id: SessionMessage.ID.create(), type: "assistant", agent: Agent.defaultID, model: resolved.ref,
+    content: [{
+      type: "tool", id: "call_move", name: "read",
+      state: { status: "completed", input: { path: "PlayerMove.cs" }, content: [{ type: "text", text: "Move\n".repeat(2000) + "exact final line" }] },
+      time: { created: 0 },
+    }],
+    time: { created: 0, completed: 1 },
+  })
+}
+
+const draftLayer = buildLayer(Option.getOrThrow(Config.parseInline(JSON.stringify({
+  compaction: { action_memory: { precompute: true, max_output_tokens: 96, instruction: "Describe the movement fix." } },
+})))).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))
+testEffect(draftLayer).effect("prepares a single warm range without changing the cached prefix until a primary request", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const action = movementAction()
+    const recent = [textUser("one"), textUser("two"), textUser("three")]
+    const end = measured("Completed turn", 2500)
+    const cold = [textUser("Find movement code"), action, ...recent, end]
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, cold)))
+    expect(requests).toHaveLength(0)
+    const warm = [...cold.slice(0, -1), { ...end, tokens: { ...end.tokens!, cache: { read: 2400, write: 100 } } }]
+    yield* storeMessages(session.id, warm)
+    const context = Effect.succeed(loaded(session, warm))
+    yield* folds.prepareDraft(context)
+    yield* folds.prepareDraft(context)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.maxTokens).toBe(96)
+    expect(requests[0]?.toolChoice).toEqual({ type: "none" })
+    expect(JSON.stringify(requests[0]?.messages)).toContain("exact final line")
+    expect(JSON.stringify(requests[0]?.messages.at(-1))).toContain("Describe the movement fix.")
+    const ready = (yield* folds.inspect(session.id, warm)).folds[0]
+    expect(ready).toMatchObject({ status: "prepared", sourceIDs: [action.id] })
+    expect(ready?.replacement).toContain("manual summary")
+    expect((yield* folds.project(session.id, warm, "replay")).messages).toEqual(warm)
+    expect((yield* folds.project(session.id, warm, "primary")).messages[1]).toMatchObject({ type: "synthetic", text: ready!.replacement })
+    expect((yield* folds.inspect(session.id, warm)).folds[0]?.status).toBe("applied")
+  }),
+)
+
+testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
+  "action memory gives the summary writer chronological references to the retained originals",
+  () =>
+    Effect.gen(function* () {
+      requests = []
+      const session = yield* insertSession(Session.ID.make("ses_action_memory"))
+      const messages = [textUser("Reproduce the movement bug"), textUser("Fix PlayerMove.Move")]
+      yield* storeMessages(session.id, messages)
+      expect(yield* compactManually(session, messages)).toEqual({ status: "completed" })
+      const prompt = JSON.stringify(requests.at(-1)?.messages.at(-1))
+      expect(prompt).toContain("recall_action")
+      expect(prompt.indexOf(messages[0]!.id)).toBeGreaterThan(-1)
+      expect(prompt.indexOf(messages[1]!.id)).toBeGreaterThan(prompt.indexOf(messages[0]!.id))
+    }),
+)
+
+testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
+  "summary policy overrides merge and qualify lookup cues before sampling",
+  () =>
+    Effect.gen(function* () {
+      requests = []
+      const session = yield* insertSession(Session.ID.make("ses_action_policy"))
+      const messages = ["Move: reproduce", "Other bug", "Move: fix", "Move: verify"].map((text) => textUser(text))
+      yield* storeMessages(session.id, messages)
+      const service = yield* SessionCompaction.Service
+      yield* service.transform((editor) =>
+        editor.configure({
+          summary: { prompt: "Describe the work in Korean.", max_output_tokens: 512 },
+          action: { keywords: ["MOVE"], sampling: "recent" },
+        }),
+      )
+      yield* service.transform((editor) =>
+        editor.configure({
+          action: { max_cues: 2, kinds: ["user"] },
+        }),
+      )
+      expect(yield* compactManually(session, messages)).toEqual({ status: "completed" })
+      const request = requests.at(-1)
+      expect(request?.maxTokens).toBe(512)
+      const prompt = JSON.stringify(request?.messages.at(-1))
+      expect(prompt).toContain("Describe the work in Korean.")
+      expect(prompt).not.toContain(messages[0]!.id)
+      expect(prompt).not.toContain(messages[1]!.id)
+      expect(prompt).toContain(messages[2]!.id)
+      expect(prompt.indexOf(messages[3]!.id)).toBeGreaterThan(prompt.indexOf(messages[2]!.id))
+    }),
+)
 
 it.effect("compaction describes tool media without embedding base64", () =>
   Effect.gen(function* () {

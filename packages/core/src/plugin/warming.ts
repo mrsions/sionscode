@@ -2,12 +2,14 @@ export * as WarmingPlugin from "./warming.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
-import type { Provider } from "@opencode/schema/provider"
+import { Provider } from "@opencode/schema/provider"
 import type { Session } from "@opencode/schema/session"
+import type { ContextUsage } from "@opencode/schema/context-usage"
 import { ConfigWarming } from "@opencode/schema/config/warming"
 import { withoutParentSpan } from "@opencode/util/observability/tracing"
 import { Cause, Clock, Data, Deferred, Duration, Effect, FiberMap, Option, Schema, Stream } from "effect"
 import { Config } from "../config.js"
+import { WarmingState } from "../session/warming-state.js"
 import { resolveModel } from "./optimize.js"
 
 const decodeWarming = Schema.decodeUnknownOption(ConfigWarming.Warming)
@@ -19,7 +21,13 @@ const defaults = {
 }
 
 /** `ttl` is how long the provider keeps a cache entry after the request that last sent it. */
-type Settings = typeof defaults & { interval: Duration.Duration; ttl: Duration.Duration }
+type Settings = typeof defaults & {
+  interval: Duration.Duration
+  ttl: Duration.Duration
+  ttlKnown: boolean
+  activity?: ConfigWarming.Info["activity"]
+  max_attempts?: number
+}
 
 /** Whether a session is warmed after a request, and why not. */
 type Decision = Data.TaggedEnum<{
@@ -37,50 +45,73 @@ const Decision = Data.taggedEnum<Decision>()
 const fallbackInterval = Duration.minutes(4)
 const fallbackTTL = Duration.minutes(5)
 
+// The scheduler and the usage inspector resolve the same provider/model overlays and top-level defaults.
+const decide = Effect.fn("WarmingPlugin.decide")(function* (
+  cache: Provider.Cache | undefined,
+  global: ConfigWarming.Info | boolean | undefined,
+) {
+  const local = cache?.warming === undefined ? undefined : Option.getOrUndefined(decodeWarming(cache.warming))
+  if (cache?.warming !== undefined && local === undefined)
+    yield* Effect.logWarning("invalid cache.warming setting; using the top-level warming setting")
+  if (!(local ?? global)) return Decision.Off()
+  // The keep-alive prompt is only set at the top level; a model's setting changes timing.
+  const settings = {
+    ...defaults,
+    ...(typeof global === "object" ? global : {}),
+    ...(typeof local === "object" ? local : {}),
+  }
+  const { duration } = settings
+  const ttlMs = Provider.cacheLifetimeMs(cache?.ttl)
+  const ttl = ttlMs === undefined ? undefined : Duration.millis(ttlMs)
+  // "auto" pings at 90% of the cache's lifetime, so it lands before the cache expires.
+  const interval =
+    settings.interval === "auto" ? (ttl ? Duration.times(ttl, 0.9) : fallbackInterval) : settings.interval
+  // A cache that outlives the window, such as "1h" with the 30-minute default, needs no keep-alive.
+  const requestsOnly = (settings.activity ?? "requests") === "requests"
+  if (
+    requestsOnly &&
+    settings.interval === "auto" &&
+    Duration.isFinite(duration) &&
+    Duration.isGreaterThanOrEqualTo(interval, duration)
+  )
+    return Decision.CacheOutlivesWindow()
+  const valid =
+    Duration.isFinite(duration) &&
+    Duration.isGreaterThan(interval, Duration.zero) &&
+    (Duration.isLessThan(interval, duration) || !requestsOnly) &&
+    (!ttl || !Duration.isGreaterThan(interval, ttl))
+  // Without a cache.ttl, an explicit interval longer than five minutes implies a cache that lasts at least that long.
+  if (valid)
+    return Decision.Warm({
+      settings: { ...settings, interval, ttl: ttl ?? Duration.max(fallbackTTL, interval), ttlKnown: ttl !== undefined },
+    })
+  return Decision.InvalidInterval({ interval, duration })
+})
+
+export const policy = Effect.fnUntraced(function* (
+  cache: Provider.Cache | undefined,
+  global: ConfigWarming.Info | boolean | undefined,
+): Effect.fn.Return<ContextUsage.CachePolicy> {
+  const decision = yield* decide(cache, global)
+  if (decision._tag !== "Warm") return { ttl: cache?.ttl, rule: decision._tag }
+  const settings = decision.settings
+  return {
+    ttl: cache?.ttl,
+    rule: "Warm",
+    intervalMs: Duration.toMillis(settings.interval),
+    durationMs: Duration.toMillis(settings.duration),
+    maxAttempts: settings.max_attempts,
+    activity: settings.activity ?? "requests",
+  }
+})
+
 export const Plugin = define({
   id: "opencode.warming",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
-    // A model's or provider's `cache.warming` overrides the top-level `warming`.
-    const decide = Effect.fn("WarmingPlugin.decide")(function* (event: SessionHooks["context"]) {
-      // Warming must never fail the request it hooks, so an unreadable catalog falls back to the top-level setting.
-      const cache = (yield* resolveModel(ctx, event).pipe(Effect.orElseSucceed(() => undefined)))?.settings?.cache
-      const local = cache?.warming === undefined ? undefined : Option.getOrUndefined(decodeWarming(cache.warming))
-      if (cache?.warming !== undefined && local === undefined)
-        yield* Effect.logWarning("invalid cache.warming setting; using the top-level warming setting", {
-          model: event.model,
-        })
-      const global = Config.latest(yield* config.entries(), "warming")
-      if (!(local ?? global)) return Decision.Off()
-      // The keep-alive prompt is only set at the top level; a model's setting changes timing.
-      const settings = {
-        ...defaults,
-        ...(typeof global === "object" ? global : {}),
-        ...(typeof local === "object" ? local : {}),
-      }
-      const { duration } = settings
-      const ttl = parseTTL(cache?.ttl)
-      // "auto" pings at 90% of the cache's lifetime, so it lands before the cache expires.
-      const interval =
-        settings.interval === "auto" ? (ttl ? Duration.times(ttl, 0.9) : fallbackInterval) : settings.interval
-      // A cache that outlives the window, such as "1h" with the 30-minute default, needs no keep-alive.
-      if (
-        settings.interval === "auto" &&
-        Duration.isFinite(duration) &&
-        Duration.isGreaterThanOrEqualTo(interval, duration)
-      )
-        return Decision.CacheOutlivesWindow()
-      const valid =
-        Duration.isFinite(duration) &&
-        Duration.isGreaterThan(interval, Duration.zero) &&
-        Duration.isLessThan(interval, duration)
-      // Without a cache.ttl, an explicit interval longer than five minutes implies a cache that lasts at least that long.
-      if (valid)
-        return Decision.Warm({
-          settings: { ...settings, interval, ttl: ttl ?? Duration.max(fallbackTTL, interval) },
-        })
-      return Decision.InvalidInterval({ interval, duration })
-    })
+    const state = yield* WarmingState.Service
+    const owner = Symbol()
+    yield* Effect.addFinalizer(() => Effect.sync(() => state.close(owner)))
 
     // Each warmed session's loop. A real request replaces it, and closing the plugin interrupts them all.
     const loops = yield* FiberMap.make<Session.ID>()
@@ -92,24 +123,46 @@ export const Plugin = define({
     const outlived = new Set<Session.ID>()
 
     // The interval counts from when the latest request or ping was sent, since that is when the cache's lifetime starts.
-    const warm = Effect.fnUntraced(function* (sessionID: Session.ID, settings: Settings, sent: number) {
-      const expires = sent + Duration.toMillis(settings.duration)
+    const warm = Effect.fnUntraced(function* (
+      sessionID: Session.ID,
+      settings: Settings,
+      window: WarmingState.Window,
+      sent: number,
+    ) {
+      const stop = (status: WarmingState.Window["status"]) => {
+        window.status = status
+        window.nextAt = null
+      }
       while (true) {
-        const due = Math.min(sent + Duration.toMillis(settings.interval), expires)
-        yield* Effect.sleep(Duration.millis(due - (yield* Clock.currentTimeMillis)))
-        if ((yield* Clock.currentTimeMillis) >= expires) return
+        if (window.maxAttempts !== null && window.attempts >= window.maxAttempts) return stop("limit")
+        window.status = "scheduled"
+        const due = sent + window.intervalMs
+        window.nextAt = due
+        yield* Effect.sleep(
+          Duration.millis(Math.max(0, Math.min(due, window.until) - (yield* Clock.currentTimeMillis))),
+        )
+        const now = yield* Clock.currentTimeMillis
+        if (now >= window.until) return stop("expired")
+        if (now < due) continue // A view extended the old deadline while this timer slept.
+        if (now > window.cacheUntil) return stop("expired")
         const request = running.get(sessionID)
         if (request) {
+          window.status = "waiting"
+          window.nextAt = null
           // Ping as soon as the request ends, unless it outlasted the cache: then a ping would only write a new one,
           // so the next real request starts warming again.
           const remaining = sent + Duration.toMillis(settings.ttl) - (yield* Clock.currentTimeMillis)
           const ended = yield* Deferred.await(request).pipe(
             Effect.timeoutOption(Duration.millis(Math.max(0, remaining))),
           )
-          if (Option.isNone(ended)) return
+          if (Option.isNone(ended)) return stop("expired")
         }
 
         sent = yield* Clock.currentTimeMillis
+        if (sent >= window.until || sent > window.cacheUntil) return stop("expired")
+        window.status = "sending"
+        window.nextAt = null
+        window.attempts++
         yield* Effect.logInfo("warming session", { sessionID })
         const result = yield* ctx.session
           .generate({ sessionID, prompt: settings.prompt })
@@ -122,26 +175,53 @@ export const Plugin = define({
           )
         // A ping that wrote more than it read rebuilt the cache instead of keeping it, so later pings would keep
         // paying for that. Providers that report no cache usage never count as a miss.
-        if (result && result.tokens.cache.read < result.tokens.cache.write)
+        if (result && result.tokens.cache.read < result.tokens.cache.write) {
+          stop("miss")
           return yield* Effect.logInfo("stopped warming session after a cache miss", {
             sessionID,
             read: result.tokens.cache.read,
             write: result.tokens.cache.write,
           })
+        }
+        if (result) window.cacheUntil = sent + window.ttlMs
       }
     })
 
     const hook = (tracked: boolean) => (event: SessionHooks["context"]) =>
       Effect.gen(function* () {
+        const metadata = event.messages.at(-1)?.metadata
+        if (!tracked && (metadata?.actionFoldDraft || metadata?.catalogSummary)) return
         const session = yield* ctx.session.get({ sessionID: event.sessionID }).pipe(Effect.orDie)
         if (session.parentID) return
         if (tracked && !running.has(event.sessionID)) running.set(event.sessionID, yield* Deferred.make<void>())
-        const stop = FiberMap.remove(loops, event.sessionID)
-        yield* Decision.$match(yield* decide(event), {
+        const stop = FiberMap.remove(loops, event.sessionID).pipe(
+          Effect.tap(() => Effect.sync(() => state.remove(event.sessionID, owner))),
+        )
+        const cache = (yield* resolveModel(ctx, event).pipe(Effect.orElseSucceed(() => undefined)))?.settings?.cache
+        yield* Decision.$match(yield* decide(cache, Config.latest(yield* config.entries(), "warming")), {
           Warm: ({ settings }) =>
             Effect.gen(function* () {
               // Our own ping runs these hooks too. Once generate exposes request metadata, tag it instead.
               if (text(event) === settings.prompt) return
+              const now = yield* Clock.currentTimeMillis
+              const duration = Duration.toMillis(settings.duration)
+              const intervalMs = Duration.toMillis(settings.interval)
+              const ttlMs = Duration.toMillis(settings.ttl)
+              const window: WarmingState.Window = {
+                providerID: event.model.providerID,
+                modelID: event.model.id,
+                status: "scheduled",
+                attempts: 0,
+                maxAttempts: settings.max_attempts ?? null,
+                intervalMs,
+                ttlMs,
+                ttlKnown: settings.ttlKnown,
+                activity: settings.activity ?? "requests",
+                until: now + duration,
+                cacheUntil: now + ttlMs,
+                nextAt: now + intervalMs,
+              }
+              state.set(event.sessionID, { owner, location: session.location, duration, window })
               outlived.delete(event.sessionID)
               if (!(yield* FiberMap.has(loops, event.sessionID)))
                 yield* Effect.logInfo("scheduled session warming", {
@@ -152,7 +232,7 @@ export const Plugin = define({
               yield* FiberMap.run(
                 loops,
                 event.sessionID,
-                withoutParentSpan(warm(event.sessionID, settings, yield* Clock.currentTimeMillis)),
+                withoutParentSpan(warm(event.sessionID, settings, window, now)),
               )
             }),
           Off: () => stop,
@@ -201,6 +281,7 @@ export const Plugin = define({
             running.delete(sessionID)
             if (request) yield* Deferred.succeed(request, undefined)
             if (event.type !== "session.deleted") return
+            state.remove(sessionID, owner)
             outlived.delete(sessionID)
             yield* FiberMap.remove(loops, sessionID)
           }),
@@ -215,11 +296,4 @@ function text(event: SessionHooks["context"]) {
   if (message?.role !== "user" || message.content.length !== 1) return
   const part = message.content[0]
   return part?.type === "text" ? part.text : undefined
-}
-
-const units = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
-
-function parseTTL(ttl: Provider.CacheTTL | undefined) {
-  const match = ttl?.match(/^([\d.]+)(ms|s|m|h|d)$/)
-  if (match) return Duration.millis(Number(match[1]) * units[match[2] as keyof typeof units])
 }

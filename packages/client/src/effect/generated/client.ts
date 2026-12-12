@@ -97,6 +97,12 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionFoldsInput,
+  ExperimentalSessionFoldsOutput,
+  ExperimentalSessionCachePolicyInput,
+  ExperimentalSessionCachePolicyOutput,
+  ExperimentalSessionWarmingInput,
+  ExperimentalSessionWarmingOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -164,6 +170,14 @@ import type {
   McpListOutput,
   McpResourceCatalogInput,
   McpResourceCatalogOutput,
+  ExperimentalMcpToolUsageInput,
+  ExperimentalMcpToolUsageOutput,
+  ExperimentalMcpInventoryInput,
+  ExperimentalMcpInventoryOutput,
+  ExperimentalMcpRegisterInput,
+  ExperimentalMcpRegisterOutput,
+  ExperimentalMcpPinInput,
+  ExperimentalMcpPinOutput,
   ExperimentalMcpAddInput,
   ExperimentalMcpAddOutput,
   ExperimentalMcpRemoveInput,
@@ -922,6 +936,35 @@ const EndpointExperimentalSessionExport =
       ),
     )
 
+const EndpointExperimentalSessionFolds = (raw: RawClient["server.session"]) => (input: ExperimentalSessionFoldsInput) =>
+  preserveEffect<ExperimentalSessionFoldsOutput>()(
+    raw["session.folds"]({ params: { sessionID: input["sessionID"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalSessionCachePolicy =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionCachePolicyInput) =>
+    preserveEffect<ExperimentalSessionCachePolicyOutput>()(
+      raw["session.cachePolicy"]({
+        params: { sessionID: input["sessionID"] },
+        query: { providerID: input["providerID"], modelID: input["modelID"] },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalSessionWarming =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionWarmingInput) =>
+    preserveEffect<ExperimentalSessionWarmingOutput>()(
+      raw["session.warming"]({ params: { sessionID: input["sessionID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalSessionSkill = (raw: RawClient["server.session"]) => (input: ExperimentalSessionSkillInput) =>
   preserveEffect<ExperimentalSessionSkillOutput>()(
     raw["session.skill"]({
@@ -1002,6 +1045,9 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   stats: EndpointExperimentalSessionStats(raw),
   import: EndpointExperimentalSessionImport(raw),
   export: EndpointExperimentalSessionExport(raw),
+  folds: EndpointExperimentalSessionFolds(raw),
+  cachePolicy: EndpointExperimentalSessionCachePolicy(raw),
+  warming: EndpointExperimentalSessionWarming(raw),
   skill: EndpointExperimentalSessionSkill(raw),
   wait: EndpointExperimentalSessionWait(raw),
   contextUsage: EndpointExperimentalSessionContextUsage(raw),
@@ -1298,6 +1344,36 @@ const adaptGroupMcp = (raw: RawClient["server.mcp"]) => ({
   resource: { catalog: EndpointMcpResourceCatalog(raw) },
 })
 
+const EndpointExperimentalMcpToolUsage = (raw: RawClient["server.mcp"]) => (input?: ExperimentalMcpToolUsageInput) =>
+  preserveEffect<ExperimentalMcpToolUsageOutput>()(
+    raw["mcp.toolUsage"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalMcpInventory = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpInventoryInput) =>
+  preserveEffect<ExperimentalMcpInventoryOutput>()(
+    raw["mcp.inventory"]({ params: { server: input["server"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointExperimentalMcpRegister = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpRegisterInput) =>
+  preserveEffect<ExperimentalMcpRegisterOutput>()(
+    raw["mcp.register"]({
+      params: { server: input["server"] },
+      query: { location: input["location"] },
+      payload: { scope: input["scope"], config: input["config"] },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalMcpPin = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpPinInput) =>
+  preserveEffect<ExperimentalMcpPinOutput>()(
+    raw["mcp.pin"]({
+      params: { server: input["server"] },
+      query: { location: input["location"] },
+      payload: { scope: input["scope"], kind: input["kind"], key: input["key"], pinned: input["pinned"] },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointExperimentalMcpAdd = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpAddInput) =>
   preserveEffect<ExperimentalMcpAddOutput>()(
     raw["mcp.add"]({
@@ -1355,6 +1431,10 @@ const EndpointExperimentalMcpClientToken = (raw: RawClient["server.mcp"]) => (in
   )
 
 const adaptGroupExperimentalMcp = (raw: RawClient["server.mcp"]) => ({
+  toolUsage: EndpointExperimentalMcpToolUsage(raw),
+  inventory: EndpointExperimentalMcpInventory(raw),
+  register: EndpointExperimentalMcpRegister(raw),
+  pin: EndpointExperimentalMcpPin(raw),
   add: EndpointExperimentalMcpAdd(raw),
   remove: EndpointExperimentalMcpRemove(raw),
   connect: EndpointExperimentalMcpConnect(raw),

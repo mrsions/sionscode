@@ -40,6 +40,8 @@ import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { Tool } from "../tool.js"
+import { ToolCatalog } from "../tool/catalog.js"
+import { Token } from "../util/token.js"
 import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
@@ -468,6 +470,7 @@ export const layer = Layer.effect(
       const converted = yield* hooks.has("session", kind === "primary" ? "context" : kind, model.ref.providerID)
       // Hooks see the default output limit and may change or remove it. Titles and generate keep the provider default,
       // because their reasoning is hard to budget.
+      const primaryMax = kind === "primary" ? outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM) : undefined
       const shaped = yield* shape(
         {
           sessionID: session.id,
@@ -475,8 +478,8 @@ export const layer = Layer.effect(
           system: input.system,
           messages: converted ? input.messages.map(SessionHookMessage.toHook) : input.messages,
           options:
-            kind === "primary"
-              ? { maxTokens: outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM) }
+            primaryMax !== undefined
+              ? { maxTokens: primaryMax }
               : kind === "compaction"
                 ? { maxTokens: outputLimit(model.limit, input.inputTokens) }
                 : {},
@@ -492,6 +495,25 @@ export const layer = Layer.effect(
           return t ? [[name, { ...t, description: d.description, inputSchema: d.input }] as const] : []
         }),
       )
+      const catalog = ToolCatalog.entries(input.tools?.catalog, hooked)
+      const overview = input.tools?.catalog?.overview
+      const resourceListTool = input.tools?.catalog?.resourceListTool
+      const inventory = overview ? yield* overview.render(
+        catalog, kind === "primary", !!resourceListTool && Array.from(hooked.values()).some((tool) => tool.name === resourceListTool),
+      ) : undefined
+      // A cold estimate predates the post-hook inventory. A provider measurement already includes it.
+      if (
+        inventory &&
+        primaryMax !== undefined &&
+        shaped.options.maxTokens === primaryMax &&
+        input.inputTokens?.measured === 0
+      ) {
+        shaped.options.maxTokens = outputLimit(
+          model.limit,
+          { measured: 0, estimated: input.inputTokens.estimated + Token.estimate(inventory) },
+          WINDOW_HEADROOM,
+        )
+      }
       const entries = Object.entries(shaped.options)
       const generation = Object.fromEntries(
         entries.filter(([k]) => Object.hasOwn(GenerationOptions.fields, k)),
@@ -516,7 +538,7 @@ export const layer = Layer.effect(
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
         affinity: /^ses_[0-9a-f]{64}$/.test(affinity) ? affinity.slice(4) : affinity,
         cache: model.cache?.ttl === undefined ? undefined : { ttl: model.cache.ttl },
-        system: shaped.system,
+        system: inventory ? [...shaped.system, SystemPart.make(inventory)] : shaped.system,
         messages: boundMedia(
           unsupportedParts(
             // Strip the stored metadata hooks could read, so it never reaches the provider.
@@ -630,6 +652,7 @@ export const layer = Layer.effect(
         // plugin tools do.
         executeTool: (call: Parameters<Prepared["executeTool"]>[0]) =>
           tools.execute({ ...call, definitions: hooked }).pipe(
+            Effect.provideService(ToolCatalog.Current, catalog.filter((entry) => entry.kind === "skill")),
             Effect.catchCauseFilter(
               (cause) => {
                 const decline = cause.reasons

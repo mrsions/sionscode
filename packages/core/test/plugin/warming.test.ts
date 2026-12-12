@@ -8,6 +8,7 @@ import { Config } from "@opencode/core/config"
 import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
 import { WarmingPlugin } from "@opencode/core/plugin/warming"
+import { WarmingState } from "@opencode/core/session/warming-state"
 import { Project } from "@opencode/core/project"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -56,6 +57,7 @@ const run = Effect.fnUntraced(function* (
   ping = Duration.zero,
 ) {
   const warms: number[] = []
+  const state = WarmingState.make()
   const events = yield* Queue.unbounded<
     SessionEvent.Execution.Succeeded | SessionEvent.Compaction.Failed | SessionEvent.Deleted
   >()
@@ -87,6 +89,7 @@ const run = Effect.fnUntraced(function* (
       },
     }),
   ).pipe(
+    Effect.provideService(WarmingState.Service, state),
     Effect.provide(
       Config.testLayer([new Document({ type: "document", info: Schema.decodeUnknownSync(Info)({ warming }) })]),
     ),
@@ -127,7 +130,7 @@ const run = Effect.fnUntraced(function* (
   /** One whole turn whose response ends right away. */
   const turn = send.pipe(Effect.andThen(end))
   const at = (minutes: number) => TestClock.setTime(minutes * 60_000).pipe(Effect.andThen(Effect.yieldNow))
-  return { warms, send, end, compact, compactionFailed, remove, turn, at }
+  return { warms, send, end, compact, compactionFailed, remove, turn, at, state }
 })
 
 describe("WarmingPlugin interval", () => {
@@ -212,6 +215,22 @@ describe("WarmingPlugin cache miss", () => {
 })
 
 describe("WarmingPlugin timing", () => {
+  it.effect("cross-session activity extends the local window without resetting the cache deadline or attempt budget", () =>
+    Effect.gen(function* () {
+      const warming = yield* run(true, { ttl: "5m", warming: { interval: "2 minutes", duration: "3 minutes", activity: "location", max_attempts: 2 } })
+      yield* warming.turn
+      yield* warming.at(2)
+      const other = { ...session, id: Session.ID.make("ses_other") }
+      warming.state.touch({ ...other, location: { directory: AbsolutePath.make("/elsewhere") } }, 120000)
+      expect(warming.state.get(sessionID)?.until).toBe(180000)
+      warming.state.touch(other, 120000)
+      expect(warming.state.get(sessionID)).toMatchObject({ until: 300000, cacheUntil: 420000, attempts: 1, nextAt: 240000 })
+      for (const minutes of [3, 4, 5, 6]) yield* warming.at(minutes)
+      expect(warming.warms).toEqual([2, 4])
+      expect(warming.state.get(sessionID)).toMatchObject({ status: "limit", nextAt: null, attempts: 2 })
+    }),
+  )
+
   it.effect("counts the interval from when the request was sent, not when its response ended", () =>
     Effect.gen(function* () {
       const warming = yield* run(true, { ttl: "5m" })

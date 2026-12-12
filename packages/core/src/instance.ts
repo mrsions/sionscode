@@ -52,12 +52,14 @@ import { SessionRunnerModel } from "./session/runner/model.js"
 import { SessionCompaction } from "./session/compaction.js"
 import { SessionTitle } from "./session/title.js"
 import { SessionContext } from "./session/context.js"
+import { SessionFolds } from "./session/folds.js"
 import { Skill } from "./skill.js"
 import { SkillInstructions } from "./skill/instructions.js"
 import { Snapshot } from "./snapshot.js"
 import { InstructionDiscovery } from "./instruction-discovery.js"
 import { InstructionBuiltIns } from "./instructions/builtins.js"
 import { SessionInstructions } from "./session/instructions.js"
+import { McpUsage } from "./mcp/usage.js"
 import { McpTool } from "./tool/mcp.js"
 import { Tool } from "./tool.js"
 import { ToolOutput } from "./tool-output.js"
@@ -116,11 +118,13 @@ const nodes = [
   Voice.node,
   UsageLimits.node,
   McpTool.node,
+  McpUsage.node,
   SessionInstructions.node,
   SessionRunnerModel.node,
   SessionCompaction.node,
   SessionTitle.node,
   SessionContext.node,
+  SessionFolds.node,
   Snapshot.node,
   SessionRunnerLLM.node,
   ServerHandoff.node,

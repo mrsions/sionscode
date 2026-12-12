@@ -620,8 +620,25 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
     { id: "output", name: "Output", cost: { input: 0, output: 1 } },
   )
 
-  await openSession(page, {
+  let prepared = false
+
+  const workspace = await openSession(page, {
     name: "ContextPricing",
+    folds: (id) => ({
+      enabled: true, messageCount: 9, lastMessageID: `msg_${id}`, protectedFrom: "msg_recent",
+      folds: [{ sourceIDs: ["msg_move"], status: prepared ? "prepared" : "candidate", originalTokens: 1300, replacementTokens: 35,
+        replacement: prepared ? "Verified the diagonal fix in PlayerMove.Move." : "Fixed the movement bug in PlayerMove.Move." }],
+    }),
+    message: (id, messageID) => id === "ses_context_go" && messageID === "msg_move"
+      ? { type: "assistant", id: messageID, agent: "build", model: { id: "paid", providerID: "opencode-go" },
+        content: [{ type: "text", text: "Original: diagonal movement doubled the step." }], time: { created: 1, completed: 2 } }
+      : undefined,
+    warming: () => ({
+      providerID: "opencode-go", modelID: "paid", activity: "location", status: "scheduled",
+      ttlMs: 300000, ttlKnown: true, intervalMs: 270000, attempts: 2, maxAttempts: 4,
+      until: 600000, cacheUntil: 300000, nextAt: 270000,
+    }),
+    cachePolicy: (_, model) => ({ ttl: model === "paid" ? "5m" : "1h", rule: "Off" }),
     provider: {
       ...catalog,
       all: [...catalog.all, { ...catalog.all[0], id: "opencode-go", name: "OpenCode Go" }],
@@ -673,6 +690,7 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
       ),
     }),
   })
+
   const button = page.getByRole("button", { name: "Toggle session context", exact: true })
 
   for (const item of cases) {
@@ -686,6 +704,23 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
 
       await expect(panel.getByText("OpenCode Go", { exact: true })).toBeVisible()
       await expect(panel.getByText("Total Cost", { exact: true })).toBeVisible({ visible: item.cost > 0 })
+
+      if (item.id === "ses_context_go") {
+        await panel.getByText("Preview for the next request · msg_move · 1300 → 35 estimated tokens").click()
+        await expect(panel.getByText("Fixed the movement bug in PlayerMove.Move.", { exact: true })).toBeVisible()
+        await panel.getByText("msg_move", { exact: true }).click()
+        await expect(panel.locator("pre").filter({ hasText: "Original: diagonal movement doubled the step." })).toBeVisible()
+        prepared = true
+        await workspace.push([{ id: "evt_fold_prepared", created: 3, type: "session.folds.updated", data: { sessionID: item.id } }])
+        await expect(panel.getByText("Verified the diagonal fix in PlayerMove.Move.", { exact: true })).toBeVisible()
+        await expect(panel.locator("pre").filter({ hasText: "Original: diagonal movement doubled the step." })).toBeVisible()
+        await expect(panel.getByText(/Requests sent: 2 \/ 4/)).toBeVisible()
+        await panel.getByText("Cache policy by provider and model", { exact: true }).click()
+        await expect(panel.getByText("Effective model cache lifetime: 5m", { exact: true })).toBeVisible()
+        await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("free")
+        await expect(panel.getByText("Effective model cache lifetime: 1h", { exact: true })).toBeVisible()
+      }
+
       await button.click()
     }
   }

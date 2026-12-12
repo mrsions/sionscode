@@ -236,15 +236,11 @@ function RootSettings() {
       .filter((item) => include(item.value))
       .map((item) => ({ value: item.value.id, icon: item.value.icon ?? pageIcons.extensions, label: item.value.title }))
 
-  const visibleServerTabs = createMemo(() =>
-    serverTabs.filter(
-      (item) =>
-        (item.value !== "roles" || settings.general.modelRoles()) && (item.value !== "secrets" || envSecrets()),
-    ),
-  )
+  const visibleServerTab = (item: { value: string }) =>
+    (item.value !== "roles" || settings.general.modelRoles()) && (item.value !== "secrets" || envSecrets())
 
   const serverItems = createMemo(() => [
-    ...visibleServerTabs().map((item) => ({
+    ...serverTabs.map((item) => ({
       ...item,
       label: language.t(item.label),
       onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
@@ -267,7 +263,7 @@ function RootSettings() {
     },
     {
       get items() {
-        return serverItems().filter((item) => item.value !== "configuration" || configuration())
+        return serverItems().filter((item) => visibleServerTab(item) && (item.value !== "configuration" || configuration()))
       },
     },
     {
@@ -329,7 +325,7 @@ function RootSettings() {
         fallback={
           <Show when={surface.server()}>
             {(entry) => (
-              <For each={visibleServerTabs()}>
+              <For each={serverTabs.filter(visibleServerTab)}>
                 {(item) => (
                   <SettingsPanel value={item.value}>
                     <SettingsServerUnavailable

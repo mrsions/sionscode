@@ -1,4 +1,6 @@
 import { SessionMessage } from "@opencode/schema/session-message"
+import { ContextUsage } from "@opencode/schema/context-usage"
+import { Provider } from "@opencode/schema/provider"
 import { SessionInbox } from "@opencode/schema/session-inbox"
 import { PromptInput } from "@opencode/schema/prompt-input"
 import { Session } from "@opencode/schema/session"
@@ -261,6 +263,40 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           description: "Export a complete projected session transcript.",
         }),
       ),
+    )
+    .add(
+      HttpApiEndpoint.get("session.folds", "/api/experimental/session/:sessionID/folds", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({ data: ContextUsage.Info }),
+        error: [SessionNotFoundError, UnknownError],
+      }).middleware(sessionLocationMiddleware).annotateMerge(OpenApi.annotations({
+        identifier: "experimental.session.folds",
+        summary: "Inspect applied action folds and preview the next request",
+        description: "Experimental: may change without compatibility guarantees. Includes exact replacement text and original message IDs. Reading never applies a fold.",
+      })),
+    )
+    .add(
+      HttpApiEndpoint.get("session.cachePolicy", "/api/experimental/session/:sessionID/cache-policy", {
+        params: { sessionID: Session.ID },
+        query: { providerID: Provider.ID, modelID: Schema.NonEmptyString },
+        success: Schema.Struct({ data: Schema.NullOr(ContextUsage.CachePolicy) }),
+        error: SessionNotFoundError,
+      }).middleware(sessionLocationMiddleware).annotateMerge(OpenApi.annotations({
+        identifier: "experimental.session.cachePolicy",
+        summary: "Inspect the effective cache policy for a model at this session's location",
+        description: "Experimental: may change without compatibility guarantees.",
+      })),
+    )
+    .add(
+      HttpApiEndpoint.get("session.warming", "/api/experimental/session/:sessionID/warming", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({ data: Schema.NullOr(ContextUsage.Warming) }),
+        error: SessionNotFoundError,
+      }).annotateMerge(OpenApi.annotations({
+        identifier: "experimental.session.warming",
+        summary: "Inspect this session's live cache warming window",
+        description: "Experimental: may change without compatibility guarantees. Reading never starts or extends warming.",
+      })),
     )
     .add(
       HttpApiEndpoint.get("session.active", "/api/session/active", {

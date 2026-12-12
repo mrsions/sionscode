@@ -14,6 +14,7 @@ import {
   type ParseError,
 } from "jsonc-parser"
 import { Config } from "@opencode/schema/config"
+import type { Mcp } from "@opencode/schema/mcp"
 import { Settings } from "@opencode/schema/settings"
 import { FSUtil } from "@opencode/util/fs-util"
 import { isRecord } from "@opencode/util/record"
@@ -94,7 +95,7 @@ function inspectText(text: string, id: string, filepath: string, exists: boolean
       const node = findNodeAtLocation(root, names)
       if (
         ambiguous(root, names) ||
-        (member !== undefined &&
+        ((member !== undefined || key === "warming" || key === "catalog.mcp_notes") &&
           node?.type === "object" &&
           node.children?.some((child) => ambiguous(root, [...names, child.children![0].value]))) ||
         (member !== undefined && findNodeAtLocation(root, ["reference", member])) ||
@@ -332,7 +333,7 @@ export function make(input: {
     if (!source || source.target.id !== change.source || source.target.revision !== change.revision)
       return yield* reject("conflict")
     const target = source.target
-    const editor = lab && change.scope === "global" ? SettingsCatalog.labEditor(change.key) : SettingsCatalog.editor(change.key)
+    const editor = lab ? SettingsCatalog.labEditor(change.key) : SettingsCatalog.editor(change.key)
     if (!editor || target.status !== "ready" || target.hidden.includes(change.key)) return yield* reject("unavailable")
     const docs = input.entries().filter((entry) => entry.type === "document")
     if (
@@ -367,6 +368,58 @@ export function make(input: {
     return { ...source, preview }
   })
 
+  const replace = Effect.fnUntraced(function* (
+    scope: Settings.Scope,
+    source: NonNullable<Effect.Success<ReturnType<typeof read>>>,
+    updated: string,
+  ) {
+    const file = source.target.path
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+    const tmp = yield* fs.makeTempFileScoped({
+      directory: path.dirname(file),
+      prefix: ".settings-",
+      suffix: ".tmp",
+    })
+    yield* fs.writeFileString(tmp, updated)
+    yield* fs.chmod(tmp, source.mode === undefined ? 0o600 : source.mode & 0o777)
+    // External editors don't take our lock. Recheck after the potentially slow temp write.
+    const current = yield* read(scope)
+    if (
+      current?.target.id !== source.target.id ||
+      current.target.revision !== source.target.revision ||
+      current.target.status !== "ready"
+    )
+      return yield* reject("conflict")
+    yield* fs.rename(tmp, file)
+  })
+
+  const registerMcp = Effect.fn("ConfigSettings.registerMcp")(function* (
+    scope: "global" | "project", name: string, server: Mcp.ServerConfig,
+  ) {
+    const initial = yield* read(scope)
+    if (!initial) return yield* reject("unavailable")
+    yield* Effect.scoped(Effect.gen(function* () {
+      const source = yield* read(scope)
+      if (!source || source.target.id !== initial.target.id || source.target.status !== "ready")
+        return yield* reject("unavailable")
+      const names = ["mcp", "servers", name]
+      const root = parseTree(source.text, [], { allowTrailingComma: true })
+      if (!root || ambiguous(root, names) || findNodeAtLocation(root, ["mcp", "servers", "type"])?.type === "string" ||
+        findNodeAtLocation(root, ["mcp", "servers", "enabled"])?.type === "boolean")
+        return yield* reject("unavailable")
+      // `servers` and `timeout` are native container keys as well as legal server names.
+      const legacy = name !== "servers" && name !== "timeout" && findNodeAtLocation(root, ["mcp", name])
+      if (findNodeAtLocation(root, names) || legacy ||
+        input.entries().some((doc) => doc.type === "document" && Object.hasOwn(doc.info.mcp?.servers ?? {}, name)))
+        return yield* reject("conflict")
+      const updated = applyEdits(source.text, modify(source.text, names, server, {
+        formattingOptions: { insertSpaces: true, tabSize: 2, eol: source.text.includes("\r\n") ? "\r\n" : "\n" },
+      }))
+      yield* replace(scope, source, updated)
+    })).pipe(writes.withLock(initial.target.path))
+    yield* input.reload()
+  })
+
   const apply = Effect.fn("ConfigSettings.apply")(function* (change: Settings.Change, lab = false) {
     const initial = yield* read(change.scope)
     if (!initial || initial.target.id !== change.source) return yield* reject("conflict")
@@ -374,25 +427,7 @@ export function make(input: {
       Effect.gen(function* () {
         const source = yield* prepare(change, lab)
         if (!source.preview.changed) return false
-        const file = source.target.path
-        const updated = patchText(source.text, change.key, change.value)
-        yield* fs.makeDirectory(path.dirname(file), { recursive: true })
-        const tmp = yield* fs.makeTempFileScoped({
-          directory: path.dirname(file),
-          prefix: ".settings-",
-          suffix: ".tmp",
-        })
-        yield* fs.writeFileString(tmp, updated)
-        yield* fs.chmod(tmp, source.mode === undefined ? 0o600 : source.mode & 0o777)
-        // External editors don't take our lock. Recheck after the potentially slow temp write.
-        const current = yield* read(change.scope)
-        if (
-          current?.target.id !== change.source ||
-          current.target.revision !== change.revision ||
-          current.target.status !== "ready"
-        )
-          return yield* reject("conflict")
-        yield* fs.rename(tmp, file)
+        yield* replace(change.scope, source, patchText(source.text, change.key, change.value))
         return true
       }),
     ).pipe(writes.withLock(initial.target.path))
@@ -406,6 +441,7 @@ export function make(input: {
   })
   return {
     inspect,
+    registerMcp,
     checkRule,
     preview: (change: Settings.Change) => prepare(change).pipe(Effect.map((source) => source.preview)),
     apply,
@@ -415,7 +451,7 @@ export function make(input: {
 function patchText(text: string, key: string, value: Schema.Json | null) {
   const names = parts(key)
   const options = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: text.includes("\r\n") ? "\r\n" : "\n" } }
-  if (Settings.referenceName(key) !== undefined && isRecord(value)) {
+  if ((Settings.referenceName(key) !== undefined || key === "warming" || key === "catalog.mcp_notes") && isRecord(value)) {
     const root = parseTree(text, [], { allowTrailingComma: true })
     const node = root && findNodeAtLocation(root, names)
     if (node?.type === "object") {

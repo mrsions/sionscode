@@ -13,6 +13,7 @@ import { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import type { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
+import { SessionFolds } from "./folds.js"
 import { SessionModelRequest } from "./model-request.js"
 import { ModelRetry } from "../model-retry.js"
 import type { Model } from "../model.js"
@@ -95,13 +96,15 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
             selection.instructions,
             model.ref,
           )
+          const folds = yield* SessionFolds.Service
+          const projection = yield* folds.project(selection.session.id, history.messages, "replay")
           const transcript = SessionModelRequest.baseTranscript({
             agent: selection.agent.info,
             model,
             tools: selection.tools,
             initial: history.initial,
-            messages: history.messages,
-            attachmentPaths: yield* context.attachmentPaths(history.messages),
+            messages: projection.messages,
+            attachmentPaths: yield* context.attachmentPaths(projection.messages),
           })
           const req = yield* context.request.generate({
             session: selection.session,
