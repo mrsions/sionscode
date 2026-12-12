@@ -135,6 +135,7 @@ const generalSchema = Persistence.struct({
   webAppName: Persistence.optional(Schema.String),
   webAppIcon: Persistence.optional(Schema.Literals(WEB_APP_ICONS)),
   webAppIconsEnabled: Persistence.optional(Schema.Boolean),
+  showLabOrigins: Persistence.optional(Schema.Boolean),
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
   showFileTree: Persistence.optional(Schema.Boolean),
@@ -703,6 +704,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         webAppIconsEnabled,
         setWebAppIconsEnabled(value: boolean) {
           setStore("general", "webAppIconsEnabled", value)
+        },
+        showLabOrigins: () => platform.platform === "web" && (store.general?.showLabOrigins ?? true),
+        setShowLabOrigins(value: boolean) {
+          setStore("general", "showLabOrigins", value)
         },
         timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
         setTimelineDetail(value: TimelineDetail) {

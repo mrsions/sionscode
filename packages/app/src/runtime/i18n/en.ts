@@ -1769,6 +1769,11 @@ export const dict = {
   "settings.experimental.group.models": "Models & providers",
   "settings.experimental.group.web": "Web app & links",
   "settings.experimental.scope.local": "This computer’s server",
+  "settings.experimental.showOrigins": "Show feature origins",
+  "settings.experimental.origin.opencode": "OpenCode",
+  "settings.experimental.origin.sionscode": "Sionscode",
+  "settings.experimental.origin.unknown": "Unknown origin",
+  "settings.experimental.origin.label": "Feature origin: {{name}}",
   "settings.experimental.serverLabsUnavailable": "This server could not provide its feature switches.",
   "settings.experimental.description":
     "Related features are grouped together. Browser/app settings apply here; server settings apply to the selected server.",

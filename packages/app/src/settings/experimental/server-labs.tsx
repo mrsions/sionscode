@@ -1,16 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { ConfigFlag } from "@opencode/schema/config/flag"
 import { Switch } from "@opencode/ui/switch"
 import { createEffect, createMemo, For, onCleanup, Show, type JSX } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
-import { SettingsRow } from "@/settings/row"
+import { LabRow } from "./lab-row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
 import { configurationCatalog, serverLabsQuery } from "@/settings/configuration/catalog"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
 import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
 import { labGroups, labTarget, serverLabGroup, type LabGroup } from "./groups"
+
+function serverLabOrigin(key: string) {
+  if (Object.hasOwn(ConfigFlag.sionscode, key)) return "sionscode"
+
+  if (Object.hasOwn(ConfigFlag.registry, key)) return "opencode"
+
+  // A connected server may advertise flags this browser build has never seen.
+  return "unknown"
+}
 
 function LabScope(props: { scope: "client" | "local" | "server"; children: JSX.Element }) {
   const language = useLanguage()
@@ -100,15 +110,10 @@ export function LabGroups(props: {
                 <LabScope scope="server">
                   <For each={items()}>
                     {(item) => (
-                      <SettingsRow
-                        title={
-                          <>
-                            {configurationLabel(language.t, `experimental.${item.key}`, item.key)}
-                            <code class="settings-lab-key" dir="ltr">
-                              {item.key}
-                            </code>
-                          </>
-                        }
+                      <LabRow
+                        origin={serverLabOrigin(item.key)}
+                        flagKey={item.key}
+                        title={configurationLabel(language.t, `experimental.${item.key}`, item.key)}
                         description={configurationDescription(language.t, item.description)}
                       >
                         <Switch
@@ -125,7 +130,7 @@ export function LabGroups(props: {
                         >
                           {configurationLabel(language.t, `experimental.${item.key}`, item.key)}
                         </Switch>
-                      </SettingsRow>
+                      </LabRow>
                     )}
                   </For>
                 </LabScope>

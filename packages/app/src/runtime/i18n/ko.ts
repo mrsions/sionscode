@@ -812,6 +812,11 @@ export const dict = {
   "settings.experimental.group.models": "모델 및 제공업체",
   "settings.experimental.group.web": "웹 앱 및 링크",
   "settings.experimental.scope.local": "이 컴퓨터의 서버",
+  "settings.experimental.showOrigins": "기능 출처 표시",
+  "settings.experimental.origin.opencode": "OpenCode",
+  "settings.experimental.origin.sionscode": "Sionscode",
+  "settings.experimental.origin.unknown": "출처 미확인",
+  "settings.experimental.origin.label": "기능 출처: {{name}}",
   "settings.experimental.serverLabsUnavailable": "이 서버에서 기능 스위치 목록을 가져올 수 없습니다.",
   "settings.experimental.row.newCodeModeTimeline.title": "새 Code Mode 타임라인",
   "settings.experimental.row.newCodeModeTimeline.description":

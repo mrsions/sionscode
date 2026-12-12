@@ -3,6 +3,7 @@ import "@/settings/settings.css"
 
 export interface SettingsRowProps {
   title: string | JSX.Element
+  labelledBy?: string
   description: string | JSX.Element
   children: JSX.Element
   align?: "start"
@@ -14,6 +15,8 @@ export const SettingsRow: Component<SettingsRowProps> = (props) => {
   return (
     <div
       data-component="settings-row"
+      role={props.labelledBy ? "group" : undefined}
+      aria-labelledby={props.labelledBy}
       data-align={props.align}
       data-nested={props.nested}
       data-disabled={props.disabled ? "" : undefined}

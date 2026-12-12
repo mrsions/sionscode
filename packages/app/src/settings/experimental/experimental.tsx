@@ -10,7 +10,7 @@ import { useSettings } from "@/settings/model"
 import { useServers } from "@/runtime/server/registry"
 import { webInteractions } from "@/settings/web-interactions"
 import { useWebSettingsProfiles } from "@/settings/profiles/state"
-import { SettingsRow } from "@/settings/row"
+import { LabRow } from "./lab-row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -119,6 +119,13 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
               {language.t("settings.experimental.description")}
             </span>
           </div>
+          <Show when={platform.platform === "web"}>
+            <div class="settings-tab-header-actions" data-action="settings-lab-origins">
+              <Switch checked={settings.general.showLabOrigins()} onChange={settings.general.setShowLabOrigins}>
+                {language.t("settings.experimental.showOrigins")}
+              </Switch>
+            </div>
+          </Show>
         </div>
       </div>
 
@@ -127,7 +134,8 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
           sdk={props.sdk}
           controls={{
             files: (
-              <SettingsRow
+              <LabRow
+                origin="sionscode"
                 title={language.t("nativePaths.labs.title")}
                 description={language.t("nativePaths.labs.description")}
               >
@@ -139,22 +147,24 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                 >
                   {language.t("nativePaths.labs.title")}
                 </Switch>
-              </SettingsRow>
+              </LabRow>
             ),
             configuration: (
-              <SettingsRow
+              <LabRow
+                origin="sionscode"
                 title={language.t("settings.configuration.showOtherTabs")}
                 description={language.t("settings.configuration.showOtherTabs.description")}
               >
                 <div data-action="settings-show-other-tabs">
                   <OtherTabSettings hideLabel />
                 </div>
-              </SettingsRow>
+              </LabRow>
             ),
             navigation: (
               <>
                 <Show when={settings.general.newNavigationAvailable}>
-                  <SettingsRow
+                  <LabRow
+                    origin="opencode"
                     title={language.t("navigation.experiment.title")}
                     description={language.t("navigation.experiment.description")}
                   >
@@ -163,10 +173,11 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                         {language.t("navigation.experiment.title")}
                       </Switch>
                     </div>
-                  </SettingsRow>
+                  </LabRow>
                 </Show>
                 <Show when={!settings.general.newNavigation()}>
-                  <SettingsRow
+                  <LabRow
+                    origin="opencode"
                     title={language.t("settings.experimental.row.tabGroups.title")}
                     description={language.t("settings.experimental.row.tabGroups.description")}
                   >
@@ -179,8 +190,9 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                         {language.t("settings.experimental.row.tabGroups.title")}
                       </Switch>
                     </div>
-                  </SettingsRow>
-                  <SettingsRow
+                  </LabRow>
+                  <LabRow
+                    origin="opencode"
                     title={language.t("settings.experimental.row.sidebarOrganize.title")}
                     description={language.t("settings.experimental.row.sidebarOrganize.description")}
                   >
@@ -193,9 +205,10 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       placement="bottom-end"
                       gutter={6}
                     />
-                  </SettingsRow>
+                  </LabRow>
                 </Show>
-                <SettingsRow
+                <LabRow
+                  origin="sionscode"
                   title={language.t("settings.experimental.row.closeAllSideTabs.title")}
                   description={language.t("settings.experimental.row.closeAllSideTabs.description")}
                 >
@@ -208,12 +221,13 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.closeAllSideTabs.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
+                </LabRow>
               </>
             ),
             conversation: (
               <>
-                <SettingsRow
+                <LabRow
+                  origin="opencode"
                   title={language.t("settings.experimental.row.newTimeline.title")}
                   description={language.t("settings.experimental.row.newTimeline.description")}
                   nested="parent"
@@ -227,8 +241,9 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.newTimeline.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
-                <SettingsRow
+                </LabRow>
+                <LabRow
+                  origin="opencode"
                   title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
                   description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
                   nested="child"
@@ -244,8 +259,9 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.newCodeModeTimeline.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
-                <SettingsRow
+                </LabRow>
+                <LabRow
+                  origin="opencode"
                   title={language.t("settings.experimental.row.questionComposer.title")}
                   description={language.t("settings.experimental.row.questionComposer.description")}
                 >
@@ -258,12 +274,13 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.questionComposer.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
+                </LabRow>
               </>
             ),
             models: (
               <>
-                <SettingsRow
+                <LabRow
+                  origin="opencode"
                   title={language.t("settings.experimental.row.modelPresets.title")}
                   description={language.t("settings.experimental.row.modelPresets.description")}
                 >
@@ -276,8 +293,9 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.modelPresets.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
-                <SettingsRow
+                </LabRow>
+                <LabRow
+                  origin="opencode"
                   title={language.t("settings.experimental.row.modelRoles.title")}
                   description={language.t("settings.experimental.row.modelRoles.description")}
                 >
@@ -290,11 +308,12 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.modelRoles.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
+                </LabRow>
               </>
             ),
             media: (
-              <SettingsRow
+              <LabRow
+                origin="opencode"
                 title={language.t("settings.experimental.row.transcriptMedia.title")}
                 description={language.t("settings.experimental.row.transcriptMedia.description")}
               >
@@ -307,13 +326,14 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                     {language.t("settings.experimental.row.transcriptMedia.title")}
                   </Switch>
                 </div>
-              </SettingsRow>
+              </LabRow>
             ),
             web: platform.platform === "web" && (
               <>
                 <Show when={profiles}>
                   {(profile) => (
-                    <SettingsRow
+                    <LabRow
+                      origin="sionscode"
                       title={language.t("settings.profiles.title")}
                       description={language.t("settings.profiles.labs.description")}
                     >
@@ -322,12 +342,13 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                           {language.t("settings.profiles.title")}
                         </Switch>
                       </div>
-                    </SettingsRow>
+                    </LabRow>
                   )}
                 </Show>
                 <For each={webInteractions}>
                   {(key) => (
-                    <SettingsRow
+                    <LabRow
+                      origin="sionscode"
                       title={language.t(`webInteraction.${key}.title`)}
                       description={language.t(`webInteraction.${key}.description`)}
                     >
@@ -338,10 +359,11 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       >
                         {language.t(`webInteraction.${key}.title`)}
                       </Switch>
-                    </SettingsRow>
+                    </LabRow>
                   )}
                 </For>
-                <SettingsRow
+                <LabRow
+                  origin="sionscode"
                   title={language.t("settings.experimental.row.webAppIcons.title")}
                   description={language.t("settings.experimental.row.webAppIcons.description")}
                 >
@@ -354,14 +376,15 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                       {language.t("settings.experimental.row.webAppIcons.title")}
                     </Switch>
                   </div>
-                </SettingsRow>
+                </LabRow>
               </>
             ),
           }}
           localTools={
             platform.platform === "desktop" &&
             mcpApps.available() && (
-              <SettingsRow
+              <LabRow
+                origin="opencode"
                 title={language.t("settings.experimental.row.mcpApps.title")}
                 description={language.t("settings.experimental.row.mcpApps.description")}
               >
@@ -370,7 +393,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                     {language.t("settings.experimental.row.mcpApps.title")}
                   </Switch>
                 </div>
-              </SettingsRow>
+              </LabRow>
             )
           }
         />

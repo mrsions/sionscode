@@ -3,17 +3,22 @@ export * as ConfigFlag from "./flag.js"
 /** The `OPENCODE_FLAGS` entry that enables all flags except opt-in-only flags, as in `all,-media_blob`. */
 export const wildcard = "all"
 
-/**
- * Flags default to on in local and dev builds and off in releases, except for `optInOnly` flags, which must be
- * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
- */
-export const registry = {
+/** Keep fork additions together so Labs can identify their origin without a second list of keys. */
+export const sionscode = {
   profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   action_memory: "Fold session work into chronological actions with references to the original messages.",
   catalog_discovery: "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
+} as const satisfies Record<string, string>
+
+/**
+ * Flags default to on in local and dev builds and off in releases, except for `optInOnly` flags, which must be
+ * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
+ */
+export const registry = {
+  ...sionscode,
   todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
   media_blob: "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   artifacts: "Enable experimental artifacts backed by pluggable providers.",

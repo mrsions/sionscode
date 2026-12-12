@@ -30,6 +30,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
   {
     tab: "experimental",
+    label: "settings.experimental.showOrigins",
+    target: "settings-lab-origins",
+    keywords: "opencode sionscode",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "nativePaths.labs.title",
     description: "nativePaths.labs.description",
     section: "settings.experimental.group.files",
