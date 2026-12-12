@@ -1,7 +1,5 @@
 name: Publish sions to npm
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
@@ -76,7 +74,7 @@ jobs:
           test "$("$prefix/bin/sions" --version)" = "scode v$OPENCODE_VERSION"
           "$prefix/bin/scode" --help | grep -F 'scode command line interface'
           "$prefix/bin/scode" uninstall --dry-run | grep -F 'uninstall --global --prefix' | grep -F 'sionscode'
-          test -d "$XDG_CONFIG_HOME/sions"
+          test -d "$XDG_CONFIG_HOME/sionscode"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.candidate.outputs.publish == 'true'
         with:
