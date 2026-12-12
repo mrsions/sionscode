@@ -123,6 +123,26 @@ describe("language machine", () => {
     expect(result.effects.filter((effect) => effect.type === "persist" || effect.type === "notify.error")).toEqual([])
   })
 
+  test("a profile switch during a pick never stores a late dictionary in the new source", () => {
+    const pick = transitionLanguage(readyOn("en", en), { type: "locale.requested", locale: "ar", cached: undefined })
+
+    const switched = replay(pick.state, [
+      { type: "source.changed", locale: "de", cached: de },
+      { type: "load.succeeded", attempt: 1, dictionary: ar },
+    ])
+
+    expect(shown(switched.state)).toEqual({ locale: "de", dictionary: de })
+    expect(switched.effects).toEqual([{ type: "timer.stop" }])
+
+    const sameTarget = replay(pick.state, [
+      { type: "source.changed", locale: "ar", cached: undefined },
+      { type: "load.succeeded", attempt: 1, dictionary: ar },
+    ])
+
+    expect(shown(sameTarget.state)).toEqual({ locale: "ar", dictionary: ar })
+    expect(sameTarget.effects).toEqual([{ type: "timer.stop" }])
+  })
+
   test("picking the language that is already showing stores it without reloading", () => {
     const state = readyOn("en", en)
 

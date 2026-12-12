@@ -9,6 +9,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import { useServers } from "@/runtime/server/registry"
 import { webInteractions } from "@/settings/web-interactions"
+import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { SettingsRow } from "@/settings/row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -76,6 +77,7 @@ function createNavigationMigration() {
 export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
+  const profiles = useWebSettingsProfiles()
   const nativePaths = useServers().nativePaths
   const platform = usePlatform()
   const mcpApps = createMcpAppsController()
@@ -309,6 +311,20 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             ),
             web: platform.platform === "web" && (
               <>
+                <Show when={profiles}>
+                  {(profile) => (
+                    <SettingsRow
+                      title={language.t("settings.profiles.title")}
+                      description={language.t("settings.profiles.labs.description")}
+                    >
+                      <div data-action="settings-web-profiles">
+                        <Switch hideLabel checked={profile().enabled()} onChange={profile().setEnabled}>
+                          {language.t("settings.profiles.title")}
+                        </Switch>
+                      </div>
+                    </SettingsRow>
+                  )}
+                </Show>
                 <For each={webInteractions}>
                   {(key) => (
                     <SettingsRow

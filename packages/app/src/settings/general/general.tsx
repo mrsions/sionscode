@@ -22,6 +22,7 @@ import {
 } from "@/settings/model"
 import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
+import { ProfileSettings } from "@/settings/profiles/panel"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
 import { createOptimisticSetting, type ShellSettingsController } from "./controllers"
@@ -516,6 +517,7 @@ export const SettingsGeneral: Component = () => {
         </div>
       </div>
       <div class="settings-tab-body settings-tab-body--sectioned">
+        <ProfileSettings />
         <GeneralSection />
 
         <Show when={settings.general.newNavigation()}>

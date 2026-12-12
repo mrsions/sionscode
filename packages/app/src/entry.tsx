@@ -3,6 +3,7 @@
 import "@/runtime/polyfills"
 import { init } from "@sentry/solid"
 import { render } from "solid-js/web"
+import { WebSettingsProfileProvider } from "@/settings/profiles/state"
 import { AppBaseProviders, AppInterface } from "@/app"
 import { loadInitialLocale } from "@/runtime/i18n/language"
 import { PlatformProvider } from "@/runtime/platform/platform"
@@ -102,15 +103,17 @@ if (root instanceof HTMLElement && root.dataset.opencodeMounted === undefined) {
     render(
       () => (
         <PlatformProvider value={web.platform}>
-          <AppBaseProviders locale={locale}>
-            <AppInterface
-              canonicalLocalServer={server ? ServerConnection.key(server) : undefined}
-              servers={server ? [server] : []}
-            >
-              <KeyboardInsets />
-              {standalone && <PwaRoutePersistence />}
-            </AppInterface>
-          </AppBaseProviders>
+          <WebSettingsProfileProvider server={server && ServerConnection.key(server)}>
+            <AppBaseProviders locale={locale}>
+              <AppInterface
+                canonicalLocalServer={server ? ServerConnection.key(server) : undefined}
+                servers={server ? [server] : []}
+              >
+                <KeyboardInsets />
+                {standalone && <PwaRoutePersistence />}
+              </AppInterface>
+            </AppBaseProviders>
+          </WebSettingsProfileProvider>
         </PlatformProvider>
       ),
       root,

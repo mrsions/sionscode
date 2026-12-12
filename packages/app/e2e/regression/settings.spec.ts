@@ -351,6 +351,82 @@ test("a settings page survives refresh", async ({ page }) => {
   await expect(page).toHaveURL("/settings?tab=appearance")
 })
 
+test("web settings profiles share saved changes and preserve each browser’s overrides", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const spaces: NonNullable<WorkspaceInput["spaces"]> = new Map()
+
+  const setup = async (device: Page, appName: string, scheme: "light" | "dark") => {
+    const { settings } = await openSettings(device, {
+      name: "Settings profiles",
+      spaces,
+      seed: { settings: { general: { webAppName: appName } }, theme: { id: "oc-2", scheme } },
+    })
+
+    const region = settings.getByRole("region", { name: "Web settings profiles" })
+    const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+    const toggle = settings.getByRole("switch", { name: "Web settings profiles" })
+    const preferences = settings.getByRole("tab", { name: "Preferences", exact: true })
+    await expect(region).toHaveCount(0)
+    await labs.click()
+    await expect(toggle).not.toBeChecked()
+    await toggle.press("Space")
+    await preferences.click()
+    await expect(region).toBeVisible()
+
+    return {
+      region,
+      labs,
+      toggle,
+      preferences,
+      source: region.getByRole("button", { name: /^Settings source/ }),
+      appName: settings.getByRole("textbox", { name: "Web app name" }),
+      fold: settings.getByRole("switch", { name: "Collapse long messages" }),
+    }
+  }
+
+  const desk = await setup(page, "Studio", "dark")
+  await desk.region.getByRole("textbox", { name: "Profile name" }).fill("Work")
+  await desk.region.getByRole("button", { name: "Create profile" }).click()
+  await expect(desk.source).toHaveText("Work")
+
+  const mobile = await browser.newContext({ baseURL, serviceWorkers: "block" })
+
+  try {
+    const other = await mobile.newPage()
+    const phone = await setup(other, "Phone", "light")
+    await expect(phone.appName).toHaveValue("Phone")
+    await phone.source.click()
+    await other.getByRole("option", { name: "Work", exact: true }).click()
+    await expect(phone.appName).toHaveValue("Studio")
+    await expect(other.locator("html")).toHaveAttribute("data-color-scheme", "dark")
+
+    await phone.appName.fill("Mobile override")
+    await expect(phone.region.getByRole("button", { name: "Save to profile" })).toBeEnabled()
+    await desk.appName.fill("Shared desk")
+    await desk.fold.press("Space")
+    await desk.region.getByRole("button", { name: "Save to profile" }).click()
+    await expect(desk.region.getByRole("button", { name: "Save to profile" })).toBeDisabled()
+    // The other browser receives the saved field without having to reload or give up its local override.
+    await expect(phone.fold).toBeChecked({ timeout: 20_000 })
+    await expect(phone.appName).toHaveValue("Mobile override")
+    await phone.region.getByRole("button", { name: "Use profile values" }).click()
+    await expect(phone.appName).toHaveValue("Shared desk")
+
+    await phone.labs.click()
+    await phone.toggle.press("Space")
+    await phone.preferences.click()
+    await expect(phone.region).toBeHidden()
+    await expect(phone.appName).toHaveValue("Phone")
+    await expect(phone.fold).not.toBeChecked()
+    await expect(other.locator("html")).toHaveAttribute("data-color-scheme", "light")
+  } finally {
+    await mobile.close()
+  }
+})
+
 test("web app icon changes the tab and install icons and survives refresh", async ({ page }) => {
   const { settings } = await openSettings(page, {
     name: "Web app icons",

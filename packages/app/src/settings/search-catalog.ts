@@ -60,6 +60,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "settings.profiles.title",
+    description: "settings.profiles.labs.description",
+    section: "settings.experimental.group.web",
+    target: "settings-web-profiles",
+    keywords: "profile sync browser overrides 동기화 브라우저",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "settings.experimental.row.webAppIcons.title",
     description: "settings.experimental.row.webAppIcons.description",
     target: "settings-web-app-icons-enabled",

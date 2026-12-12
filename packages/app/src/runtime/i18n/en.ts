@@ -318,6 +318,26 @@ export const configurationDescriptions = {
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "settings.profiles.title": "Web settings profiles",
+  "settings.profiles.labs.description":
+    "Save browser preferences on this server and use them on other devices. Choose a profile in Preferences.",
+  "settings.profiles.source": "Settings source",
+  "settings.profiles.source.description": "Follow a profile on this server, or use this browser’s own settings.",
+  "settings.profiles.browser": "This browser only",
+  "settings.profiles.edits": "Browser overrides",
+  "settings.profiles.edits.local":
+    "This browser has changes. Save them to share with other devices using this profile.",
+  "settings.profiles.edits.following":
+    "Following the saved profile. Changes you make here stay on this browser until you save them.",
+  "settings.profiles.revert": "Use profile values",
+  "settings.profiles.save": "Save to profile",
+  "settings.profiles.create": "Create profile",
+  "settings.profiles.create.description":
+    "Save the current language, theme, appearance, shortcuts, notifications and general preferences. Anyone using this server can choose the profile.",
+  "settings.profiles.name": "Profile name",
+  "settings.profiles.loading": "Loading profiles…",
+  "settings.profiles.unavailable": "Couldn’t sync with this server. Your browser keeps its last settings.",
+  "settings.profiles.saveFailed": "Couldn’t confirm the save. Your changes are still on this browser.",
   ...configurationDescriptions,
   "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.model_promotions": "Model discounts and offers",

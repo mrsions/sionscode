@@ -1,9 +1,10 @@
 import { produce, reconcile, unwrap } from "solid-js/store"
-import { createEffect, createMemo } from "solid-js"
+import { createEffect, createMemo, mergeProps } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
-import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect"
+import { Effect, Option, Predicate, Schema, SchemaGetter, Struct } from "effect"
 import { createSimpleContext } from "@opencode/ui/context"
 import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@opencode/session-ui/timeline/detail"
+import { useWebSettingsProfiles, type ProfileValues } from "./profiles/state"
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import type { WebInteraction } from "./web-interactions"
@@ -423,6 +424,39 @@ export const defaultSettings: Settings = {
   },
 }
 
+// Sharing is opt-in per field. Permission approvals, project history and experimental switches stay on this browser.
+const profileFields = {
+  general: Struct.pick(generalSchema.fields, [
+    "webAppName",
+    "webAppIcon",
+    "timelineDetail",
+    "showCustomAgents",
+    "showTurnDiffs",
+    "backgroundActivity",
+    "timelineWidth",
+    "foldUserMessages",
+    "wrapCodeBlocks",
+    "sidebarOrganize",
+    "mobileTitlebarPosition",
+    "archiveDestination",
+    "followUpBehavior",
+    "questionSubmitKey",
+  ]),
+  appearance: Struct.pick(appearanceSchema.fields, [
+    "fontSize",
+    "mono",
+    "sans",
+    "terminal",
+    "tabLayout",
+    "reduceMotion",
+  ]),
+  notifications: notificationsSchema.fields,
+  sounds: soundsSchema.fields,
+  workspaces: Struct.pick(workspacesSchema.fields, ["defaultDestination"]),
+} as const
+
+type ProfileSection = keyof typeof profileFields
+
 function withFallback<T>(read: () => T | undefined, fallback: T) {
   return createMemo(() => read() ?? fallback)
 }
@@ -482,11 +516,70 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, setStore, , ready] = persisted(
+    const [local, setStore, , ready] = persisted(
       { key: "settings.v3", sync: true },
       settingsPersistence,
       defaultSettings,
     )
+
+    const profiles = useWebSettingsProfiles()
+
+    function section<S extends ProfileSection>(name: S) {
+      const overlay = createMemo(() => {
+        if (!profiles?.selected()) return {}
+
+        return Object.fromEntries(
+          Object.entries(profileFields[name]).flatMap(([field, schema]) => {
+            const value = profiles.read(`${name}.${field}`, schema)
+
+            return value === undefined ? [] : [[field, value]]
+          }),
+        )
+      })
+
+      return mergeProps(() => local[name], overlay)
+    }
+
+    const store: Settings = profiles
+      ? mergeProps(local, {
+          general: section("general"),
+          appearance: section("appearance"),
+          notifications: section("notifications"),
+          sounds: section("sounds"),
+          workspaces: section("workspaces"),
+          get keybinds() {
+            return profiles.read("keybinds", settingsSchema.fields.keybinds) ?? local.keybinds
+          },
+        })
+      : local
+
+    function setPreference<
+      S extends ProfileSection,
+      K extends keyof Settings[S] & keyof (typeof profileFields)[S] & string,
+    >(section: S, key: K, value: NonNullable<Settings[S][K]>) {
+      if (profiles?.edit(`${section}.${key}`, value)) return
+      setStore(
+        produce((draft) => {
+          draft[section][key] = value
+        }),
+      )
+    }
+
+    function profileSnapshot(): ProfileValues {
+      const fields: ProfileValues = { keybinds: JSON.stringify(store.keybinds) }
+
+      for (const section of Struct.keys(profileFields)) {
+        for (const [key, value] of Object.entries(store[section])) {
+          if (Object.hasOwn(profileFields[section], key) && value !== undefined)
+            fields[`${section}.${key}`] = JSON.stringify(value)
+        }
+      }
+
+      fields["general.webAppName"] = JSON.stringify(store.general.webAppName ?? "")
+      fields["general.webAppIcon"] = JSON.stringify(store.general.webAppIcon ?? "classic")
+
+      return fields
+    }
 
     const platform = usePlatform()
     const prototypes = recentSessionsAvailable(platform.platform, import.meta.env.VITE_OPENCODE_CHANNEL)
@@ -594,17 +687,18 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
 
     return {
       ready,
+      profileSnapshot,
       get current() {
         return store
       },
       general: {
         webAppName,
         setWebAppName(value: string) {
-          setStore("general", "webAppName", value)
+          setPreference("general", "webAppName", value)
         },
         webAppIcon,
         setWebAppIcon(value: WebAppIcon) {
-          setStore("general", "webAppIcon", value)
+          setPreference("general", "webAppIcon", value)
         },
         webAppIconsEnabled,
         setWebAppIconsEnabled(value: boolean) {
@@ -612,34 +706,34 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         },
         timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
         setTimelineDetail(value: TimelineDetail) {
-          setStore("general", "timelineDetail", structuredClone(unwrap(value)))
+          setPreference("general", "timelineDetail", structuredClone(unwrap(value)))
         },
         showCustomAgents,
         setShowCustomAgents(value: boolean) {
-          setStore("general", "showCustomAgents", value)
+          setPreference("general", "showCustomAgents", value)
         },
         showTurnDiffs: withFallback(() => store.general?.showTurnDiffs, defaultSettings.general.showTurnDiffs),
         setShowTurnDiffs(value: boolean) {
-          setStore("general", "showTurnDiffs", value)
+          setPreference("general", "showTurnDiffs", value)
         },
         backgroundActivity: withFallback(
           () => store.general?.backgroundActivity,
           defaultSettings.general.backgroundActivity,
         ),
         setBackgroundActivity(value: BackgroundActivity) {
-          setStore("general", "backgroundActivity", value)
+          setPreference("general", "backgroundActivity", value)
         },
         timelineWidth,
         setTimelineWidth(value: TimelineWidth) {
-          setStore("general", "timelineWidth", value)
+          setPreference("general", "timelineWidth", value)
         },
         foldUserMessages: withFallback(() => store.general?.foldUserMessages, defaultSettings.general.foldUserMessages),
         setFoldUserMessages(value: boolean) {
-          setStore("general", "foldUserMessages", value)
+          setPreference("general", "foldUserMessages", value)
         },
         wrapCodeBlocks: withFallback(() => store.general?.wrapCodeBlocks, defaultSettings.general.wrapCodeBlocks),
         setWrapCodeBlocks(value: boolean) {
-          setStore("general", "wrapCodeBlocks", value)
+          setPreference("general", "wrapCodeBlocks", value)
         },
         webInteraction: (key: WebInteraction) => platform.platform === "web" && (store.general?.[key] ?? true),
         setWebInteraction(key: WebInteraction, enabled: boolean) {
@@ -692,32 +786,32 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         sidebarOrganizeOptions,
         sidebarOrganize,
         setSidebarOrganize(value: SidebarOrganize) {
-          setStore("general", "sidebarOrganize", value)
+          setPreference("general", "sidebarOrganize", value)
         },
         mobileTitlebarPosition: withFallback(
           () => store.general?.mobileTitlebarPosition,
           defaultSettings.general.mobileTitlebarPosition,
         ),
         setMobileTitlebarPosition(value: "top" | "bottom") {
-          setStore("general", "mobileTitlebarPosition", value)
+          setPreference("general", "mobileTitlebarPosition", value)
         },
         archiveDestination: withFallback(
           () => store.general?.archiveDestination,
           defaultSettings.general.archiveDestination,
         ),
         setArchiveDestination(value: ArchiveDestination) {
-          setStore("general", "archiveDestination", value)
+          setPreference("general", "archiveDestination", value)
         },
         followUpBehavior: withFallback(() => store.general?.followUpBehavior, defaultSettings.general.followUpBehavior),
         setFollowUpBehavior(value: FollowUpBehavior) {
-          setStore("general", "followUpBehavior", value)
+          setPreference("general", "followUpBehavior", value)
         },
         questionSubmitKey: withFallback(
           () => store.general?.questionSubmitKey,
           defaultSettings.general.questionSubmitKey,
         ),
         setQuestionSubmitKey(value: QuestionSubmitKey) {
-          setStore("general", "questionSubmitKey", value)
+          setPreference("general", "questionSubmitKey", value)
         },
       },
       visibility: {
@@ -734,19 +828,19 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       appearance: {
         fontSize: withFallback(() => store.appearance?.fontSize, defaultSettings.appearance.fontSize),
         setFontSize(value: number) {
-          setStore("appearance", "fontSize", value)
+          setPreference("appearance", "fontSize", value)
         },
         font: withFallback(() => store.appearance?.mono, defaultSettings.appearance.mono),
         setFont(value: string) {
-          setStore("appearance", "mono", value.trim() ? value : "")
+          setPreference("appearance", "mono", value.trim() ? value : "")
         },
         uiFont: withFallback(() => store.appearance?.sans, defaultSettings.appearance.sans),
         setUIFont(value: string) {
-          setStore("appearance", "sans", value.trim() ? value : "")
+          setPreference("appearance", "sans", value.trim() ? value : "")
         },
         terminalFont: withFallback(() => store.appearance?.terminal, defaultSettings.appearance.terminal),
         setTerminalFont(value: string) {
-          setStore("appearance", "terminal", value.trim() ? value : "")
+          setPreference("appearance", "terminal", value.trim() ? value : "")
         },
         // The List layout always uses the sidebar, and the prototype has no Inbox, so both read as side tabs.
         tabLayout: createMemo((): TabLayout => {
@@ -765,7 +859,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         /** Where tabs go when the prototype's Tabs layout is chosen, whatever the List layout forces meanwhile. */
         tabPosition: createMemo(() => (store.appearance?.tabLayout === "horizontal" ? "horizontal" : "vertical")),
         setTabLayout(value: TabLayout) {
-          setStore("appearance", "tabLayout", value)
+          setPreference("appearance", "tabLayout", value)
         },
         /** The navigation prototype (Experimental → Consolidated): pinned sessions and groups, and Tabs or List. */
         navigationPrototype: createMemo(() => sidebarOrganize() === "consolidated"),
@@ -791,16 +885,30 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         },
         reduceMotion,
         setReduceMotion(value: ReduceMotion) {
-          setStore("appearance", "reduceMotion", value)
+          setPreference("appearance", "reduceMotion", value)
         },
       },
       keybinds: {
         all: () => store.keybinds ?? {},
         get: (action: string) => store.keybinds?.[action],
         set(action: string, keybind: string) {
+          if (profiles?.selected()) {
+            profiles.edit("keybinds", { ...store.keybinds, [action]: keybind })
+
+            return
+          }
+
           setStore("keybinds", action, keybind)
         },
         reset(action: string) {
+          if (profiles?.selected()) {
+            const remaining = { ...store.keybinds }
+            delete remaining[action]
+            profiles.edit("keybinds", remaining)
+
+            return
+          }
+
           // A returned object would merge into the stored one, keeping the key; delete it on the store itself.
           setStore(
             "keybinds",
@@ -810,7 +918,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
           )
         },
         resetAll() {
-          setStore("keybinds", reconcile({}))
+          if (!profiles?.edit("keybinds", {})) setStore("keybinds", reconcile({}))
         },
       },
       permissions: {
@@ -845,6 +953,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
           defaultSettings.workspaces.defaultDestination,
         ),
         setDefaultDestination(value: WorkspaceDefaultDestination) {
+          if (profiles?.edit("workspaces.defaultDestination", value)) return
           setStore("workspaces", (current) => ({
             ...defaultSettings.workspaces,
             ...current,
@@ -865,63 +974,63 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       notifications: {
         agent: withFallback(() => store.notifications?.agent, defaultSettings.notifications.agent),
         setAgent(value: boolean) {
-          setStore("notifications", "agent", value)
+          setPreference("notifications", "agent", value)
         },
         permissions: withFallback(() => store.notifications?.permissions, defaultSettings.notifications.permissions),
         setPermissions(value: boolean) {
-          setStore("notifications", "permissions", value)
+          setPreference("notifications", "permissions", value)
         },
         questions: withFallback(() => store.notifications?.questions, defaultSettings.notifications.questions),
         setQuestions(value: boolean) {
-          setStore("notifications", "questions", value)
+          setPreference("notifications", "questions", value)
         },
         errors: withFallback(() => store.notifications?.errors, defaultSettings.notifications.errors),
         setErrors(value: boolean) {
-          setStore("notifications", "errors", value)
+          setPreference("notifications", "errors", value)
         },
       },
       sounds: {
         agentEnabled: withFallback(() => store.sounds?.agentEnabled, defaultSettings.sounds.agentEnabled),
         setAgentEnabled(value: boolean) {
-          setStore("sounds", "agentEnabled", value)
+          setPreference("sounds", "agentEnabled", value)
         },
         agent: withFallback(() => store.sounds?.agent, defaultSettings.sounds.agent),
         setAgent(value: string) {
-          setStore("sounds", "agent", value)
+          setPreference("sounds", "agent", value)
         },
         permissionsEnabled: withFallback(
           () => store.sounds?.permissionsEnabled,
           defaultSettings.sounds.permissionsEnabled,
         ),
         setPermissionsEnabled(value: boolean) {
-          setStore("sounds", "permissionsEnabled", value)
+          setPreference("sounds", "permissionsEnabled", value)
         },
         permissions: withFallback(() => store.sounds?.permissions, defaultSettings.sounds.permissions),
         setPermissions(value: string) {
-          setStore("sounds", "permissions", value)
+          setPreference("sounds", "permissions", value)
         },
         questionsEnabled: withFallback(() => store.sounds?.questionsEnabled, defaultSettings.sounds.questionsEnabled),
         setQuestionsEnabled(value: boolean) {
-          setStore("sounds", "questionsEnabled", value)
+          setPreference("sounds", "questionsEnabled", value)
         },
         questions: withFallback(() => store.sounds?.questions, defaultSettings.sounds.questions),
         setQuestions(value: string) {
-          setStore("sounds", "questions", value)
+          setPreference("sounds", "questions", value)
         },
         errorsEnabled: withFallback(() => store.sounds?.errorsEnabled, defaultSettings.sounds.errorsEnabled),
         setErrorsEnabled(value: boolean) {
-          setStore("sounds", "errorsEnabled", value)
+          setPreference("sounds", "errorsEnabled", value)
         },
         errors: withFallback(() => store.sounds?.errors, defaultSettings.sounds.errors),
         setErrors(value: string) {
-          setStore("sounds", "errors", value)
+          setPreference("sounds", "errors", value)
         },
         interfaceEnabled: withFallback(
           () => store.sounds?.interfaceEnabled,
           defaultSettings.sounds.interfaceEnabled ?? true,
         ),
         setInterfaceEnabled(value: boolean) {
-          setStore("sounds", "interfaceEnabled", value)
+          setPreference("sounds", "interfaceEnabled", value)
         },
       },
     }

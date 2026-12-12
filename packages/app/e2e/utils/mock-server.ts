@@ -50,6 +50,8 @@ export type MockFileContent =
   | undefined
 
 export interface MockServerConfig {
+  /** Supply the same map to model two devices connected to one server. */
+  spaces?: Map<string, { revision: number; rows: Map<string, string> }>
   server?: string
   // The machine name `/api/info` reports; omitted like a server that predates it.
   hostname?: string
@@ -1040,6 +1042,41 @@ function mockHandlers(
             canonical: projectSeed(config)?.canonical ?? config.directory,
           }),
         configShells: () => Effect.succeed(config.shells ?? []),
+        spaceSync: ({ payload }) => {
+          if (!config.spaces) return unsupported("sync spaces", "spaces")
+
+          const pages = payload.spaces.map(({ space, cursor }) => {
+            const bucket = config.spaces?.get(space)
+            const revision = bucket?.revision ?? 0
+            const base = { space, epoch: "mock", revision, cursor: String(revision) }
+
+            if (cursor === base.cursor) return { ...base, type: "delta" as const, entries: [], deleted: [] }
+            const entries = Array.from(bucket?.rows ?? [], ([key, value]) => ({ key, value }))
+
+            return { ...base, type: "snapshot" as const, entries }
+          })
+
+          return Effect.succeed({ pages })
+        },
+        spaceWrite: ({ payload }) => {
+          const spaces = config.spaces
+
+          if (!spaces) return unsupported("write spaces", "spaces")
+          const touched = new Map<string, number>()
+
+          for (const { space, key, value } of payload.changes) {
+            const bucket = spaces.get(space) ?? { revision: 0, rows: new Map<string, string>() }
+
+            if (value === null) bucket.rows.delete(key)
+            else bucket.rows.set(key, value)
+            spaces.set(space, bucket)
+            touched.set(space, ++bucket.revision)
+          }
+
+          return Effect.succeed({
+            spaces: Array.from(touched, ([space, revision]) => ({ space, revision, cursor: String(revision) })),
+          })
+        },
         settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),

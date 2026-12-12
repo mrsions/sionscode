@@ -1,4 +1,24 @@
 export const dict = {
+  "settings.profiles.title": "웹 설정 프로필",
+  "settings.profiles.labs.description":
+    "이 서버에 환경 설정을 저장하고 다른 기기에서도 사용할 수 있습니다. 환경 설정에서 프로필을 선택하세요.",
+  "settings.profiles.source": "설정 불러오기",
+  "settings.profiles.source.description": "이 서버의 프로필을 따르거나 이 브라우저에 저장된 설정을 사용합니다.",
+  "settings.profiles.browser": "이 브라우저에서만 사용",
+  "settings.profiles.edits": "이 브라우저에서 바꾼 설정",
+  "settings.profiles.edits.local":
+    "이 브라우저에서만 바뀐 설정이 있습니다. 프로필에 저장하면 같은 프로필을 쓰는 다른 기기에도 적용됩니다.",
+  "settings.profiles.edits.following":
+    "저장된 프로필을 따르고 있습니다. 여기서 바꾼 설정은 프로필에 저장할 때까지 이 브라우저에만 적용됩니다.",
+  "settings.profiles.revert": "프로필 값으로 되돌리기",
+  "settings.profiles.save": "프로필에 저장",
+  "settings.profiles.create": "프로필 만들기",
+  "settings.profiles.create.description":
+    "현재 언어, 테마, 화면 표시, 단축키, 알림 및 일반 설정을 저장합니다. 이 서버에 접속하는 사람은 누구나 이 프로필을 선택할 수 있습니다.",
+  "settings.profiles.name": "프로필 이름",
+  "settings.profiles.loading": "프로필을 불러오는 중…",
+  "settings.profiles.unavailable": "서버와 동기화할 수 없습니다. 이 브라우저에서는 마지막 설정을 계속 사용합니다.",
+  "settings.profiles.saveFailed": "저장 결과를 확인할 수 없습니다. 변경한 설정은 이 브라우저에 남아 있습니다.",
   "navigation.group.unpin": "그룹 고정 해제",
   "navigation.group.options": "그룹 옵션",
   "navigation.experiment.title": "새 탐색 방식",
