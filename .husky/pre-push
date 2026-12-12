@@ -1,5 +1,15 @@
 #!/bin/sh
 set -e
+
+# Git supplies one line per ref. Check the destination, including explicit refspecs.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ]; then
+    echo "Direct pushes to main are blocked. Push to dev and use a dev → main release PR." >&2
+    echo "main에 직접 푸시할 수 없습니다. dev에 올린 뒤 dev → main 배포 PR을 사용하세요." >&2
+    exit 1
+  fi
+done
+
 # Check if bun version matches package.json
 # keep in sync with packages/script/src/index.ts semver qualifier
 bun -e '
