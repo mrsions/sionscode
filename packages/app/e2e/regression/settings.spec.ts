@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, ExperimentalMcpRegisterInput, McpInventoryItem, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
+import { ConfigFlag } from "@opencode/schema/config/flag"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session, sessionHref } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import {
@@ -17,6 +18,7 @@ import { installSseTransport } from "../utils/sse-transport"
 import { APP_READY_TIMEOUT } from "../utils/waits"
 import { dict as ar } from "../../src/runtime/i18n/ar"
 import { dict as en } from "../../src/runtime/i18n/en"
+import { dict as ko } from "../../src/runtime/i18n/ko"
 
 const directory = "C:/Projects/settings-demo"
 
@@ -758,6 +760,92 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
+test("Labs groups related features while keeping browser and server switches separate", async ({ page }, testInfo) => {
+  const updates: { key: string; enabled: boolean; revision: string }[] = []
+
+  const switches = [
+    ...(["native_paths", "machines", "full_codemode", "codemode_repl"] satisfies ConfigFlag.Key[]).map((key) => ({
+      key,
+      description: ConfigFlag.registry[key],
+      enabled: false,
+      writable: true,
+    })),
+    { key: "future_feature", description: "", enabled: false, writable: false },
+  ]
+
+  await mockRemoteServer(page, {
+    name: "Build server",
+    labs: {
+      switches: [{ key: "native_paths", description: ConfigFlag.registry.native_paths, enabled: true, writable: true }],
+    },
+  })
+
+  const { settings } = await open(page, {
+    hostname: "My computer",
+    labs: {
+      switches,
+      setLab: (input) => {
+        updates.push(input)
+        const item = switches.find((item) => item.key === input.key)
+
+        if (item) item.enabled = input.enabled
+
+        return new Settings.Labs({ revision: "updated", switches })
+      },
+    },
+  })
+
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko")
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  const files = settings.getByRole("region", { name: ko["settings.experimental.group.files"], exact: true })
+  const client = files.getByRole("group", { name: ko["settings.experimental.scope.client"], exact: true })
+  const server = files.getByRole("group", { name: ko["settings.experimental.scope.server"], exact: true })
+  const local = client.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
+  const remote = server.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
+  await expect(local).not.toBeChecked()
+  await expect(remote).not.toBeChecked()
+  await expect(
+    server.getByRole("switch", { name: ko["settings.configuration.key.experimental.machines"], exact: true }),
+  ).toBeVisible()
+  await expect(settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch")).toHaveCount(2)
+  await expect(
+    settings
+      .getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
+      .getByRole("switch", { name: "future_feature" }),
+  ).toBeDisabled()
+  await local.press("Space")
+  await expect(local).toBeChecked()
+  await expect(remote).not.toBeChecked()
+  expect(updates).toEqual([])
+  await remote.press("Space")
+  await expect(remote).toBeChecked()
+  expect(updates).toEqual([{ key: "native_paths", enabled: true, revision: "mock" }])
+  await remote.press("Shift+Tab")
+  await expect(local).toBeFocused()
+  await local.press("Tab")
+  await expect(remote).toBeFocused()
+  await settings.locator('[data-action="settings-server-select"]:visible').click()
+  await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
+  await expect(remote).toBeChecked()
+  await expect(local).toBeChecked()
+  await expect(server.getByRole("switch")).toHaveCount(1)
+  await settings.locator('[data-action="settings-server-select"]:visible').click()
+  await page.getByRole("menuitemradio", { name: /^My computer\b/ }).click()
+  await expect(server.getByRole("switch")).toHaveCount(2)
+  await expect(local).toBeChecked()
+  await files.scrollIntoViewIfNeeded()
+  await testInfo.attach("labs-grouped-desktop-ko", { body: await page.screenshot(), contentType: "image/png" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settings
+    .getByRole("tabpanel", { name: ko["settings.tab.experimental"], exact: true })
+    .evaluate((panel) => panel.scrollTo({ top: 0, behavior: "instant" }))
+  await expect(local).toBeVisible()
+  expect(await files.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await testInfo.attach("labs-grouped-mobile-ko", { body: await page.screenshot(), contentType: "image/png" })
+})
+
 test("native path settings persist a local bridge and route mapped folders to it", async ({ page }) => {
   const opens: { path: string; reveal?: boolean; machine?: string }[] = []
   const remoteOpens: { path: string; reveal?: boolean }[] = []
@@ -782,7 +870,7 @@ test("native path settings persist a local bridge and route mapped folders to it
   const remoteSwitch = server.getByRole("switch", { name: "Runs on this computer", exact: true })
   await expect(localSwitch).toHaveCount(0)
   await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
-  const enabled = settings.getByRole("switch", { name: "Native file opening", exact: true })
+  const enabled = settings.getByRole("switch", { name: "Open files and folders", exact: true })
   await expect(enabled).not.toBeChecked()
   await enabled.press("Space")
   await expect(enabled).toBeChecked()
@@ -1923,8 +2011,8 @@ test("the version's Copied tooltip closes when another settings page opens", asy
   await page.route(contributors, (route) => route.abort("failed"))
   await settings.getByRole("tab", { name: "About", exact: true }).click()
   await settings.getByRole("button", { name: "Copy", exact: true }).click()
-  const tooltip = page.getByRole("tooltip")
-  await expect(tooltip).toHaveText("Copied")
+  const tooltip = page.getByRole("tooltip", { name: "Copied", exact: true })
+  await expect(tooltip).toBeVisible()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Version /)
 
   await settings.getByRole("tab", { name: "Preferences", exact: true }).click()

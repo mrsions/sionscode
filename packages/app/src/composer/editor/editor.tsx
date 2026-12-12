@@ -53,10 +53,12 @@ import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
 import { isAttachment, promptLength } from "../prompt-parts"
 import {
   activeSuggestionOptionID,
+  deleteInlineBlockBackward,
   editorMatchesPrompt,
   getCursorPosition,
   isEditorDomBlank,
   isPromptInlineBlank,
+  selectInlineBlock,
   suggestionOptionID,
 } from "./dom"
 import {
@@ -417,6 +419,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 "unicode-bidi": mode() === "normal" ? "plaintext" : undefined,
                 "text-align": "start",
               }}
+              onClick={(event) => {
+                // Raise the composer on click so compatibility mouse events still hit the tapped control.
+                props.controller.setComposing(true)
+
+                // A caret inside a read-only label dismisses the touch keyboard even while the editor has
+                // focus. A tap edits just after the block, including when the block is a link.
+                if (!touch() || event.button !== 0 || !event.currentTarget.isContentEditable) return
+                const block = event.target.closest<HTMLElement>('[contenteditable="false"]')
+
+                if (!block || !event.currentTarget.contains(block)) return
+                const selection = window.getSelection()
+
+                if (!selection) return
+                event.preventDefault()
+                event.currentTarget.focus({ preventScroll: true })
+                selectInlineBlock(selection, block, "after")
+                updateCursor()
+              }}
               onContextMenu={(event) => {
                 const target = event.target instanceof Element ? event.target : undefined
                 const mention = target?.closest<HTMLElement>('[data-mention="session"]')
@@ -481,11 +501,18 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   )
                 }
               }}
-              // The editor holds one flat run of text, mentions and <br>s. A touch keyboard's Return arrives as a
-              // paragraph, which would wrap the next line in a <div> the parser joins without a newline; replace it
-              // with the line break Shift+Enter inserts. Only beforeinput is cancelled, so iOS still applies its
-              // autocorrection and capitalization around the Return.
               onBeforeInput={(event) => {
+                // Soft keyboards can send a delete without a keydown. Delete the whole block before the
+                // browser selects its read-only label and dismisses the keyboard.
+                if (event.inputType === "deleteContentBackward") {
+                  if (touch() && event.cancelable && !event.isComposing && deleteInlineBlockBackward(event.currentTarget))
+                    event.preventDefault()
+
+                  return
+                }
+
+                // Use the same <br> as Shift+Enter instead of a paragraph the flat editor would join
+                // without a newline. Cancelling only beforeinput preserves iOS autocorrection around Return.
                 if (event.inputType !== "insertParagraph") return
                 event.preventDefault()
                 document.execCommand("insertLineBreak")
@@ -512,9 +539,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   if (caret.top < bounds.top + 16) viewport.scrollTop += caret.top - bounds.top - 16
                 })
               }}
-              // On click rather than press: the bar raises the composer, and a tap's compatibility mouse events would land
-              // on whatever moved under the finger.
-              onClick={() => props.controller.setComposing(true)}
               onPointerDown={() => {
                 pressed = true
                 clearTimeout(pressTimer)

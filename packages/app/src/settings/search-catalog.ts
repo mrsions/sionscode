@@ -28,6 +28,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "shortcuts", label: "settings.shortcuts.title", keywords: "keybind keyboard hotkey" },
   { tab: "about", label: "settings.tab.about", keywords: "version license credits" },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
+  {
+    tab: "experimental",
+    label: "nativePaths.labs.title",
+    description: "nativePaths.labs.description",
+    section: "settings.experimental.group.files",
+    target: "settings-native-paths",
+    keywords: "native_paths local files folders mapping SMB machine",
+  },
+  {
+    tab: "experimental",
+    label: "settings.configuration.showOtherTabs",
+    description: "settings.configuration.showOtherTabs.description",
+    target: "settings-show-other-tabs",
+  },
   { tab: "general", label: "settings.general.row.language.title", target: "settings-language" },
   {
     tab: "general",
@@ -254,6 +268,12 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
         } satisfies Entry<SettingsRootTab>,
       ]
     : []),
+  {
+    tab: "experimental",
+    label: "settings.experimental.row.closeAllSideTabs.title",
+    description: "settings.experimental.row.closeAllSideTabs.description",
+    target: "settings-close-all-side-tabs",
+  },
   {
     tab: "experimental",
     label: "settings.experimental.row.transcriptMedia.title",

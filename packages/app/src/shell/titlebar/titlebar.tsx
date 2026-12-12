@@ -635,6 +635,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               },
             ])
 
+            let mobileTabsContent: HTMLDivElement | undefined
             const [mobileTabsState, setMobileTabsState] = createSignal(INITIAL_MOBILE_TABS_STATE)
 
             const [mobileTabPreferences, setMobileTabPreferences] = persisted(
@@ -861,6 +862,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                           fallback={
                             <MobileDrawer
                               open={selectMobileTabsOpen(mobileTabsState())}
+                              initialFocus={() => mobileTabsContent}
                               onOpenChange={(open) => dispatchMobileTabs({ type: "drawer.changed", open })}
                               onContentPresentChange={(present) =>
                                 dispatchMobileTabs({ type: "content.present", present })
@@ -915,7 +917,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                               </MobileDrawerTrigger>
                               <MobileDrawerContent>
                                 <MobileDrawerLabel class="sr-only">{language.t("titlebar.tabs")}</MobileDrawerLabel>
-                                <div data-slot="mobile-tabs-drawer" data-corvu-no-drag>
+                                <div ref={mobileTabsContent} tabIndex={-1} data-slot="mobile-tabs-drawer" data-corvu-no-drag>
                                   <div data-slot="mobile-tabs-drawer-list">
                                     <TitlebarTabStrip
                                       orientation="vertical"

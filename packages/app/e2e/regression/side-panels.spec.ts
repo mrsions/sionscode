@@ -167,6 +167,60 @@ test("tabs in a narrow side strip shrink to keep their close buttons, and a tab'
   await expect(side.getByRole("tab", { name: "a.md", exact: true })).toHaveCount(0)
 })
 
+test("Close all tabs can be enabled in Settings and only closes tabs in the targeted side pane", async ({ page }) => {
+  const directory = "C:/OpenCode/CloseAll"
+  const key = `local\u0000${base64Encode(directory)}/ses_closeall`
+  await openSession(page, {
+    name: "CloseAll",
+    fileList: () => [],
+    fileContent: (path) => ({ type: "text", content: path }),
+    seed: {
+      settings: { general: { closeAllSideTabs: false } },
+      panes: { ses_closeall: { review: true } },
+      storage: {
+        "opencode.global.dat:layout": {
+          sessionTabs: {
+            [key]: {
+              all: ["file://keep.md", "file://one.md", "file://two.md"],
+              active: "file://keep.md",
+              panes: { "file://one.md": "split", "file://two.md": "split" },
+              selected: { side: "file://keep.md", split: "file://two.md" },
+            },
+          },
+        },
+      },
+    },
+  })
+
+  const split = page.locator('[data-pane-content="split"]')
+  const tab = split.getByRole("tab", { name: "one.md", exact: true })
+  const closeAll = page.getByRole("menuitem", { name: "Close all tabs", exact: true })
+  await tab.click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Close other tabs", exact: true })).toBeEnabled()
+  await expect(closeAll).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const sessionURL = page.url()
+  await page.keyboard.press("Control+,")
+  const settings = page.getByTestId("settings-screen")
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Close all side panel tabs", exact: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+
+  await page.goto(sessionURL)
+  await expect(split.getByRole("tab")).toHaveText(["one.md", "two.md"])
+  await tab.click({ button: "right" })
+  await closeAll.click()
+  await expect(split).toHaveCount(0)
+
+  const keep = page.locator('[data-pane-content="side"]').getByRole("tab", { name: "keep.md", exact: true })
+  await expect(keep).toHaveAttribute("aria-selected", "true")
+  await keep.click({ button: "right" })
+  await closeAll.click()
+  await expect(page.getByRole("button", { name: "Toggle review", exact: true })).toHaveAttribute("aria-expanded", "false")
+})
+
 test("closing side tabs with the mouse keeps the next close button under the pointer until it leaves the strip", async ({
   page,
 }) => {

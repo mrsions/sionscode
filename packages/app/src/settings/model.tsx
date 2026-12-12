@@ -160,6 +160,8 @@ const generalSchema = Persistence.struct({
   wrapCodeBlocks: Schema.Boolean,
   // The question dock that answers from the composer. Only local and dev builds offer it, on by default there.
   questionComposer: Persistence.optional(Schema.Boolean),
+  showOtherTabSettings: Persistence.optional(Schema.Boolean),
+  closeAllSideTabs: Persistence.optional(Schema.Boolean),
   // Media a reply names in inline code shows in the timeline.
   transcriptMedia: Persistence.optional(Schema.Boolean),
   // The model preset menu in the composer, and how it shows the provider behind each preset. Off until it ships.
@@ -672,9 +674,17 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setModelPresets(value: ModelPresetStyle) {
           setStore("general", "modelPresets", value)
         },
+        closeAllSideTabs: withFallback(() => store.general?.closeAllSideTabs, true),
+        setCloseAllSideTabs(value: boolean) {
+          setStore("general", "closeAllSideTabs", value)
+        },
         questionComposer: withFallback(() => store.general?.questionComposer, true),
         setQuestionComposer(value: boolean) {
           setStore("general", "questionComposer", value)
+        },
+        showOtherTabSettings: withFallback(() => store.general?.showOtherTabSettings, false),
+        setShowOtherTabSettings(value: boolean) {
+          setStore("general", "showOtherTabSettings", value)
         },
         newNavigationAvailable: navigationAvailable,
         /** The New navigation experiment is on: switched on and offered by this build. */

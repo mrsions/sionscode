@@ -62,14 +62,24 @@ export function startSettingsSearchReveal(
     return true
   }
 
-  const observer = new MutationObserver(() => {
-    if (reveal()) observer.disconnect()
-  })
+  const stop = () => {
+    mutations.disconnect()
+    layout.disconnect()
+  }
 
-  abort.signal.addEventListener("abort", () => observer.disconnect())
+  const check = () => {
+    if (!abort.signal.aborted && reveal()) stop()
+  }
+
+  const mutations = new MutationObserver(check)
+  const layout = new ResizeObserver(check)
+  abort.signal.addEventListener("abort", stop)
   queueMicrotask(() => {
     if (abort.signal.aborted || reveal()) return
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] })
+
+    // A route can build the entire panel before attaching it. Mounting the root doesn't mutate its subtree.
+    if (!root.getClientRects().length) layout.observe(root)
+    mutations.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] })
   })
 
   return () => abort.abort()

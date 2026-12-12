@@ -207,6 +207,42 @@ function countText(text: string, end: number) {
   return count
 }
 
+/** Keep both ends of the selection in the editable parent, never in a read-only label. */
+export function selectInlineBlock(selection: Selection, block: HTMLElement, placement: "after" | "around") {
+  const range = document.createRange()
+  range.selectNode(block)
+
+  if (placement === "after") range.collapse(false)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+export function deleteInlineBlockBackward(editor: HTMLElement) {
+  const selection = window.getSelection()
+  const anchor = selection?.anchorNode
+
+  if (!selection || !anchor || !editor.isContentEditable || !editor.contains(anchor)) return false
+  const label = anchor instanceof HTMLElement ? anchor : anchor.parentElement
+  let node: Node | null = label?.closest('[contenteditable="false"]') ?? null
+
+  if (!node || !editor.contains(node) || !node.contains(selection.focusNode)) {
+    if (!selection.isCollapsed) return false
+    const offset = selection.anchorOffset
+
+    // The caret can be in the editor just after the block, or at the start of the text that follows it.
+    if (anchor instanceof Text && offset !== 0) return false
+    node = anchor instanceof Text ? anchor.previousSibling : anchor.childNodes.item(offset - 1)
+
+    while (node instanceof Text && !node.length) node = node.previousSibling
+  }
+
+  if (!(node instanceof HTMLElement) || node.contentEditable !== "false") return false
+  selectInlineBlock(selection, node, "around")
+
+  // Use a native edit so input updates the draft and undo restores the original mention.
+  return document.execCommand("delete")
+}
+
 export function setCursorPosition(parent: HTMLElement, position: number) {
   let remaining = position
   let node = parent.firstChild

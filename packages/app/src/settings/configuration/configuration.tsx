@@ -29,7 +29,9 @@ import {
   type SettingsInspection,
 } from "./machine"
 import { configurationDescription, configurationLabel } from "./labels"
-import { configurationCatalog } from "./catalog"
+import { configurationCatalog, useServerLabKeys } from "./catalog"
+import { configurationDestination } from "./destination"
+import { OtherTabSettings } from "./other-tab-settings"
 import { CatalogSelection } from "./catalog-selection"
 import { McpNotes, McpPins } from "./mcp-tools"
 import { RulePreview } from "./rule-preview"
@@ -120,6 +122,14 @@ function ConfigurationSource(props: {
   const target = () => view().data?.inspection.target
   const form = () => view().form
   const scope = props.scope
+
+  const switches = useServerLabKeys(() =>
+    scope === "global" && view().data?.fields.some((field) => field.access === "flag") ? sdk : undefined,
+  )
+
+  const destination = (field: SettingsField) =>
+    configurationDestination(scope, field, switches(), surface.hasShellControl(), settings.general.modelRoles())
+
   const inputs = new Map<string, HTMLButtonElement>()
   const references = new Map<string, SettingsField>()
 
@@ -228,7 +238,9 @@ function ConfigurationSource(props: {
   const filtered = createMemo(() => {
     const query = props.query.toLowerCase().trim()
 
-    return fields().filter(
+    const visible = settings.general.showOtherTabSettings() ? fields() : fields().filter((field) => !destination(field))
+
+    return visible.filter(
       (field) =>
         !query ||
         (field.control === "reference" && form()?.field === field) ||
@@ -293,6 +305,9 @@ function ConfigurationSource(props: {
         </div>
       </Show>
       <Show when={view().data}>
+        <Show when={fields().some(destination)}>
+          <OtherTabSettings />
+        </Show>
         <div class="configuration-file">
           <div class="configuration-actions">
             <strong>{language.t("settings.configuration.destination")}</strong>
@@ -404,30 +419,27 @@ function ConfigurationSource(props: {
                             {language.t("settings.configuration.aliases", { keys: field.aliases?.join(", ") ?? "" })}
                           </p>
                         </Show>
-                        <Show when={field.access === "existing"}>
-                          <p>
-                            {language.t(
-                              field.key === "shell"
-                                ? "settings.configuration.shellLocation"
-                                : "settings.configuration.titleLocation",
-                            )}
-                          </p>
-                          <div>
-                            <Button
-                              variant="neutral"
-                              size="small"
-                              onClick={() =>
-                                surface.search.reveal({
-                                  type: "root",
-                                  server: server.key,
-                                  tab: field.key === "shell" ? "servers" : settings.general.modelRoles() ? "roles" : "models",
-                                  target: field.key === "shell" ? "settings-shell" : "settings-title-model",
-                                })
-                              }
-                            >
-                              {language.t("settings.configuration.openSetting")}
-                            </Button>
-                          </div>
+                        <Show when={destination(field)}>
+                          {(link) => (
+                            <div>
+                              <Show when={field.access === "existing"}>
+                                <p>
+                                  {language.t(
+                                    field.key === "shell"
+                                      ? "settings.configuration.shellLocation"
+                                      : "settings.configuration.titleLocation",
+                                  )}
+                                </p>
+                              </Show>
+                              <Button
+                                variant="neutral"
+                                size="small"
+                                onClick={() => surface.search.reveal({ type: "root", server: server.key, ...link() })}
+                              >
+                                {language.t("settings.configuration.openSetting")}
+                              </Button>
+                            </div>
+                          )}
                         </Show>
                         <Show when={field.access === "terminal" || field.access === "operator"}>
                           <p>

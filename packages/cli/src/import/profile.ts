@@ -139,7 +139,14 @@ async function publish(file: File) {
     if (await sqliteFile(file.from)) snapshot(file.from, tmp)
     else await copyFile(file.from, tmp, constants.COPYFILE_EXCL)
     await chmod(tmp, 0o600 | (file.mode & 0o100))
-    await link(tmp, file.to)
+    // Another writer can create the destination after walk() checked it.
+    try {
+      await link(tmp, file.to)
+      return true
+    } catch (error) {
+      if (isRecord(error) && error.code === "EEXIST" && (await fileInfo(file.to))?.isFile()) return false
+      throw error
+    }
   } finally {
     await rm(staging, { recursive: true, force: true })
   }
@@ -269,8 +276,13 @@ export async function importProfile({ source, target, database, dryRun }: Option
           await publish({ from: db.original, to: archive, mode: 0o600 })
         }
       }
+      let count = files.length + supplements.length
       if (!dryRun) {
-        for (const file of files) await publish(file)
+        for (const file of files) {
+          if (await publish(file)) continue
+          existing++
+          count--
+        }
         for (const write of supplements) await write()
         if (writeConfig) {
           await mkdir(target.config, { recursive: true, mode: 0o700 })
@@ -278,7 +290,7 @@ export async function importProfile({ source, target, database, dryRun }: Option
         }
       }
       return {
-        files: files.length + supplements.length,
+        files: count,
         existing,
         config: !!writeConfig,
         database: result,

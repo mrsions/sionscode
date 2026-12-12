@@ -146,6 +146,7 @@ export function SessionActivityChips(props: {
   const rows = new Map<string, HTMLElement>()
   let content: HTMLElement | undefined
   let back: HTMLElement | undefined
+  let command: HTMLElement | undefined
 
   const panel = createShellPanel({
     enabled: () => settings.general.backgroundActivity() !== "off",
@@ -458,7 +459,18 @@ export function SessionActivityChips(props: {
               >
                 {(shell) => (
                   <>
-                    <div data-slot="session-activity-shell-header">
+                    <div
+                      data-slot="session-activity-shell-header"
+                      onKeyDown={(event) => {
+                        if (event.key !== "PageUp" && event.key !== "PageDown") return
+
+                        if (!command || command.scrollHeight <= command.clientHeight) return
+
+                        event.preventDefault()
+                        event.stopPropagation()
+                        command.scrollTop += event.key === "PageUp" ? -command.clientHeight : command.clientHeight
+                      }}
+                    >
                       <Menu.Item
                         data-slot="session-activity-back"
                         aria-label={language.t("session.activity.shell.back")}
@@ -468,7 +480,7 @@ export function SessionActivityChips(props: {
                       >
                         <Icon name="arrow-left" />
                       </Menu.Item>
-                      <span dir="ltr" data-slot="session-activity-shell-command" class="min-w-0 flex-1 truncate">
+                      <span dir="ltr" data-slot="session-activity-shell-command" data-scrollable ref={command}>
                         {shell().label}
                       </span>
                       <span

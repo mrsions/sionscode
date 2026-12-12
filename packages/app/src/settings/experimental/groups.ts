@@ -1,0 +1,60 @@
+import type { ConfigFlag } from "@opencode/schema/config/flag"
+
+export const labGroups = [
+  "files",
+  "navigation",
+  "conversation",
+  "models",
+  "codemode",
+  "tools",
+  "media",
+  "web",
+  "memory",
+  "configuration",
+  "other",
+] as const
+
+export type LabGroup = (typeof labGroups)[number]
+
+const serverGroups = {
+  native_paths: "files",
+  machines: "files",
+  browser_stream_tunnel: "files",
+  full_codemode: "codemode",
+  codemode_repl: "codemode",
+  codemode_agents: "codemode",
+  opencode_api: "codemode",
+  todo: "tools",
+  console_watches: "tools",
+  mcp_apps: "tools",
+  catalog_discovery: "tools",
+  artifacts: "media",
+  media_blob: "media",
+  rich_media: "media",
+  compaction_jobs: "memory",
+  home_memory: "memory",
+  sqlite_fts: "memory",
+  profile_import: "configuration",
+  web_settings: "configuration",
+  project_overlay: "configuration",
+  identities: "configuration",
+  env_secrets: "configuration",
+  execution_proxy: "models",
+  litellm: "models",
+  model_speeds: "models",
+  model_promotions: "models",
+  go_notices: "models",
+  sidebar_multi_select: "navigation",
+  action_memory: "memory",
+} satisfies Record<ConfigFlag.Key, LabGroup>
+
+const groups = new Map<string, LabGroup>(Object.entries(serverGroups))
+
+// A newer server can advertise a flag this client does not know yet.
+export function serverLabGroup(key: string): LabGroup {
+  return groups.get(key) ?? "other"
+}
+
+export function labTarget(key: string) {
+  return `settings-lab:${key}`
+}

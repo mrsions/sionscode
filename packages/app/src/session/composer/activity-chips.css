@@ -200,6 +200,13 @@
   }
 
   [data-slot="session-activity-shell-command"] {
+    flex: 1;
+    min-inline-size: 0;
+    max-block-size: min(8lh, calc(var(--kb-popper-content-available-height, 320px) / 2));
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
     font-family: var(--v2-font-family-code);
     font-size: 13px;
     font-weight: 440;

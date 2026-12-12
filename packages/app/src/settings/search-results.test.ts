@@ -4,6 +4,7 @@ import en from "@/runtime/i18n/en"
 import { dict as korean } from "@/runtime/i18n/ko"
 import { settingsSearchIndex, type SettingsSearchServer } from "./search-index"
 import { rankSettings } from "./search-results"
+import { configurationDestination } from "./configuration/destination"
 
 const strings = new Map(Object.entries({ ...dict, ...en }))
 
@@ -61,6 +62,48 @@ describe("settings search index", () => {
     )
     expect(rankSettings("cli.theme", items)[0].view.target).toBe("config:cli.theme")
     expect(items.find((item) => item.view.target === "config:future")?.description).toBe("New server guidance")
+  })
+
+  test("routes configuration keys and aliases once, to controls on the selected server", () => {
+    const server: SettingsSearchServer = {
+      ...servers[1],
+      configuration: true,
+      labs: [{ key: "todo", description: "Use todos" }],
+      fields: [
+        { key: "shell", access: "existing", paths: [], aliases: ["legacy.shell"] },
+        { key: "agents.title.model", access: "existing", paths: [] },
+        { key: "experimental.todo", access: "flag", paths: [] },
+        { key: "experimental.unknown", access: "flag", paths: [] },
+        { key: "experimental.subagent_depth", access: "edit", paths: [] },
+        { key: "mcp.timeout.execution", access: "edit", paths: [], aliases: ["experimental.mcp_timeout"] },
+      ],
+    }
+
+    const items = index({ selected: "remote", servers: [servers[0], server] })
+
+    for (const [query, tab, target] of [
+      ["legacy.shell", "servers", "settings-shell"],
+      ["agents.title.model", "models", "settings-title-model"],
+      ["experimental.todo", "experimental", "settings-lab:todo"],
+      ["experimental.unknown", "configuration", "config:experimental.unknown"],
+      ["experimental.subagent_depth", "configuration", "config:experimental.subagent_depth"],
+      ["experimental.mcp_timeout", "configuration", "config:mcp.timeout.execution"],
+    ]) {
+      expect(rankSettings(query, items).map((item) => item.view)).toEqual([
+        expect.objectContaining({ server: "remote", tab, target }),
+      ])
+    }
+
+    const roles = index({ selected: "remote", servers: [servers[0], server], modelRoles: true })
+    expect(rankSettings("agents.title.model", roles).map((item) => item.view.tab)).toEqual(["roles"])
+
+    const customRow = index({ selected: "remote", servers: [servers[0], { ...server, hasShellControl: false }] })
+    expect(rankSettings("legacy.shell", customRow).map((item) => item.view.target)).toEqual(["config:shell"])
+
+    for (const field of server.fields ?? []) {
+      expect(configurationDestination("project", field, new Set(["todo"]), true)).toBeUndefined()
+      expect(configurationDestination("personal", field, new Set(["todo"]), true)).toBeUndefined()
+    }
   })
 
   test("keeps unavailable servers discoverable without advertising unloaded settings", () => {

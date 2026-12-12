@@ -76,6 +76,10 @@ export interface MockServerConfig {
   onNativePathOpen?: (input: { path: string; reveal?: boolean; machine?: string }) => void
   machines?: readonly Machine.Info[]
   configEntries?: unknown[]
+  labs?: {
+    switches: Settings.Labs["switches"]
+    setLab?(input: { key: string; enabled: boolean; revision: string }): Settings.Labs
+  }
   configuration?: {
     fields: readonly Settings.Field[]
     projectFlag?: boolean
@@ -678,6 +682,8 @@ function mockHandlers(
   let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
 
   const catalogLabs = () => {
+    if (config.labs) return Settings.Labs.make({ revision: "mock", switches: config.labs.switches })
+
     if (!config.mcpManagement) return Settings.Labs.make({ revision: "mock", switches: [] })
 
     return Settings.Labs.make({
@@ -1038,6 +1044,8 @@ function mockHandlers(
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),
         settingsSetLab: (ctx) => Effect.suspend(() => {
+          if (config.labs?.setLab) return Effect.succeed(config.labs.setLab(ctx.payload))
+
           if (!config.mcpManagement || ctx.payload.key !== "catalog_discovery" || ctx.payload.revision !== String(catalogEnabled))
             return unsupported("update a feature switch", "mcpManagement")
           catalogEnabled = ctx.payload.enabled

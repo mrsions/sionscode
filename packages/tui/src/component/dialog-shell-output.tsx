@@ -167,9 +167,6 @@ export function DialogShellOutput(props: { shell: ShellInfo; location: LocationR
       }
     >
       <box gap={1}>
-        <text fg={theme.text.muted} maxHeight={3} wrapMode="word">
-          {props.shell.command}
-        </text>
         <Show when={omitted()}>
           <text fg={theme.text.muted}>Earlier output omitted · showing recent output</text>
         </Show>
@@ -181,6 +178,9 @@ export function DialogShellOutput(props: { shell: ShellInfo; location: LocationR
           stickyStart="bottom"
           scrollbarOptions={{ visible: false }}
         >
+          <text fg={theme.text.muted} wrapMode="word" marginBottom={1}>
+            {props.shell.command}
+          </text>
           <text fg={theme.text.base} wrapMode="word">
             {text() ||
               (output() === undefined

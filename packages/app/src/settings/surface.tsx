@@ -221,6 +221,8 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       view,
       /** The server per-server pages show; undefined only while no server is listed. */
       server,
+      // A custom row replaces the host's shell menu in the multi-server list.
+      hasShellControl: () => servers().length === 1 || !server()?.source?.entry.row,
       sourceServer,
       plugins,
       search: {

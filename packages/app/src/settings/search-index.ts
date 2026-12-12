@@ -4,7 +4,9 @@ import type { LocalProject } from "@/shell/state/layout"
 import { displayName } from "@opencode/ui/project-avatar"
 import { clientSettings, projectSettings, serverSettings } from "./search-catalog"
 import { configurationDescription, configurationLabel } from "./configuration/labels"
+import { configurationDestination } from "./configuration/destination"
 import type { SettingsField } from "./configuration/machine"
+import { labTarget, serverLabGroup } from "./experimental/groups"
 import { pageIcons, pageLabels } from "./pages"
 import type { SettingsSearchResult } from "./search-results"
 import type { SettingsPluginTab, SettingsHostView, SettingsServerTab, SettingsView } from "./surface"
@@ -14,6 +16,8 @@ export type SettingsSearchServer = {
   name: string
   configuration?: boolean
   fields?: readonly SettingsField[]
+  hasShellControl?: boolean
+  labs?: readonly { key: string; description: string }[]
   connected: boolean
   projects: readonly LocalProject[]
 }
@@ -60,7 +64,7 @@ export function settingsSearchIndex(input: {
                   : pageLabels[view.tab]),
           )
 
-    items.push({
+    const result: SettingsSearchResult = {
       id: JSON.stringify([server, project, view.tab, view.target, view.subtab, entry.label]),
       title: input.translate(entry.label),
       description: entry.description ? input.translate(entry.description) : "",
@@ -73,7 +77,11 @@ export function settingsSearchIndex(input: {
       topLevel: !view.target && !view.subtab && !project,
       icon: pageIcons[view.tab],
       view,
-    })
+    }
+
+    items.push(result)
+
+    return result
   }
 
   const plugins = input.plugins ?? []
@@ -145,8 +153,11 @@ export function settingsSearchIndex(input: {
   })
   input.servers.forEach((server) => {
     // With several servers, a result names the server its page shows.
-    const view = (tab: SettingsServerTab | "servers", target?: string, subtab?: SettingsView["subtab"]) =>
-      ({ type: "root", tab, server: multiple ? server.key : undefined, target, subtab }) satisfies SettingsHostView
+    const view = (
+      tab: SettingsServerTab | "servers" | "experimental",
+      target?: string,
+      subtab?: SettingsView["subtab"],
+    ) => ({ type: "root", tab, server: multiple ? server.key : undefined, target, subtab }) satisfies SettingsHostView
 
     items.push({
       id: `server:${server.key}`,
@@ -162,6 +173,45 @@ export function settingsSearchIndex(input: {
 
     if (!server.connected || server.key !== input.selected) return
 
+    const controls = new Map<string, SettingsSearchResult>()
+
+    for (const entry of serverSettings) {
+      if (entry.available === "model-roles" && !input.modelRoles) continue
+
+      if (entry.available === "no-model-roles" && input.modelRoles) continue
+
+      if (entry.tab === "secrets" && !input.envSecrets) continue
+
+      if (entry.target === "settings-shell" && server.hasShellControl === false) continue
+      const control = add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key)
+
+      if (entry.target) controls.set(entry.target, control)
+    }
+
+    // Labs remain available even when the server has disabled its configuration editor.
+    const switches = new Set<string>()
+
+    for (const item of server.labs ?? []) {
+      const key = `experimental.${item.key}`
+      const group = input.translate(`settings.experimental.group.${serverLabGroup(item.key)}`)
+      const target = labTarget(item.key)
+
+      const result: SettingsSearchResult = {
+        id: JSON.stringify([server.key, "experimental", item.key]),
+        title: configurationLabel(input.translate, key, item.key),
+        description: configurationDescription(input.translate, item.description),
+        keywords: key,
+        owner: server.name,
+        page: `${group} / ${input.translate("settings.experimental.scope.server")}`,
+        server: server.key,
+        view: view("experimental", target),
+      }
+
+      items.push(result)
+      switches.add(item.key)
+      controls.set(target, result)
+    }
+
     if (server.configuration) {
       add(
         {
@@ -176,34 +226,45 @@ export function settingsSearchIndex(input: {
       )
 
       for (const field of server.fields ?? []) {
+        const destination = configurationDestination(
+          "global",
+          field,
+          switches,
+          server.hasShellControl !== false,
+          input.modelRoles,
+        )
+
+        const title = configurationLabel(input.translate, field.key)
+        const description = configurationDescription(input.translate, field.description)
+
+        const keywords = [
+          field.key,
+          ...field.paths,
+          ...(field.aliases ?? []),
+          ...Object.values(field.pathDescriptions ?? {}).map((text) => configurationDescription(input.translate, text)),
+        ].join(" ")
+
+        const control = destination && controls.get(destination.target)
+
+        if (control) {
+          control.keywords = [control.keywords, title, description, keywords].join(" ")
+          continue
+        }
+
+        const tab = destination?.tab ?? "configuration"
         items.push({
           id: JSON.stringify([server.key, "configuration", field.key]),
-          title: configurationLabel(input.translate, field.key),
-          description: configurationDescription(input.translate, field.description),
-          keywords: [
-            field.key,
-            ...field.paths,
-            ...(field.aliases ?? []),
-            ...Object.values(field.pathDescriptions ?? {}).map((description) =>
-              configurationDescription(input.translate, description),
-            ),
-          ].join(" "),
+          title,
+          description,
+          keywords,
           owner: server.name,
-          page: input.translate("settings.configuration.title"),
+          page: input.translate(pageLabels[tab]),
           server: server.key,
-          view: view("configuration", `config:${field.key}`),
+          view: view(tab, destination?.target ?? `config:${field.key}`),
         })
       }
     }
 
-    serverSettings.forEach((entry) => {
-      if (entry.available === "model-roles" && !input.modelRoles) return
-
-      if (entry.available === "no-model-roles" && input.modelRoles) return
-
-      if (entry.tab === "secrets" && !input.envSecrets) return
-      add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key)
-    })
     // Sections on the servers page render with each server's connection.
     plugins.forEach((item) => {
       if (item.value.page !== "servers") return
