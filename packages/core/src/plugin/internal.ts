@@ -3,6 +3,7 @@ export * as PluginInternal from "./internal.js"
 import type { Plugin } from "@opencode/plugin/effect/plugin"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import type { Generation } from "./service.js"
+import { ActionMemory } from "./action-memory.js"
 import { httpClient, httpFetch } from "@opencode/util/effect/app-node-platform"
 import { AppProcess } from "@opencode/util/process"
 import { Context, Effect, Scope } from "effect"
@@ -93,6 +94,7 @@ import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
+import { SkillSearchTool } from "../tool/plugin/skill-search.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
 import { ShellTool } from "../tool/plugin/shell.js"
@@ -185,6 +187,7 @@ const nodes = [
   Automation.node,
   Session.node,
   SessionCompaction.node,
+  WarmingState.node,
   SessionInstructions.node,
   SessionSearch.node,
   SessionSearchBuild.node,
@@ -212,6 +215,7 @@ export type Requirements = LayerNode.Output<typeof requirements>
 export type InternalPlugin = Plugin<Requirements | Scope.Scope>
 
 const pre = [
+  ActionMemory.Plugin,
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
@@ -248,6 +252,7 @@ const pre = [
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
   CancelTool.Plugin,
+  SkillSearchTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,
   SessionInterruptTool.Plugin,
@@ -318,3 +323,4 @@ export const list = Effect.fn("PluginInternal.list")(function* () {
     post: resolve(post),
   }
 })
+import { WarmingState } from "../session/warming-state.js"

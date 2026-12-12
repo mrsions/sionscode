@@ -10,6 +10,8 @@ import { extension } from "mime-types"
 import { Bus } from "../bus.js"
 import { Flag } from "../flag.js"
 
+import { McpUsage } from "../mcp/usage.js"
+import { McpCatalog } from "../mcp/catalog.js"
 import { Mcp } from "../mcp/index.js"
 import { Mime } from "../mime.js"
 import { Permission } from "../permission.js"
@@ -67,6 +69,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const mcp = yield* Mcp.Service
+    const usage = yield* McpUsage.Service
     const tools = yield* Tool.Service
     const bus = yield* Bus.Service
     const permission = yield* Permission.Service
@@ -87,6 +90,7 @@ export const layer = Layer.effect(
               const view = apps ? appView(tool).resourceUri : undefined
               editor.add({
                 name: tool.name,
+                origin: { type: "mcp", server: tool.server },
                 options: {
                   namespace: namespace(tool.server),
                   // MCP only defines idempotentHint for tools that write; a read-only tool is safe to repeat too.
@@ -109,6 +113,11 @@ export const layer = Layer.effect(
                       metadata: { input: input ?? {} },
                       ...Permission.invocation(context),
                     })
+                    yield* usage.called(
+                      context.sessionID,
+                      JSON.stringify([context.messageID, context.id]),
+                      McpCatalog.id(tool.server, tool.name),
+                    )
                     const result = yield* mcp
                       .callTool({
                         server: tool.server,
@@ -310,5 +319,5 @@ const toContent = Effect.fnUntraced(function* (part: Mcp.ToolResultContent, tool
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Tool.node, Mcp.node, Bus.node, Permission.node, ToolOutput.node, Flag.node],
+  deps: [Tool.node, Mcp.node, McpUsage.node, Bus.node, Permission.node, ToolOutput.node, Flag.node],
 })

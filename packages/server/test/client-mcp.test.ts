@@ -133,6 +133,11 @@ it.live(
         Effect.runPromise(server.inLocation(registryIDs)).then((ids) => ids.includes("tui_open_terminal")),
       )
 
+      const usageURL = new URL("/api/experimental/mcp/tool-usage", server.base)
+      usageURL.searchParams.set("location[directory]", server.directory)
+      const readUsage = () => Effect.promise(() => fetch(usageURL, { headers: { authorization } }))
+      const connected = yield* readUsage()
+
       const call = (sessionID: string) =>
         Effect.runPromise(
           server.inLocation(
@@ -147,6 +152,16 @@ it.live(
 
       client.socket.close()
       yield* until(async () => (await tools()).length === 0)
+      const disconnected = yield* readUsage()
+      expect(connected.status).toBe(200)
+      expect(yield* Effect.promise(() => connected.json())).toMatchObject({
+        data: [{
+          id: "tui/open_terminal", server: "tui", name: "open_terminal", description: "Open a terminal",
+          calls: 0, searches: 0, afterSearch: 0, shownSessions: 0, recommendation: "none",
+        }],
+      })
+      expect(disconnected.status).toBe(200)
+      expect(yield* Effect.promise(() => disconnected.json())).toMatchObject({ data: [] })
       yield* until(() =>
         Effect.runPromise(server.inLocation(registryIDs)).then((ids) => !ids.includes("tui_open_terminal")),
       )

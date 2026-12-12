@@ -55,6 +55,7 @@ function catalogPaths(
 }
 
 export interface Interface {
+  readonly notes: (servers: ReadonlySet<string>) => Effect.Effect<ReadonlyMap<string, string>>
   /** Lists instructions for MCP servers that have at least one tool in the Session's tool snapshot. */
   readonly load: (tools: Pick<Tool.Snapshot, "definitions" | "codeModeCatalog">) => Effect.Effect<Instructions.List>
 }
@@ -67,6 +68,10 @@ export const layer = Layer.effect(
     const mcp = yield* Mcp.Service
 
     return Service.of({
+      notes: Effect.fn("McpInstructions.notes")(function* (servers) {
+        const notes = yield* mcp.instructions()
+        return new Map(notes.filter((item) => servers.has(item.server)).map((item) => [item.server, item.instructions]))
+      }),
       load: Effect.fn("McpInstructions.load")(function* (snapshot) {
         const source = (value: ReadonlyArray<Summary> | Instructions.Removed) =>
           Instructions.make<ReadonlyArray<Summary>>({

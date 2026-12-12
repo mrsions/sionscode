@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "fa2b5922-2420-455d-9238-8bcf52b11b2a",
-  "prevIds": ["3b653a9e-f5c3-4474-ac7e-ee3541c66bec"],
+  "id": "ddb70ef3-571b-4885-8bb3-526ac0e48d25",
+  "prevIds": ["fa2b5922-2420-455d-9238-8bcf52b11b2a"],
   "ddl": [
     {
       "name": "account_state",
@@ -69,6 +69,10 @@
       "entityType": "tables"
     },
     {
+      "name": "mcp_tool_observation",
+      "entityType": "tables"
+    },
+    {
       "name": "permission",
       "entityType": "tables"
     },
@@ -102,6 +106,10 @@
     },
     {
       "name": "blob",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_fold",
       "entityType": "tables"
     },
     {
@@ -1364,6 +1372,76 @@
     },
     {
       "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "location",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "tool",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "kind",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "event_id",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "name": "after_search",
+      "entityType": "columns",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -1891,6 +1969,86 @@
       "name": "time_created",
       "entityType": "columns",
       "table": "blob"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "first_id",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "source_ids",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "fingerprint",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "replacement",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "original_tokens",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "preparation_key",
+      "entityType": "columns",
+      "table": "session_fold"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_applied",
+      "entityType": "columns",
+      "table": "session_fold"
     },
     {
       "type": "text",
@@ -2772,6 +2930,28 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
+      "name": "fk_session_fold_session_id_session_v2_id_fk",
+      "entityType": "fks",
+      "table": "session_fold"
+    },
+    {
+      "columns": ["first_id"],
+      "tableTo": "session_message",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_session_fold_first_id_session_message_id_fk",
+      "entityType": "fks",
+      "table": "session_fold"
+    },
+    {
+      "columns": ["session_id"],
+      "tableTo": "session_v2",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
       "name": "fk_session_inbox_session_id_session_v2_id_fk",
       "entityType": "fks",
       "table": "session_inbox"
@@ -2846,6 +3026,13 @@
       "table": "codemode_repl_blob_ref"
     },
     {
+      "columns": ["location", "session_id", "tool", "kind", "event_id"],
+      "nameExplicit": false,
+      "name": "mcp_tool_observation_pk",
+      "entityType": "pks",
+      "table": "mcp_tool_observation"
+    },
+    {
       "columns": ["project_id", "directory"],
       "nameExplicit": false,
       "name": "project_directory_pk",
@@ -2872,6 +3059,13 @@
       "name": "blob_ref_pk",
       "entityType": "pks",
       "table": "blob_ref"
+    },
+    {
+      "columns": ["session_id", "first_id"],
+      "nameExplicit": false,
+      "name": "session_fold_pk",
+      "entityType": "pks",
+      "table": "session_fold"
     },
     {
       "columns": ["message_id", "ordinal"],
@@ -3306,6 +3500,38 @@
       "name": "machine_key_idx",
       "entityType": "indexes",
       "table": "machine"
+    },
+    {
+      "columns": [
+        {
+          "value": "location",
+          "isExpression": false
+        },
+        {
+          "value": "time",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "mcp_observation_location_time",
+      "entityType": "indexes",
+      "table": "mcp_tool_observation"
+    },
+    {
+      "columns": [
+        {
+          "value": "time",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "mcp_observation_time",
+      "entityType": "indexes",
+      "table": "mcp_tool_observation"
     },
     {
       "columns": [

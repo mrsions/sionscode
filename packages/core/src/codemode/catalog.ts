@@ -39,12 +39,15 @@ export type NamespaceSummary = typeof NamespaceSummary.Type
 
 export const Summary = Schema.Struct({
   total: Schema.Number,
+  /** MCP tools are searchable in the session catalog; their names do not need to be in this snapshot. */
+  foldedMcp: Schema.optionalKey(Schema.Literal(true)),
   namespaces: Schema.Array(NamespaceSummary),
 })
 export type Summary = typeof Summary.Type
 
 export type Options = {
   readonly budget?: number
+  readonly foldMcp?: ReadonlySet<string>
 }
 
 const DESCRIPTION_LIMIT = 2_000
@@ -59,7 +62,11 @@ const compareText = (left: string, right: string) => (left < right ? -1 : left >
 export function summarize(inventory: Inventory, options: Options = {}): Summary {
   const budget = options.budget ?? INLINE_BUDGET
   const flattened = flatten(inventory.tools)
-  const namespaces = [...Map.groupBy(flattened.tools, (tool) => tool.path.split(".", 1)[0] ?? tool.path)]
+  const foldMcp = options.foldMcp
+  const listed = foldMcp?.size
+    ? flattened.tools.filter(({ path, tool }) => tool.pinned || !foldMcp.has(path))
+    : flattened.tools
+  const namespaces = [...Map.groupBy(listed, (tool) => tool.path.split(".", 1)[0] ?? tool.path)]
     .sort(([left], [right]) => compareText(left, right))
     .map(([name, namespaceEntries]) => {
       const description = flattened.namespaces.get(name)?.description
@@ -104,6 +111,7 @@ export function summarize(inventory: Inventory, options: Options = {}): Summary 
 
   return {
     total: flattened.tools.length,
+    ...(listed.length < flattened.tools.length && { foldedMcp: true as const }),
     namespaces: namespaces.map((namespace) => ({
       name: namespace.name,
       ...(namespace.description === undefined ? {} : { description: namespace.description }),

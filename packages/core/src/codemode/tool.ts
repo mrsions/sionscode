@@ -657,7 +657,9 @@ export const create = (options: {
   /** Scoped REPL service when `mode.repl` is enabled. */
   readonly repl?: CodeModeRepl.Interface
   readonly offers?: (id: string) => boolean
+  readonly onSearch?: (context: ToolContext, key: string, paths: readonly string[]) => Effect.Effect<void>
 }) => {
+  const { onSearch } = options
   const locationInfo =
     (options.services && Option.getOrUndefined(Context.getOption(options.services, Location.Service))) ??
     (options.api && Option.getOrUndefined(Context.getOption(options.api, Location.Service)))
@@ -831,17 +833,22 @@ export const create = (options: {
                       }),
                     cancel: phases.cancel,
                   },
-            hooks: progressHooks(record, keys, shown, (call, result) =>
-              Effect.gen(function* () {
-                const settled = settledCalls.get(call.key)
-                settledCalls.delete(call.key)
-                // A suspend interrupts the wait, and the saved run still needs the call's entry and data.
-                if (result.status !== "interrupted") durableCalls.delete(call.key)
-                if (settled === undefined || result.status !== "success") return
-                // The name the program called, so a namespaced tool that happens to be named edit or write records nothing.
-                yield* CodeModeDiffs.around(diffs, settled.name, settled.input, Effect.succeed(settled.result))
-                yield* collect(settled.index, settled.result)
-              }),
+            hooks: progressHooks(
+              record,
+              keys,
+              shown,
+              (call, result) =>
+                Effect.gen(function* () {
+                  const settled = settledCalls.get(call.key)
+                  settledCalls.delete(call.key)
+                  // A suspend interrupts the wait, and the saved run still needs the call's entry and data.
+                  if (result.status !== "interrupted") durableCalls.delete(call.key)
+                  if (settled === undefined || result.status !== "success") return
+                  // The name the program called, so a namespaced tool that happens to be named edit or write records nothing.
+                  yield* CodeModeDiffs.around(diffs, settled.name, settled.input, Effect.succeed(settled.result))
+                  yield* collect(settled.index, settled.result)
+                }),
+              onSearch && ((key, paths) => onSearch(context, JSON.stringify([runID, key]), paths)),
             ),
           }),
           // A failed or interrupted call keeps its last progress, so send pending rows before it settles.
@@ -1127,6 +1134,7 @@ function progressHooks(
   shown: { chars: number },
   // psychoscript skips `tool.after` for a call a suspend detached, so a durable call settles from here.
   settled: (call: { readonly key: string }, result: CodeMode.CallResult) => Effect.Effect<void>,
+  onSearch?: CodeMode.Hooks["search.results"],
 ) {
   const start = (call: { readonly key: string }, entry: ExecuteCall) =>
     record((items) => {
@@ -1153,6 +1161,7 @@ function progressHooks(
       return start(call, { tool: call.name, status: "running", ...(input ? { input } : {}) })
     },
     "tool.after": (call, result) => Effect.andThen(settled(call, result), settle(call, result)),
+    "search.results": onSearch,
     // Only listed extension functions get a row; anything else stays out of the TUI.
     "extension.before": (call) => {
       switch (call.name) {
@@ -1383,6 +1392,7 @@ function resultValue(executed: Result) {
 }
 
 const runHooks = {
+  "search.results": (key, paths) => Run.use((run) => run.hooks["search.results"]?.(key, paths) ?? Effect.void),
   "tool.before": (call) => Run.use((run) => run.hooks["tool.before"]?.(call) ?? Effect.void),
   "tool.after": (call, result) => Run.use((run) => run.hooks["tool.after"]?.(call, result) ?? Effect.void),
   "extension.before": (call) => Run.use((run) => run.hooks["extension.before"]?.(call) ?? Effect.void),

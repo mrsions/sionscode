@@ -14,6 +14,8 @@ import {
 } from "@opencode/ai/effect"
 import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
 import type { SessionError } from "@opencode/schema/session-error"
+import type { ConfigCompaction } from "@opencode/schema/config/compaction"
+import { Provider } from "@opencode/schema/provider"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Cause, Clock, Context, DateTime, Effect, Exit, Fiber, Layer, Result, Scope, Stream } from "effect"
 import { Agent } from "../agent.js"
@@ -21,6 +23,7 @@ import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { aiClient } from "../effect/app-node-platform.js"
 import { Flag } from "../flag.js"
+import { ActionMemory } from "../plugin/action-memory.js"
 import { Job } from "../job.js"
 import { Model } from "../model.js"
 import { State } from "../state.js"
@@ -41,6 +44,9 @@ import { contentFilterError, toSessionError } from "./to-session-error.js"
 import { SessionUsage } from "./usage.js"
 
 export type Settings = {
+  summary?: ConfigCompaction.Summary
+  precompute?: ConfigCompaction.Precompute
+  action?: ConfigCompaction.ActionMemory
   auto: boolean
   /** Room kept free below the model's limits before compacting: a share such as "20%", or tokens. Unset keeps 15%, and at least 16k, free. */
   buffer?: number | string
@@ -111,6 +117,7 @@ type Background = {
 
 /** A background summary of everything before `keepID`, held until automatic compaction is due. */
 type Precomputed = {
+  readonly policyKey: string
   readonly firstID: SessionMessage.ID | undefined
   readonly keepID: SessionMessage.ID
   /** The longest tail since `keepID` that compaction still accepts beside this summary. */
@@ -276,8 +283,11 @@ export const layer = Layer.effect(
       name: "session-compaction",
       initial: () => ({ auto: true, keep: 15_000, background: true }),
       editor: (settings) => ({
-        configure: (update) => {
+        configure: ({ summary, action, precompute, ...update }) => {
           Object.assign(settings, update)
+          if (summary) settings.summary = { ...settings.summary, ...summary }
+          if (action) settings.action = { ...settings.action, ...action }
+          if (precompute) settings.precompute = { ...settings.precompute, ...precompute }
         },
       }),
     })
@@ -285,24 +295,32 @@ export const layer = Layer.effect(
     /** The model that writes the summary, and the request size it aims for. */
     const selectModel = Effect.fnUntraced(function* (
       context: SessionContext.Loaded,
-      buffer: Settings["buffer"],
+      settings: Settings,
       native: boolean,
     ) {
-      const agent = native ? undefined : yield* agents.get(Agent.ID.make("compaction"))
-      const model =
-        (agent?.model &&
-          (yield* models
-            .resolve({ ...context.session, model: agent.model }, catalog.available, {
-              kind: "compaction",
-              agent: agent.id,
-            })
-            .pipe(Effect.orElseSucceed(() => undefined)))) ??
-        context.model
-      const ceiling = calculateCeiling(model.limit, buffer)
+      const agentID = Agent.ID.make("compaction")
+      const resolve = (model: NonNullable<SessionContext.Loaded["session"]["model"]>) =>
+        models
+          .resolve({ ...context.session, model }, catalog.available, {
+            kind: "compaction",
+            agent: agentID,
+          })
+          .pipe(Effect.orElseSucceed(() => undefined))
+      const preferred = settings.summary?.model
+      let selected =
+        !native && preferred
+          ? yield* resolve({ id: preferred.model, providerID: preferred.providerID, variant: preferred.variant })
+          : undefined
+      if (!native && !selected && settings.summary?.fallback !== "session") {
+        const agent = yield* agents.get(agentID)
+        if (agent?.model) selected = yield* resolve(agent.model)
+      }
+      const model = selected ?? context.model
+      const ceiling = calculateCeiling(model.limit, settings.buffer)
       // An unknown window never triggers auto compaction, but the compaction request still needs a size to aim for.
       const cap = Number.isFinite(ceiling)
         ? ceiling
-        : calculateCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, buffer)
+        : calculateCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, settings.buffer)
       return { context: model === context.model ? context : { ...context, model }, cap }
     })
 
@@ -319,8 +337,10 @@ export const layer = Layer.effect(
         return { status: "skipped" }
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
-      const native = context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings.buffer, native)
+      const actionMemory = flags.current().action_memory.enabled
+      const native = !actionMemory && !settings.summary && context.model.compaction?.type === "native"
+      const model = yield* selectModel(context, settings, native)
+      const policyKey = JSON.stringify([actionMemory, settings])
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
@@ -332,12 +352,14 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
-      const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
+      const swapped = held
+        ? yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
+        : undefined
       const compaction = swapped
         ? Effect.succeed(swapped)
         : native
           ? compactNatively(selected, budget, settings.keep)
-          : summarize(selected, budget, settings.keep)
+          : summarize(selected, budget, settings, actionMemory)
       return yield* compaction.pipe(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
@@ -365,29 +387,39 @@ export const layer = Layer.effect(
       const settings = state.get()
       if (!settings.background || !settings.auto) return
       const context = yield* load
-      if (context.model.compaction?.type === "native") return
+      const actionMemory = flags.current().action_memory.enabled
+      if (!actionMemory && !settings.summary && context.model.compaction?.type === "native") return
       // An unknown window has an infinite ceiling, which this never reaches. Past the ceiling it still starts: at the
       // end of a turn, the next prompt then swaps it in instead of waiting for a summary.
       const ceiling = calculateCeiling(context.model.limit, settings.buffer)
       const estimate = given ?? estimatePrompt(context)
       const first = context.messages.find((message) => hasMeasuredPrompt(message, context.model.ref))
       const cycleStart = first?.type === "assistant" && first.tokens ? promptTokens(first.tokens) : 0
-      if (total(estimate) < ceiling - Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)) return
+      if (
+        total(estimate) <
+        ceiling - Math.min(settings.precompute?.lead_tokens ?? PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)
+      )
+        return
 
       const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
       const anchor = context.messages[anchorIndex]
       if (anchorIndex <= 0 || anchor?.type !== "assistant" || !anchor.tokens) return
 
       const sessionID = context.session.id
+      const policyKey = JSON.stringify([actionMemory, settings])
       const existing = precomputed.get(sessionID)
       const exit = existing?.fiber.pollUnsafe()
       const failed = exit !== undefined && Exit.isFailure(exit)
-      const failures = (existing?.failures ?? 0) + (failed ? 1 : 0)
+      const failures = existing?.policyKey === policyKey ? existing.failures + (failed ? 1 : 0) : 0
       if (existing) {
-        const index = heldIndex(existing, context)
+        const index = existing.policyKey === policyKey ? heldIndex(existing, context) : -1
         if (index >= 0 && !failed && tailTokens(context, index) <= existing.tailLimit) return
         // Summarizing up to the same response again would repeat the same request.
-        if (index >= 0 && (existing.keepID === anchor.id || failures >= PRECOMPUTE_MAX_FAILURES)) return
+        if (
+          index >= 0 &&
+          (existing.keepID === anchor.id || failures >= (settings.precompute?.max_failures ?? PRECOMPUTE_MAX_FAILURES))
+        )
+          return
         yield* Effect.logInfo("background compaction replaced", {
           sessionID,
           keepID: existing.keepID,
@@ -401,11 +433,11 @@ export const layer = Layer.effect(
       // The same once the latest response is older than the cache lifetime, as when the user comes back from a
       // break: the summary would write the whole prefix again, at the same time as the next request.
       const age = (yield* Clock.currentTimeMillis) - DateTime.toEpochMillis(anchor.time.created)
-      if (age > cacheLifetime(context.model.cache?.ttl) - CACHE_MARGIN) return
+      if (age > (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? CACHE_LIFETIME) - (settings.precompute?.cache_margin_ms ?? CACHE_MARGIN)) return
 
-      const model = yield* selectModel(context, settings.buffer, false)
+      const model = yield* selectModel(context, settings, false)
       const usage: SessionUsage.Recorded[] = []
-      const fiber = yield* summarize({ reason: "auto", context: model.context }, model.cap, settings.keep, {
+      const fiber = yield* summarize({ reason: "auto", context: model.context }, model.cap, settings, actionMemory, {
         messages: context.messages.slice(0, anchorIndex),
         usage: (recorded) => usage.push(recorded),
       }).pipe(
@@ -420,9 +452,10 @@ export const layer = Layer.effect(
         Effect.forkIn(scope),
       )
       precomputed.set(sessionID, {
+        policyKey,
         firstID: context.messages[0]?.id,
         keepID: anchor.id,
-        tailLimit: tailLimit(model.cap),
+        tailLimit: tailLimit(model.cap, settings.precompute),
         failures,
         usage,
         fiber,
@@ -438,12 +471,13 @@ export const layer = Layer.effect(
     const usePrecomputed = Effect.fnUntraced(function* (
       trigger: Trigger,
       held: Precomputed,
-      budget: number,
+      maxTail: number,
       native: boolean,
+      policyKey: string,
     ): Effect.fn.Return<Result | undefined> {
       const context = trigger.context
       const index = heldIndex(held, context)
-      if (native || index < 0 || tailTokens(context, index) > tailLimit(budget)) {
+      if (native || index < 0 || held.policyKey !== policyKey || tailTokens(context, index) > maxTail) {
         yield* Effect.logInfo("background compaction discarded", {
           sessionID: context.session.id,
           keepID: held.keepID,
@@ -501,24 +535,41 @@ export const layer = Layer.effect(
     const summarize = Effect.fnUntraced(function* (
       trigger: Trigger,
       budget: number,
-      keep: number,
+      settings: Settings,
+      actionMemory: boolean,
       background?: Background,
     ): Effect.fn.Return<Result, Failure> {
       const context = trigger.context
       const messages = background?.messages ?? context.messages
-      const split = splitConversation(messages, keep)
+      const split = splitConversation(messages, settings.keep)
       if (split === undefined) return yield* Effect.fail(NOTHING_TO_COMPACT)
       // A background summary covers all of its messages; what follows them is kept when it is swapped in.
       const keepID = background ? undefined : split.keepID
 
       const previous = previousCompaction(messages)
-      const prompt = buildPrompt(
-        previous !== undefined,
-        previous?.summary.includes(LEGACY_HEADING) ?? false,
-        yield* flags.enabled("compaction_jobs"),
-      )
-      const headings = SUMMARY_TEMPLATE.split("\n").filter((line) => line.startsWith("##"))
-      const filled = (text: string) => text.split("\n").some((line) => headings.includes(line.trim()))
+      const policy = settings.summary
+      const custom = (previous && policy?.update_prompt) || policy?.prompt
+      const summaryPrompt =
+        custom ??
+        buildPrompt(
+          previous !== undefined,
+          previous?.summary.includes(LEGACY_HEADING) ?? false,
+          yield* flags.enabled("compaction_jobs"),
+        )
+      const headings =
+        policy?.headings ?? (custom ? [] : SUMMARY_TEMPLATE.split("\n").filter((line) => line.startsWith("##")))
+      const required = policy?.headings?.length
+        ? `Include at least one of these heading lines:\n${headings.join("\n")}`
+        : undefined
+      const prompt = [summaryPrompt, required, actionMemory && ActionMemory.prompt(messages, settings.action)]
+        .filter(Boolean)
+        .join("\n\n")
+      const nudge =
+        policy?.retry_prompt ??
+        required ??
+        (headings.length ? NUDGE : "Return a nonempty text summary. Do not call tools.")
+      const filled = (text: string) =>
+        !!text.trim() && (!headings.length || text.split("\n").some((line) => headings.includes(line.trim())))
       const prepared = yield* prepare(context, messages, budget)
       // Size the unchanged request with the number that decided to compact: the last response's count plus an
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
@@ -531,7 +582,13 @@ export const layer = Layer.effect(
       const send = (request: LLMRequest, size?: Estimate) =>
         Effect.gen(function* () {
           const prompted = fitOutput(
-            { ...request, messages: [...request.messages, Message.user(prompt)] },
+            {
+              ...request,
+              ...(policy?.max_output_tokens && {
+                maxTokens: Math.min(policy.max_output_tokens, request.maxTokens ?? Infinity),
+              }),
+              messages: [...request.messages, Message.user(prompt)],
+            },
             context.model.limit,
             size && { ...size, estimated: size.estimated + Token.estimate(prompt) },
           )
@@ -539,9 +596,9 @@ export const layer = Layer.effect(
           if (filled(reply.text)) return reply
 
           const nudged = fitOutput(
-            { ...prompted, messages: [...prompted.messages, Message.user(NUDGE)] },
+            { ...prompted, messages: [...prompted.messages, Message.user(nudge)] },
             context.model.limit,
-            size && { ...size, estimated: size.estimated + Token.estimate(prompt) + Token.estimate(NUDGE) },
+            size && { ...size, estimated: size.estimated + Token.estimate(prompt) + Token.estimate(nudge) },
           )
           const retry = yield* stream(context, nudged, prepared, background)
           if (filled(retry.text)) return retry
@@ -555,7 +612,7 @@ export const layer = Layer.effect(
           })
         })
 
-      const overhead = Token.estimate(prompt) + Token.estimate(NUDGE)
+      const overhead = Token.estimate(prompt) + Token.estimate(nudge)
       // Automatic compaction starts past the ceiling, so the whole conversation is sent unchanged while the window can
       // still fit the summary. Below that, the history before the tail is sent instead, as before: unchanged when it fits,
       // which still reuses the cache for that shorter prefix, and as text otherwise. Dropping exchanges to make room
@@ -1037,18 +1094,11 @@ const heldIndex = (held: Precomputed, context: SessionContext.Loaded) => {
 const tailTokens = (context: SessionContext.Loaded, index: number) =>
   Token.estimate(context.messages.slice(index).map(SessionRecentText.messageToText).filter(Boolean).join("\n\n"))
 
-const tailLimit = (budget: number) => Math.floor(budget * PRECOMPUTED_TAIL_SHARE)
+const tailLimit = (budget: number, policy?: ConfigCompaction.Precompute) =>
+  Math.floor(budget * (policy?.tail_percent === undefined ? PRECOMPUTED_TAIL_SHARE : policy.tail_percent / 100))
 
 export const promptTokens = (tokens: { input: number; cache: { read: number; write: number } }) =>
   tokens.input + tokens.cache.read + tokens.cache.write
-
-const DURATION_UNITS = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
-
-/** Milliseconds a prompt cache entry lives, from a `cache.ttl` such as "5m" or "1h". */
-const cacheLifetime = (ttl: string | undefined) => {
-  const match = ttl?.match(/^(\d+)(ms|s|m|h|d)$/)
-  return match ? Number(match[1]) * DURATION_UNITS[match[2] as keyof typeof DURATION_UNITS] : CACHE_LIFETIME
-}
 
 /** History loads from the latest completed compaction, so a previous one is always the first message. */
 const previousCompaction = (messages: ReadonlyArray<SessionMessage.Info>) => {
@@ -1190,7 +1240,9 @@ export const estimateContext = (context: SessionContext.Loaded) => total(estimat
 
 /** The size of the prompt `context` sends. */
 export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
-  const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
+  const anchorIndex = context.invalidateMeasurement
+    ? -1
+    : context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
   const anchor = context.messages[anchorIndex]
   const base = transcript(context, context.messages.slice(Math.max(0, anchorIndex)))
   // TODO: Pass compaction history the runner has already shaped. This and `recentUserMessages` repeat the
@@ -1207,11 +1259,10 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
   // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
   const unmeasured = sent.filter((message) => message.role !== "assistant" || message.id !== anchor?.id)
 
-  if (anchor?.type !== "assistant" || !anchor.tokens)
-    return {
-      measured: 0,
-      estimated: estimateRequest({ system: base.system, tools: context.tools.definitions, messages: unmeasured }),
-    }
+  if (anchor?.type !== "assistant" || !anchor.tokens) {
+    const tools = context.tools.definitions
+    return { measured: 0, estimated: estimateRequest({ system: base.system, tools, messages: unmeasured }) }
+  }
 
   const tokens = anchor.tokens
   return {

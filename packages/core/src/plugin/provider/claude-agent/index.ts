@@ -62,7 +62,7 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
       )
       yield* ClaudeProvider.register(ctx, status, io)
       yield* ClaudeIntegration.register(ctx, status)
-      yield* ClaudeAISDK.register(ctx, sessions)
+      yield* ClaudeAISDK.register(ctx, sessions, io.env)
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)
       yield* ClaudeWebSearchProvider.register(ctx, io)

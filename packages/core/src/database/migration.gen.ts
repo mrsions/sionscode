@@ -73,8 +73,10 @@ import m70 from "./migration/20261202051500_blob_hash_cleanup.js"
 import m71 from "./migration/20261203211648_session_parent_time_updated.js"
 import m72 from "./migration/20261206024613_codemode_repl.js"
 import m73 from "./migration/20261206082423_codemode_repl_metadata.js"
-import m74 from "./migration/20261209143635_add_env_secret.js"
-import m75 from "./migration/20261209191917_session_media_blobs.js"
+import m74 from "./migration/20261208162850_session_folds.js"
+import m75 from "./migration/20261209123410_mcp_tool_observation.js"
+import m76 from "./migration/20261209143635_add_env_secret.js"
+import m77 from "./migration/20261209191917_session_media_blobs.js"
 
 export const migrations = [
   m00,
@@ -153,4 +155,6 @@ export const migrations = [
   m73,
   m74,
   m75,
+  m76,
+  m77,
 ] satisfies DatabaseMigration.Migration[]

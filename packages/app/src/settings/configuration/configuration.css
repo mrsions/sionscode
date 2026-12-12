@@ -87,3 +87,28 @@
   border: 1px solid var(--v2-border-border-base);
   border-radius: 6px;
 }
+
+.configuration-tool-list {
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 22rem;
+  padding: 2px;
+  list-style: none;
+}
+.configuration-tool-list > li {
+  display: grid;
+  gap: 4px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--v2-border-border-base);
+  overflow-wrap: anywhere;
+}
+.configuration-tool-list p {
+  color: var(--v2-text-text-muted);
+}
+.configuration-tool-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

@@ -21,6 +21,7 @@ import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
 import { Job } from "../../job.js"
 import { SessionHistory } from "../history.js"
+import { SessionFolds } from "../folds.js"
 import { SessionModelRequest } from "../model-request.js"
 import { SessionModelTransport } from "../model-transport.js"
 import { SessionMessage } from "../message.js"
@@ -63,6 +64,7 @@ const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const inbox = yield* SessionInbox.Service
     const compaction = yield* SessionCompaction.Service
+    const folds = yield* SessionFolds.Service
     const plugins = yield* Plugin.Service
     const hooks = yield* PluginHooks.Service
     const jobs = yield* Job.Service
@@ -76,6 +78,7 @@ const layer = Layer.effect(
     const signatures = yield* ThinkingSignature.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
+    const foldDrafts = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
     // Completes an assistant whose step never published a terminal, so its row cannot stay open.
     const settleAssistant = (sessionID: SessionSchema.ID, assistantMessageID: SessionMessage.ID) =>
@@ -289,12 +292,14 @@ const layer = Layer.effect(
       let retryAttempt: number | undefined
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
-        const loaded =
+        const raw =
           initial ??
           (yield* prepareContext(sessionID).pipe(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
+        const projection = yield* folds.project(sessionID, raw.messages, "primary")
+        const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })
         if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
@@ -404,10 +409,17 @@ const layer = Layer.effect(
         const completed = yield* SessionStep.Outcome.$match(outcome, {
           Completed: Effect.fnUntraced(function* (outcome) {
             // The Session is about to go idle, which leaves the background summary time to finish.
-            if (!outcome.needsContinuation)
+            if (!outcome.needsContinuation) {
               yield* compaction.precompute(
                 store.context(sessionID).pipe(Effect.map((messages) => ({ ...loaded, messages }))),
               )
+              if (flags.current().action_memory.enabled) yield* FiberMap.run(foldDrafts, sessionID,
+                folds.prepareDraft(SessionHistory.load(db, sessionID, loaded.model.ref).pipe(
+                  Effect.map((messages) => ({ ...raw, messages })),
+                )).pipe(Effect.catchCause((cause) => Effect.logDebug("action fold draft stopped", { sessionID, cause }))),
+                { onlyIfMissing: true },
+              )
+            }
             return outcome.needsContinuation
           }),
           Retry: Effect.fnUntraced(function* (outcome) {
@@ -550,6 +562,7 @@ export const node = makeLocationNode({
     Environments.node,
     aiClient,
     SessionContext.node,
+    SessionFolds.node,
     SessionModelTransport.node,
     SessionStore.node,
     SessionInbox.node,

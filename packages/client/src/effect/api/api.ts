@@ -17,6 +17,7 @@ import type { FileDiff } from "@opencode/schema/file-diff"
 import type { Money } from "@opencode/schema/money"
 import type { Form } from "@opencode/schema/form"
 import type { DateTime } from "effect"
+import type { Provider } from "@opencode/schema/provider"
 import type { Skill } from "@opencode/schema/skill"
 import type { SessionContextUsage } from "@opencode/schema/session-context-usage"
 import type { InstructionEntry } from "@opencode/schema/instruction-entry"
@@ -28,7 +29,6 @@ import type { Instruction } from "@opencode/schema/instruction"
 import type { Snapshot } from "@opencode/schema/snapshot"
 import type { Shell } from "@opencode/schema/shell"
 import type { Generate } from "@opencode/schema/generate"
-import type { Provider } from "@opencode/schema/provider"
 import type { Integration } from "@opencode/schema/integration"
 import type { Mcp } from "@opencode/schema/mcp"
 import type { PtyTicket } from "@opencode/schema/pty-ticket"
@@ -575,6 +575,62 @@ export type ExperimentalSessionExportOutput = {
 export type ExperimentalSessionExportOperation<E = never> = (
   input: ExperimentalSessionExportInput,
 ) => Effect.Effect<ExperimentalSessionExportOutput, E>
+
+export type ExperimentalSessionFoldsInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionFoldsOutput = {
+  readonly enabled: boolean
+  readonly preparing?: boolean
+  readonly messageCount: number
+  readonly lastMessageID?: SessionMessage.ID
+  readonly protectedFrom?: SessionMessage.ID
+  readonly folds: ReadonlyArray<{
+    readonly sourceIDs: ReadonlyArray<SessionMessage.ID>
+    readonly status: "candidate" | "prepared" | "applied" | "archived"
+    readonly replacement: string
+    readonly originalTokens: number
+    readonly replacementTokens: number
+    readonly appliedAt?: number
+  }>
+}
+export type ExperimentalSessionFoldsOperation<E = never> = (
+  input: ExperimentalSessionFoldsInput,
+) => Effect.Effect<ExperimentalSessionFoldsOutput, E>
+
+export type ExperimentalSessionCachePolicyInput = {
+  readonly sessionID: Session.ID
+  readonly providerID: Provider.ID
+  readonly modelID: string
+}
+export type ExperimentalSessionCachePolicyOutput = {
+  readonly ttl?: Provider.CacheTTL
+  readonly rule: "Warm" | "Off" | "InvalidInterval" | "CacheOutlivesWindow"
+  readonly intervalMs?: number
+  readonly durationMs?: number
+  readonly maxAttempts?: number
+  readonly activity?: "requests" | "session" | "location"
+} | null
+export type ExperimentalSessionCachePolicyOperation<E = never> = (
+  input: ExperimentalSessionCachePolicyInput,
+) => Effect.Effect<ExperimentalSessionCachePolicyOutput, E>
+
+export type ExperimentalSessionWarmingInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionWarmingOutput = {
+  readonly providerID: string
+  readonly modelID: string
+  readonly status: "scheduled" | "waiting" | "sending" | "limit" | "expired" | "miss"
+  readonly attempts: number
+  readonly maxAttempts: number | null
+  readonly intervalMs: number
+  readonly ttlMs: number
+  readonly ttlKnown: boolean
+  readonly activity: "requests" | "session" | "location"
+  readonly until: number
+  readonly cacheUntil: number
+  readonly nextAt: number | null
+} | null
+export type ExperimentalSessionWarmingOperation<E = never> = (
+  input: ExperimentalSessionWarmingInput,
+) => Effect.Effect<ExperimentalSessionWarmingOutput, E>
 
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: Session.ID
@@ -1484,6 +1540,9 @@ export interface ExperimentalSessionApi<E = never> {
   readonly stats: ExperimentalSessionStatsOperation<E>
   readonly import: ExperimentalSessionImportOperation<E>
   readonly export: ExperimentalSessionExportOperation<E>
+  readonly folds: ExperimentalSessionFoldsOperation<E>
+  readonly cachePolicy: ExperimentalSessionCachePolicyOperation<E>
+  readonly warming: ExperimentalSessionWarmingOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
   readonly contextUsage: ExperimentalSessionContextUsageOperation<E>
@@ -1852,6 +1911,53 @@ export interface McpApi<E = never> {
   }
 }
 
+export type ExperimentalMcpToolUsageInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMcpToolUsageOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ReadonlyArray<Mcp.ToolUsage>
+}
+export type ExperimentalMcpToolUsageOperation<E = never> = (
+  input?: ExperimentalMcpToolUsageInput,
+) => Effect.Effect<ExperimentalMcpToolUsageOutput, E>
+
+export type ExperimentalMcpInventoryInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMcpInventoryOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ReadonlyArray<Mcp.InventoryItem>
+}
+export type ExperimentalMcpInventoryOperation<E = never> = (
+  input: ExperimentalMcpInventoryInput,
+) => Effect.Effect<ExperimentalMcpInventoryOutput, E>
+
+export type ExperimentalMcpRegisterInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly config: Mcp.LocalConfig | Mcp.RemoteConfig
+}
+export type ExperimentalMcpRegisterOutput = void
+export type ExperimentalMcpRegisterOperation<E = never> = (
+  input: ExperimentalMcpRegisterInput,
+) => Effect.Effect<ExperimentalMcpRegisterOutput, E>
+
+export type ExperimentalMcpPinInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly kind: "tool" | "resource" | "template" | "prompt"
+  readonly key: string
+  readonly pinned: boolean
+}
+export type ExperimentalMcpPinOutput = void
+export type ExperimentalMcpPinOperation<E = never> = (
+  input: ExperimentalMcpPinInput,
+) => Effect.Effect<ExperimentalMcpPinOutput, E>
+
 export type ExperimentalMcpAddInput = {
   readonly server: string
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -1929,6 +2035,10 @@ export type ExperimentalMcpClientTokenOperation<E = never> = (
 ) => Effect.Effect<ExperimentalMcpClientTokenOutput, E>
 
 export interface ExperimentalMcpApi<E = never> {
+  readonly toolUsage: ExperimentalMcpToolUsageOperation<E>
+  readonly inventory: ExperimentalMcpInventoryOperation<E>
+  readonly register: ExperimentalMcpRegisterOperation<E>
+  readonly pin: ExperimentalMcpPinOperation<E>
   readonly add: ExperimentalMcpAddOperation<E>
   readonly remove: ExperimentalMcpRemoveOperation<E>
   readonly connect: ExperimentalMcpConnectOperation<E>
@@ -2201,6 +2311,7 @@ export type EventSubscribeInput = {
         | "session.archived"
         | "session.unarchived"
         | "session.usage.updated"
+        | "session.folds.updated"
         | "session.deleted"
         | "session.forked"
         | "session.inbox.delivered"

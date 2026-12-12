@@ -43,6 +43,9 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
         env_secrets: false,
         sidebar_multi_select: true,
         go_notices: true,
+        execution_proxy: false,
+        action_memory: false,
+        catalog_discovery: false,
       },
     })
   }),
@@ -58,6 +61,9 @@ it.live("reports full_codemode and web_settings off by default in releases", () 
       env_secrets: false,
       sidebar_multi_select: false,
       go_notices: false,
+      execution_proxy: false,
+      action_memory: false,
+      catalog_discovery: false,
     })
   }),
 )
@@ -66,7 +72,9 @@ it.live("follows the project's opencode.json", () =>
   Effect.gen(function* () {
     const on = yield* request({
       channel: "latest",
-      project: { experimental: { full_codemode: true, web_settings: true } },
+      project: {
+        experimental: { full_codemode: true, web_settings: true, execution_proxy: true, action_memory: true, catalog_discovery: true },
+      },
     })
     const off = yield* request({
       channel: "dev",
@@ -79,6 +87,9 @@ it.live("follows the project's opencode.json", () =>
       env_secrets: false,
       sidebar_multi_select: false,
       go_notices: false,
+      execution_proxy: true,
+      action_memory: true,
+      catalog_discovery: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -87,6 +98,9 @@ it.live("follows the project's opencode.json", () =>
       env_secrets: false,
       sidebar_multi_select: true,
       go_notices: true,
+      execution_proxy: false,
+      action_memory: false,
+      catalog_discovery: false,
     })
   }),
 )
@@ -106,6 +120,9 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       env_secrets: false,
       sidebar_multi_select: false,
       go_notices: false,
+      execution_proxy: false,
+      action_memory: false,
+      catalog_discovery: false,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -114,6 +131,9 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       env_secrets: false,
       sidebar_multi_select: true,
       go_notices: true,
+      execution_proxy: false,
+      action_memory: false,
+      catalog_discovery: false,
     })
   }),
 )
@@ -128,6 +148,9 @@ it.live("only reports allowlisted flags", () =>
       "env_secrets",
       "sidebar_multi_select",
       "go_notices",
+      "execution_proxy",
+      "action_memory",
+      "catalog_discovery",
     ])
   }),
 )

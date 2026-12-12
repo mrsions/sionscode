@@ -20,7 +20,7 @@ export const SettingsGroup = HttpApiGroup.make("server.settings")
       query: LocationQuery,
       success: Settings.Labs,
       error: readErrors,
-    }).annotateMerge(annotations("labs", "List server feature switches independently of the configuration editor")),
+    }).annotateMerge(locationQueryOpenApi).annotateMerge(annotations("labs", "List effective feature switches and their editable scope")),
   )
   .add(
     HttpApiEndpoint.patch("experimental.settings.setLab", "/api/experimental/settings/labs", {
@@ -28,7 +28,7 @@ export const SettingsGroup = HttpApiGroup.make("server.settings")
       payload: Schema.Struct({ key: Schema.String, enabled: Schema.Boolean, revision: Schema.String }),
       success: Settings.Labs,
       error: errors,
-    }).annotateMerge(annotations("setLab", "Set one server feature switch")),
+    }).annotateMerge(locationQueryOpenApi).annotateMerge(annotations("setLab", "Set one feature switch in its controlling configuration")),
   )
   .add(
     HttpApiEndpoint.get("experimental.settings.catalog", "/api/experimental/settings/catalog", {

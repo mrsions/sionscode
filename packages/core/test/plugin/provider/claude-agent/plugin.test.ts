@@ -13,6 +13,7 @@ import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/prov
 import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { Environment } from "@opencode/core/environment/index"
+import { Flag } from "@opencode/core/flag"
 import { Integration } from "@opencode/core/integration"
 import { KV } from "@opencode/core/kv"
 import { Location } from "@opencode/core/location"
@@ -643,13 +644,16 @@ describe("ClaudeAgentPlugin provider config", () => {
     }),
   )
 
-  it.live("runs the default folder without naming it, so Claude Code keeps its usual state file", () =>
+  it.live("routes an opted-in chat to the configured upstream and keeps Claude Code's default state file", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make(
         [FakeClaude.expectStartup(), FakeClaude.expectTurn(), FakeClaude.expectInterrupt()],
         { probes: true },
       )
-      const registry = yield* addPlugin(FakeIO.make({ claude }))
+      using upstream = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: req => new Response(new URL(req.url).pathname) })
+      const registry = yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_BASE_URL: `${upstream.url}gateway` } })).pipe(
+        Effect.provide(Flag.testLayer([], { overrides: "execution_proxy" })),
+      )
       const providers = yield* Provider.Service
       yield* providers.transform((editor) => {
         editor.update(ClaudeProvider.ID, (provider) => {
@@ -671,6 +675,9 @@ describe("ClaudeAgentPlugin provider config", () => {
       )
       expect(TestSessions.text(yield* Effect.promise(() => TestSessions.collect(result.stream)))).toBe("COPPER-OTTER")
       expect(claude.runs.map((run) => run.env.CLAUDE_CONFIG_DIR)).toEqual([undefined, undefined])
+      const base = claude.runs[1]!.env.ANTHROPIC_BASE_URL
+      expect(base).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\da-f-]+$/)
+      expect(yield* Effect.promise(() => fetch(`${base}/v1/messages`).then(response => response.text()))).toBe("/gateway/v1/messages")
       yield* registry.close()
       claude.check()
     }),

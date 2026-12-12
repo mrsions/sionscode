@@ -46,6 +46,8 @@ const update = Instructions.listUpdate<Summary>({
 })
 
 export interface Interface {
+  /** Metadata for model discovery. Listing never loads a skill body or an attachment. */
+  readonly available: (policy: PermissionPolicy.Policy) => Effect.Effect<ReadonlyArray<Summary>>
   /** Lists skills the given policy does not deny; callers pass the session's effective permission policy. */
   readonly load: (policy: PermissionPolicy.Policy) => Effect.Effect<Instructions.List>
 }
@@ -57,19 +59,23 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const skills = yield* Skill.Service
 
+    const available = Effect.fn("SkillInstructions.available")(function* (policy: PermissionPolicy.Policy) {
+      return Skill.available(yield* skills.list(), policy)
+        .flatMap((skill) =>
+          skill.description === undefined || skill.autoinvoke === false
+            ? []
+            : [{ id: skill.id, name: skill.name, description: skill.description }],
+        )
+        .toSorted((a, b) => a.id.localeCompare(b.id))
+    })
     return Service.of({
+      available,
       load: Effect.fn("SkillInstructions.load")(function* (policy) {
-        const available = Skill.available(yield* skills.list(), policy)
-          .flatMap((skill) =>
-            skill.description === undefined || skill.autoinvoke === false
-              ? []
-              : [{ id: skill.id, name: skill.name, description: skill.description }],
-          )
-          .toSorted((a, b) => a.id.localeCompare(b.id))
+        const list = yield* available(policy)
         return Instructions.make<ReadonlyArray<Summary>>({
           key: Instructions.Key.make("core/skill-guidance"),
           codec: Schema.toCodecJson(Schema.Array(Summary)),
-          read: Effect.succeed(available.length === 0 ? Instructions.removed : available),
+          read: Effect.succeed(list.length === 0 ? Instructions.removed : list),
           render: {
             initial: render,
             changed: update,

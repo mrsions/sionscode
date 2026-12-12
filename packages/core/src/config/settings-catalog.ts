@@ -1,6 +1,7 @@
 export * as SettingsCatalog from "./settings-catalog.js"
 
 import { Config } from "@opencode/schema/config"
+import { ConfigCatalog } from "@opencode/schema/config/catalog"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { ConfigFlag } from "@opencode/schema/config/flag"
@@ -9,6 +10,7 @@ import { ConfigMedia } from "@opencode/schema/config/media"
 import { ConfigModel } from "@opencode/schema/config/model"
 import { ConfigReference } from "@opencode/schema/config/reference"
 import { ConfigToolOutput } from "@opencode/schema/config/tool-output"
+import { ConfigWarming } from "@opencode/schema/config/warming"
 import { ConfigWatcher } from "@opencode/schema/config/watcher"
 import { ConfigWebSearch } from "@opencode/schema/config/websearch"
 import { ConfigWorktree } from "@opencode/schema/config/worktree"
@@ -31,10 +33,57 @@ export const editable = new Map(
     snapshots: field(Schema.Boolean, "boolean", true),
     timezone: field(Schema.NonEmptyString, "text"),
     automations: field(Schema.Boolean, "boolean", true),
+    warming: field(ConfigWarming.Warming, "warming", false),
+    "catalog.summary_model": field(ConfigModel.Selection, "model"),
+    "catalog.summary_chars": field(ConfigCatalog.Info.fields.summary_chars, "number", ConfigCatalog.defaultSummaryChars),
+    "catalog.full_mcp": field(ConfigCatalog.Info.fields.full_mcp, "list", []),
+    "catalog.pinned_tools": field(ConfigCatalog.Info.fields.pinned_tools, "list", []),
+    "catalog.pinned_resources": field(ConfigCatalog.Info.fields.pinned_resources, "list", []),
+    "catalog.pinned_templates": field(ConfigCatalog.Info.fields.pinned_templates, "list", []),
+    "catalog.pinned_prompts": field(ConfigCatalog.Info.fields.pinned_prompts, "list", []),
+    "catalog.mcp_notes": field(ConfigCatalog.Info.fields.mcp_notes, "mcp-notes", {}),
+    "catalog.full_skills": field(ConfigCatalog.Info.fields.full_skills, "list", []),
     "compaction.auto": field(ConfigCompaction.Info.fields.auto, "boolean", true),
     "compaction.background": field(ConfigCompaction.Info.fields.background, "boolean", true),
     "compaction.keep.tokens": field(ConfigCompaction.Keep.fields.tokens, "number", 15000),
     "compaction.buffer": field(ConfigCompaction.Info.fields.buffer, "buffer"),
+    "compaction.summary.model": field(ConfigCompaction.Summary.fields.model, "model"),
+    "compaction.summary.fallback": field(ConfigCompaction.Summary.fields.fallback, "text", "agent"),
+    "compaction.summary.prompt": field(ConfigCompaction.Summary.fields.prompt, "multiline"),
+    "compaction.summary.update_prompt": field(ConfigCompaction.Summary.fields.update_prompt, "multiline"),
+    "compaction.summary.headings": field(ConfigCompaction.Summary.fields.headings, "list"),
+    "compaction.summary.retry_prompt": field(ConfigCompaction.Summary.fields.retry_prompt, "multiline"),
+    "compaction.summary.max_output_tokens": field(ConfigCompaction.Summary.fields.max_output_tokens, "number"),
+    "compaction.action_memory.instruction": field(ConfigCompaction.ActionMemory.fields.instruction, "multiline"),
+    "compaction.action_memory.precompute": field(ConfigCompaction.ActionMemory.fields.precompute, "boolean", false),
+    "compaction.action_memory.model": field(ConfigCompaction.ActionMemory.fields.model, "model"),
+    "compaction.action_memory.max_output_tokens": field(ConfigCompaction.ActionMemory.fields.max_output_tokens, "number", 384),
+    "compaction.action_memory.cache_margin_ms": field(ConfigCompaction.ActionMemory.fields.cache_margin_ms, "number", 30000),
+    "compaction.action_memory.protect_messages": field(ConfigCompaction.ActionMemory.fields.protect_messages, "number", 4),
+    "compaction.action_memory.range_messages": field(ConfigCompaction.ActionMemory.fields.range_messages, "number", 3),
+    "compaction.action_memory.min_saved_tokens": field(ConfigCompaction.ActionMemory.fields.min_saved_tokens, "number", 512),
+    "compaction.action_memory.sampling": field(ConfigCompaction.ActionMemory.fields.sampling, "text", "uniform"),
+    "compaction.action_memory.kinds": field(ConfigCompaction.ActionMemory.fields.kinds, "list", [
+      "user",
+      "assistant",
+      "tool",
+      "shell",
+    ]),
+    "compaction.action_memory.keywords": field(ConfigCompaction.ActionMemory.fields.keywords, "list", []),
+    "compaction.action_memory.max_cues": field(ConfigCompaction.ActionMemory.fields.max_cues, "number", 32),
+    "compaction.action_memory.cue_chars": field(ConfigCompaction.ActionMemory.fields.cue_chars, "number"),
+    "compaction.action_memory.recall_messages": field(
+      ConfigCompaction.ActionMemory.fields.recall_messages,
+      "number",
+      3,
+    ),
+    "compaction.gemini.model": field(ConfigCompaction.Gemini.fields.model, "text"),
+    "compaction.gemini.prompt": field(ConfigCompaction.Gemini.fields.prompt, "multiline"),
+    "compaction.gemini.max_edit_bytes": field(ConfigCompaction.Gemini.fields.max_edit_bytes, "number", 8388608),
+    "compaction.precompute.lead_tokens": field(ConfigCompaction.Precompute.fields.lead_tokens, "number", 60000),
+    "compaction.precompute.cache_margin_ms": field(ConfigCompaction.Precompute.fields.cache_margin_ms, "number", 30000),
+    "compaction.precompute.tail_percent": field(ConfigCompaction.Precompute.fields.tail_percent, "number", 40),
+    "compaction.precompute.max_failures": field(ConfigCompaction.Precompute.fields.max_failures, "number", 2),
     "worktree.directory": field(ConfigWorktree.Info.fields.directory, "text"),
     "watcher.ignore": field(ConfigWatcher.Info.fields.ignore, "list", []),
     "media.image.auto_resize": field(ConfigMedia.Image.fields.auto_resize, "boolean", true),

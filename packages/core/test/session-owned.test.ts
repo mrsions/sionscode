@@ -13,6 +13,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Bus } from "../src/bus.js"
 import { Database } from "../src/database/database.js"
+import { WarmingState } from "../src/session/warming-state.js"
 import { EventTable } from "../src/event/sql.js"
 import { Image } from "../src/image.js"
 import { Instance } from "../src/instance/service.js"
@@ -152,6 +153,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     provide: (session) => Effect.provide(servicesFor(session.location) as Layer.Layer<Instance.Services>),
   })
   const sessions = yield* Session.make().pipe(
+    Effect.provideService(WarmingState.Service, WarmingState.make()),
     Effect.satisfiesServicesType<
       | Bus.Service
       | Database.Service

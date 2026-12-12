@@ -72,15 +72,19 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
     }
 
     // Labs must remain reachable when the configuration editor itself is switched off.
-    const labs = Effect.gen(function* () {
+    const labs = Effect.fnUntraced(function* (contextual: boolean) {
       const config = yield* Config.Service
       if (!config.settings) return yield* unavailable()
       const app = yield* App.Service
-      const inspection = yield* config.settings.inspect("global").pipe(Effect.mapError(unavailable))
+      const defaults = yield* config.settings.inspect("global").pipe(Effect.mapError(unavailable))
+      // Flags read a whole experimental block. Edit its owning scope rather than creating a
+      // project block that would silently mask the other inherited flags.
+      const winner = defaults.sources.findLast((source) => source.keys.includes("experimental"))
+      const scope = contextual && winner?.kind === "project" ? "project" : "global"
+      const inspection = scope === "global" ? defaults : yield* config.settings.inspect(scope).pipe(Effect.mapError(unavailable))
       const target = inspection.target
       if (!target) return yield* unavailable()
-      const winner = inspection.sources.findLast((source) => source.keys.includes("experimental"))
-      const shadowed = winner && winner.path !== target.path && winner.kind !== "global"
+      const shadowed = winner && winner.path !== target.path && (scope !== "global" || winner.kind !== "global")
       const flags = yield* Flag.all
       const switches = Object.entries(ConfigFlag.registry).map(([key, description]) => {
         const name = key as ConfigFlag.Key
@@ -88,22 +92,29 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
         return { key, description, enabled: flags[name].enabled,
           writable: supported && !shadowed && target.status === "ready" && flags[name].source !== "env" }
       })
-      return { settings: config.settings, source: target.id, view: new Settings.Labs({ revision: target.revision, switches }) }
+      const revision = contextual ? `${target.id}:${target.revision}` : target.revision
+      return { settings: config.settings, source: target.id, revision: target.revision, scope,
+        view: new Settings.Labs({ revision, scope, switches }) } as const
     })
 
     return handlers
-      .handle("experimental.settings.labs", (ctx) => labs.pipe(Effect.map((result) => result.view), atSource(ctx, "global")))
+      .handle("experimental.settings.labs", (ctx) =>
+        labs(!!explicitDirectory(ctx.request, ctx.query.location)).pipe(Effect.map((result) => result.view), atSource(ctx)),
+      )
       .handle("experimental.settings.setLab", (ctx) =>
         Effect.gen(function* () {
-          const { settings, source, view } = yield* labs
+          const read = labs(!!explicitDirectory(ctx.request, ctx.query.location))
+          const { settings, source, scope, revision, view } = yield* read
           if (!view.switches.some((item) => item.key === ctx.payload.key && item.writable))
             return yield* new InvalidRequestError({ field: "key", message: "Feature is unknown or controlled elsewhere" })
+          if (ctx.payload.revision !== view.revision)
+            return yield* new ConflictError({ message: "Configuration changed since it was read" })
           const saved = yield* settings.apply(new Settings.Change({
-            scope: "global", source, revision: ctx.payload.revision, key: `experimental.${ctx.payload.key}`, value: ctx.payload.enabled,
+            scope, source, revision, key: `experimental.${ctx.payload.key}`, value: ctx.payload.enabled,
           }), true).pipe(Effect.mapError(failure))
           if (!saved.reloaded) return yield* unavailable()
-          return (yield* labs).view
-        }).pipe(atSource(ctx, "global")),
+          return (yield* read).view
+        }).pipe(atSource(ctx)),
       )
       .handle("experimental.settings.catalog", (ctx) =>
         Effect.gen(function* () {

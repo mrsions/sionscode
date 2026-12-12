@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
-import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { ExperimentalMcpRegisterInput, ExperimentalMcpPinInput, McpInventoryItem } from "@opencode/client/promise"
+import type { OpenCodeEvent, AutomationInfo, ContextUsageInfo, ContextUsageWarming, ContextUsageCachePolicy, McpToolUsage, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { Settings } from "@opencode/schema/settings"
 import type { Machine } from "@opencode/schema/machine"
@@ -111,6 +112,9 @@ export interface MockServerConfig {
   beforeAgentsResponse?: () => Promise<void>
   onMessages?: (input: { sessionID: string; before?: string; phase: "start" | "end" }) => void
   message?: (sessionID: string, messageID: string) => SessionMessageInfo | undefined
+  folds?: (sessionID: string) => ContextUsageInfo
+  warming?: (sessionID: string) => ContextUsageWarming | null
+  cachePolicy?: (providerID: string, modelID: string) => ContextUsageCachePolicy | null
   onMessage?: (input: { sessionID: string; messageID: string }) => void
   onRevertStage?: (input: { sessionID: string; messageID: string }) => void
   onSession?: (sessionID: string) => void
@@ -132,6 +136,13 @@ export interface MockServerConfig {
   websearchProviders?: Resolvable<unknown[]>
   // MCP servers. A list serves every workspace; a function receives the requested directory.
   mcp?: unknown[] | ((directory: string) => unknown[])
+  mcpToolUsage?: (directory: string) => McpToolUsage[]
+  mcpManagement?: {
+    initiallyEnabled?: boolean
+    inventory: (server: string, directory: string) => McpInventoryItem[]
+    register: (input: ExperimentalMcpRegisterInput) => void
+    pin: (input: ExperimentalMcpPinInput) => void
+  }
   // Connect/disconnect record the server's new status in that workspace (`connected`/`disabled`); the hook may return
   // another status (for example `{ status: "failed", error }`). Unknown servers answer 404.
   onMcpAction?: (input: { server: string; action: "connect" | "disconnect"; directory: string }) => void | MockMcpStatus
@@ -664,6 +675,17 @@ function mockHandlers(
       ),
     )
 
+  let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
+
+  const catalogLabs = () => {
+    if (!config.mcpManagement) return Settings.Labs.make({ revision: "mock", switches: [] })
+
+    return Settings.Labs.make({
+      revision: String(catalogEnabled),
+      switches: [{ key: "catalog_discovery", enabled: catalogEnabled, writable: true, description: "MCP discovery" }],
+    })
+  }
+
   const mcpServers = (directory: string) =>
     (Predicate.isFunction(config.mcp) ? config.mcp(directory) : (config.mcp ?? [])).map((server) => {
       if (!Predicate.isObject(server)) return server
@@ -958,7 +980,30 @@ function mockHandlers(
 
             return { location: location(config, directory), data: mcpServers(directory) }
           }),
+        mcpToolUsage: (ctx) =>
+          Effect.sync(() => {
+            const directory = requestDirectory(config, ctx.request)
+
+            return { location: location(config, directory), data: config.mcpToolUsage?.(directory) ?? [] }
+          }),
         mcpConnect: (ctx) => mcpAction(ctx.params.server, "connect", ctx.request),
+        mcpInventory: (ctx) => Effect.sync(() => {
+          const directory = requestDirectory(config, ctx.request)
+
+          return { location: location(config, directory), data: config.mcpManagement?.inventory(ctx.params.server, directory) ?? [] }
+        }),
+        mcpRegister: (ctx) => Effect.suspend(() => {
+          if (!config.mcpManagement) return unsupported("add an MCP server", "mcpManagement")
+          config.mcpManagement.register({ ...ctx.payload, server: ctx.params.server, location: { directory: requestDirectory(config, ctx.request) } })
+
+          return noContent
+        }),
+        mcpPin: (ctx) => Effect.suspend(() => {
+          if (!config.mcpManagement) return unsupported("pin MCP items", "mcpManagement")
+          config.mcpManagement.pin({ ...ctx.payload, server: ctx.params.server, location: { directory: requestDirectory(config, ctx.request) } })
+
+          return noContent
+        }),
         mcpDisconnect: (ctx) => mcpAction(ctx.params.server, "disconnect", ctx.request),
         mcpResource: (ctx) =>
           Effect.suspend(() =>
@@ -991,6 +1036,14 @@ function mockHandlers(
         configShells: () => Effect.succeed(config.shells ?? []),
         settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
+        settingsLabs: () => Effect.sync(catalogLabs),
+        settingsSetLab: (ctx) => Effect.suspend(() => {
+          if (!config.mcpManagement || ctx.payload.key !== "catalog_discovery" || ctx.payload.revision !== String(catalogEnabled))
+            return unsupported("update a feature switch", "mcpManagement")
+          catalogEnabled = ctx.payload.enabled
+
+          return Effect.succeed(catalogLabs())
+        }),
         settingsCheckRule: (ctx) => Effect.sync(() => config.configuration?.checkRule?.(ctx.payload)),
         settingsPreview: (ctx) => Effect.sync(() => config.configuration?.preview?.(ctx.payload)),
         settingsApply: (ctx) => Effect.sync(() => config.configuration?.apply?.(ctx.payload)),
@@ -1005,6 +1058,7 @@ function mockHandlers(
             data: {
               ...(config.configuration && { web_settings: config.configuration.projectFlag ?? true }),
               ...config.flags,
+              ...(config.mcpManagement && { catalog_discovery: catalogEnabled }),
             },
           })),
         // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
@@ -1233,7 +1287,6 @@ function mockHandlers(
         },
         fsUnwatch: () => Effect.void,
         machineList: () => Effect.succeed({ data: config.machines ?? [] }),
-        settingsLabs: () => Effect.succeed(Settings.Labs.make({ revision: "mock", switches: [] })),
         fsWrite: (ctx) => {
           const write = config.onFileWrite
 
@@ -1592,6 +1645,9 @@ function mockHandlers(
           }),
         // The mock runs no agent loop, so every session is already idle.
         sessionWait: () => noContent,
+        sessionFolds: ({ params }) => Effect.succeed({ data: config.folds?.(params.sessionID) ?? { enabled: false, messageCount: 0, folds: [] } }),
+        sessionWarming: ({ params }) => Effect.succeed({ data: config.warming?.(params.sessionID) ?? null }),
+        sessionCachePolicy: ({ query }) => Effect.succeed({ data: config.cachePolicy?.(query.providerID, query.modelID) ?? { rule: "Off" } }),
         sessionRevertStage: (ctx) => {
           const request = decodeRevertStage(ctx.payload)
 
