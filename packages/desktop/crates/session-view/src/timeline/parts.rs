@@ -67,10 +67,6 @@ pub fn user_menu_button(p: &Pal, key: String, label: &str, open: bool) -> El {
     if open { b.fill(p.pressed) } else { b.hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT) }
 }
 
-/// The meta line under a prompt (`user-message-meta-wrap`): 12/18 at 440, tracking 0.05, faint
-/// (`message-part.css:329-338`).
-const PROMPT_META: TextStyle = TextStyle::new(12.0, 440.0).lh(18.0).tracking(0.05);
-
 /// The chevron's inset from the bubble's top and trailing edges: 8 plus half of what a 21 pt
 /// line has over the 20 pt button (`message-part.css:507-511`).
 const MENU_INSET: f32 = 8.0 + (21.0 - 20.0) / 2.0;
@@ -94,6 +90,14 @@ fn resolve_fold<S: TimelineHost>(s: &S, session: &str, fold: Fold, src: &str) ->
     Fold { viewport, past: fold.past }
 }
 
+/// The last steer shares one caption slot with the run's Pending label.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PromptPosition {
+    Delivered,
+    Pending,
+    PendingTail,
+}
+
 /// A prompt's bubble, as Desktop's `user-message` (`message-part.css:10-567`): 14/21 text on
 /// `layer-02`, 8 by 12 inside, 10 pt corners, at most `min(82%, 64ch)` wide. A run of prompts
 /// sits 4 apart with the trailing corners tightened where they meet (`above`, `below`).
@@ -101,14 +105,14 @@ fn resolve_fold<S: TimelineHost>(s: &S, session: &str, fold: Fold, src: &str) ->
 /// Its actions open from a chevron in its top trailing corner, shown while the bubble is
 /// hovered (or its menu is open) over a 16 pt fade of the bubble's colour.
 ///
-/// `pending` (`RowContent::Pending`) draws an undelivered steer on `layer-01`, while the shared
-/// `RowContent::PendingFooter` renders "Pending" below the run so it never rides the bubble's
-/// flight in from the composer.
+/// A pending steer draws on `layer-01`. The shared footer owns the final steer's status,
+/// so the caption never rides its bubble's flight in from the composer.
 ///
 /// `quotes` are the prompt's comment cards: inside the bubble under its words (`message-content.tsx:697-699`,
 /// `message-part.css:1931-1967`), or in its place when it has none.
 #[allow(clippy::too_many_arguments)]
-pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, place: Place, glow: f32, pending: bool, quotes: Option<El>) -> El {
+pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, place: Place, glow: f32, position: PromptPosition, quotes: Option<El>) -> El {
+    let pending = position != PromptPosition::Delivered;
     let Place { above, below, top: over, fold } = place;
     let menu = s.user_menu(p, session, id, body, pending);
     let open = s.user_menu_open_on(id);
@@ -237,15 +241,17 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     let quotes_below = quotes.is_some() && has_body;
     let words = if has_body { match_pending(words) } else { words };
     let (words, folded) = crate::fold::view(s, p, session, id, fold_src, words, fold, quotes_below, surface, if quotes_below { 0.0 } else { 8.0 });
-    // The fold lays out at eight lines immediately on close. Keep the rounded surface
-    // behind the still-visible lines and both gutters until the growth clip catches up.
-    if folded && matches!(s.expanded().get_prefixed(crate::fold::KEY_PREFIX, id), Some(crate::disclosure::Disclosure::Shutting { .. })) {
-        bubble = bubble.reflow_motion(crate::disclosure::fold(s.knobs()));
+    // One presented edge for the surface, its corners and the riding footer.
+    // The final layout may be hundreds of points taller or shorter mid-fold.
+    let moving_fold = folded && s.expanded().get_prefixed(crate::fold::KEY_PREFIX, id).is_some();
+    let at_edge = |e: El| if moving_fold { e.ride_bottom(0.0) } else { e };
+    if moving_fold {
+        bubble = bubble.stretch_bottom().clip_y();
     }
     let mut face = match quotes {
         Some(quotes) if inline => bubble.pb(8.0).child(match_pending(quotes)),
         Some(cards) if !has_body => match_pending(cards.key("bubble")),
-        Some(cards) if folded => bubble.w(342.0).child(words).child(col().w_full().pb(12.0).fill(surface).ride_bottom(0.0).child(cards)),
+        Some(cards) if folded => bubble.w(342.0).child(words).child(at_edge(col().w_full().pb(12.0).fill(surface).child(cards))),
         Some(cards) => bubble.w(342.0).pb(12.0).child(words).child(cards),
         None if folded => bubble.child(words),
         None => bubble.pb(8.0).child(words),
@@ -264,7 +270,7 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     }
     // A right-click anywhere on the bubble opens the chevron's menu, at the pointer.
     let face = crate::images::menu::on_message::<S>(face, session, id);
-    let status = s.user_status(p, id);
+    let status = if position == PromptPosition::PendingTail { None } else { s.user_status(p, id) };
     let c = col()
         .w_full()
         .pt(over)
@@ -272,7 +278,7 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     match status {
         Some(status) => {
             let act = row().key("actions").w_full().h(20.0).mt(8.0).justify_end().child(status);
-            c.child(if folded { act.ride_bottom(0.0) } else { act })
+            c.child(at_edge(act))
         }
         None => c,
     }
@@ -300,14 +306,29 @@ pub(super) fn fade_floor<S: TimelineHost>(s: &S, session: &str, specs: &super::P
 
 const PENDING_H: f32 = 24.0;
 
+/// Use the projected tail, which excludes delivered echoes and includes file-only steers.
+pub(super) fn pending_tail(proj: &super::Projection) -> Option<&str> {
+    let mut tail = (0..proj.len()).rev().filter_map(|i| proj.get(i));
+    if !matches!(tail.next()?.content, super::RowContent::PendingFooter) { return None; }
+    match &tail.next()?.content {
+        super::RowContent::Pending { id, .. } | super::RowContent::UserImages { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
 /// Dedicated right-aligned "Pending" row rendered once below all undelivered steers
 /// (`RowContent::PendingFooter`). Presence enter/exit runs on the stable row root in `wrap.rs`
 /// (rather than `Fades::pending_gate`) so the first steer fades `"Pending"` in as its rising
 /// bubble clears the footer band, subsequent steers glide the already-mounted label smoothly down
 /// at full opacity without blinking out, and delivery unmount fades it smoothly out.
-pub fn pending_footer_row<S: TimelineHost>(_s: &S, p: &Pal) -> El {
-    let label = text(opencode_i18n::t!("ui.message.pending")).key("pending").font(PROMPT_META).color(p.faint);
-    row().key("pending-footer").w_full().pt(6.0).h(PENDING_H).justify_end().child(label)
+pub fn pending_footer_row<S: TimelineHost>(s: &S, p: &Pal, id: Option<&str>) -> El {
+    // The row owns the entry and exit. Changes inside the slot share a baseline
+    // and never leave two different captions fading over each other.
+    let label = id.and_then(|id| s.user_status(p, id)).unwrap_or_else(|| {
+        text(opencode_i18n::t!("ui.message.pending")).key("pending").font(opencode_ui::style::UI_SMALL).color(p.faint)
+    });
+    row().key("pending-footer").w_full().pt(4.0).h(PENDING_H).justify_end().center_y()
+        .instant_changes().child(label)
 }
 
 /// Whether `s` contains any right-to-left script character or bidi override/isolate mark
