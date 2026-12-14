@@ -1,6 +1,7 @@
 @import "@opencode/ui/text-input.css";
 @import "@opencode/ui/button.css";
 @import "./configuration/configuration.css";
+@import "./experimental/lab-preview.css";
 
 [data-component="tabs-v2"][data-variant="settings"] {
   height: 100%;
@@ -662,7 +663,18 @@
   display: none;
 }
 
-[data-action="settings-lab-origins"] [data-slot="switch-label"] {
+.settings-tab-header-row.settings-lab-header {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.settings-lab-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.settings-lab-options [data-slot="switch-label"] {
   height: 32px;
   font-size: 13px;
   color: var(--v2-text-text-base);

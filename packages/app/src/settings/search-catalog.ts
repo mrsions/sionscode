@@ -1,5 +1,6 @@
 import type { useLanguage } from "@/runtime/i18n/language"
 import type { SettingsProjectTab, SettingsRootTab, SettingsServerTab } from "./surface"
+import { webInteractions } from "./web-interactions"
 
 type Label = Parameters<ReturnType<typeof useLanguage>["t"]>[0]
 
@@ -12,7 +13,15 @@ type Entry<Tab> = {
   description?: Label
   section?: Label
   subtab?: "mcps" | "plugins" | "skills" | "lsps"
-  available?: "desktop" | "web" | "linux" | "browser" | "mobile" | "classic-questions" | "model-roles" | "no-model-roles"
+  available?:
+    | "desktop"
+    | "web"
+    | "linux"
+    | "browser"
+    | "mobile"
+    | "classic-questions"
+    | "model-roles"
+    | "no-model-roles"
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
@@ -28,6 +37,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "shortcuts", label: "settings.shortcuts.title", keywords: "keybind keyboard hotkey" },
   { tab: "about", label: "settings.tab.about", keywords: "version license credits" },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
+  {
+    tab: "experimental",
+    label: "settings.experimental.showPreviews",
+    target: "settings-lab-previews",
+    keywords: "preview compare before after",
+    available: "web",
+  },
   {
     tab: "experimental",
     label: "settings.experimental.showOrigins",
@@ -74,10 +90,21 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "profile sync browser overrides 동기화 브라우저",
     available: "web",
   },
+  ...webInteractions.map(
+    (key): Entry<SettingsRootTab> => ({
+      tab: "experimental",
+      label: `webInteraction.${key}.title`,
+      description: `webInteraction.${key}.description`,
+      section: "settings.experimental.group.web",
+      target: `settings-web-${key}`,
+      available: "web",
+    }),
+  ),
   {
     tab: "experimental",
     label: "settings.experimental.row.webAppIcons.title",
     description: "settings.experimental.row.webAppIcons.description",
+    section: "settings.experimental.group.web",
     target: "settings-web-app-icons-enabled",
     keywords: "favicon pwa browser tab 파비콘",
     available: "web",

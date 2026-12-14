@@ -880,23 +880,32 @@ test("Labs groups related features while keeping browser and server switches sep
   const server = files.getByRole("group", { name: ko["settings.experimental.scope.server"], exact: true })
   const local = client.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
   const remote = server.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
+  const current = files.getByRole("listitem").filter({ hasText: ko["settings.experimental.preview.current"] })
   await expect(local).not.toBeChecked()
   await expect(remote).not.toBeChecked()
+  await expect(current).toContainText([
+    ko["settings.experimental.preview.nativePaths.off"],
+    ko["settings.experimental.preview.native_paths.off"],
+    ko["settings.experimental.preview.machines.off"],
+  ])
   await expect(
     server.getByRole("switch", { name: ko["settings.configuration.key.experimental.machines"], exact: true }),
   ).toBeVisible()
   await expect(settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch")).toHaveCount(2)
-  await expect(
-    settings
-      .getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
-      .getByRole("switch", { name: "future_feature" }),
-  ).toBeDisabled()
+  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
+  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
+  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
   await local.press("Space")
   await expect(local).toBeChecked()
   await expect(remote).not.toBeChecked()
+  await expect(current).toContainText([
+    ko["settings.experimental.preview.nativePaths.on"],
+    ko["settings.experimental.preview.native_paths.off"],
+  ])
   expect(updates).toEqual([])
   await remote.press("Space")
   await expect(remote).toBeChecked()
+  await expect(current).toContainText([ko["settings.experimental.preview.native_paths.on"]])
   expect(updates).toEqual([{ key: "native_paths", enabled: true, revision: "mock" }])
   await remote.press("Shift+Tab")
   await expect(local).toBeFocused()
@@ -3788,6 +3797,53 @@ for (const viewport of [
     }
   })
 }
+
+test("Experimental previews follow the gallery switch and sidebar layout without changing them", async ({ page }) => {
+  const { settings } = await open(page, {
+    seed: { settings: { general: { showLabPreviews: false, mediaGallery: false } } },
+  })
+
+  const search = settings.getByRole("combobox", { name: "Search", exact: true })
+  await search.fill("Media gallery controls")
+  await settings.getByRole("option", { name: /Media gallery controls/ }).click()
+
+  const gallery = settings.getByRole("group", { name: "Media gallery controls Sionscode", exact: true })
+  const toggle = gallery.getByRole("switch")
+  const compare = settings.getByRole("switch", { name: "Show comparisons", exact: true })
+  const examples = gallery.getByRole("list", { name: "Before and after examples" })
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await expect(compare).not.toBeChecked()
+  await expect(examples).toHaveCount(0)
+  await settings.getByText("Show comparisons", { exact: true }).click()
+  await expect(examples.getByRole("listitem")).toContainText([
+    en["settings.experimental.preview.mediaGallery.off"],
+    en["settings.experimental.preview.mediaGallery.on"],
+  ])
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await examples.getByText(en["settings.experimental.preview.mediaGallery.on"], { exact: true }).click()
+  await expect(toggle).not.toBeChecked()
+  const current = examples.getByRole("listitem").filter({ hasText: "Current" })
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.off"])
+  await toggle.press("Space")
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
+
+  const sidebar = settings.getByRole("group", { name: "Organize vertical sidebar OpenCode", exact: true })
+  const layout = sidebar.getByRole("listitem").filter({ hasText: "Current" })
+  await expect(layout).toContainText("One list")
+  await sidebar.locator('[data-action="settings-sidebar-organize"]').click()
+  await page.getByRole("option", { name: "Customize", exact: true }).click()
+  await expect(layout).toContainText("Customize")
+
+  await page.reload()
+  await expect(compare).toBeChecked()
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
+  await gallery.scrollIntoViewIfNeeded()
+  await compare.press("Space")
+  await expect(compare).not.toBeChecked()
+  await expect(examples).toHaveCount(0)
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await expect(toggle).toBeChecked()
+})
 
 test("Experimental shows the original project of each feature and remembers hiding origins", async ({ page }) => {
   const { settings } = await open(page, {

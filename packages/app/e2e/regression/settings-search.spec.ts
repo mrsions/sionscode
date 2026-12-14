@@ -34,18 +34,21 @@ async function open(page: Page, input: { count?: number; seed?: SeedInput } = {}
     seed: { tabs: [], ...input.seed },
   })
 
+  const results = settings.getByRole("listbox", { name: "Settings results", exact: true })
+
   const view = {
     settings,
     search: settings.getByRole("combobox", { name: "Search", exact: true }),
-    results: settings.getByRole("listbox", { name: "Settings results", exact: true }),
+    results,
+    projects: results.getByRole("option", { name: /, Projects$/ }),
     viewport: settings.locator('.settings-search [data-slot="search-list-scroll"]'),
   }
 
   // Readiness includes the server-backed project inventory, not just the settings shell.
   if (input.count === 0) return view
   await view.search.fill("OpenCode")
-  // Only the selected server's projects are indexed.
-  await expect(view.results.getByRole("option")).toHaveCount(input.count ?? 1)
+  // "OpenCode" also finds Show feature origins in Experimental.
+  await expect(view.projects).toHaveCount(input.count ?? 1)
   await view.search.clear()
 
   return view
@@ -495,7 +498,7 @@ test("project results keep the query, selection, and scroll position on return",
   await expect(name).toHaveAttribute("aria-selected", "true")
 
   await view.search.fill("OpenCode")
-  await expect(view.results.getByRole("option")).toHaveCount(30)
+  await expect(view.projects).toHaveCount(30)
   const target = view.results.getByRole("option", { name: /^OpenCode 25,/ })
   await target.scrollIntoViewIfNeeded()
   await expect.poll(() => view.viewport.evaluate((list) => list.scrollTop)).toBeGreaterThan(0)

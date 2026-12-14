@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { ConfigFlag } from "@opencode/schema/config/flag"
-import { Switch } from "@opencode/ui/switch"
 import { createEffect, createMemo, For, onCleanup, Show, type JSX } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
-import { LabRow } from "./lab-row"
+import { LabSwitch } from "./lab-row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
 import { configurationCatalog, serverLabsQuery } from "@/settings/configuration/catalog"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
@@ -13,13 +12,15 @@ import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
 import { labGroups, labTarget, serverLabGroup, type LabGroup } from "./groups"
 
-function serverLabOrigin(key: string) {
-  if (Object.hasOwn(ConfigFlag.sionscode, key)) return "sionscode"
-
-  if (Object.hasOwn(ConfigFlag.registry, key)) return "opencode"
-
+function knownFlag(key: string): key is ConfigFlag.Key {
   // A connected server may advertise flags this browser build has never seen.
-  return "unknown"
+  return Object.hasOwn(ConfigFlag.registry, key)
+}
+
+function serverLab(key: string) {
+  if (!knownFlag(key)) return { origin: "unknown", example: undefined } as const
+
+  return { origin: Object.hasOwn(ConfigFlag.sionscode, key) ? "sionscode" : "opencode", example: key } as const
 }
 
 function LabScope(props: { scope: "client" | "local" | "server"; children: JSX.Element }) {
@@ -110,27 +111,21 @@ export function LabGroups(props: {
                 <LabScope scope="server">
                   <For each={items()}>
                     {(item) => (
-                      <LabRow
-                        origin={serverLabOrigin(item.key)}
+                      <LabSwitch
+                        {...serverLab(item.key)}
                         flagKey={item.key}
                         title={configurationLabel(language.t, `experimental.${item.key}`, item.key)}
                         description={configurationDescription(language.t, item.description)}
-                      >
-                        <Switch
-                          data-action={labTarget(item.key)}
-                          checked={item.enabled}
-                          disabled={!item.writable || change.isPending}
-                          onChange={(enabled) => {
-                            const data = query.data
-                            const sdk = props.sdk
+                        action={labTarget(item.key)}
+                        checked={item.enabled}
+                        disabled={!item.writable || change.isPending}
+                        onChange={(enabled) => {
+                          const data = query.data
+                          const sdk = props.sdk
 
-                            if (data && sdk) change.mutate({ sdk, key: item.key, enabled, revision: data.revision })
-                          }}
-                          hideLabel
-                        >
-                          {configurationLabel(language.t, `experimental.${item.key}`, item.key)}
-                        </Switch>
-                      </LabRow>
+                          if (data && sdk) change.mutate({ sdk, key: item.key, enabled, revision: data.revision })
+                        }}
+                      />
                     )}
                   </For>
                 </LabScope>
