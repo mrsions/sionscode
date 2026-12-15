@@ -73,8 +73,14 @@ it.live("registers a server from Extensions and persists pins separately by scop
     const defaults = path.join(global, "opencode.jsonc")
     yield* Effect.promise(async () => {
       await Promise.all([fs.mkdir(global), fs.mkdir(project)])
-      await fs.writeFile(defaults, `{"experimental":{"catalog_discovery":false},"catalog":{"pinned_prompts":["base/review"]}}`)
-      await fs.writeFile(file, `{\n  // team configuration\n  "experimental": { "todo": false },\n  "mcp": { "servers": {} }\n}\n`)
+      await fs.writeFile(
+        defaults,
+        `{"experimental":{"catalog_discovery":false},"catalog":{"pinned_prompts":["base/review"]}}`,
+      )
+      await fs.writeFile(
+        file,
+        `{\n  // team configuration\n  "experimental": { "todo": false, "catalog_discovery": false },\n  "mcp": { "servers": {} }\n}\n`,
+      )
     })
     const server = yield* startServer(global)
     const request = (route: string, method = "GET", body?: unknown, directory = project) =>
@@ -88,19 +94,24 @@ it.live("registers a server from Extensions and persists pins separately by scop
     const register = { scope: "project", config }
     // The Extensions button edits the block that controls this location. The next management
     // call sees the setting immediately, without waiting for another location's file watcher.
-    const activate = (directory: string, scope: "global" | "project") => Effect.promise(async () => {
-      const url = new URL("/api/experimental/settings/labs", server.base)
-      url.searchParams.set("location[directory]", directory)
-      const read = await fetch(url, { headers: server.headers })
-      const labs = Schema.decodeUnknownSync(Settings.Labs)(await read.json())
-      expect(labs.scope).toBe(scope)
-      expect(labs.switches.find((s) => s.key === "catalog_discovery")).toMatchObject({ writable: true, enabled: false })
-      const response = await fetch(url, {
-        method: "PATCH", headers: { ...server.headers, "content-type": "application/json" },
-        body: JSON.stringify({ revision: labs.revision, key: "catalog_discovery", enabled: true }),
+    const activate = (directory: string, scope: "global" | "project") =>
+      Effect.promise(async () => {
+        const url = new URL("/api/experimental/settings/labs", server.base)
+        url.searchParams.set("location[directory]", directory)
+        const read = await fetch(url, { headers: server.headers })
+        const labs = Schema.decodeUnknownSync(Settings.Labs)(await read.json())
+        expect(labs.scope).toBe(scope)
+        expect(labs.switches.find((s) => s.key === "catalog_discovery")).toMatchObject({
+          writable: true,
+          enabled: false,
+        })
+        const response = await fetch(url, {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify({ revision: labs.revision, key: "catalog_discovery", enabled: true }),
+        })
+        expect(response.status).toBe(200)
       })
-      expect(response.status).toBe(200)
-    })
     expect((yield* request("docs/register", "POST", register)).status).toBe(503)
     yield* activate(project, "project")
     expect((yield* request("docs/register", "POST", register)).status).toBe(204)
@@ -375,7 +386,10 @@ it.live(
       const file = path.join(dir, "opencode.jsonc")
       const defaults = path.join(global, "opencode.jsonc")
       yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(dir, { recursive: true })]))
-      const globalText = JSON.stringify({ experimental: { web_settings: true }, compaction: { auto: true } })
+      const globalText = JSON.stringify({
+        experimental: { web_settings: true, project_overlay: false },
+        compaction: { auto: true },
+      })
       const projectText = `{
   // the author's note
   "timezone": "{file:region.txt}",
@@ -495,6 +509,10 @@ it.live(
         { key: "compaction.action_memory.max_cues", value: 0 },
         { key: "compaction.gemini.model", value: "gemini-flash" },
         { key: "catalog.summary_model", value: "test/model#small" },
+        { key: "agents.summary.model", value: "test/model#small" },
+        { key: "agents.summary.system", value: "요약 지침" },
+        { key: "agents.compaction.system", value: "압축 지침" },
+        { key: "catalog.summary_prompt", value: "검색용 요약" },
         { key: "catalog.summary_chars", value: 120 },
         { key: "catalog.full_skills", value: [] },
         { key: "catalog.full_mcp", value: ["notes"] },
@@ -1004,7 +1022,10 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
     const file = path.join(global, "opencode.jsonc")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
-      fs.writeFile(file, '{\n // keep\n "experimental": {"web_settings": false, "todo": false}\n}'),
+      fs.writeFile(
+        file,
+        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "catalog_discovery": false}\n}',
+      ),
     )
     const server = yield* startServer(global)
     const url = new URL("/api/experimental/settings/labs", server.base)

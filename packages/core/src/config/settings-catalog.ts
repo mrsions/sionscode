@@ -1,5 +1,8 @@
 export * as SettingsCatalog from "./settings-catalog.js"
 
+import { PROMPT_TITLE, PROMPT_EXPLORE, PROMPT_SUMMARY } from "../plugin/agent-prompts.js"
+import { buildPrompt, NUDGE } from "../session/compaction-prompts.js"
+import { ActionTrail } from "@opencode/util/action-trail"
 import { Config } from "@opencode/schema/config"
 import { ConfigCatalog } from "@opencode/schema/config/catalog"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
@@ -29,13 +32,26 @@ function field(schema: Schema.ConstraintDecoder<unknown>, control: Settings.Cont
 export const editable = new Map(
   Object.entries({
     model: field(ConfigModel.Selection, "model"),
+    "agents.title.model": field(ConfigModel.Selection, "model"),
+    "agents.title.system": field(Schema.NonEmptyString, "multiline", PROMPT_TITLE),
+    "agents.explore.model": field(ConfigModel.Selection, "model"),
+    "agents.explore.system": field(Schema.NonEmptyString, "multiline", PROMPT_EXPLORE),
+    "agents.summary.model": field(ConfigModel.Selection, "model"),
+    "agents.summary.system": field(Schema.NonEmptyString, "multiline", PROMPT_SUMMARY),
+    "agents.compaction.model": field(ConfigModel.Selection, "model"),
+    "agents.compaction.system": field(Schema.NonEmptyString, "multiline"),
     default_agent: field(Schema.NonEmptyString, "text"),
     snapshots: field(Schema.Boolean, "boolean", true),
     timezone: field(Schema.NonEmptyString, "text"),
     automations: field(Schema.Boolean, "boolean", true),
     warming: field(ConfigWarming.Warming, "warming", false),
     "catalog.summary_model": field(ConfigModel.Selection, "model"),
-    "catalog.summary_chars": field(ConfigCatalog.Info.fields.summary_chars, "number", ConfigCatalog.defaultSummaryChars),
+    "catalog.summary_prompt": field(Schema.NonEmptyString, "multiline", ConfigCatalog.defaultSummaryPrompt),
+    "catalog.summary_chars": field(
+      ConfigCatalog.Info.fields.summary_chars,
+      "number",
+      ConfigCatalog.defaultSummaryChars,
+    ),
     "catalog.full_mcp": field(ConfigCatalog.Info.fields.full_mcp, "list", []),
     "catalog.pinned_tools": field(ConfigCatalog.Info.fields.pinned_tools, "list", []),
     "catalog.pinned_resources": field(ConfigCatalog.Info.fields.pinned_resources, "list", []),
@@ -49,12 +65,24 @@ export const editable = new Map(
     "compaction.buffer": field(ConfigCompaction.Info.fields.buffer, "buffer"),
     "compaction.summary.model": field(ConfigCompaction.Summary.fields.model, "model"),
     "compaction.summary.fallback": field(ConfigCompaction.Summary.fields.fallback, "text", "agent"),
-    "compaction.summary.prompt": field(ConfigCompaction.Summary.fields.prompt, "multiline"),
-    "compaction.summary.update_prompt": field(ConfigCompaction.Summary.fields.update_prompt, "multiline"),
+    "compaction.summary.prompt": field(
+      ConfigCompaction.Summary.fields.prompt,
+      "multiline",
+      buildPrompt(false, false, true),
+    ),
+    "compaction.summary.update_prompt": field(
+      ConfigCompaction.Summary.fields.update_prompt,
+      "multiline",
+      buildPrompt(true, false, true),
+    ),
     "compaction.summary.headings": field(ConfigCompaction.Summary.fields.headings, "list"),
-    "compaction.summary.retry_prompt": field(ConfigCompaction.Summary.fields.retry_prompt, "multiline"),
+    "compaction.summary.retry_prompt": field(ConfigCompaction.Summary.fields.retry_prompt, "multiline", NUDGE),
     "compaction.summary.max_output_tokens": field(ConfigCompaction.Summary.fields.max_output_tokens, "number"),
-    "compaction.action_memory.instruction": field(ConfigCompaction.ActionMemory.fields.instruction, "multiline"),
+    "compaction.action_memory.instruction": field(
+      ConfigCompaction.ActionMemory.fields.instruction,
+      "multiline",
+      ActionTrail.instruction,
+    ),
     "compaction.action_memory.precompute": field(ConfigCompaction.ActionMemory.fields.precompute, "boolean", false),
     "compaction.action_memory.model": field(ConfigCompaction.ActionMemory.fields.model, "model"),
     "compaction.action_memory.max_output_tokens": field(ConfigCompaction.ActionMemory.fields.max_output_tokens, "number", 384),
@@ -152,11 +180,19 @@ const aliases = new Map<string, string[]>(
 
 let catalog: readonly Settings.Field[] | undefined
 
-export function list(): readonly Settings.Field[] {
+export function list(jobs = true): readonly Settings.Field[] {
+  if (!jobs)
+    return list().map((field) => {
+      if (field.key !== "compaction.summary.prompt" && field.key !== "compaction.summary.update_prompt") return field
+      return new Settings.Field({
+        ...field,
+        defaultValue: buildPrompt(field.key === "compaction.summary.update_prompt"),
+      })
+    })
   if (catalog) return catalog
   const fields = ConfigFields.inventory(Config.Info)
   const flags = new Set(Object.keys(ConfigFlag.registry).map((key) => "experimental." + key))
-  const groups = [...new Set([...Object.keys(Config.Info.fields), ...editable.keys(), "agents.title.model", ...flags])]
+  const groups = [...new Set([...Object.keys(Config.Info.fields), ...editable.keys(), ...flags])]
   catalog = groups.map((key) => {
     const editor = editable.get(key)
     const access = editor
@@ -169,7 +205,7 @@ export function list(): readonly Settings.Field[] {
             ? "managed"
             : ["share", "enterprise", "username"].includes(key)
               ? "compatibility"
-              : ["shell", "agents.title.model"].includes(key)
+              : key === "shell"
                 ? "existing"
                 : "file"
     return new Settings.Field({

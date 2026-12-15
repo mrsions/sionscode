@@ -12,7 +12,6 @@ import { permissionLayer } from "./lib/permission"
 import { executeTool, registerToolPlugin, toolDefinitions, toolIdentity, toolNodeReplacements } from "./lib/tool"
 
 const sessionID = Session.ID.make("ses_todo_tool_test")
-const enabled = new ConfigExperimental.Info({ todo: true })
 const todos = [
   { content: "Write tests", status: "in_progress" },
   { content: "Ship it", status: "pending" },
@@ -35,16 +34,15 @@ const names = (registry: Tool.Interface) =>
   toolDefinitions(registry).pipe(Effect.map((definitions) => definitions.map((definition) => definition.name)))
 
 describe("TodoTool", () => {
-  it.effect("is absent unless experimental.todo is enabled", () =>
+  it.effect("is absent when experimental.todo is disabled", () =>
     Effect.gen(function* () {
-      expect(yield* names(yield* setup(undefined))).not.toContain(TodoTool.name)
       expect(yield* names(yield* setup(new ConfigExperimental.Info({ todo: false })))).not.toContain(TodoTool.name)
     }),
   )
 
   it.effect("registers todowrite on the native tool list and summarizes the update", () =>
     Effect.gen(function* () {
-      const registry = yield* setup(enabled)
+      const registry = yield* setup(undefined)
       const definition = (yield* toolDefinitions(registry)).find((tool) => tool.name === TodoTool.name)
 
       expect(definition?.inputSchema).toHaveProperty("properties.todos.type", "array")

@@ -44,6 +44,7 @@ import "@/settings/settings.css"
 
 const rootClientTabs = [
   { value: "general", icon: pageIcons.general, label: "settings.tab.preferences" },
+  { value: "features", icon: pageIcons.features, label: pageLabels.features },
   { value: "appearance", icon: pageIcons.appearance, label: "settings.general.section.appearance" },
   { value: "notifications", icon: pageIcons.notifications, label: "settings.tab.notifications" },
   { value: "shortcuts", icon: pageIcons.shortcuts, label: "settings.tab.shortcuts" },
@@ -57,6 +58,8 @@ const configurationTab = {
 
 const serverTabs = [
   configurationTab,
+  { value: "compaction", icon: pageIcons.compaction, label: pageLabels.compaction },
+  { value: "prompts", icon: pageIcons.prompts, label: pageLabels.prompts },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "roles", icon: pageIcons.roles, label: "settings.roles.title" },
@@ -68,6 +71,8 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
+  compaction: { title: pageLabels.compaction, description: "settings.compaction.description" },
+  prompts: { title: pageLabels.prompts, description: "settings.prompts.description" },
   configuration: { title: pageLabels.configuration, description: "settings.configuration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
@@ -263,7 +268,11 @@ function RootSettings() {
     },
     {
       get items() {
-        return serverItems().filter((item) => visibleServerTab(item) && (item.value !== "configuration" || configuration()))
+        return serverItems().filter(
+          (item) =>
+            visibleServerTab(item) &&
+            (!["configuration", "compaction", "prompts"].includes(item.value) || configuration()),
+        )
       },
     },
     {
@@ -313,6 +322,9 @@ function RootSettings() {
         <SettingsKeybinds active={surface.view().tab === "shortcuts"} />
       </SettingsPanel>
       <PluginSettingsPages />
+      <SettingsPanel value="features">
+        <SettingsExperimental sdk={context()?.sdk} recommended />
+      </SettingsPanel>
       <SettingsPanel value="experimental">
         <SettingsExperimental sdk={context()?.sdk} />
       </SettingsPanel>
@@ -345,6 +357,15 @@ function RootSettings() {
       >
         {(server) => (
           <SettingsServerDataScope server={server}>
+            <For each={["compaction", "prompts"] as const}>
+              {(section) => (
+                <SettingsPanel value={section}>
+                  <Show when={surface.view().tab === section}>
+                    <SettingsConfiguration section={section} headerAction={<SettingsServerSwitcher />} />
+                  </Show>
+                </SettingsPanel>
+              )}
+            </For>
             <SettingsPanel value="configuration">
               <Show when={surface.view().tab === "configuration"}>
                 <SettingsConfiguration headerAction={<SettingsServerSwitcher />} />

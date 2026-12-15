@@ -1,7 +1,11 @@
 export * as SessionCompaction from "./compaction.js"
 
+import { buildPrompt, NUDGE, SUMMARY_TEMPLATE } from "./compaction-prompts.js"
+export { buildPrompt }
+
 import {
   AI,
+  SystemPart,
   ai,
   AIError,
   type ContentPart,
@@ -67,7 +71,12 @@ export type Trigger =
   /** `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`. */
   | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
-  | { readonly reason: "manual"; readonly context: SessionContext.Loaded; readonly inputID: SessionMessage.ID }
+  | {
+      readonly reason: "manual"
+      readonly focus?: string
+      readonly context: SessionContext.Loaded
+      readonly inputID: SessionMessage.ID
+    }
 
 export type Outcome =
   /** Only `auto` skips: the context fits, or automatic compaction is off. */
@@ -181,84 +190,6 @@ const PRECOMPUTED_TAIL_SHARE = 0.4
 /** Failed background summaries after which no new one starts until the next compaction. */
 const PRECOMPUTE_MAX_FAILURES = 2
 
-const SUMMARY_TEMPLATE = `You MUST use this format for your response (you may omit sections that aren't applicable). Do not include the <template> tags in your response.
-<template>
-## Objective
-- [one or two brief sentences describing what the user is trying to accomplish]
-
-## Requirements
-- [constraints, preferences, requirements, and scope boundaries stated by the user, or "(none)"]
-
-## Decisions
-- [decisions already made and why, or "(none)"]
-
-## Work State
-Break the objective into smaller goals and report which are completed, which are being worked on, and which are blocked.
-### Completed
-- [goals that have been completed; otherwise "(none)"]
-
-### Active
-- [goals currently being worked on; otherwise "(none)"]
-
-### Blocked
-- [anything blocking progress, and why; otherwise "(none)"]
-
-## Next Move
-1. [ordered list of next actions, or "(none)"]
-
-## Relevant Files
-List the files and directories, other than the current working directory, that another agent would need to open to continue this work. Include at most 15, most important first. Do not list every file that was read or changed. Include paths outside the current working directory when relevant. If none, write "(none)".
-- \`[file or directory path]\`: [brief reason it matters]
-
-## Important Context
-- [facts the next agent cannot continue without and cannot easily find on its own; or "(none)"]
-</template>`
-
-const SUMMARY_RULES = `Rules:
-- Keep each section concise. Use terse, single-line bullets, not prose paragraphs or nested lists.
-- Prefer short references over detailed restatement. It is fine to leave out information the next agent can recover from the code or the files listed above.
-- Preserve exact file paths, symbols, commands, error strings, URLs, and identifiers.
-- Carry forward only user questions or requests that remain unanswered or require further action. Do not repeat ones that newer history has answered or resolved. Preserve exact wording when carrying one forward.
-- Preserve consequential workflow state, including whether changes are uncommitted, committed, pushed, under review, or merged.
-- Do not mention the summary process or that context was compacted.`
-
-/** `jobs`: the `compaction_jobs` flag, under which the checkpoint lists the session's subagents and background jobs itself. */
-export const buildPrompt = (update: boolean, legacy = false, jobs = false) => {
-  const shared = [
-    `Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: repository conventions, instruction files such as AGENTS.md, and environment details like ${jobs ? "this session's ID" : "the session ID"}. The next agent receives current versions of all of these separately.`,
-    SUMMARY_TEMPLATE,
-    SUMMARY_RULES,
-    "Do not continue the task or call tools.",
-    "Return only the structured summary in the requested format. Do not include a preamble, explanation, or other commentary.",
-  ]
-  if (!update) {
-    return [
-      "You MUST summarize the conversation above into a structured summary that will be given to another agent to resume the work.",
-      ...shared,
-    ].join("\n\n")
-  }
-  return [
-    "Update the existing checkpoint in the conversation above into one consolidated summary.",
-    // Before #48058 (Sep 2026), summaries kept nearly everything: every file touched, per-edit changelogs,
-    // restated AGENTS.md conventions, and an "Additional Context" section that grew on every update. The
-    // preserve-first update prompt would carry that detail forward indefinitely, so a checkpoint from that
-    // template is rewritten once at the current level of detail. The rewrite uses the new headings, so later
-    // updates skip this. Remove once no session still in use has a latest checkpoint older than #48058.
-    ...(legacy
-      ? [
-          "The existing checkpoint was written with an earlier format that recorded far more detail than this one asks for. Rewrite it at the level of detail described below rather than carrying its detail forward. Keep its requirements, decisions, and open questions; they came from earlier conversation with the user.",
-        ]
-      : []),
-    "Newer history always takes precedence over the existing checkpoint. Preserve previous information unless newer history clearly contradicts, supersedes, resolves, or makes it stale. If something is no longer relevant to continuing the work, you may remove it.",
-    "Incorporate newer requirements, decisions, progress, and context. Reconcile Work State and Next Move: move completed work out of Active, remove resolved blockers and answered questions, and preserve unresolved or pending work.",
-    `Return only the updated Markdown sections. Do not reproduce the ${jobs ? "`<conversation-checkpoint>`, `<summary>`, `<recent-context>`, `<subagents>`, or `<background-work>`" : "`<conversation-checkpoint>`, `<summary>`, or `<recent-context>`"} wrapper tags from the previous checkpoint.`,
-    ...shared,
-  ].join("\n\n")
-}
-
-const NUDGE =
-  "The previous response did not fill in the required summary template. Do not call tools. Return the summary as text using the exact section headings from the template."
-
 /** Summaries written with the previous template carry this catch-all heading. */
 const LEGACY_HEADING = "## Additional Context"
 
@@ -297,6 +228,7 @@ export const layer = Layer.effect(
       context: SessionContext.Loaded,
       settings: Settings,
       native: boolean,
+      agent: Agent.Info | undefined,
     ) {
       const agentID = Agent.ID.make("compaction")
       const resolve = (model: NonNullable<SessionContext.Loaded["session"]["model"]>) =>
@@ -312,7 +244,6 @@ export const layer = Layer.effect(
           ? yield* resolve({ id: preferred.model, providerID: preferred.providerID, variant: preferred.variant })
           : undefined
       if (!native && !selected && settings.summary?.fallback !== "session") {
-        const agent = yield* agents.get(agentID)
         if (agent?.model) selected = yield* resolve(agent.model)
       }
       const model = selected ?? context.model
@@ -338,9 +269,17 @@ export const layer = Layer.effect(
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
       const actionMemory = flags.current().action_memory.enabled
-      const native = !actionMemory && !settings.summary && context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings, native)
-      const policyKey = JSON.stringify([actionMemory, settings])
+      const focused = trigger.reason === "manual" && !!trigger.focus
+      const agent = yield* agents.get(Agent.ID.make("compaction"))
+      const native =
+        !agent?.system &&
+        !agent?.model &&
+        !focused &&
+        !actionMemory &&
+        !settings.summary &&
+        context.model.compaction?.type === "native"
+      const model = yield* selectModel(context, settings, native, agent)
+      const policyKey = JSON.stringify([actionMemory, settings, agent?.model, agent?.system])
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
@@ -352,14 +291,15 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
-      const swapped = held
-        ? yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
-        : undefined
+      const swapped =
+        held && !focused
+          ? yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
+          : undefined
       const compaction = swapped
         ? Effect.succeed(swapped)
         : native
           ? compactNatively(selected, budget, settings.keep)
-          : summarize(selected, budget, settings, actionMemory)
+          : summarize(selected, budget, settings, actionMemory, agent?.system)
       return yield* compaction.pipe(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
@@ -388,7 +328,15 @@ export const layer = Layer.effect(
       if (!settings.background || !settings.auto) return
       const context = yield* load
       const actionMemory = flags.current().action_memory.enabled
-      if (!actionMemory && !settings.summary && context.model.compaction?.type === "native") return
+      const agent = yield* agents.get(Agent.ID.make("compaction"))
+      if (
+        !agent?.system &&
+        !agent?.model &&
+        !actionMemory &&
+        !settings.summary &&
+        context.model.compaction?.type === "native"
+      )
+        return
       // An unknown window has an infinite ceiling, which this never reaches. Past the ceiling it still starts: at the
       // end of a turn, the next prompt then swaps it in instead of waiting for a summary.
       const ceiling = calculateCeiling(context.model.limit, settings.buffer)
@@ -406,7 +354,7 @@ export const layer = Layer.effect(
       if (anchorIndex <= 0 || anchor?.type !== "assistant" || !anchor.tokens) return
 
       const sessionID = context.session.id
-      const policyKey = JSON.stringify([actionMemory, settings])
+      const policyKey = JSON.stringify([actionMemory, settings, agent?.model, agent?.system])
       const existing = precomputed.get(sessionID)
       const exit = existing?.fiber.pollUnsafe()
       const failed = exit !== undefined && Exit.isFailure(exit)
@@ -435,12 +383,19 @@ export const layer = Layer.effect(
       const age = (yield* Clock.currentTimeMillis) - DateTime.toEpochMillis(anchor.time.created)
       if (age > (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? CACHE_LIFETIME) - (settings.precompute?.cache_margin_ms ?? CACHE_MARGIN)) return
 
-      const model = yield* selectModel(context, settings, false)
+      const model = yield* selectModel(context, settings, false, agent)
       const usage: SessionUsage.Recorded[] = []
-      const fiber = yield* summarize({ reason: "auto", context: model.context }, model.cap, settings, actionMemory, {
-        messages: context.messages.slice(0, anchorIndex),
-        usage: (recorded) => usage.push(recorded),
-      }).pipe(
+      const fiber = yield* summarize(
+        { reason: "auto", context: model.context },
+        model.cap,
+        settings,
+        actionMemory,
+        agent?.system,
+        {
+          messages: context.messages.slice(0, anchorIndex),
+          usage: (recorded) => usage.push(recorded),
+        },
+      ).pipe(
         Effect.tapCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.void
@@ -537,6 +492,7 @@ export const layer = Layer.effect(
       budget: number,
       settings: Settings,
       actionMemory: boolean,
+      system: string | undefined,
       background?: Background,
     ): Effect.fn.Return<Result, Failure> {
       const context = trigger.context
@@ -561,7 +517,11 @@ export const layer = Layer.effect(
       const required = policy?.headings?.length
         ? `Include at least one of these heading lines:\n${headings.join("\n")}`
         : undefined
-      const prompt = [summaryPrompt, required, actionMemory && ActionMemory.prompt(messages, settings.action)]
+      const focus =
+        trigger.reason === "manual" && trigger.focus
+          ? `User priorities for this checkpoint only:\n${trigger.focus}`
+          : undefined
+      const prompt = [summaryPrompt, focus, required, actionMemory && ActionMemory.prompt(messages, settings.action)]
         .filter(Boolean)
         .join("\n\n")
       const nudge =
@@ -570,7 +530,7 @@ export const layer = Layer.effect(
         (headings.length ? NUDGE : "Return a nonempty text summary. Do not call tools.")
       const filled = (text: string) =>
         !!text.trim() && (!headings.length || text.split("\n").some((line) => headings.includes(line.trim())))
-      const prepared = yield* prepare(context, messages, budget)
+      const prepared = yield* prepare(context, messages, budget, undefined, system)
       // Size the unchanged request with the number that decided to compact: the last response's count plus an
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
       // A hook can still make this request larger than that count; the provider then rejects it and it is resent as
@@ -951,6 +911,7 @@ export const layer = Layer.effect(
       messages: ReadonlyArray<SessionMessage.Info>,
       budget: number,
       webSocket?: "session",
+      system?: string,
     ) => {
       const base = transcript(context, messages)
       return requests.compaction({
@@ -958,7 +919,7 @@ export const layer = Layer.effect(
         agent: context.agent.id,
         model: context.model,
         tools: context.tools,
-        system: base.system,
+        system: system ? [...base.system, SystemPart.make(system)] : base.system,
         messages: base.messages,
         webSocket,
         inputTokens: { measured: budget, estimated: 0 },

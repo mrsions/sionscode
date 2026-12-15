@@ -14,13 +14,13 @@ export const sionscode = {
 } as const satisfies Record<string, string>
 
 /**
- * Graduated preferences keep their persisted keys and default to on in all builds. Other flags default to on
+ * `defaultOn` preferences are enabled on every channel. Other flags default to on
  * in local and dev builds and off in releases, except for `optInOnly` flags, which must be
  * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
  */
 export const registry = {
   ...sionscode,
-  todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  todo: "Track a task list and its progress with the todowrite tool.",
   media_blob: "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   artifacts: "Enable experimental artifacts backed by pluggable providers.",
   console_watches:
@@ -79,14 +79,22 @@ export const ui: readonly Key[] = [
 
 export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
 
-export const optInOnly: ReadonlySet<Key> = new Set([
-  "todo",
-  "env_secrets",
-  "model_speeds",
-  "action_memory",
-  "execution_proxy",
+export const defaultOn: ReadonlySet<Key> = new Set([
+  ...graduated,
+  "profile_import",
   "catalog_discovery",
+  "web_settings",
+  "todo",
+  "media_blob",
+  "artifacts",
+  "machines",
+  "project_overlay",
+  "compaction_jobs",
+  "sqlite_fts",
+  "sidebar_multi_select",
 ])
+
+export const optInOnly: ReadonlySet<Key> = new Set(["env_secrets", "model_speeds", "action_memory", "execution_proxy"])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])

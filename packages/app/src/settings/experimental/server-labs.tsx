@@ -34,6 +34,7 @@ function LabScope(props: { scope: "client" | "local" | "server"; children: JSX.E
 
 export function LabGroups(props: {
   sdk?: ServerSDK
+  recommended?: boolean
   controls: Partial<Record<LabGroup, JSX.Element>>
   localTools?: JSX.Element
 }) {
@@ -41,7 +42,16 @@ export function LabGroups(props: {
   const { query, change } = useServerSwitches(() => props.sdk)
 
   const switches = createMemo(() =>
-    query.isSuccess ? query.data.switches.filter((item) => item.key !== "native_paths") : [],
+    query.isSuccess
+      ? query.data.switches.filter(
+          (item) =>
+            item.key !== "native_paths" &&
+            (!props.recommended ||
+              serverLabGroup(item.key) === "codemode" ||
+              item.key === "action_memory" ||
+              (knownFlag(item.key) && ConfigFlag.defaultOn.has(item.key))),
+        )
+      : [],
   )
 
   const visible = createMemo(() =>

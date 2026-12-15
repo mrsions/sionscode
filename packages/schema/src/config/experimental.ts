@@ -20,7 +20,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   }),
   ...Record.map(ConfigFlag.registry, (description, key) =>
     Schema.Boolean.pipe(optional).annotate({
-      description: ConfigFlag.graduated.has(key)
+      description: ConfigFlag.defaultOn.has(key)
         ? `${description} Enabled by default.`
         : ConfigFlag.optInOnly.has(key) || ConfigFlag.localOnly.has(key)
           ? description

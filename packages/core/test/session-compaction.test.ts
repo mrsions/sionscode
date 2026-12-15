@@ -134,7 +134,6 @@ const buildLayer = (config?: Document) => AppNodeBuilder.build(
   ],
 )
 const layer = buildLayer()
-// Tests channels keep flags off; the subagent tests turn theirs on.
 const it = testEffect(layer)
 const flagged = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "compaction_jobs"))))
 
@@ -737,6 +736,7 @@ const compactManually = (
   session: Session.Info,
   messages: readonly SessionMessage.Info[],
   inputID = SessionMessage.ID.create(),
+  focus?: string,
 ) =>
   Effect.gen(function* () {
     const bus = yield* Bus.Service
@@ -746,7 +746,7 @@ const compactManually = (
       reason: "manual",
       inputID,
     })
-    return yield* compaction.compact({ reason: "manual", context: loaded(session, messages), inputID })
+    return yield* compaction.compact({ reason: "manual", context: loaded(session, messages), inputID, focus })
   })
 
 /** Stores messages as the session's history so far, ahead of anything published next. */
@@ -857,7 +857,14 @@ it.effect("manual compaction summarizes short context instead of no-op", () =>
       .subscribe(SessionEvent.Compaction.Delta)
       .pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
     yield* Effect.yieldNow
-    expect(yield* compactManually(session, messages, SessionMessage.ID.make("msg_manual_compaction"))).toEqual({
+    expect(
+      yield* compactManually(
+        session,
+        messages,
+        SessionMessage.ID.make("msg_manual_compaction"),
+        "Keep migration steps",
+      ),
+    ).toEqual({
       status: "completed",
     })
     expect(Array.from(yield* Fiber.join(delta)).map((event) => event.data.text)).toEqual([
@@ -877,6 +884,7 @@ it.effect("manual compaction summarizes short context instead of no-op", () =>
       "x-opencode-session": parentID,
       "x-opencode-client": "opencode",
     })
+    expect(JSON.stringify(requests[0]?.messages.at(-1))).toContain("Keep migration steps")
     expect(requests[0]?.maxTokens).toBe(30_000)
     expect(JSON.stringify(requests[0]?.messages)).toContain("Manual compaction should include this short conversation.")
     expect(JSON.stringify(requests[0]?.messages)).toContain("Use Effect services and generators.")
@@ -949,7 +957,9 @@ it.effect("summary updates include the retained tail in compaction hooks and the
     // Hooks read the checkpoint's stored metadata; the model request does not carry it.
     expect(expected[0]?.metadata).toEqual({ recent: "[User]: Previous exact request" })
     expect(requests[0].messages.slice(0, -1)).toEqual(expected.map((message) => Message.make({ ...message })))
-    expect(requests[0].messages.at(-1)?.content).toEqual([{ type: "text", text: SessionCompaction.buildPrompt(true) }])
+    expect(requests[0].messages.at(-1)?.content).toEqual([
+      { type: "text", text: SessionCompaction.buildPrompt(true, false, true) },
+    ])
     const store = yield* SessionStore.Service
     expect(yield* store.context(session.id)).toMatchObject([
       { type: "compaction", metadata: { keepID: messages[1].id } },
@@ -1005,7 +1015,9 @@ it.effect(
       expect(requests).toHaveLength(1)
       expect(requests[0].messages).toHaveLength(2)
       expect(requests[0].messages[0].content).toEqual([{ type: "text", text: messages[0].text }])
-      expect(requests[0].messages[1].content).toEqual([{ type: "text", text: SessionCompaction.buildPrompt(false) }])
+      expect(requests[0].messages[1].content).toEqual([
+        { type: "text", text: SessionCompaction.buildPrompt(false, false, true) },
+      ])
     }),
 )
 
@@ -1383,7 +1395,7 @@ for (const background of [false, true]) {
       expect(requests[0]).toMatchObject({
         system: normal.request.system,
         tools: normal.request.tools,
-        messages: [...normal.request.messages, Message.user(SessionCompaction.buildPrompt(false))],
+        messages: [...normal.request.messages, Message.user(SessionCompaction.buildPrompt(false, false, true))],
         maxTokens: summaryBuffer,
       })
     }),
@@ -1501,7 +1513,7 @@ it.effect("summary measured recovery reuses usage only for the matching agent", 
       tools: fixture.context.tools.definitions,
       messages: [
         ...toLLMMessages(fixture.context.messages, resolved.ref),
-        Message.user(SessionCompaction.buildPrompt(false)),
+        Message.user(SessionCompaction.buildPrompt(false, false, true)),
       ],
       maxTokens: summaryBuffer,
     })
@@ -1962,15 +1974,17 @@ const runningJob = (id: string, recovery: Job.Recovery) =>
     })
   })
 
-it.effect("compaction lists no subagents while the compaction_jobs flag is off", () =>
-  Effect.gen(function* () {
-    const parent = yield* insertSession(Session.ID.make("ses_subagents_off"))
-    yield* child(parent.id, "ses_subagents_off_child", 100)
-    const messages = [textUser("Question")]
-    yield* storeMessages(parent.id, messages)
-    expect(yield* compactManually(parent, messages)).toEqual({ status: "completed" })
-    expect(yield* subagentsOf(parent.id)).toBeUndefined()
-  }),
+testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "-compaction_jobs")))).effect(
+  "compaction lists no subagents while the compaction_jobs flag is off",
+  () =>
+    Effect.gen(function* () {
+      const parent = yield* insertSession(Session.ID.make("ses_subagents_off"))
+      yield* child(parent.id, "ses_subagents_off_child", 100)
+      const messages = [textUser("Question")]
+      yield* storeMessages(parent.id, messages)
+      expect(yield* compactManually(parent, messages)).toEqual({ status: "completed" })
+      expect(yield* subagentsOf(parent.id)).toBeUndefined()
+    }),
 )
 
 flagged.effect("compaction lists running children first, then the newest idle direct children", () =>

@@ -172,6 +172,7 @@ async function openQueue(
   status: "idle" | "running" = "running",
   model = { id: "queue-model", name: "Queue Model" },
   config: Pick<MockServerConfig, "beforeAgentsResponse"> = {},
+  interactiveCompaction?: boolean,
 ) {
   const options: Parameters<typeof openSession>[1] = {
     name: "SessionQueueRegression",
@@ -196,7 +197,10 @@ async function openQueue(
     ...config,
   }
 
-  if (followUpBehavior) options.seed = { settings: { general: { followUpBehavior } } }
+  if (followUpBehavior || interactiveCompaction !== undefined) {
+    options.seed = { settings: { general: { followUpBehavior, interactiveCompaction } } }
+  }
+
   await openSession(page, options)
   const composer = page.locator('[data-component="composer"]')
 
@@ -1260,6 +1264,20 @@ test("a shell command cannot wait in the queue, as in the TUI", async ({ page })
   expect(mock.prompts).toEqual([])
 })
 
+test("/compact skips the dialog when interactive compaction is disabled", async ({ page }) => {
+  const mock = createQueueMock(
+    [],
+    [{ id: "msg_queue_delivered", type: "user", text: "First prompt", time: { created: 1 } }],
+  )
+
+  const view = await openQueue(page, mock, undefined, undefined, "idle", undefined, {}, false)
+
+  await expect(userRow(page, "msg_queue_delivered")).toContainText("First prompt")
+  await runSlash(page, view.input, "compact")
+  await expect.poll(() => mock.log).toEqual(["compact"])
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
 test("/compact runs with the composer model and shows a queued compaction, as in the TUI", async ({ page }) => {
   const mock = createQueueMock(
     [],
@@ -1276,6 +1294,17 @@ test("/compact runs with the composer model and shows a queued compaction, as in
 
   await expect(userRow(page, "msg_queue_delivered")).toContainText("First prompt")
   await runSlash(page, view.input, "compact")
+  const dialog = page.getByRole("dialog")
+  const focus = "Keep the migration steps"
+  await dialog.getByRole("textbox").fill(focus)
+  const summary = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/generate"))
+  await dialog.getByRole("button", { name: "Summary only" }).click()
+  expect((await summary).postDataJSON()).toMatchObject({ experimental: { summary: true }, prompt: focus })
+  await expect(dialog.getByText("Side-question answer")).toBeVisible()
+  expect(mock.log).toEqual([])
+  const compact = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/compact"))
+  await dialog.getByRole("button", { name: "Compact session" }).click()
+  expect((await compact).postDataJSON()).toMatchObject({ experimental: { focus } })
 
   await expect(page.locator('[data-timeline-row="CompactionQueued"]')).toHaveText("Session compaction queued")
   // The row is optimistic; the model switch still precedes the admission.

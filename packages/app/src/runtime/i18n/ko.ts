@@ -363,17 +363,16 @@ export const dict = {
   "settings.configuration.detail.experimental.all_flags":
     "OPENCODE_FLAGS=all처럼 모든 빌드 채널에서 명시적 동의가 필요한 기능을 제외한 모든 플래그를 켭니다. 개별 플래그 설정이 all_flags보다 우선하며, false이면 빌드 기본값을 유지합니다.",
   "settings.configuration.detail.experimental.profile_import":
-    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.native_paths":
     "이 서버에 연결한 모든 클라이언트에 적용됩니다. 파일은 서버나 선택한 워커의 기본 앱에서, 폴더는 파일 관리자에서 엽니다.",
   "settings.configuration.detail.experimental.web_settings":
-    "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
-  "settings.configuration.detail.experimental.todo":
-    "실험적 todowrite 도구를 켭니다. 로컬 및 개발 빌드를 포함한 모든 빌드에서 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=todo 또는 experimental.todo: true로 켤 수 있습니다.",
+    "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다. 기본적으로 켜져 있습니다.",
+  "settings.configuration.detail.experimental.todo": "todowrite 도구로 할 일 목록과 진행 상황을 관리합니다.",
   "settings.configuration.detail.experimental.media_blob":
-    "새 세션 미디어를 메시지마다 저장하는 대신 중복을 제거해 별도 테이블에 한 번만 저장합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "새 세션 미디어를 메시지마다 저장하는 대신 중복을 제거해 별도 테이블에 한 번만 저장합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.artifacts":
-    "교체 가능한 프로바이더를 통해 실험적 아티팩트 기능을 사용합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "교체 가능한 프로바이더를 통해 실험적 아티팩트 기능을 사용합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.console_watches":
     "OpenCode Console에서 Slack 스레드, GitHub 풀 리퀘스트·이슈·커밋·Actions 실행, 워크스페이스 MCP 서버 이벤트를 감시하고 변경 시 세션을 깨웁니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.full_codemode":
@@ -383,19 +382,19 @@ export const dict = {
   "settings.configuration.detail.experimental.codemode_agents":
     "Code Mode 스크립트에서 agent()로 하위 에이전트를 시작하고 llm()으로 모델을 한 번 호출합니다. 각 반환값을 스키마로 검사해 작업을 나누고 결과를 검증·결합할 수 있습니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.machines":
-    "gpu:/work/train.py처럼 도구 경로에 컴퓨터 이름을 지정해 해당 컴퓨터의 파일과 프로세스를 다룹니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "gpu:/work/train.py처럼 도구 경로에 컴퓨터 이름을 지정해 해당 컴퓨터의 파일과 프로세스를 다룹니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.home_memory":
     "세션에서 memory/, docs/, scripts/를 공유합니다. 에이전트가 자유롭게 사용하며, 매일 유지 관리 세션이 여러 프로젝트의 최근 대화를 읽고 정리합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.project_overlay":
-    "프로젝트별 개인 구성 디렉터리 ~/.config/opencode/project/<project-id>/를 추가 .opencode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "프로젝트별 개인 구성 디렉터리 ~/.config/opencode/project/<project-id>/를 추가 .opencode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.opencode_api":
     'Code Mode에서 fetch("opencode:///api/...")로 로그인된 OpenCode HTTP API를 프로세스 내에서 호출합니다. 호출에는 해당 opencode api 셸 명령과 같은 권한 검사를 적용합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있으며 릴리스에서는 사용할 수 없습니다.',
   "settings.configuration.detail.experimental.mcp_skills":
     "io.modelcontextprotocol/skills 확장을 지원하는 MCP 서버에서 <server>:<skill> 이름으로 스킬을 불러옵니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.compaction_jobs":
-    "압축 체크포인트에 하위 에이전트의 세션 ID와 실행 중인 백그라운드 작업을 기록해 압축 후에도 작업을 이어 가거나 상태를 확인할 수 있습니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "압축 체크포인트에 하위 에이전트의 세션 ID와 실행 중인 백그라운드 작업을 기록해 압축 후에도 작업을 이어 가거나 상태를 확인할 수 있습니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.sqlite_fts":
-    "세션 제목과 메시지 본문의 SQLite 전문 검색 색인을 백그라운드에서 만들고 opencode.session.search 및 opencode.session.read 도구를 켭니다. 불러온 위치 중 한 곳에서라도 켜면 데이터베이스의 모든 세션을 색인합니다. 이후에는 기능을 꺼도 SQLite가 색인을 최신 상태로 유지합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "세션 제목과 메시지 본문의 SQLite 전문 검색 색인을 백그라운드에서 만들고 opencode.session.search 및 opencode.session.read 도구를 켭니다. 불러온 위치 중 한 곳에서라도 켜면 데이터베이스의 모든 세션을 색인합니다. 이후에는 기능을 꺼도 SQLite가 색인을 최신 상태로 유지합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.google_ai_plan":
     "Google 계정(AI Ultra)으로 로그인해 API 키 대신 사용자의 Google AI 요금제로 Gemini 모델을 실행합니다.",
   "settings.configuration.detail.experimental.browser_stream_tunnel":
@@ -443,8 +442,7 @@ export const dict = {
   "settings.configuration.key.experimental.env_secrets": "환경 변수 보안 값",
   "settings.configuration.key.experimental.native_paths": "이 서버에서 파일 및 폴더 열기 허용",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
-  "settings.experimental.detail.todo":
-    "실험적 todowrite 도구를 켭니다. 로컬 및 개발 빌드를 포함한 모든 빌드에서 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=todo 또는 experimental.todo: true로 켤 수 있습니다.",
+  "settings.experimental.detail.todo": "todowrite 도구로 할 일 목록과 진행 상황을 관리합니다.",
   "settings.configuration.key.experimental.todo": "할 일 목록 도구",
   "settings.experimental.detail.media_blob":
     "새 세션 미디어를 메시지마다 저장하는 대신 중복을 제거해 별도 테이블에 한 번만 저장합니다.",
@@ -493,6 +491,22 @@ export const dict = {
     "터미널 UI에서 동영상을 인라인, 전체 화면 또는 화면 속 화면으로 보고 프롬프트에 첨부합니다.",
   "settings.configuration.key.experimental.rich_media": "터미널 동영상",
 
+  "settings.features.title": "기능 환경 설정",
+  "settings.features.description":
+    "추천 기능과 Code Mode를 설정합니다. 브라우저 옵션은 이 기기에, 서버 옵션은 선택한 서버에 적용됩니다.",
+  "settings.compaction.title": "대화 압축",
+  "settings.compaction.description":
+    "자동 압축과 백그라운드 요약, 보존할 대화량, 재시도 방식을 설정합니다. 대화에서 /compact로 요약하거나 직접 압축할 수 있습니다.",
+  "settings.prompts.title": "역할별 모델 및 프롬프트",
+  "settings.prompts.description": "작업별 모델과 지침을 편집합니다. 설정값을 삭제하면 기본값을 다시 사용합니다.",
+  "settings.configuration.key.agents.title.system": "제목 생성 프롬프트",
+  "settings.configuration.key.agents.explore.model": "코드 탐색 모델",
+  "settings.configuration.key.agents.explore.system": "코드 탐색 프롬프트",
+  "settings.configuration.key.agents.summary.model": "요약 에이전트 모델",
+  "settings.configuration.key.agents.summary.system": "요약 에이전트 프롬프트",
+  "settings.configuration.key.catalog.summary_prompt": "MCP 및 스킬 요약 프롬프트",
+  "settings.configuration.key.agents.compaction.model": "압축 에이전트 모델",
+  "settings.configuration.key.agents.compaction.system": "압축 시스템 프롬프트",
   "settings.configuration.title": "구성",
   "settings.configuration.description":
     "서버와 프로젝트의 구성 항목을 찾고 값의 출처를 확인하세요. 저장하기 전에 변경 사항을 미리 볼 수 있습니다.",
@@ -1052,6 +1066,15 @@ export const dict = {
   "command.session.undo.description": "마지막 메시지 실행 취소",
   "command.session.redo": "다시 실행",
   "command.session.redo.description": "마지막으로 실행 취소한 메시지를 다시 실행",
+  "settings.interactiveCompaction.title": "대화형 압축",
+  "settings.interactiveCompaction.description": "/compact 실행 시 남길 내용을 묻습니다. 끄면 바로 압축합니다.",
+  "session.compact.focus": "요약에 꼭 남길 내용 (선택)",
+  "session.compact.help":
+    "입력한 내용은 이번에만 적용됩니다. ‘요약만 보기’는 요약 모델로 대화를 그대로 두고 요약합니다. 압축은 압축 모델을 사용합니다. 각각 비용이 발생할 수 있습니다.",
+  "session.compact.summarize": "요약만 보기",
+  "session.compact.request": "이 대화를 요약해 주세요.",
+  "session.compact.busy": "요약 중…",
+  "session.compact.error": "요약하지 못했습니다. 요약 모델을 확인하고 다시 시도하세요.",
   "command.session.compact": "세션 압축",
   "command.session.compact.description": "컨텍스트 크기를 줄이기 위해 세션 요약",
   "command.session.fork": "메시지에서 분기",

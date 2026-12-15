@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, 
 import { createEventListener } from "@solid-primitives/event-listener"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
+import { CompactDialog } from "./compact-dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
 import { useFile, selectionFromLines, type FileSelection } from "@/workspaces/files/model"
@@ -253,7 +254,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
   const runCommandEffect = (effect: SessionCommandsEffect) => {
     if (effect.type === "compact.run") {
-      data.session.compact({ sessionID: effect.sessionID, model: actions.model() }).then(
+      data.session.compact({ sessionID: effect.sessionID, model: actions.model(), focus: effect.focus }).then(
         () => dispatchCommands({ type: "compact.succeeded", attempt: effect.attempt, sessionID: effect.sessionID }),
         (cause: unknown) =>
           dispatchCommands({ type: "compact.failed", attempt: effect.attempt, sessionID: effect.sessionID, cause }),
@@ -482,7 +483,18 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const compact = () => {
     const sessionID = actions.session.identity.params.id
 
-    if (sessionID) dispatchCommands({ type: "compact.requested", sessionID })
+    if (!sessionID) return
+
+    const run = (focus?: string) => dispatchCommands({ type: "compact.requested", sessionID, focus })
+
+    if (!settings.general.interactiveCompaction()) return run()
+
+    dialog.show(() => (
+      <CompactDialog
+        run={run}
+        summarize={(prompt) => serverSDK.api.session.generate({ sessionID, prompt, experimental: { summary: true } })}
+      />
+    ))
   }
 
   const fork = () => {

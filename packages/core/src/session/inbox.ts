@@ -83,6 +83,7 @@ const decodeStoredUser = Schema.decodeUnknownSync(SessionStored.UserPayload)
 const encodeStoredUser = Schema.encodeSync(SessionStored.UserPayload)
 const decodeSynthetic = Schema.decodeUnknownSync(SyntheticPayload)
 const encodeSynthetic = Schema.encodeSync(SyntheticPayload)
+const decodeCompaction = Schema.decodeUnknownSync(CompactionPayload)
 const encodeCompaction = Schema.encodeSync(CompactionPayload)
 const decodeMove = Schema.decodeUnknownSync(MovePayload)
 const encodeMove = Schema.encodeSync(MovePayload)
@@ -226,6 +227,7 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
   })
 
   const admitCompaction = Effect.fn("SessionInbox.admitCompaction")(function* (input: {
+    readonly focus?: string
     readonly id: SessionMessage.ID
     readonly sessionID: SessionSchema.ID
     readonly delivery: Delivery
@@ -235,7 +237,8 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
       Effect.gen(function* () {
         const exact = yield* find(db, input.id)
         if (exact) {
-          if (exact.type === "compaction" && exact.sessionID === input.sessionID) return exact
+          if (exact.type === "compaction" && exact.sessionID === input.sessionID && exact.payload.focus === input.focus)
+            return exact
           return yield* new LifecycleConflict({ id: input.id })
         }
         if (yield* promotedFromMessage(db, input.sessionID, input.id, input.delivery))
@@ -250,13 +253,16 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
           .pipe(Effect.orDie)
         if (pending) {
           const item = fromRow(pending)
-          if (item.type === "compaction") return item
+          if (item.type === "compaction") {
+            if (input.focus && input.focus !== item.payload.focus) return yield* new LifecycleConflict({ id: input.id })
+            return item
+          }
           return yield* Effect.die(new Error(`Expected pending compaction ${pending.id}`))
         }
         return yield* admit({
           id: input.id,
           sessionID: input.sessionID,
-          item: { type: "compaction", payload: {}, delivery: input.delivery },
+          item: { type: "compaction", payload: input.focus ? { focus: input.focus } : {}, delivery: input.delivery },
         })
       }),
     )
@@ -492,7 +498,12 @@ export type Prompt = {
 
 /** A pending control the runner handles itself; only a move's payload is read. */
 export type Control =
-  | { readonly id: SessionMessage.ID; readonly type: "compaction"; readonly delivery: Delivery }
+  | {
+      readonly id: SessionMessage.ID
+      readonly type: "compaction"
+      readonly focus?: string
+      readonly delivery: Delivery
+    }
   | {
       readonly id: SessionMessage.ID
       readonly type: "move"
@@ -656,6 +667,7 @@ const promotion = (
   row: Pick<typeof SessionInboxTable.$inferSelect, "id" | "type" | "delivery" | "payload">,
 ): Promotion => {
   if (row.type === "move") return { id: row.id, type: "move", delivery: row.delivery, payload: decodeMove(row.payload) }
-  if (row.type === "compaction") return { id: row.id, type: "compaction", delivery: row.delivery }
+  if (row.type === "compaction")
+    return { id: row.id, type: "compaction", delivery: row.delivery, ...decodeCompaction(row.payload) }
   return { id: row.id, type: row.type, delivery: row.delivery }
 }

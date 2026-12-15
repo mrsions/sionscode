@@ -504,7 +504,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fnUntraced(function* (ctx) {
           return {
             data: yield* session
-              .compact({ sessionID: ctx.params.sessionID, id: ctx.payload.id, delivery: ctx.payload.delivery })
+              .compact({
+                sessionID: ctx.params.sessionID,
+                id: ctx.payload.id,
+                delivery: ctx.payload.delivery,
+                focus: ctx.payload.experimental?.focus,
+              })
               .pipe(
                 Effect.catchTag("Session.NotFoundError", missingSession),
                 Effect.catchTag("Session.ClosedError", closedSession),
@@ -698,7 +703,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         "session.generate",
         Effect.fnUntraced(function* (ctx) {
           const result = yield* session
-            .generate({ sessionID: ctx.params.sessionID, prompt: ctx.payload.prompt })
+            .generate({
+              sessionID: ctx.params.sessionID,
+              prompt: ctx.payload.prompt,
+              summary: ctx.payload.experimental?.summary,
+            })
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "Session.NotFoundError"

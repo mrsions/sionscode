@@ -1788,7 +1788,7 @@ describe("SessionProjector", () => {
       const uri = SessionStored.ref(hash)
       const id = SessionMessage.ID.make("msg_media_user")
       const files = [attachment("shot.png"), attachment("copy.png")]
-      const refs = [
+      const refs: SessionStored.FileRef[] = [
         { mime: "image/png", source: { type: "inline" }, name: "shot.png", uri },
         { mime: "image/png", source: { type: "inline" }, name: "copy.png", uri },
       ]
@@ -2426,8 +2426,8 @@ describe("SessionProjector", () => {
           status: "completed",
           input: {},
           content: [{ type: "file", uri: `data:image/png;base64,${png.toString("base64")}`, mime: "image/png" }],
-          time: { created: 1, completed: 2 },
         },
+        time: { created: 1, completed: 2 },
       })
       expect(split.moved).toBe(true)
       expect(split.blobs.map((blob) => blob.hash)).toEqual([hash])

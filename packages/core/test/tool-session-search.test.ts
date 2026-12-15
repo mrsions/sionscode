@@ -59,6 +59,8 @@ describe("SessionSearchTools", () => {
       const plugins = yield* Plugin.Service
       const tools = yield* Tool.Service
       yield* config.setEntries(documents(false))
+      yield* bus.publish(Event.Updated, {})
+      yield* Effect.yieldNow
       yield* SessionSearchTools.Plugin.effect(yield* PluginHost.make(plugins, "test"))
 
       expect(yield* paths(tools)).not.toContain("opencode.session.search")

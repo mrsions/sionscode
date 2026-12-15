@@ -104,7 +104,7 @@ export type SessionInboxDelivery = "steer" | "queue"
 
 export type SessionInboxSyntheticPayload = { text: string; description?: string; metadata?: { [x: string]: JsonValue } }
 
-export type SessionInboxCompactionPayload = {}
+export type SessionInboxCompactionPayload = { focus?: string }
 
 export type ShellID = string
 
@@ -3045,6 +3045,7 @@ export type ConfigEntry =
           }
         }
         catalog?: {
+          summary_prompt?: string
           summary_model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
           summary_chars?: number
           full_mcp?: Array<string>
@@ -4251,6 +4252,7 @@ export type SessionCompactInput = {
   readonly sessionID: string
   readonly id?: string | undefined
   readonly delivery?: ("steer" | "queue") | undefined
+  readonly experimental?: { readonly focus?: string | undefined } | undefined
 }
 
 export type SessionCompactOutput = { data: SessionInboxCompaction }["data"]
@@ -4300,7 +4302,11 @@ export type SessionInboxUpdateInput = {
 
 export type SessionInboxUpdateOutput = void
 
-export type SessionGenerateInput = { readonly sessionID: string; readonly prompt: string }
+export type SessionGenerateInput = {
+  readonly sessionID: string
+  readonly prompt: string
+  readonly experimental?: { readonly summary?: boolean | undefined } | undefined
+}
 
 export type SessionGenerateOutput = SessionGenerateResponse["data"]
 

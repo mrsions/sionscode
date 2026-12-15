@@ -11,7 +11,7 @@ import { Plugin } from "../plugin/service.js"
 import type { Instructions } from "../instructions/index.js"
 import { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
-import type { AgentNotFoundError } from "./error.js"
+import { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
 import { SessionFolds } from "./folds.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -42,6 +42,7 @@ export const OUTPUT_TOOL = "respond"
 export interface Input {
   readonly session: SessionSchema.Info
   readonly prompt: string
+  readonly summary?: boolean
   /** Without history, the request carries only `system` and `prompt`, not the Session's instructions or messages. */
   readonly history?: boolean
   readonly system?: string
@@ -86,9 +87,14 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
         })
       : Effect.gen(function* () {
           const selection = yield* context.select(input.session.id)
+          const agentID = input.summary ? Agent.ID.make("summary") : selection.agent.id
+          const agents = yield* Agent.Service
+          const agent = input.summary ? yield* agents.get(agentID) : selection.agent.info
+          if (!agent) return yield* new AgentNotFoundError({ sessionID: selection.session.id, agent: agentID })
+          const preferred = input.summary ? agent.model : input.model
           const model = yield* context.resolveModel(
-            input.model === undefined ? selection.session : { ...selection.session, model: input.model },
-            { kind: "generate", agent: selection.agent.id },
+            preferred === undefined ? selection.session : { ...selection.session, model: preferred },
+            { kind: "generate", agent: agentID },
           )
           const history = yield* SessionHistory.preview(
             database.db,
@@ -99,7 +105,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
           const folds = yield* SessionFolds.Service
           const projection = yield* folds.project(selection.session.id, history.messages, "replay")
           const transcript = SessionModelRequest.baseTranscript({
-            agent: selection.agent.info,
+            agent,
             model,
             tools: selection.tools,
             initial: history.initial,
@@ -108,9 +114,9 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
           })
           const req = yield* context.request.generate({
             session: selection.session,
-            agent: selection.agent.id,
+            agent: agentID,
             model,
-            tools: input.output === undefined ? selection.tools : outputTools(input.output),
+            tools: input.summary ? undefined : input.output === undefined ? selection.tools : outputTools(input.output),
             system: [...transcript.system, ...(input.system === undefined ? [] : [SystemPart.make(input.system)])],
             messages: [
               ...transcript.messages,

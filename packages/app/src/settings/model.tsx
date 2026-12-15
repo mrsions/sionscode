@@ -161,13 +161,13 @@ const generalSchema = Persistence.struct({
   timelineWidth: Schema.Literals(["focused", "comfortable", "wide"]),
   foldUserMessages: Schema.Boolean,
   wrapCodeBlocks: Schema.Boolean,
-  // The question dock that answers from the composer. Only local and dev builds offer it, on by default there.
+  interactiveCompaction: Persistence.optional(Schema.Boolean),
   questionComposer: Persistence.optional(Schema.Boolean),
   showOtherTabSettings: Persistence.optional(Schema.Boolean),
   closeAllSideTabs: Persistence.optional(Schema.Boolean),
   // Media a reply names in inline code shows in the timeline.
   transcriptMedia: Persistence.optional(Schema.Boolean),
-  // The model preset menu in the composer, and how it shows the provider behind each preset. Off until it ships.
+  // The model preset menu in the composer, and how it shows the provider behind each preset.
   modelPresets: Persistence.optional(Schema.Literals(MODEL_PRESET_STYLES)),
   linkTooltips: Persistence.optional(Schema.Boolean),
   linkMenu: Persistence.optional(Schema.Boolean),
@@ -639,10 +639,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       newNavigation() ? "list" : resolveSidebarOrganize(store.general?.sidebarOrganize, sidebarOrganizeOptions),
     )
 
-    const tabGroups = withFallback(
-      () => store.general?.tabGroups,
-      import.meta.env.DEV && import.meta.env.VITE_OPENCODE_TEST_FIXTURES !== "1",
-    )
+    const tabGroups = withFallback(() => store.general?.tabGroups, true)
 
     const showCustomAgents = withFallback(
       () => store.general?.showCustomAgents,
@@ -769,18 +766,22 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setSharedSidePanel(value: boolean) {
           setStore("general", "sharedSidePanel", value)
         },
-        transcriptMedia: withFallback(() => store.general?.transcriptMedia, false),
+        transcriptMedia: withFallback(() => store.general?.transcriptMedia, true),
         setTranscriptMedia(value: boolean) {
           setStore("general", "transcriptMedia", value)
         },
         /** The model preset menu in place of the model dialog. */
-        modelPresets: withFallback(() => store.general?.modelPresets, "off"),
+        modelPresets: withFallback(() => store.general?.modelPresets, "group"),
         setModelPresets(value: ModelPresetStyle) {
           setStore("general", "modelPresets", value)
         },
         closeAllSideTabs: withFallback(() => store.general?.closeAllSideTabs, true),
         setCloseAllSideTabs(value: boolean) {
           setStore("general", "closeAllSideTabs", value)
+        },
+        interactiveCompaction: withFallback(() => store.general?.interactiveCompaction, true),
+        setInteractiveCompaction(value: boolean) {
+          setStore("general", "interactiveCompaction", value)
         },
         questionComposer: withFallback(() => store.general?.questionComposer, true),
         setQuestionComposer(value: boolean) {

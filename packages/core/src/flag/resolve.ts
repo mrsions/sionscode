@@ -60,7 +60,7 @@ export function resolve(input: {
         ? [override, "env"]
         : configured !== undefined
           ? [configured, "config"]
-          : [ConfigFlag.graduated.has(key) || (!optInOnly && onByDefault(input.channel)), "default"]
+          : [ConfigFlag.defaultOn.has(key) || (!optInOnly && onByDefault(input.channel)), "default"]
     return { enabled, source }
   })
 }

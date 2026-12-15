@@ -30,6 +30,7 @@ it.live("manages local and plugin-backed artifacts through /api/experimental/art
 
     yield* Effect.promise(async () => {
       await Promise.all([global, enabled, enabledOther, disabled, pluginDir].map((item) => fs.mkdir(item, { recursive: true })))
+      await fs.writeFile(path.join(disabled, "opencode.json"), JSON.stringify({ experimental: { artifacts: false } }))
       await fs.writeFile(
         path.join(pluginDir, "package.json"),
         JSON.stringify({ name: "custom-artifact-plugin", type: "module", exports: "./index.js" }),

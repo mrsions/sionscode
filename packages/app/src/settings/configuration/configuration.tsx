@@ -19,6 +19,8 @@ import { SettingsServerDataScope } from "../server-scope"
 import { createAgentModelSelection } from "../roles/agent-models"
 import { SettingsSearchField } from "../search-field"
 import { SettingsSearchEmpty } from "../search-empty"
+import { InteractiveCompaction } from "../experimental/interactive-compaction"
+import { Schema } from "effect"
 import { useSettings } from "../model"
 import { useSettingsSurface } from "../surface"
 import {
@@ -39,9 +41,32 @@ import { RulePreview } from "./rule-preview"
 import { ReferenceAlias, ReferenceInputs } from "./reference"
 import { WarmingInputs } from "./warming"
 
+type Section = "compaction" | "prompts"
+
+const roleKeys = [
+  "compaction.summary.model",
+  "compaction.summary.prompt",
+  "compaction.summary.update_prompt",
+  "compaction.summary.retry_prompt",
+  "agents.compaction.model",
+  "agents.compaction.system",
+  "agents.summary.model",
+  "agents.summary.system",
+  "agents.title.model",
+  "agents.title.system",
+  "agents.explore.model",
+  "agents.explore.system",
+  "catalog.summary_model",
+  "catalog.summary_prompt",
+  "compaction.action_memory.model",
+  "compaction.action_memory.instruction",
+  "compaction.gemini.model",
+  "compaction.gemini.prompt",
+]
+
 type Scope = SettingsInspection["scope"]
 
-export function SettingsConfiguration(props: { directory?: string; headerAction?: JSX.Element }) {
+export function SettingsConfiguration(props: { section?: Section; directory?: string; headerAction?: JSX.Element }) {
   const language = useLanguage()
   const [personalAvailable, setPersonalAvailable] = createSignal(false)
 
@@ -55,8 +80,10 @@ export function SettingsConfiguration(props: { directory?: string; headerAction?
       <div class="settings-tab-header settings-tab-header--stacked">
         <div class="settings-tab-header-row">
           <div class="flex min-w-0 flex-col gap-1">
-            <h2 class="settings-tab-title">{language.t("settings.configuration.title")}</h2>
-            <p class="text-11-regular text-v2-text-text-muted">{language.t("settings.configuration.description")}</p>
+            <h2 class="settings-tab-title">{language.t(`settings.${props.section ?? "configuration"}.title`)}</h2>
+            <p class="text-11-regular text-v2-text-text-muted">
+              {language.t(`settings.${props.section ?? "configuration"}.description`)}
+            </p>
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>
@@ -68,6 +95,9 @@ export function SettingsConfiguration(props: { directory?: string; headerAction?
         />
       </div>
       <div class="settings-tab-body settings-tab-body--sectioned configuration">
+        <Show when={props.section === "compaction" && !options.query}>
+          <InteractiveCompaction />
+        </Show>
         <Show
           when={props.directory}
           fallback={<h3 class="settings-section-title">{language.t("settings.configuration.scope.global")}</h3>}
@@ -90,6 +120,7 @@ export function SettingsConfiguration(props: { directory?: string; headerAction?
         <Show when={options.scope} keyed>
           {(scope) => (
             <ConfigurationSource
+              section={props.section}
               directory={props.directory}
               scope={scope}
               query={options.query}
@@ -103,6 +134,7 @@ export function SettingsConfiguration(props: { directory?: string; headerAction?
 }
 
 function ConfigurationSource(props: {
+  section?: Section
   directory?: string
   scope: Scope
   query: string
@@ -223,6 +255,11 @@ function ConfigurationSource(props: {
     const data = view().data
 
     if (!data) return []
+
+    if (props.section === "compaction") return data.fields.filter((field) => field.key.startsWith("compaction."))
+
+    if (props.section === "prompts") return roleKeys.flatMap((key) => data.fields.filter((field) => field.key === key))
+
     const names = new Set(data.inspection.referenceNames)
     const selected = form()?.field
     const current = selected && Settings.referenceName(selected.key)
@@ -243,7 +280,10 @@ function ConfigurationSource(props: {
   const filtered = createMemo(() => {
     const query = props.query.toLowerCase().trim()
 
-    const visible = settings.general.showOtherTabSettings() ? fields() : fields().filter((field) => !destination(field))
+    const visible =
+      props.section || settings.general.showOtherTabSettings()
+        ? fields()
+        : fields().filter((field) => !destination(field))
 
     return visible.filter(
       (field) =>
@@ -272,7 +312,11 @@ function ConfigurationSource(props: {
   }
 
   const text = (value: JsonValue | undefined) =>
-    value == null ? language.t("settings.configuration.inherited") : JSON.stringify(value)
+    value == null
+      ? language.t("settings.configuration.inherited")
+      : props.section && Schema.is(Schema.String)(value)
+        ? value
+        : JSON.stringify(value)
 
   const hints = {
     list: "settings.configuration.listHint",
@@ -310,7 +354,7 @@ function ConfigurationSource(props: {
         </div>
       </Show>
       <Show when={view().data}>
-        <Show when={fields().some(destination)}>
+        <Show when={!props.section && fields().some(destination)}>
           <OtherTabSettings />
         </Show>
         <div class="configuration-file">
@@ -383,6 +427,9 @@ function ConfigurationSource(props: {
                       <span>
                         <strong>{title(field)}</strong>
                         <code dir="ltr">{field.key}</code>
+                        <Show when={props.section && field.control === "model"}>
+                          <span class="text-12-regular text-v2-text-text-muted">{text(effective())}</span>
+                        </Show>
                       </span>
                       <span class="configuration-access">
                         {language.t(`settings.configuration.access.${locked() ? "managed" : field.access}`)}
@@ -469,12 +516,14 @@ function ConfigurationSource(props: {
                           </div>
                         </Show>
                         <Show when={field.defaultValue !== undefined}>
-                          <p>{language.t("settings.configuration.builtIn", { value: text(field.defaultValue) })}</p>
+                          <p class="whitespace-pre-wrap max-h-40 overflow-auto">
+                            {language.t("settings.configuration.builtIn", { value: text(field.defaultValue) })}
+                          </p>
                         </Show>
                         <Show when={field.access === "edit"}>
                           <div>
                             {language.t("settings.configuration.effective")}
-                            <code dir="ltr">
+                            <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
                               {effective() === undefined
                                 ? language.t("settings.configuration.unspecified")
                                 : text(effective())}
@@ -490,7 +539,9 @@ function ConfigurationSource(props: {
                         <Show when={view().editable}>
                           <div>
                             {language.t("settings.configuration.current")}
-                            <code dir="ltr">{text(target()?.values[field.key])}</code>
+                            <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
+                              {text(target()?.values[field.key])}
+                            </code>
                           </div>
                           <Show
                             when={!view().preview}
@@ -500,11 +551,15 @@ function ConfigurationSource(props: {
                                 <code dir="ltr">{view().preview?.path}</code>
                                 <div>
                                   {language.t("settings.configuration.before")}
-                                  <code dir="ltr">{text(view().preview?.before)}</code>
+                                  <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
+                                    {text(view().preview?.before)}
+                                  </code>
                                 </div>
                                 <div>
                                   {language.t("settings.configuration.after")}
-                                  <code dir="ltr">{text(view().preview?.after)}</code>
+                                  <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
+                                    {text(view().preview?.after)}
+                                  </code>
                                 </div>
                                 <Show when={field.key === "worktree.directory"}>
                                   <p>{language.t("settings.configuration.newWorktrees")}</p>

@@ -76,6 +76,7 @@ test("settings has its own route and returns through app history", async ({ page
   await expect(page).toHaveURL("/settings")
   await expect(settings.getByRole("tab")).toHaveText([
     "Preferences",
+    "Feature preferences",
     "Appearance",
     "Notifications",
     "Shortcuts",
@@ -99,6 +100,159 @@ test("settings has its own route and returns through app history", async ({ page
   await home.click()
   await expect(page).toHaveURL("/")
   await expect(settings).toBeHidden()
+})
+
+test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
+  const file = "/home/test/.config/opencode/opencode.jsonc"
+  const key = "agents.summary.system"
+  const model = "agents.summary.model"
+  const prompt = "Summarize completed work and pending decisions."
+  const values: Record<string, Settings.Change["value"]> = {}
+  const changes: Settings.Change[] = []
+
+  const switches = (["full_codemode", "codemode_repl", "codemode_agents"] satisfies ConfigFlag.Key[]).map((key) => ({
+    key,
+    description: ConfigFlag.registry[key],
+    enabled: false,
+    writable: true,
+  }))
+
+  const inspect = (scope: Settings.Scope) =>
+    new Settings.Inspection({
+      scope,
+      sources: [],
+      origins: {},
+      effective: { ...values },
+      locked: [],
+      target: new Settings.Target({
+        id: "global-file",
+        path: file,
+        revision: String(changes.length),
+        status: "ready",
+        hidden: [],
+        values: { ...values },
+      }),
+    })
+
+  const { settings } = await open(page, {
+    labs: {
+      switches,
+      setLab: ({ key, enabled }) => {
+        const feature = switches.find((item) => item.key === key)
+
+        if (feature) feature.enabled = enabled
+
+        return new Settings.Labs({ revision: "updated", switches })
+      },
+    },
+    configuration: {
+      fields: [
+        new Settings.Field({
+          key: "compaction.auto",
+          access: "edit",
+          control: "boolean",
+          paths: [],
+          defaultValue: true,
+        }),
+        new Settings.Field({
+          key: "compaction.background",
+          access: "edit",
+          control: "boolean",
+          paths: [],
+          defaultValue: true,
+        }),
+        new Settings.Field({
+          key: "compaction.keep.tokens",
+          access: "edit",
+          control: "number",
+          paths: [],
+          defaultValue: 15000,
+        }),
+        new Settings.Field({ key: "compaction.buffer", access: "edit", control: "buffer", paths: [] }),
+        new Settings.Field({ key: "compaction.summary.model", access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key: "compaction.summary.prompt", access: "edit", control: "multiline", paths: [] }),
+        new Settings.Field({ key: model, access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key, access: "edit", control: "multiline", paths: [], defaultValue: prompt }),
+        new Settings.Field({ key: "agents.title.model", access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key: "agents.title.system", access: "edit", control: "multiline", paths: [] }),
+      ],
+      inspect,
+      preview: (change) =>
+        new Settings.Preview({ path: file, changed: true, before: values[change.key] ?? null, after: change.value }),
+      apply: (change) => {
+        changes.push(change)
+
+        if (change.value !== null) values[change.key] = change.value
+        else delete values[change.key]
+
+        return new Settings.Saved({ reloaded: true, inspection: inspect(change.scope) })
+      },
+    },
+  })
+
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  const tab = (name: string) => settings.getByRole("tab", { name, exact: true }).click()
+
+  const capture = async (name: string) =>
+    testInfo.attach(name, { body: await page.screenshot(), contentType: "image/png" })
+
+  await tab(ko["settings.features.title"])
+  const mode = settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch").first()
+  await expect(mode).not.toBeChecked()
+  await mode.press("Space")
+  await expect(mode).toBeChecked()
+  await capture("preferences-ko")
+  await mode.evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await capture("codemode-ko")
+  await mode.press("Space")
+  await expect(mode).not.toBeChecked()
+  await tab(ko["settings.compaction.title"])
+  const field = (key: string) => settings.getByRole("button").filter({ hasText: key })
+  await expect(field("compaction.auto")).toBeVisible()
+  await expect(field(key)).toHaveCount(0)
+  const interactive = settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })
+
+  await expect(interactive).toBeChecked()
+  await interactive.press("Space")
+  await expect(interactive).not.toBeChecked()
+  await interactive.press("Space")
+  await expect(interactive).toBeChecked()
+  await capture("compaction-ko")
+  await tab(ko["settings.prompts.title"])
+  await expect(field("compaction.auto")).toHaveCount(0)
+  const value = settings.getByRole("textbox", { name: ko["settings.configuration.value"] })
+
+  const save = async (remove = false) => {
+    await settings
+      .getByRole("button", {
+        name: ko[remove ? "settings.configuration.inherit" : "settings.configuration.preview"],
+        exact: true,
+      })
+      .click()
+    await settings.getByRole("button", { name: ko["common.save"], exact: true }).click()
+    await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  }
+
+  await field(model).click()
+  await value.fill("test/summary")
+  await save()
+  await field(key).click()
+  await expect(value).toHaveValue(prompt)
+  const custom = "한국어로 요약합니다.\n진행 중인 작업과 다음 단계를 포함합니다."
+  await value.fill(custom)
+  await save()
+  await field(key).click()
+  await expect(value).toHaveValue(custom)
+  await capture("prompts-ko")
+  await save(true)
+  await field(key).click()
+  await expect(value).toHaveValue(prompt)
+  expect(changes.map(({ key, value }) => [key, value])).toEqual([
+    [model, "test/summary"],
+    [key, custom],
+    [key, null],
+  ])
 })
 
 test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
@@ -369,12 +523,10 @@ test("web settings profiles share saved changes and preserve each browser’s ov
     const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
     const toggle = settings.getByRole("switch", { name: "Web settings profiles" })
     const preferences = settings.getByRole("tab", { name: "Preferences", exact: true })
-    await expect(region).toHaveCount(0)
-    await labs.click()
-    await expect(toggle).not.toBeChecked()
-    await toggle.press("Space")
-    await preferences.click()
     await expect(region).toBeVisible()
+    await labs.click()
+    await expect(toggle).toBeChecked()
+    await preferences.click()
 
     return {
       region,

@@ -3,6 +3,9 @@ import type { useLanguage } from "@/runtime/i18n/language"
 import type { SettingsRootTab } from "./surface"
 
 export const pageIcons = {
+  features: "sliders",
+  compaction: "history",
+  prompts: "outline-brain",
   general: "sliders",
   configuration: "code",
   appearance: "appearance",
@@ -21,6 +24,9 @@ export const pageIcons = {
 } as const satisfies Record<SettingsRootTab, IconProps["name"]>
 
 export const pageLabels = {
+  features: "settings.features.title",
+  compaction: "settings.compaction.title",
+  prompts: "settings.prompts.title",
   general: "settings.tab.preferences",
   configuration: "settings.configuration.title",
   appearance: "settings.general.section.appearance",

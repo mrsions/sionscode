@@ -927,7 +927,7 @@ export function make(options: ClientOptions) {
           {
             method: "POST",
             path: `/api/session/${encodeURIComponent(input.sessionID)}/compact`,
-            body: { id: input["id"], delivery: input["delivery"] },
+            body: { id: input["id"], delivery: input["delivery"], experimental: input["experimental"] },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 409],
             empty: false,
@@ -1034,7 +1034,7 @@ export function make(options: ClientOptions) {
           {
             method: "POST",
             path: `/api/session/${encodeURIComponent(input.sessionID)}/generate`,
-            body: { prompt: input["prompt"] },
+            body: { prompt: input["prompt"], experimental: input["experimental"] },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 503],
             empty: false,

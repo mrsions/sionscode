@@ -155,7 +155,12 @@ export const SessionInboxTable = sqliteTable(
       .references(() => SessionTable.id, { onDelete: "cascade" }),
     type: text().$type<SessionInbox.Info["type"]>().notNull(),
     payload: text({ mode: "json" })
-      .$type<SessionStored.UserPayload | SyntheticPayload | CompactionPayload | MovePayload>()
+      .$type<
+        | (typeof SessionStored.UserPayload)["Encoded"]
+        | (typeof SyntheticPayload)["Encoded"]
+        | (typeof CompactionPayload)["Encoded"]
+        | (typeof MovePayload)["Encoded"]
+      >()
       .notNull(),
     delivery: text().$type<SessionInbox.Delivery>().notNull(),
     wake_on_restart: integer({ mode: "boolean" }).notNull().default(false),

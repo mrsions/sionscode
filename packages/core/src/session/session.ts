@@ -203,8 +203,8 @@ export const make = Effect.fn("Session.make")(function* () {
           }).pipe(
             Effect.catchTag("SessionInbox.LifecycleConflict", () => new PromptConflictError({ sessionID, messageID })),
           )
-           warming.touch(session, yield* Clock.currentTimeMillis)
-           if (input.resume !== false) yield* execution.wake(sessionID)
+          warming.touch(session, yield* Clock.currentTimeMillis)
+          if (input.resume !== false) yield* execution.wake(sessionID)
           // Checkpoint an accepted handoff before observing cancellation. Prompt preparation above stays interruptible.
           if (onAccepted) yield* onAccepted
           return admitted
@@ -285,7 +285,7 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const compact = Effect.fn("Session.compact")(function* (
     sessionID: SessionSchema.ID,
-    input: { id?: SessionMessage.ID; delivery?: SessionInbox.Delivery },
+    input: { id?: SessionMessage.ID; delivery?: SessionInbox.Delivery; focus?: string },
   ) {
     const session = yield* get(sessionID)
     yield* requireOpen(session)
@@ -293,6 +293,7 @@ export const make = Effect.fn("Session.make")(function* () {
     const inputID = input.id ?? SessionMessage.ID.create()
     const admitted = yield* admission
       .admitCompaction({
+        focus: input.focus?.trim() || undefined,
         id: inputID,
         sessionID,
         delivery: input.delivery ?? "steer",

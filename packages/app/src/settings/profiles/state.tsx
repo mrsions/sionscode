@@ -25,7 +25,7 @@ const context = createSimpleContext({
     const key = `settings.profiles.v1:${props.server}`
 
     const [state, setState] = persisted({ key, sync: true }, Preferences, {
-      enabled: false,
+      enabled: true,
       selected: "",
       overrides: {},
     })

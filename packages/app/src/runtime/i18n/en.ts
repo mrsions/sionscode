@@ -211,17 +211,16 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.all_flags":
     "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
   "settings.configuration.detail.experimental.profile_import":
-    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Defaults to on in local and dev builds and off in releases.",
+    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Enabled by default.",
   "settings.configuration.detail.experimental.native_paths":
     "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.configuration.detail.experimental.web_settings":
-    "Inspect configuration sources and edit supported fields from web settings. Defaults to on in local and dev builds and off in releases.",
-  "settings.configuration.detail.experimental.todo":
-    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+    "Inspect configuration sources and edit supported fields from web settings. Enabled by default.",
+  "settings.configuration.detail.experimental.todo": "Track a task list and its progress with the todowrite tool.",
   "settings.configuration.detail.experimental.media_blob":
-    "Store new session media once in a deduplicated blob table instead of inline in every message row. Defaults to on in local and dev builds and off in releases.",
+    "Store new session media once in a deduplicated blob table instead of inline in every message row. Enabled by default.",
   "settings.configuration.detail.experimental.artifacts":
-    "Enable experimental artifacts backed by pluggable providers. Defaults to on in local and dev builds and off in releases.",
+    "Enable experimental artifacts backed by pluggable providers. Enabled by default.",
   "settings.configuration.detail.experimental.console_watches":
     "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.full_codemode":
@@ -231,19 +230,19 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.codemode_agents":
     "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.machines":
-    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes. Defaults to on in local and dev builds and off in releases.",
+    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes. Enabled by default.",
   "settings.configuration.detail.experimental.home_memory":
     "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.project_overlay":
-    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own. Defaults to on in local and dev builds and off in releases.",
+    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own. Enabled by default.",
   "settings.configuration.detail.experimental.opencode_api":
     'Let Code Mode scripts call the OpenCode HTTP API with fetch("opencode:///api/..."), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.',
   "settings.configuration.detail.experimental.mcp_skills":
     "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.compaction_jobs":
-    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting. Defaults to on in local and dev builds and off in releases.",
+    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting. Enabled by default.",
   "settings.configuration.detail.experimental.sqlite_fts":
-    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off. Defaults to on in local and dev builds and off in releases.",
+    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off. Enabled by default.",
   "settings.configuration.detail.experimental.google_ai_plan":
     "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
   "settings.configuration.detail.experimental.browser_stream_tunnel":
@@ -281,8 +280,7 @@ export const configurationDescriptions = {
     "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.experimental.detail.web_settings":
     "Inspect configuration sources and edit supported fields from web settings.",
-  "settings.experimental.detail.todo":
-    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  "settings.experimental.detail.todo": "Track a task list and its progress with the todowrite tool.",
   "settings.experimental.detail.media_blob":
     "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   "settings.experimental.detail.artifacts": "Enable experimental artifacts backed by pluggable providers.",
@@ -367,6 +365,23 @@ export const dict = {
   "settings.configuration.key.experimental.browser_stream_tunnel": "Remote browser streaming",
   "settings.configuration.key.experimental.rich_media": "Videos in the terminal",
 
+  "settings.features.title": "Feature preferences",
+  "settings.features.description":
+    "Manage recommended features and Code Mode. Browser options apply here; server options apply to the selected server.",
+  "settings.compaction.title": "Conversation compaction",
+  "settings.compaction.description":
+    "Control automatic and background summaries, retained context, and retry behavior. Use /compact to summarize or compact manually.",
+  "settings.prompts.title": "Role models & prompts",
+  "settings.prompts.description":
+    "Choose a model and edit instructions for each task. Clear an override to inherit the default again.",
+  "settings.configuration.key.agents.title.system": "Title prompt",
+  "settings.configuration.key.agents.explore.model": "Exploration model",
+  "settings.configuration.key.agents.explore.system": "Exploration prompt",
+  "settings.configuration.key.agents.summary.model": "Summary agent model",
+  "settings.configuration.key.agents.summary.system": "Summary agent prompt",
+  "settings.configuration.key.catalog.summary_prompt": "MCP and skill summary prompt",
+  "settings.configuration.key.agents.compaction.model": "Compaction agent model",
+  "settings.configuration.key.agents.compaction.system": "Compaction system prompt",
   "settings.configuration.title": "Configuration",
   "settings.configuration.description":
     "Find server and project configuration keys, see where they come from, and preview changes before saving.",
@@ -846,6 +861,16 @@ export const dict = {
   "command.session.undo.description": "Undo the last message",
   "command.session.redo": "Redo",
   "command.session.redo.description": "Redo the last undone message",
+  "settings.interactiveCompaction.title": "Interactive compaction",
+  "settings.interactiveCompaction.description":
+    "Ask what to keep when using /compact. Turn off to compact immediately.",
+  "session.compact.focus": "What should the summary keep? (optional)",
+  "session.compact.help":
+    "Priorities apply only this time. Summary only uses the summary model without changing the conversation. Compaction uses the compaction model. Each can incur a separate charge.",
+  "session.compact.summarize": "Summary only",
+  "session.compact.request": "Summarize this conversation.",
+  "session.compact.busy": "Summarizing…",
+  "session.compact.error": "Could not summarize. Check the summary model and try again.",
   "command.session.compact": "Compact session",
   "command.session.compact.description": "Summarize the session to reduce context size",
   "command.session.fork": "Fork from message",

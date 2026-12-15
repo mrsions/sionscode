@@ -238,6 +238,20 @@ export function settingsSearchIndex(input: {
     }
 
     if (server.configuration) {
+      for (const tab of ["compaction", "prompts"] as const) {
+        add(
+          {
+            tab,
+            label: `settings.${tab}.title`,
+            description: `settings.${tab}.description`,
+            keywords: "compact summary prompt 요약 압축 모델",
+          },
+          view(tab),
+          server.name,
+          server.key,
+        )
+      }
+
       add(
         {
           tab: "configuration",

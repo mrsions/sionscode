@@ -1,3 +1,4 @@
+import { InteractiveCompaction } from "./interactive-compaction"
 import { For, Show, type Component } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { OtherTabSettings } from "../configuration/other-tab-settings"
@@ -100,7 +101,7 @@ function createNavigationMigration() {
   }
 }
 
-export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
+export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: boolean }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
   const profiles = useWebSettingsProfiles()
@@ -139,7 +140,9 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
     <>
       <div ref={header} class="settings-tab-header">
         <div class="settings-tab-header-row settings-lab-header">
-          <h2 class="settings-tab-title">{language.t("settings.tab.experimental")}</h2>
+          <h2 class="settings-tab-title">
+            {language.t(props.recommended ? "settings.features.title" : "settings.tab.experimental")}
+          </h2>
           <Show when={platform.platform === "web"}>
             <div class="settings-lab-options">
               <Switch
@@ -162,14 +165,17 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             </div>
           </Show>
         </div>
-        <p class="mt-1 text-11-regular text-v2-text-text-muted">{language.t("settings.experimental.description")}</p>
+        <p class="mt-1 text-11-regular text-v2-text-text-muted">
+          {language.t(props.recommended ? "settings.features.description" : "settings.experimental.description")}
+        </p>
       </div>
 
       <div class="settings-tab-body">
         <LabGroups
+          recommended={props.recommended}
           sdk={props.sdk}
           controls={{
-            configuration: (
+            configuration: !props.recommended && (
               <LabRow
                 origin="sionscode"
                 title={language.t("settings.configuration.showOtherTabs")}
@@ -184,7 +190,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             ),
             navigation: (
               <>
-                <Show when={settings.general.newNavigationAvailable}>
+                <Show when={!props.recommended && settings.general.newNavigationAvailable}>
                   <LabSwitch
                     origin="opencode"
                     title={language.t("navigation.experiment.title")}
@@ -205,23 +211,25 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                     checked={settings.general.tabGroups()}
                     onChange={settings.general.setTabGroups}
                   />
-                  <LabRow
-                    origin="opencode"
-                    title={language.t("settings.experimental.row.sidebarOrganize.title")}
-                    description={language.t("settings.experimental.row.sidebarOrganize.description")}
-                    example="sidebarOrganize"
-                    checked={settings.general.sidebarOrganize() === "customize"}
-                  >
-                    <Select
-                      data-action="settings-sidebar-organize"
-                      options={settings.general.sidebarOrganizeOptions}
-                      current={settings.general.sidebarOrganize()}
-                      label={(mode) => language.t(`settings.experimental.sidebarOrganize.${mode}`)}
-                      onSelect={(mode) => mode && settings.general.setSidebarOrganize(mode)}
-                      placement="bottom-end"
-                      gutter={6}
-                    />
-                  </LabRow>
+                  <Show when={!props.recommended}>
+                    <LabRow
+                      origin="opencode"
+                      title={language.t("settings.experimental.row.sidebarOrganize.title")}
+                      description={language.t("settings.experimental.row.sidebarOrganize.description")}
+                      example="sidebarOrganize"
+                      checked={settings.general.sidebarOrganize() === "customize"}
+                    >
+                      <Select
+                        data-action="settings-sidebar-organize"
+                        options={settings.general.sidebarOrganizeOptions}
+                        current={settings.general.sidebarOrganize()}
+                        label={(mode) => language.t(`settings.experimental.sidebarOrganize.${mode}`)}
+                        onSelect={(mode) => mode && settings.general.setSidebarOrganize(mode)}
+                        placement="bottom-end"
+                        gutter={6}
+                      />
+                    </LabRow>
+                  </Show>
                 </Show>
                 <LabSwitch
                   origin="sionscode"
@@ -236,27 +244,29 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
             ),
             conversation: (
               <>
-                <LabSwitch
-                  origin="opencode"
-                  title={language.t("settings.experimental.row.newTimeline.title")}
-                  description={language.t("settings.experimental.row.newTimeline.description")}
-                  nested="parent"
-                  example="newTimeline"
-                  action="settings-new-timeline"
-                  checked={settings.general.newTimeline()}
-                  onChange={settings.general.setNewTimeline}
-                />
-                <LabSwitch
-                  origin="opencode"
-                  title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
-                  description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
-                  nested="child"
-                  disabled={!settings.general.newTimeline()}
-                  example="newCodeModeTimeline"
-                  action="settings-new-code-mode-timeline"
-                  checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
-                  onChange={settings.general.setNewCodeModeTimeline}
-                />
+                <Show when={!props.recommended}>
+                  <LabSwitch
+                    origin="opencode"
+                    title={language.t("settings.experimental.row.newTimeline.title")}
+                    description={language.t("settings.experimental.row.newTimeline.description")}
+                    nested="parent"
+                    example="newTimeline"
+                    action="settings-new-timeline"
+                    checked={settings.general.newTimeline()}
+                    onChange={settings.general.setNewTimeline}
+                  />
+                  <LabSwitch
+                    origin="opencode"
+                    title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
+                    description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
+                    nested="child"
+                    disabled={!settings.general.newTimeline()}
+                    example="newCodeModeTimeline"
+                    action="settings-new-code-mode-timeline"
+                    checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
+                    onChange={settings.general.setNewCodeModeTimeline}
+                  />
+                </Show>
                 <LabSwitch
                   origin="opencode"
                   title={language.t("settings.experimental.row.questionComposer.title")}
@@ -266,6 +276,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
                   checked={settings.general.questionComposer()}
                   onChange={settings.general.setQuestionComposer}
                 />
+                <InteractiveCompaction />
               </>
             ),
             models: (
@@ -343,6 +354,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
           }}
           localTools={
             platform.platform === "desktop" &&
+            !props.recommended &&
             mcpApps.available() && (
               <LabSwitch
                 origin="opencode"

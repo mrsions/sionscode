@@ -25,6 +25,14 @@ type Entry<Tab> = {
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
+  {
+    tab: "features",
+    label: "settings.interactiveCompaction.title",
+    description: "settings.interactiveCompaction.description",
+    target: "settings-interactive-compaction",
+    keywords: "compact summary 요약 압축",
+  },
+  { tab: "features", label: "settings.features.title", keywords: "Code Mode recommended 추천 기능" },
   { tab: "general", label: "settings.tab.preferences" },
   {
     tab: "general",
