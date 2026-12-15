@@ -162,6 +162,17 @@ export type SessionStatsToolUsage = {
 
 export type SessionStatsActivity = { date: string; steps: number }
 
+export type ContextUsageDecision = {
+  apply: boolean
+  reason: "immediate" | "pressure" | "cold" | "expiry" | "collecting" | "draft" | "unknown" | "cost" | "saving"
+  savedTokens: number
+  reuseRequests: number
+  cacheUntil?: number
+  rewriteTokens?: number
+  rewriteUSD?: number
+  savingsUSD?: number
+}
+
 export type ContextUsageWarming = {
   providerID: string
   modelID: string
@@ -637,6 +648,8 @@ export type SessionMessageCompactionRunning = {
 }
 
 export type ContextUsageFold = {
+  goalID?: SessionMessageID
+  goal?: string
   sourceIDs: Array<SessionMessageID>
   status: "candidate" | "prepared" | "applied" | "archived"
   replacement: string
@@ -1481,6 +1494,7 @@ export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: Autom
 export type ContextUsageInfo = {
   enabled: boolean
   preparing?: boolean
+  decision?: ContextUsageDecision
   messageCount: number
   lastMessageID?: SessionMessageID
   protectedFrom?: SessionMessageID
@@ -3067,6 +3081,9 @@ export type ConfigEntry =
             max_output_tokens?: number
           }
           action_memory?: {
+            group_by_goal?: boolean
+            apply_when?: "economic" | "cold" | "immediate"
+            reuse_requests?: number
             precompute?: boolean
             model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
             max_output_tokens?: number

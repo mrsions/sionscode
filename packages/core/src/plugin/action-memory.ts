@@ -2,11 +2,13 @@ export * as ActionMemory from "./action-memory.js"
 
 import { ToolFailure } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
+import { Session } from "@opencode/schema/session"
 import { ActionTrail } from "@opencode/util/action-trail"
 import { Effect, Schema } from "effect"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
 import { Permission } from "../permission.js"
+import { ActionSearch } from "../session/action-search.js"
 import { SessionMessage } from "../session/message.js"
 import { SessionSearch } from "../session/search.js"
 
@@ -63,26 +65,46 @@ export const Plugin = define({
       .transform((editor) => {
         if (!flags.current().action_memory.enabled) return
         editor.add({
+          name: "search_actions",
+          description:
+            "Search work across sessions of this project. Steps are chronological per goal. Failures may link to nearby edits (precedingChange, followingChange) and a repeated command (recheck) by zero-based position in steps. Check exit codes and reported outcomes; a completed edit alone does not prove a fix. Reopen the source with recall_action({sessionID, messageID}).",
+          input: ActionSearch.Input,
+          output: ActionSearch.Output,
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              yield* permission.assert({
+                action: "search_actions",
+                resources: [context.sessionID],
+                save: ["*"],
+                ...Permission.invocation(context),
+              })
+              const output = yield* history.actions(context.sessionID, input)
+              return { output }
+            }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
+        })
+        editor.add({
           name: "recall_action",
           description:
-            "Reopen original messages around an action trail reference in this session. For more context, pass an older/newer cursor and the corresponding before/after direction.",
+            "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. For more context, pass an older/newer cursor and the corresponding before/after direction.",
           input: Schema.Struct({
+            sessionID: Schema.optionalKey(Session.ID),
             messageID: SessionMessage.ID,
             direction: Schema.optionalKey(Schema.Literals(["around", "before", "after"])),
           }),
           output: SessionSearch.ReadOutput,
           execute: (input, context) =>
             Effect.gen(function* () {
+              const sessionID = input.sessionID ?? context.sessionID
               yield* permission.assert({
                 action: "recall_action",
-                resources: [context.sessionID],
+                resources: [sessionID],
                 save: ["*"],
                 ...Permission.invocation(context),
               })
               let limit = 3
               for (const entry of yield* config.entries())
                 if (entry.type === "document") limit = entry.info.compaction?.action_memory?.recall_messages ?? limit
-              const output = yield* history.read({ ...input, sessionID: context.sessionID, full: true, limit })
+              const output = yield* history.recall(context.sessionID, { ...input, sessionID, full: true, limit })
               return { output }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
         })

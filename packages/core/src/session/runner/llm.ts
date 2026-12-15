@@ -300,7 +300,7 @@ const layer = Layer.effect(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
-        const projection = yield* folds.project(sessionID, raw.messages, "primary")
+        const projection = yield* folds.project(sessionID, raw.messages, "primary", raw)
         const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })

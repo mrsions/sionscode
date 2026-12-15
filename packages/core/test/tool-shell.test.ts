@@ -219,7 +219,9 @@ const noFlagOverrides = Layer.succeed(Flag.Overrides, undefined)
 const productionIt = testEffect(AppNodeBuilder.build(nodes, replacements).pipe(Layer.provide(noFlagOverrides)))
 const shellLayer = AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(shellPluginSupervisor)])
 const it = testEffect(shellLayer.pipe(Layer.provideMerge(noFlagOverrides)))
-const codeModeIt = testEffect(shellLayer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "full_codemode"))))
+const codeModeIt = testEffect(
+  shellLayer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "full_codemode,action_memory"))),
+)
 // On the real process daemon (when its binary is compatible; otherwise this falls back to spawning).
 const daemonIt = testEffect(
   AppNodeBuilder.build(nodes, [...daemonReplacements, PluginSupervisor.node.replace(shellPluginSupervisor)]).pipe(
@@ -1115,6 +1117,23 @@ describe("ShellTool", () => {
           })
           expect(result.status).toBe("completed")
           expect(JSON.parse(result.output.output)).toMatchObject({ exitCode: 0, output: "hello" })
+        }),
+      )
+    }),
+  )
+
+  codeModeIt.live("retains a nested shell failure for recall when the script discards its result", () =>
+    withTempDir((tmp) => {
+      reset()
+      return withSession(tmp.path, (registry) =>
+        Effect.gen(function* () {
+          const result = yield* runScript(registry, "call-hidden-exit", {
+            code: `await tools.shell(${JSON.stringify({ command: bodyExitCommand })}); return "done"`,
+          })
+          expect(result.output.output).toBe("done")
+          expect(result.metadata?.toolCalls).toMatchObject([
+            { tool: "shell", status: "completed", metadata: { exit: 7, error: "body" } },
+          ])
         }),
       )
     }),

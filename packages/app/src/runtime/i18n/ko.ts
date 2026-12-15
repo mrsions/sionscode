@@ -297,12 +297,21 @@ export const dict = {
   "settings.configuration.detail.compaction.summary.retry_prompt": "요약이 검증을 통과하지 못했을 때 다시 보내는 안내입니다.",
   "settings.configuration.detail.compaction.summary.max_output_tokens": "모델의 컨텍스트 한도 내에서 요약의 최대 출력 토큰 수를 제한합니다.",
   "settings.configuration.detail.compaction.action_memory.instruction": "모델이 행동을 묶고 우선순위를 정해 설명하는 방법입니다. scode와 Gemini에 모두 적용됩니다.",
-  "settings.configuration.detail.compaction.action_memory.precompute": "턴이 끝나고 프롬프트 캐시가 유효한 동안 모델이 행동 구간 하나를 미리 요약합니다. 이 선택적 호출은 초안을 사용하지 않아도 비용이 발생합니다(기본값: false).",
-  "settings.configuration.detail.compaction.action_memory.model": "행동 구간을 요약할 모델입니다. 세션 모델은 현재 프롬프트의 앞부분을 재사용할 수 있고, 다른 모델에는 선택한 구간만 보냅니다.",
+  "settings.configuration.detail.compaction.action_memory.group_by_goal":
+    "같은 사용자 요청과 작업 대상을 기준으로 완료된 도구 단계를 묶습니다. 사이에 있는 다른 메시지는 유지합니다(기본값: 켬).",
+  "settings.configuration.detail.compaction.action_memory.apply_when":
+    "economic은 재사용 절감액과 캐시 재작성 비용을 비교하고, cold는 만료까지 기다리며, immediate는 즉시 적용합니다. 문맥 한도에 도달하면 우선 적용합니다.",
+  "settings.configuration.detail.compaction.action_memory.reuse_requests":
+    "캐시 비용을 비교할 때 줄어든 앞부분을 다시 사용할 것으로 예상하는 요청 횟수입니다(기본값: 3).",
+  "settings.configuration.detail.compaction.action_memory.precompute":
+    "캐시가 유효하면 턴이 끝날 때 모델 요약 하나를 준비합니다. 적용하지 않은 초안도 비용이 발생합니다(기본값: 끔).",
+  "settings.configuration.detail.compaction.action_memory.model":
+    "행동 요약 모델입니다. 다른 모델에는 선택한 행동과 짧은 목표 단서만 보냅니다.",
   "settings.configuration.detail.compaction.action_memory.max_output_tokens": "미리 준비하는 행동 구간 요약 하나의 최대 출력 토큰 수입니다(기본값: 384).",
   "settings.configuration.detail.compaction.action_memory.cache_margin_ms": "요약 준비를 시작하는 데 필요한 최소 예상 캐시 잔여 시간입니다(기본값: 30000ms).",
   "settings.configuration.detail.compaction.action_memory.protect_messages": "완료된 도구 행동을 요약할 때 원문 그대로 남길 최근 대화 메시지의 최소 개수입니다(기본값: 4). 사용자 프롬프트와 미완료 행동은 항상 보호합니다.",
-  "settings.configuration.detail.compaction.action_memory.range_messages": "원문을 다시 불러올 수 있는 요약 구간 하나에 포함할 연속된 완료 도구 단계의 최대 개수입니다(기본값: 3).",
+  "settings.configuration.detail.compaction.action_memory.range_messages":
+    "하나의 행동 요약에 시간순으로 묶을 수 있는 완료된 도구 단계 수입니다(기본값: 3).",
   "settings.configuration.detail.compaction.action_memory.min_saved_tokens": "해당 구간을 대체했을 때 최소한 이만큼의 토큰을 절약할 것으로 예상되는 경우에만 요약합니다(기본값: 512).",
   "settings.configuration.detail.compaction.action_memory.sampling": "조건에 맞는 메시지를 일정한 간격으로, 최근 순으로, 또는 오래된 순으로 선택합니다. 결과는 항상 시간순입니다.",
   "settings.configuration.detail.compaction.action_memory.kinds": "원본을 찾는 단서로 사용할 수 있는 메시지 종류입니다. Gemini에는 독립된 셸 메시지가 없습니다.",
@@ -317,7 +326,8 @@ export const dict = {
   "settings.configuration.detail.compaction.precompute.cache_margin_ms": "백그라운드 요약을 시작하는 데 필요한 프롬프트 캐시의 최소 잔여 시간입니다(밀리초).",
   "settings.configuration.detail.compaction.precompute.tail_percent": "백그라운드 요약의 기준점 뒤에 원문으로 남길 수 있는 입력 토큰 예산의 최대 비율입니다(0~100).",
   "settings.configuration.detail.compaction.precompute.max_failures": "같은 주기에서 이 횟수만큼 실패하면 더 이상 백그라운드 요약을 다시 만들지 않습니다.",
-  "settings.experimental.detail.action_memory": "세션 작업을 시간순으로 묶고, 각 행동에서 원본 메시지를 다시 볼 수 있게 합니다.",
+  "settings.experimental.detail.action_memory":
+    "접지 않은 짧은 작업도 기억합니다. 같은 프로젝트의 여러 세션에서 시도와 실패 원인, 결과를 검색하고 원본 메시지를 다시 볼 수 있습니다.",
   "settings.experimental.detail.catalog_discovery": "MCP 서버와 스킬의 요약을 보여 줍니다. 선택한 항목은 전체 내용을 표시하고 나머지는 필요할 때 검색합니다.",
   "settings.experimental.detail.execution_proxy": "Claude Agent의 모델 호출과 명시적으로 실행한 Gemini CLI를 로컬 실행 프록시로 전달합니다.",
   "settings.configuration.detail.warming.max_attempts": "실제 모델 요청 한 번 이후 보낼 캐시 유지 요청의 최대 횟수입니다. 0이면 보내지 않고, 지정하지 않으면 횟수를 제한하지 않습니다.",
@@ -710,6 +720,12 @@ export const dict = {
   "settings.configuration.key.compaction.summary.retry_prompt": "요약 재시도 프롬프트",
   "settings.configuration.key.compaction.summary.max_output_tokens": "요약 최대 출력 토큰 수",
   "settings.configuration.key.compaction.action_memory.instruction": "행동 단위 기억 지침",
+  "settings.configuration.fold.economic": "비용 비교 후 적용 (economic)",
+  "settings.configuration.fold.cold": "캐시 만료 후 적용 (cold)",
+  "settings.configuration.fold.immediate": "즉시 적용 (immediate)",
+  "settings.configuration.key.compaction.action_memory.group_by_goal": "목표별 행동 묶기",
+  "settings.configuration.key.compaction.action_memory.apply_when": "행동 요약 적용 시점",
+  "settings.configuration.key.compaction.action_memory.reuse_requests": "예상 재사용 요청 수",
   "settings.configuration.key.compaction.action_memory.precompute": "행동 구간 요약 미리 준비",
   "settings.configuration.key.compaction.action_memory.model": "행동 구간 요약 모델",
   "settings.configuration.key.compaction.action_memory.max_output_tokens": "행동 구간당 최대 출력 토큰 수",

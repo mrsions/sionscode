@@ -7,8 +7,10 @@ export const wildcard = "all"
 export const sionscode = {
   profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
-  action_memory: "Fold session work into chronological actions with references to the original messages.",
-  catalog_discovery: "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
+  action_memory:
+    "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
+  catalog_discovery:
+    "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
 } as const satisfies Record<string, string>

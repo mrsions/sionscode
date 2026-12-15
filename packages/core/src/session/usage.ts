@@ -18,13 +18,17 @@ export const tokens = (usage: Usage | undefined): TokenUsage.Info => ({
   },
 })
 
-// Catalog pricing is the fallback for endpoints that don't report what they charged (`Usage.cost`).
-export function calculateCost(costs: Model.Info["cost"], usage: TokenUsage.Info, contextTokens?: number) {
-  const context = contextTokens === undefined ? usage.input + usage.cache.read + usage.cache.write : safe(contextTokens)
+export function rate(costs: Model.Info["cost"], context: number) {
   const tier = costs
     .filter((cost) => cost.tier?.type === "context" && context > cost.tier.size)
     .toSorted((a, b) => (b.tier?.size ?? 0) - (a.tier?.size ?? 0))[0]
-  const cost = tier ?? costs.find((cost) => cost.tier === undefined)
+  return tier ?? costs.find((cost) => cost.tier === undefined)
+}
+
+// Catalog pricing is the fallback for endpoints that don't report what they charged (`Usage.cost`).
+export function calculateCost(costs: Model.Info["cost"], usage: TokenUsage.Info, contextTokens?: number) {
+  const context = contextTokens === undefined ? usage.input + usage.cache.read + usage.cache.write : safe(contextTokens)
+  const cost = rate(costs, context)
   if (!cost) return Money.USD.zero
   return Money.USD.make(
     (usage.input * finite(cost.input) +

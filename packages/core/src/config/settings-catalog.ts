@@ -83,6 +83,13 @@ export const editable = new Map(
       "multiline",
       ActionTrail.instruction,
     ),
+    "compaction.action_memory.group_by_goal": field(
+      ConfigCompaction.ActionMemory.fields.group_by_goal,
+      "boolean",
+      true,
+    ),
+    "compaction.action_memory.apply_when": field(ConfigCompaction.ActionMemory.fields.apply_when, "text", "economic"),
+    "compaction.action_memory.reuse_requests": field(ConfigCompaction.ActionMemory.fields.reuse_requests, "number", 3),
     "compaction.action_memory.precompute": field(ConfigCompaction.ActionMemory.fields.precompute, "boolean", false),
     "compaction.action_memory.model": field(ConfigCompaction.ActionMemory.fields.model, "model"),
     "compaction.action_memory.max_output_tokens": field(ConfigCompaction.ActionMemory.fields.max_output_tokens, "number", 384),

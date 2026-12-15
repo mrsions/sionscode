@@ -4,6 +4,7 @@ import { directoryColumn, pathColumn } from "../database/path.js"
 import { ProjectTable } from "../project/sql.js"
 import { BlobV2Table } from "../blob-store/sql.js"
 import type { BlobStore } from "@opencode/schema/blob-store"
+import type { ActionEvidence } from "./action-evidence.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionInbox } from "./inbox.js"
 import type { Agent } from "@opencode/schema/agent"
@@ -103,6 +104,34 @@ export const SessionMessageTable = sqliteTable(
     index("session_message_session_type_seq_idx").on(table.session_id, table.type, table.seq),
     index("session_message_session_time_created_id_idx").on(table.session_id, table.time_created, table.id),
     index("session_message_time_created_idx").on(table.time_created),
+  ],
+)
+
+/** Searchable evidence, independent of whether the request ever needs to fold the source. */
+export const SessionActionTable = sqliteTable(
+  "session_action",
+  {
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    goal_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    message_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    seq: integer().notNull(),
+    target: text().notNull(),
+    evidence: text({ mode: "json" }).$type<ActionEvidence.Entry[]>().notNull(),
+    terms: text().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.message_id, table.target] }),
+    index("session_action_goal_target_seq_idx").on(table.goal_id, table.target, table.seq),
+    index("session_action_session_seq_idx").on(table.session_id, table.seq),
   ],
 )
 

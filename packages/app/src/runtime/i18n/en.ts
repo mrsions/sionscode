@@ -146,12 +146,21 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.summary.retry_prompt": "Reminder sent after a summary fails validation.",
   "settings.configuration.detail.compaction.summary.max_output_tokens": "Cap the summary output in tokens, subject to the model window.",
   "settings.configuration.detail.compaction.action_memory.instruction": "How the model groups, prioritizes and describes actions. Used by both Sionscode and Gemini.",
-  "settings.configuration.detail.compaction.action_memory.precompute": "Prepare one model-written range summary after an idle turn while its prompt cache is fresh. This optional model call is billed even if the draft is never applied (default: false).",
-  "settings.configuration.detail.compaction.action_memory.model": "Model used to prepare action folds. The session model can reuse the current prompt prefix; a different model receives only the chosen range.",
+  "settings.configuration.detail.compaction.action_memory.group_by_goal":
+    "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+  "settings.configuration.detail.compaction.action_memory.apply_when":
+    "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
+  "settings.configuration.detail.compaction.action_memory.reuse_requests":
+    "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
+  "settings.configuration.detail.compaction.action_memory.precompute":
+    "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
+  "settings.configuration.detail.compaction.action_memory.model":
+    "Model for action summaries. A different model receives only the selected actions and a short goal cue.",
   "settings.configuration.detail.compaction.action_memory.max_output_tokens": "Maximum output tokens for one prepared action fold (default: 384).",
   "settings.configuration.detail.compaction.action_memory.cache_margin_ms": "Minimum estimated cache lifetime remaining to start preparing a fold (default: 30000 ms).",
   "settings.configuration.detail.compaction.action_memory.protect_messages": "Keep at least this many recent conversation messages verbatim when folding completed tool actions (default: 4). User prompts and unfinished actions are always protected.",
-  "settings.configuration.detail.compaction.action_memory.range_messages": "Maximum consecutive completed tool steps in one reversible fold (default: 3).",
+  "settings.configuration.detail.compaction.action_memory.range_messages":
+    "Maximum completed tool steps per action summary, in chronological order (default: 3).",
   "settings.configuration.detail.compaction.action_memory.min_saved_tokens": "Only fold a range if its replacement saves at least this many estimated tokens (default: 512).",
   "settings.configuration.detail.compaction.action_memory.sampling": "Choose evenly spaced, most recent, or earliest matching messages. Results stay chronological.",
   "settings.configuration.detail.compaction.action_memory.kinds": "Message categories eligible for lookup cues. Gemini has no standalone shell messages.",
@@ -166,7 +175,8 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.precompute.cache_margin_ms": "Minimum remaining prompt cache lifetime for starting a background summary (milliseconds).",
   "settings.configuration.detail.compaction.precompute.tail_percent": "Maximum percentage of the input budget a background summary may keep verbatim after its anchor (0–100).",
   "settings.configuration.detail.compaction.precompute.max_failures": "Stop replacing failed background summaries after this many failures in the same cycle.",
-  "settings.experimental.detail.action_memory": "Fold session work into chronological actions with references to the original messages.",
+  "settings.experimental.detail.action_memory":
+    "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
@@ -547,6 +557,12 @@ export const dict = {
   "settings.configuration.key.compaction.summary.retry_prompt": "compaction.summary.retry_prompt",
   "settings.configuration.key.compaction.summary.max_output_tokens": "compaction.summary.max_output_tokens",
   "settings.configuration.key.compaction.action_memory.instruction": "compaction.action_memory.instruction",
+  "settings.configuration.fold.economic": "Compare costs (economic)",
+  "settings.configuration.fold.cold": "Wait for cache expiry (cold)",
+  "settings.configuration.fold.immediate": "Apply immediately (immediate)",
+  "settings.configuration.key.compaction.action_memory.group_by_goal": "Group actions by goal",
+  "settings.configuration.key.compaction.action_memory.apply_when": "When to apply action summaries",
+  "settings.configuration.key.compaction.action_memory.reuse_requests": "Expected prefix reuses",
   "settings.configuration.key.compaction.action_memory.precompute": "compaction.action_memory.precompute",
   "settings.configuration.key.compaction.action_memory.model": "compaction.action_memory.model",
   "settings.configuration.key.compaction.action_memory.max_output_tokens": "compaction.action_memory.max_output_tokens",

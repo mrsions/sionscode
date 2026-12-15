@@ -16,6 +16,8 @@ export type Status = "added" | "deleted" | "modified"
 export type File = {
   readonly file: string
   readonly status: Status
+  /** Number of call rows already started when this change was recorded. */
+  readonly afterCalls?: number
   readonly additions?: number
   readonly deletions?: number
   readonly patch?: string
@@ -26,6 +28,7 @@ export type Collector = ReturnType<typeof make>
 const FileSchema = Schema.Struct({
   file: Schema.String,
   status: Schema.Literals(["added", "deleted", "modified"]),
+  afterCalls: Schema.optionalKey(Schema.Int),
   additions: Schema.optionalKey(Schema.Number),
   deletions: Schema.optionalKey(Schema.Number),
   patch: Schema.optionalKey(Schema.String),
@@ -40,7 +43,7 @@ export class Service extends Context.Service<Service, Collector>()("@opencode/Co
 
 // Each change is kept as it arrives, within the budget: past MAX_FILES it is dropped, and past the patch budget it
 // keeps only its counts.
-export const make = (changed: Effect.Effect<unknown> = Effect.void, restored?: State) => {
+export const make = (changed: Effect.Effect<unknown> = Effect.void, restored?: State, callCount?: () => number) => {
   const entries: File[] = restored ? restored.files.slice() : []
   let budget = restored ? restored.budget : MAX_PATCH_BYTES
   return {
@@ -48,11 +51,11 @@ export const make = (changed: Effect.Effect<unknown> = Effect.void, restored?: S
       if (entries.length >= MAX_FILES) return
       // The saved state's optional keys can be absent but not undefined.
       const change = Object.fromEntries(Object.entries(recorded).filter(([, value]) => value !== undefined)) as File
-      const { patch, ...counts } = change
+      const { patch, ...counts } = callCount ? { ...change, afterCalls: callCount() } : change
       const size = patch === undefined ? 0 : Buffer.byteLength(patch)
       if (patch === undefined || size > budget) return void entries.push(counts)
       budget -= size
-      entries.push(change)
+      entries.push({ ...counts, patch })
     },
     files: (): ReadonlyArray<File> => entries.slice(),
     state: (): State => ({ files: entries.slice(), budget }),

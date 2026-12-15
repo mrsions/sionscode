@@ -16,6 +16,7 @@ import { SessionMessage } from "./message.js"
 import { SessionMessageUpdater } from "./message-updater.js"
 import { SessionInbox } from "./inbox.js"
 import { InstructionState } from "./instruction-state.js"
+import { ActionIndex } from "./action-index.js"
 import { SessionBlob } from "./blob.js"
 import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable, type SessionPartData } from "./sql.js"
 import { SessionStored } from "./stored.js"
@@ -458,6 +459,20 @@ function run(db: DatabaseService, event: MessageEvent) {
       appendMessage: (message) => insertMessage(db, event, message),
     }
     yield* SessionMessageUpdater.update(adapter, event)
+    switch (event.type) {
+      case SessionEvent.Step.Ended.type:
+      case SessionEvent.Step.Failed.type:
+        yield* ActionIndex.project(db, event.data.sessionID, event.data.assistantMessageID)
+        break
+      case SessionEvent.Shell.Ended.type: {
+        const message = yield* adapter.getShell(event.data.shell.id)
+        if (message) yield* ActionIndex.project(db, event.data.sessionID, message.id)
+        break
+      }
+      case SessionEvent.MessageContentUpdated.type:
+        yield* ActionIndex.project(db, event.data.sessionID, event.data.messageID)
+        break
+    }
   })
 }
 

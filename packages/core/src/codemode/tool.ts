@@ -13,6 +13,7 @@ import type {
   Result,
 } from "@opencode/schema/tool"
 import { Identifier } from "@opencode/schema/identifier"
+import { ActionTrail } from "@opencode/util/action-trail"
 import { TextBoundary } from "@opencode/util/text-boundary"
 import {
   CallID,
@@ -657,6 +658,7 @@ export const create = (options: {
   /** Scoped REPL service when `mode.repl` is enabled. */
   readonly repl?: CodeModeRepl.Interface
   readonly offers?: (id: string) => boolean
+  readonly actionMemory?: boolean
   readonly onSearch?: (context: ToolContext, key: string, paths: readonly string[]) => Effect.Effect<void>
 }) => {
   const { onSearch } = options
@@ -723,6 +725,7 @@ export const create = (options: {
       const diffs = CodeModeDiffs.make(
         record(() => {}),
         restored?.diffs,
+        options.actionMemory ? () => calls.length : undefined,
       )
       // Durable phases run as nested calls of the execute call. The registry's runner sets their ID, progress and
       // cancel itself, so only the execute call's context is passed on.
@@ -790,7 +793,10 @@ export const create = (options: {
                   }),
                 )
                 yield* collect(index, executed)
-                const metadata = rowMetadata(executed.metadata)
+                const metadata = rowMetadata(
+                  executed.metadata,
+                  options.actionMemory && name === "shell" ? executed : undefined,
+                )
                 if (metadata !== undefined)
                   yield* record((items) => {
                     const row = keys.get(key)
@@ -847,7 +853,20 @@ export const create = (options: {
                   // The name the program called, so a namespaced tool that happens to be named edit or write records nothing.
                   yield* CodeModeDiffs.around(diffs, settled.name, settled.input, Effect.succeed(settled.result))
                   yield* collect(settled.index, settled.result)
+                  if (options.actionMemory && settled.name === "shell") {
+                    const metadata = rowMetadata(settled.result.metadata, settled.result)
+                    if (metadata)
+                      yield* record((items) => {
+                        const row = keys.get(call.key)
+                        if (row === undefined || row >= items.length) return
+                        const size = JSON.stringify(metadata).length
+                        if (shown.chars + size > ROW_BUDGET_CHARS) return
+                        shown.chars += size
+                        items[row] = { ...items[row], metadata }
+                      })
+                  }
                 }),
+              options.actionMemory,
               onSearch && ((key, paths) => onSearch(context, JSON.stringify([runID, key]), paths)),
             ),
           }),
@@ -1134,6 +1153,7 @@ function progressHooks(
   shown: { chars: number },
   // psychoscript skips `tool.after` for a call a suspend detached, so a durable call settles from here.
   settled: (call: { readonly key: string }, result: CodeMode.CallResult) => Effect.Effect<void>,
+  actionMemory?: boolean,
   onSearch?: CodeMode.Hooks["search.results"],
 ) {
   const start = (call: { readonly key: string }, entry: ExecuteCall) =>
@@ -1152,7 +1172,21 @@ function progressHooks(
     const status = result.status === "success" ? "completed" : result.status === "interrupted" ? "interrupted" : "error"
     return record((items) => {
       if (index >= items.length) return
-      items[index] = { ...items[index], status }
+      const entry = { ...items[index], status } satisfies ExecuteCall
+      if (actionMemory && result.status === "failure") {
+        const error =
+          result.error instanceof globalThis.Error
+            ? result.error.message
+            : typeof result.error === "string"
+              ? result.error
+              : undefined
+        if (error && shown.chars + 256 <= ROW_BUDGET_CHARS) {
+          shown.chars += 256
+          items[index] = { ...entry, metadata: { ...entry.metadata, error: ActionTrail.excerpt(error, 240) } }
+          return
+        }
+      }
+      items[index] = entry
     })
   }
   return {
@@ -1479,8 +1513,12 @@ function displayInput(input: unknown): Record<string, typeof Schema.Json.Type> |
 }
 
 // A call's metadata as its row keeps it. Edits leave out their diffs, which the execute call lists in its own `files`.
-function rowMetadata(metadata: Metadata | undefined) {
+function rowMetadata(metadata: Metadata | undefined, shell?: Result) {
   const { files: _, ...rest } = metadata ?? {}
+  if (shell && ((typeof rest.exit === "number" && rest.exit !== 0) || rest.signal || rest.timeout)) {
+    const output = resultContent(shell).find((part) => part.type === "text")?.text
+    if (output) return { ...rest, error: ActionTrail.excerpt(output, 240) }
+  }
   if (Object.keys(rest).length === 0) return
   // An object stays one through the JSON round trip, so the cast is a boundary fact.
   return jsonValue(rest) as Record<string, typeof Schema.Json.Type> | undefined

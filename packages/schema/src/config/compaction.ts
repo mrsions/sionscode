@@ -36,11 +36,25 @@ export class Summary extends Schema.Class<Summary>("Config.Compaction.Summary")(
 }) {}
 
 export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.ActionMemory")({
+  group_by_goal: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+  }),
+  apply_when: Schema.Literals(["economic", "cold", "immediate"]).pipe(optional).annotate({
+    description:
+      "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
+  }),
+  reuse_requests: PositiveInt.check(Schema.isLessThanOrEqualTo(1000)).pipe(optional).annotate({
+    description:
+      "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
+  }),
   precompute: Schema.Boolean.pipe(optional).annotate({
-    description: "Prepare one model-written range summary after an idle turn while its prompt cache is fresh. This optional model call is billed even if the draft is never applied (default: false).",
+    description:
+      "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
   }),
   model: ConfigModel.Selection.pipe(optional).annotate({
-    description: "Model used to prepare action folds. The session model can reuse the current prompt prefix; a different model receives only the chosen range.",
+    description:
+      "Model for action summaries. A different model receives only the selected actions and a short goal cue.",
   }),
   max_output_tokens: PositiveInt.pipe(optional).annotate({ description: "Maximum output tokens for one prepared action fold (default: 384)." }),
   cache_margin_ms: NonNegativeInt.pipe(optional).annotate({ description: "Minimum estimated cache lifetime remaining to start preparing a fold (default: 30000 ms)." }),
@@ -48,7 +62,7 @@ export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.
     description: "Keep at least this many recent conversation messages verbatim when folding completed tool actions (default: 4). User prompts and unfinished actions are always protected.",
   }),
   range_messages: PositiveInt.check(Schema.isLessThanOrEqualTo(32)).pipe(optional).annotate({
-    description: "Maximum consecutive completed tool steps in one reversible fold (default: 3).",
+    description: "Maximum completed tool steps per action summary, in chronological order (default: 3).",
   }),
   min_saved_tokens: PositiveInt.pipe(optional).annotate({
     description: "Only fold a range if its replacement saves at least this many estimated tokens (default: 512).",

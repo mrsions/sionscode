@@ -653,6 +653,24 @@ function ConfigurationSource(props: {
                                   />
                                 )}
                               </Match>
+                              <Match when={field.key === "compaction.action_memory.apply_when"}>
+                                <label class="configuration-scope">
+                                  {language.t("settings.configuration.value")}
+                                  <select
+                                    value={view().text}
+                                    disabled={view().busy}
+                                    onChange={(event) => dispatch({ type: "input", value: event.currentTarget.value })}
+                                  >
+                                    <option value="economic">
+                                      {language.t("settings.configuration.fold.economic")}
+                                    </option>
+                                    <option value="cold">{language.t("settings.configuration.fold.cold")}</option>
+                                    <option value="immediate">
+                                      {language.t("settings.configuration.fold.immediate")}
+                                    </option>
+                                  </select>
+                                </label>
+                              </Match>
                               <Match when={view().warming}>
                                 {(draft) => (
                                   <WarmingInputs

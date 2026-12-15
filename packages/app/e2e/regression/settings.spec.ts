@@ -279,7 +279,16 @@ test("project configuration previews an explicit off value before saving it to t
 
   const { settings } = await open(page, {
     configuration: {
-      fields: [new Settings.Field({ key, access: "edit", control: "boolean", paths: [], defaultValue: true })],
+      fields: [
+        new Settings.Field({ key, access: "edit", control: "boolean", paths: [], defaultValue: true }),
+        new Settings.Field({
+          key: "compaction.action_memory.apply_when",
+          access: "edit",
+          control: "text",
+          paths: [],
+          defaultValue: "economic",
+        }),
+      ],
       inspect,
       preview: (change) => new Settings.Preview({ path: file, changed: true, before: null, after: change.value }),
       apply: (change) => {
@@ -304,6 +313,16 @@ test("project configuration previews an explicit off value before saving it to t
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
   await expect(field).toBeFocused()
+
+  const timing = settings.getByRole("button", { name: /compaction\.action_memory\.apply_when/ })
+  await timing.click()
+
+  const policy = settings.getByRole("combobox", { name: "New value" })
+  await expect(policy).toHaveValue("economic")
+  await policy.selectOption({ label: "Wait for cache expiry (cold)" })
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await expect(settings.getByText('"cold"', { exact: true })).toBeVisible()
+  expect(applied).toHaveLength(1)
 })
 
 test("catalog settings pin individual tools from usage, keep offline IDs, and add usage notes", async ({ page }) => {

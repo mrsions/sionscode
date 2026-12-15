@@ -18,6 +18,7 @@ import { ProjectTable } from "@opencode/core/project/sql"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath, RelativePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { ActionSearch } from "@opencode/core/session/action-search"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionMessage } from "@opencode/core/session/message"
 import { Money } from "@opencode/schema/money"
@@ -40,6 +41,7 @@ import {
   LegacyBlobRefTable,
   LegacyBlobTable,
   SessionInboxTable,
+  SessionActionTable,
   SessionMessageTable,
   SessionPartTable,
   SessionTable,
@@ -163,6 +165,180 @@ const seedSession = (overrides?: Partial<typeof SessionTable.$inferInsert>) =>
   })
 
 describe("SessionProjector", () => {
+  it.effect("indexes short Code Mode steps by goal, preserves failure evidence and follows edits and reverts", () =>
+    Effect.gen(function* () {
+      const db = yield* seedSession()
+      const bus = yield* Bus.Service
+      const inbox = yield* SessionInbox.Service
+      const goal = SessionMessage.ID.make("msg_speed")
+      const first = SessionMessage.ID.make("msg_normalize")
+      const second = SessionMessage.ID.make("msg_clamp")
+      const caller = Session.ID.make("ses_later")
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: caller,
+          project_id: Project.ID.global,
+          slug: "later",
+          directory: "/project",
+          version: "test",
+        })
+        .run()
+      yield* inbox.admit({
+        id: goal,
+        sessionID,
+        item: { type: "user", payload: { text: "PlayerMove.Move 대각선 속도" }, delivery: "steer" },
+      })
+      yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: goal })
+      for (const [assistantMessageID, exit, change] of [
+        [first, 1, "normalize"],
+        [second, 0, "clamp"],
+      ] as const) {
+        yield* bus.publish(SessionEvent.Step.Started, {
+          sessionID,
+          assistantMessageID,
+          agent: build,
+          model,
+          started: 1,
+        })
+        yield* bus.publish(SessionEvent.Tool.Input.Started, {
+          sessionID,
+          assistantMessageID,
+          id: "code",
+          name: "execute",
+        })
+        yield* bus.publish(SessionEvent.Tool.Called, {
+          sessionID,
+          assistantMessageID,
+          id: "code",
+          input: { code: "/* ignored.cs */" },
+          executed: true,
+        })
+        yield* bus.publish(SessionEvent.Tool.Success, {
+          sessionID,
+          assistantMessageID,
+          id: "code",
+          content: [{ type: "text", text: "ok" }],
+          executed: true,
+          metadata: {
+            toolCalls: [
+              {
+                tool: "edit",
+                status: "completed",
+                input: {
+                  path: "PlayerMove.cs",
+                  description: change,
+                  oldString: "velocity = input",
+                  newString: `velocity = ${change}(input)`,
+                },
+              },
+              { tool: "read", status: "completed", input: { path: "Camera.cs" } },
+              {
+                tool: "shell",
+                status: "completed",
+                input: { command: "bun test movement" },
+                metadata: { exit, ...(exit ? { error: "lost stick intensity" } : {}) },
+              },
+            ],
+          },
+        })
+        yield* bus.publish(SessionEvent.Step.Ended, {
+          sessionID,
+          assistantMessageID,
+          finish: "stop",
+          cost: Money.USD.make(0),
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        })
+      }
+      const find = (query: string) => ActionSearch.search(db, caller, { query }).pipe(Effect.map((r) => r.actions))
+      const actions = yield* find("INTENSITY clamp")
+      expect(actions).toHaveLength(1)
+      expect(actions[0]).toMatchObject({ sessionID, goalID: goal, goal: "PlayerMove.Move 대각선 속도", omitted: 0 })
+      expect(actions[0]!.steps.map((s) => [s.messageID, s.target, s.status, s.attempt])).toEqual([
+        [first, "PlayerMove.cs", "completed", "normalize"],
+        [first, "Camera.cs", "completed", undefined],
+        [first, "", "failed", "bun test movement"],
+        [second, "PlayerMove.cs", "completed", "clamp"],
+        [second, "Camera.cs", "completed", undefined],
+        [second, "", "completed", "bun test movement"],
+      ])
+      expect(yield* find("ignored.cs")).toEqual([])
+      expect(yield* find("대각선")).toHaveLength(1)
+      expect(actions[0]!.steps[2]).toMatchObject({ precedingChange: 0, followingChange: 3, recheck: 5 })
+      expect((yield* find("clamp(input)"))[0]!.steps[3]?.change).toContain("velocity = clamp(input)")
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: second, files: [] } })
+      expect(yield* find("clamp")).toEqual([])
+      const reverted = (yield* find("normalize"))[0]!.steps
+      expect(reverted).toHaveLength(3)
+      expect(reverted[2]?.recheck).toBeUndefined()
+      expect(reverted[2]?.followingChange).toBeUndefined()
+      yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      expect(yield* find("clamp")).toHaveLength(1)
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: second, files: [] } })
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: second })
+      expect(yield* find("clamp")).toEqual([])
+      yield* bus.publish(SessionEvent.MessageContentUpdated, { sessionID, messageID: first, content: [] })
+      expect(yield* find("intensity")).toEqual([])
+      expect(yield* db.select().from(SessionActionTable).all()).toEqual([])
+    }).pipe(Effect.provide(experimental({ action_memory: true, part_rows: true }))),
+  )
+
+  it.effect("keeps the matching failure and renumbers its evidence when a long action is trimmed", () =>
+    Effect.gen(function* () {
+      const db = yield* seedSession()
+      const bus = yield* Bus.Service
+      const messageID = SessionMessage.ID.create()
+      yield* db
+        .insert(SessionMessageTable)
+        .values(assistantRow(messageID, 1, { created, completed: created }))
+        .run()
+      const reads = Array.from({ length: 20 }, (_, i) => ({
+        tool: "read",
+        status: "completed",
+        input: { path: `unrelated-${i}.ts` },
+      }))
+      const check = { tool: "shell", status: "completed", input: { command: "bun test movement" } }
+      const edit = { tool: "edit", status: "completed" }
+      yield* bus.publish(SessionEvent.MessageContentUpdated, {
+        sessionID,
+        messageID,
+        content: [
+          {
+            type: "tool",
+            id: "actions",
+            name: "execute",
+            time: { created: 0 },
+            state: {
+              status: "completed",
+              input: { code: "return 'done'" },
+              content: [{ type: "text", text: "done" }],
+              metadata: {
+                toolCalls: [
+                  ...reads,
+                  { ...edit, input: { path: "Move.cs", description: "normalize" } },
+                  { ...check, metadata: { exit: 1, error: "lost intensity" } },
+                  ...reads,
+                  { ...edit, input: { path: "Move.cs", description: "clamp" } },
+                  { ...check, metadata: { exit: 0 } },
+                  ...reads,
+                ],
+              },
+            },
+          },
+        ],
+      })
+      const { actions } = yield* ActionSearch.search(db, sessionID, { query: "intensity" })
+      expect(actions[0]?.omitted).toBe(48)
+      const steps = actions[0]!.steps
+      expect(steps).toHaveLength(16)
+      const failure = steps.find((step) => step.status === "failed")!
+      expect(steps[failure.precedingChange!]?.attempt).toBe("normalize")
+      expect(steps[failure.followingChange!]?.attempt).toBe("clamp")
+      expect(steps[failure.recheck!]).toMatchObject({ attempt: "bun test movement", exit: 0 })
+      expect(steps.at(-1)?.target).toBe("unrelated-19.ts")
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
+
   it.effect("does not settle a pending manual compaction on an auto failure", () =>
     Effect.gen(function* () {
       const db = yield* seedSession()

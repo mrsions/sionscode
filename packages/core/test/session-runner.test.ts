@@ -41,6 +41,8 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { Snapshot } from "@opencode/core/snapshot"
 import { StepFailedError } from "@opencode/core/session/error"
+import { Flag } from "@opencode/core/flag"
+import { ActionSearch } from "@opencode/core/session/action-search"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionCompaction } from "@opencode/core/session/compaction"
 import { SessionInbox } from "@opencode/core/session/inbox"
@@ -65,6 +67,7 @@ import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import {
@@ -450,6 +453,8 @@ const layer = Layer.unwrap(
       new Document({
         type: "document",
         info: new Info({
+          // This harness supplies per-agent skill instructions and compares prompts without a job list.
+          experimental: new ConfigExperimental.Info({ catalog_discovery: false, compaction_jobs: false }),
           compaction: new ConfigCompaction.Info({
             buffer: 3_000,
             keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
@@ -552,6 +557,7 @@ const layer = Layer.unwrap(
         InstructionBuiltIns.node,
         InstructionDiscovery.node,
         InstructionEntry.node,
+        Flag.node,
         SkillInstructions.node,
         ReferenceInstructions.node,
         Config.node,
@@ -1297,6 +1303,36 @@ describe("SessionRunnerLLM", () => {
       },
     )
   }
+
+  testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
+    "remembers a short tool step and the reported result in a later session without folding",
+    () =>
+      Effect.gen(function* () {
+        const s = yield* setup
+        const flags = yield* Flag.Service
+        expect(yield* flags.enabled("action_memory")).toBe(true)
+        yield* s.llm.push(
+          TestLLM.toolCall("call-echo", "echo", { text: "analog input" }),
+          TestLLM.text("Kept the original stick intensity. Gamepad check pending.", "text-result"),
+        )
+        yield* s.runPrompt("Fix PlayerMove.Move")
+        yield* insertSession(otherSessionID)
+        const { actions } = yield* ActionSearch.search(s.db, otherSessionID, { query: "PlayerMove.Move" })
+        expect(actions).toHaveLength(1)
+        expect(actions[0]).toMatchObject({
+          sessionID,
+          goal: "Fix PlayerMove.Move",
+          steps: [
+            { tool: "echo", status: "completed", result: "analog input" },
+            {
+              tool: "assistant",
+              status: "reported",
+              result: "Kept the original stick intensity. Gamepad check pending.",
+            },
+          ],
+        })
+      }),
+  )
 
   scenario("runs the session idle hook only once the session would go idle", function* (s) {
     const hooks = yield* PluginHooks.Service
