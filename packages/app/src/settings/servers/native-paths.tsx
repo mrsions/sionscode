@@ -1,3 +1,5 @@
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
+import { useServerSwitches } from "../configuration/server-switches"
 import { createUniqueId, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
@@ -12,11 +14,26 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 
-export function NativePathsSettings(props: { server: ServerConnection.Any }) {
+export function NativePathsSettings(props: { server: ServerConnection.Any; action?: string }) {
+  const supported = useNativePathsSupported()
+
+  return (
+    <Show when={supported()}>
+      <ComputerSettings server={props.server} action={props.action} />
+    </Show>
+  )
+}
+
+function ComputerSettings(props: { server: ServerConnection.Any; action?: string }) {
   const language = useLanguage()
   const registry = useServers()
   const settings = registry.nativePaths
   const key = () => ServerConnection.key(props.server)
+
+  const global = useGlobal()
+  const sdk = () => global.serverCtx(key())?.sdk
+  const { query, change } = useServerSwitches(sdk)
+  const permission = () => query.isSuccess && query.data.switches.find((item) => item.key === "native_paths")
 
   const local = () => {
     const server = settings.localServer()
@@ -37,8 +54,41 @@ export function NativePathsSettings(props: { server: ServerConnection.Any }) {
     <section class="settings-section" aria-label={language.t("nativePaths.title")}>
       <h3 class="settings-section-title">{language.t("nativePaths.title")}</h3>
       <Show
+        when={permission()}
+        fallback={
+          <Show when={query.isError}>
+            <p>{language.t("nativePaths.disconnected")}</p>
+          </Show>
+        }
+      >
+        {(item) => (
+          <SettingsList>
+            <SettingsRow
+              title={language.t("nativePaths.server.title")}
+              description={language.t("nativePaths.server.description")}
+            >
+              <Switch
+                hideLabel
+                data-action={props.action ?? "settings-native-server"}
+                checked={item().enabled}
+                disabled={!item().writable || change.isPending}
+                onChange={(enabled) => {
+                  const server = sdk()
+                  const data = query.data
+
+                  if (server && data)
+                    change.mutate({ sdk: server, key: "native_paths", enabled, revision: data.revision })
+                }}
+              >
+                {language.t("nativePaths.server.title")}
+              </Switch>
+            </SettingsRow>
+          </SettingsList>
+        )}
+      </Show>
+      <Show
         when={settings.enabled()}
-        fallback={<p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.labs.disabled")}</p>}
+        fallback={<p class="text-12-regular text-v2-text-text-muted">{language.t("nativePaths.menu.disabled")}</p>}
       >
         <SettingsList>
           <SettingsRow

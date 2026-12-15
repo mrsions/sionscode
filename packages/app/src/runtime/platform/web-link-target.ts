@@ -3,7 +3,7 @@ import { encodeFilePath, getDirectory, getFilename, isMachinePath, parsePathLine
 import { sessionURL } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"
 
-type Scope = { session: () => MountedSession; files: Files; browse: (directory: string) => void }
+type Scope = { session: () => MountedSession; files: Files }
 
 const panes = new WeakMap<Element, Scope>()
 
@@ -52,9 +52,7 @@ export function findWebLink(target: EventTarget | null): WebLink | undefined {
       filename: getFilename(absolute),
       folder: native?.available(absolute, workspaceID)
         ? () => native.open(absolute, { workspaceID, reveal: !isDirectory })
-        : machine
-          ? undefined
-          : () => scope.browse(directory),
+        : undefined,
       read: isDirectory
         ? undefined
         : async () => {

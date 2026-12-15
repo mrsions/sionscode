@@ -365,7 +365,7 @@ export const dict = {
   "settings.configuration.detail.experimental.profile_import":
     "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.native_paths":
-    "웹에서 선택한 로컬 서버 또는 페어링된 워커로 파일과 폴더를 엽니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
+    "이 서버에 연결한 모든 클라이언트에 적용됩니다. 파일은 서버나 선택한 워커의 기본 앱에서, 폴더는 파일 관리자에서 엽니다.",
   "settings.configuration.detail.experimental.web_settings":
     "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.todo":
@@ -430,7 +430,8 @@ export const dict = {
   "settings.experimental.detail.mcp_apps": "데스크톱 앱에서 MCP 서버가 제공하는 대화형 화면을 도구 호출 아래의 격리된 프레임에 표시합니다. 이 화면은 세션 권한으로 해당 서버의 도구를 호출할 수 있으며 앱 전용 도구는 모델에 노출되지 않습니다.",
   "settings.experimental.detail.sidebar_multi_select": "사이드바에서 Shift 또는 Cmd/Ctrl 키를 누른 채 세션이나 탭을 여러 개 선택해 보관, 삭제, 고정, 알림 끄기, 읽음 처리, 제목 다시 생성, 탭 닫기를 한 번에 실행합니다.",
   "settings.experimental.detail.env_secrets": "읽어 올 수 없는 보안 값을 저장해 셸 명령에 전달하고 도구 출력에서 가립니다. 로컬 및 개발 빌드에서도 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=env_secrets 또는 experimental.env_secrets: true로 켤 수 있습니다.",
-  "settings.experimental.detail.native_paths": "웹에서 선택한 로컬 서버 또는 페어링된 워커로 파일과 폴더를 엽니다.",
+  "settings.experimental.detail.native_paths":
+    "이 서버에 연결한 모든 클라이언트에 적용됩니다. 파일은 서버나 선택한 워커의 기본 앱에서, 폴더는 파일 관리자에서 엽니다.",
   "settings.configuration.key.experimental.profile_import": "프로필 및 대화 가져오기",
   "settings.configuration.key.experimental.model_promotions": "모델 할인 및 혜택",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",
@@ -440,7 +441,7 @@ export const dict = {
   "settings.configuration.key.experimental.mcp_apps": "MCP 앱",
   "settings.configuration.key.experimental.sidebar_multi_select": "세션 및 탭 여러 개 선택",
   "settings.configuration.key.experimental.env_secrets": "환경 변수 보안 값",
-  "settings.configuration.key.experimental.native_paths": "파일 및 폴더 열기",
+  "settings.configuration.key.experimental.native_paths": "이 서버에서 파일 및 폴더 열기 허용",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
   "settings.experimental.detail.todo":
     "실험적 todowrite 도구를 켭니다. 로컬 및 개발 빌드를 포함한 모든 빌드에서 기본적으로 꺼져 있습니다. OPENCODE_FLAGS=todo 또는 experimental.todo: true로 켤 수 있습니다.",
@@ -768,9 +769,13 @@ export const dict = {
   "settings.configuration.serviceLocation":
     "이 설정은 호스트 서비스에서 관리합니다. 호스트 자격 증명과 생성된 페어링 정보는 비공개입니다.",
   "nativePaths.title": "이 컴퓨터의 파일",
-  "nativePaths.labs.title": "파일 및 폴더 열기",
-  "nativePaths.labs.description": "이 브라우저나 앱에서 파일·폴더 열기 기능을 표시합니다. 아래 서버 항목에서도 같은 이름의 옵션을 켜세요.",
-  "nativePaths.labs.disabled": "설정 → 실험 기능 → 파일 및 컴퓨터 연결에서 ‘파일 및 폴더 열기’를 켜면 파일을 열 위치와 경로 매핑을 설정할 수 있습니다.",
+  "nativePaths.menu.title": "파일 및 폴더 열기 메뉴 표시",
+  "nativePaths.menu.description":
+    "이 브라우저나 앱에서 외부 프로그램으로 여는 메뉴를 표시합니다. 설정 → 서버에서 파일을 열 컴퓨터와 원격 경로 매핑을 지정하세요.",
+  "nativePaths.menu.disabled": "이 컴퓨터를 설정하려면 설정 → 환경 설정에서 ‘파일 및 폴더 열기 메뉴 표시’를 켜세요.",
+  "nativePaths.server.title": "이 서버에서 파일 및 폴더 열기 허용",
+  "nativePaths.server.description":
+    "이 서버에 연결한 모든 클라이언트에 적용됩니다. 파일은 서버나 선택한 워커의 기본 앱에서, 폴더는 파일 관리자에서 엽니다.",
   "nativePaths.machine.title": "로컬 컴퓨터",
   "nativePaths.machine.description":
     "브라우저와 같은 컴퓨터에서 실행 중인 서버 또는 해당 서버의 워커를 선택하세요. 워커는 그래픽 데스크톱 세션에서 실행 중이어야 합니다.",
@@ -782,7 +787,7 @@ export const dict = {
   "nativePaths.local.description":
     "이 서버 또는 연결된 워커로 이 컴퓨터의 파일을 엽니다. 선택하면 이전 로컬 연결을 대체합니다.",
   "nativePaths.description":
-    "브라우저에서 기본 앱이나 파일 관리자를 열려면 이 컴퓨터에서 실행 중인 Sions 서버 또는 워커에 연결해야 합니다. 이 설정은 현재 브라우저나 데스크톱 앱에만 저장됩니다.",
+    "컴퓨터 선택과 경로 매핑은 이 브라우저나 앱에만 저장됩니다. 같은 컴퓨터의 로컬 경로는 매핑 없이 열 수 있습니다.",
   "nativePaths.mappings.title": "경로 매핑",
   "nativePaths.mappings.description":
     "이 서버의 디렉터리(워커는 machine:/directory 형식)를 Z:\\projects 또는 /Volumes/share 같은 로컬 마운트 경로에 연결하세요. SMB 공유는 먼저 운영체제에서 마운트하세요. 매핑은 컴퓨터별로 저장되며, 일치하는 경로 중 가장 구체적인 경로가 적용됩니다.",
@@ -793,7 +798,10 @@ export const dict = {
   "nativePaths.mapping.target": "이 컴퓨터의 디렉터리",
   "nativePaths.mapping.source.placeholder": "/home/user/projects 또는 pi5:/home/user/projects",
   "nativePaths.mapping.target.placeholder": "Z:\\projects 또는 /Volumes/projects",
-  "nativePaths.unavailable": "설정 → 실험 기능 → 파일 및 컴퓨터 연결에서 ‘파일 및 폴더 열기’를 켠 다음 서버 설정에서 로컬 컴퓨터와 경로 매핑을 지정하세요.",
+  "nativePaths.noLauncher":
+    "열 수 없습니다. 설정 → 서버에서 이 PC에 연결된 서버의 ‘이 컴퓨터에서 실행’을 켜고 로컬 컴퓨터를 선택하세요.",
+  "nativePaths.unavailable":
+    "이 경로를 열 수 없습니다. 설정 → 서버 → 경로 매핑에서 원본 폴더를 이 컴퓨터의 폴더에 연결하세요.",
   "nativePaths.disconnected": "파일이나 폴더를 열기 전에 선택한 로컬 서버 또는 워커에 연결하세요.",
   "nativePaths.missing": "로컬 파일이나 폴더를 찾을 수 없습니다. 경로 매핑을 확인하세요.",
   "settings.servers.hidden": "숨김",
@@ -809,7 +817,6 @@ export const dict = {
   "settings.experimental.group.other": "기타 서버 기능",
   "settings.experimental.scope.client": "이 브라우저·앱",
   "settings.experimental.scope.server": "선택한 서버",
-  "settings.experimental.files.description": "내 컴퓨터에서 파일을 열려면 ‘파일 및 폴더 열기’를 브라우저·앱과 서버에서 모두 켜세요. 워커를 사용한다면 ‘연결된 컴퓨터(워커)’도 켜세요. 그다음 서버 설정에서 로컬 컴퓨터와 경로 매핑을 지정하세요.",
   "settings.experimental.group.models": "모델 및 제공업체",
   "settings.experimental.group.web": "웹 앱 및 링크",
   "settings.experimental.scope.local": "이 컴퓨터의 서버",
@@ -823,8 +830,6 @@ export const dict = {
   "settings.experimental.preview.model": "모델 A",
   "settings.experimental.preview.fastModel": "모델 A Fast",
   "settings.experimental.preview.limit": "사용 한도 도달",
-  "settings.experimental.preview.nativePaths.off": "경로를 복사한 뒤 직접 열기",
-  "settings.experimental.preview.nativePaths.on": "메뉴에서 바로 폴더 열기",
   "settings.experimental.preview.showOtherTabs.off": "담당 탭에서만 제목 생성 모델 표시",
   "settings.experimental.preview.showOtherTabs.on": "구성 목록에도 제목 생성 모델 표시",
   "settings.experimental.preview.newNavigation.off": "사이드바 기능을 따로 설정",
@@ -861,8 +866,6 @@ export const dict = {
   "settings.experimental.preview.webAppIcons.on": "환경 설정에서 다른 아이콘 선택",
   "settings.experimental.preview.sidebar_multi_select.off": "세션을 하나씩 선택해 작업",
   "settings.experimental.preview.sidebar_multi_select.on": "여러 세션을 선택해 한 번에 작업",
-  "settings.experimental.preview.native_paths.off": "서버에서 파일 열기 요청 거부",
-  "settings.experimental.preview.native_paths.on": "지정한 컴퓨터에서 파일 열기",
   "settings.experimental.preview.machines.off": "서버의 파일 경로 사용",
   "settings.experimental.preview.machines.on": "경로 앞에 워커 이름을 붙여 접근",
   "settings.experimental.preview.browser_stream_tunnel.off": "브라우저 데이터를 나눠서 매번 전송 요청",

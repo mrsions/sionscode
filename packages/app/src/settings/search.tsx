@@ -1,3 +1,4 @@
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
 import { createEffect, createMemo, on, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useQuery } from "@tanstack/solid-query"
@@ -266,6 +267,7 @@ export function createSettingsSearchCatalog() {
     return key ? global.serverCtx(key)?.data : undefined
   })
 
+  const nativePaths = useNativePathsSupported()
   const mobile = createMediaQuery("(max-width: 767px)")
 
   const selectedSDK = createMemo(() => {
@@ -304,6 +306,7 @@ export function createSettingsSearchCatalog() {
       linux: platform.platform === "desktop" && platform.os === "linux",
       browser: platform.platform === "desktop",
       mobile: mobile(),
+      nativePaths: nativePaths(),
       classicQuestions: !settings.general.questionComposer(),
       modelRoles: settings.general.modelRoles(),
       envSecrets: envSecrets(),

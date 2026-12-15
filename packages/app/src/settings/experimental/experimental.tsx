@@ -8,7 +8,6 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import { settingsScroller } from "@/settings/scroller"
-import { useServers } from "@/runtime/server/registry"
 import { webInteractions } from "@/settings/web-interactions"
 import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { LabRow, LabSwitch } from "./lab-row"
@@ -105,7 +104,6 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
   const profiles = useWebSettingsProfiles()
-  const nativePaths = useServers().nativePaths
   const platform = usePlatform()
   const mcpApps = createMcpAppsController()
   let header: HTMLDivElement | undefined
@@ -171,17 +169,6 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
         <LabGroups
           sdk={props.sdk}
           controls={{
-            files: (
-              <LabSwitch
-                origin="sionscode"
-                title={language.t("nativePaths.labs.title")}
-                description={language.t("nativePaths.labs.description")}
-                example="nativePaths"
-                action="settings-native-paths"
-                checked={nativePaths.enabled()}
-                onChange={nativePaths.setEnabled}
-              />
-            ),
             configuration: (
               <LabRow
                 origin="sionscode"

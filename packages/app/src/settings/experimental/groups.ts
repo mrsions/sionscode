@@ -17,7 +17,6 @@ export const labGroups = [
 export type LabGroup = (typeof labGroups)[number]
 
 const serverGroups = {
-  native_paths: "files",
   machines: "files",
   browser_stream_tunnel: "files",
   full_codemode: "codemode",
@@ -46,7 +45,7 @@ const serverGroups = {
   go_notices: "models",
   sidebar_multi_select: "navigation",
   action_memory: "memory",
-} satisfies Record<ConfigFlag.Key, LabGroup>
+} satisfies Record<Exclude<ConfigFlag.Key, "native_paths">, LabGroup>
 
 const groups = new Map<string, LabGroup>(Object.entries(serverGroups))
 

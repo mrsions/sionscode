@@ -1,3 +1,5 @@
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
+import { useServers } from "@/runtime/server/registry"
 import { Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
@@ -374,6 +376,9 @@ export const SettingsGeneral: Component = () => {
     write: (checked) => platform.setKeepServiceRunning?.(checked),
   })
 
+  const supported = useNativePathsSupported()
+  const nativePaths = useServers().nativePaths
+
   const GeneralSection = () => (
     <div class="settings-section">
       <h3 class="settings-section-title">{language.t("settings.general.section.general")}</h3>
@@ -382,6 +387,21 @@ export const SettingsGeneral: Component = () => {
           <InterfaceModeSetting />
         </Show>
         <LanguageSetting />
+        <Show when={supported()}>
+          <SettingsRow
+            title={language.t("nativePaths.menu.title")}
+            description={language.t("nativePaths.menu.description")}
+          >
+            <Switch
+              data-action="settings-native-paths"
+              hideLabel
+              checked={nativePaths.enabled()}
+              onChange={nativePaths.setEnabled}
+            >
+              {language.t("nativePaths.menu.title")}
+            </Switch>
+          </SettingsRow>
+        </Show>
         <Show when={!desktop()}>
           <SettingsRow
             title={language.t("settings.general.row.webAppName.title")}

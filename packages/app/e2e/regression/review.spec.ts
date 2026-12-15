@@ -323,7 +323,8 @@ test("web file menus open mapped files and reveal their folder through the local
   ])
 
   await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })
-  await expect(page.getByRole("menuitem", { name: "Default application", exact: true })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await expect(page.getByText(/Cannot open this path.*Location mappings/)).toBeVisible()
   expect(opens).toHaveLength(2)
 })
 

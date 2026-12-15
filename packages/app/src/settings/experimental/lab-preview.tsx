@@ -77,16 +77,6 @@ function flow(off: Step[], on: Step[]): Sketch {
 
 // These are inert illustrations. Neither side reads real sessions or starts the feature it depicts.
 const sketches = {
-  nativePaths: (on, t) => (
-    <div class="lab-menu">
-      <Line icon="copy">{t("session.location.copyPath")}</Line>
-      {on && (
-        <Line icon="folder" accent>
-          {t("project.settings.folder.open")}
-        </Line>
-      )}
-    </div>
-  ),
   showOtherTabs: (on, t) => (
     <div class="lab-menu">
       <Line icon="settings-gear">{t("settings.configuration.title")}</Line>
@@ -393,7 +383,6 @@ const sketches = {
       )}
     </div>
   ),
-  native_paths: flow([icon("server"), icon("circle-ban-sign")], [icon("server"), icon("monitor"), icon("folder")]),
   machines: flow([icon("server"), { code: "/src" }], [icon("server"), { code: "gpu:/src" }]),
   browser_stream_tunnel: flow([icon("monitor"), { code: "RPC × n" }], [icon("monitor"), { code: "WebSocket" }]),
   execution_proxy: flow([icon("terminal"), icon("models")], [icon("terminal"), icon("server"), icon("models")]),
@@ -433,7 +422,7 @@ const sketches = {
   ),
   project_overlay: flow([icon("globe"), icon("folder")], [icon("globe"), icon("folder"), icon("sliders")]),
   identities: flow([icon("key"), icon("server")], [icon("shield-lock"), icon("key"), icon("server")]),
-} satisfies Record<ConfigFlag.Key | WebInteraction, Sketch> & Record<string, Sketch>
+} satisfies Record<Exclude<ConfigFlag.Key, "native_paths"> | WebInteraction, Sketch> & Record<string, Sketch>
 
 export type LabExample = keyof typeof sketches
 

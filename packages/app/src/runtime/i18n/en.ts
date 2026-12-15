@@ -213,7 +213,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.profile_import":
     "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.native_paths":
-    "Open files and folders on an explicitly selected local server or paired worker from the web UI. Defaults to on in local and dev builds and off in releases.",
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.configuration.detail.experimental.web_settings":
     "Inspect configuration sources and edit supported fields from web settings. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.todo":
@@ -278,7 +278,7 @@ export const configurationDescriptions = {
   "settings.experimental.detail.sidebar_multi_select": "In the desktop and web app sidebar, select several sessions or tabs with shift-click and cmd/ctrl-click and act on them together: archive, delete, pin, mute, mark read, regenerate titles and close tabs.",
   "settings.experimental.detail.env_secrets": "Store write-only environment secrets, inject them into shell commands and scrub them from tool output. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=env_secrets or experimental.env_secrets: true.",
   "settings.experimental.detail.native_paths":
-    "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.experimental.detail.web_settings":
     "Inspect configuration sources and edit supported fields from web settings.",
   "settings.experimental.detail.todo":
@@ -348,7 +348,7 @@ export const dict = {
   "settings.configuration.key.experimental.mcp_apps": "MCP Apps",
   "settings.configuration.key.experimental.sidebar_multi_select": "Select multiple sessions and tabs",
   "settings.configuration.key.experimental.env_secrets": "Environment secrets",
-  "settings.configuration.key.experimental.native_paths": "Open files and folders",
+  "settings.configuration.key.experimental.native_paths": "Allow opening files and folders on this server",
   "settings.configuration.key.experimental.todo": "Task list tool",
   "settings.configuration.key.experimental.media_blob": "Deduplicate stored media",
   "settings.configuration.key.experimental.artifacts": "Artifacts",
@@ -624,9 +624,14 @@ export const dict = {
   "session.kind.branch": "Branch other than main: {{branch}}",
   "session.kind.subagent": "Subagent session",
   "nativePaths.title": "Files on this computer",
-  "nativePaths.labs.title": "Open files and folders",
-  "nativePaths.labs.description": "Show native file and folder actions in this browser or app. Also enable the server option with the same name below.",
-  "nativePaths.labs.disabled": "Enable Open files and folders under Settings → Experimental → Files & connected computers to configure local opening and location mappings.",
+  "nativePaths.menu.title": "Show file and folder opening menus",
+  "nativePaths.menu.description":
+    "Show commands to open files and folders outside this browser or app. Choose the computer and map remote paths in Settings → Servers.",
+  "nativePaths.menu.disabled":
+    "To set up this computer, turn on Show file and folder opening menus in Settings → Preferences.",
+  "nativePaths.server.title": "Allow opening files and folders on this server",
+  "nativePaths.server.description":
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "nativePaths.machine.title": "Local computer",
   "nativePaths.machine.description":
     "Choose this server or its worker running on the computer with your browser. The worker must run in a graphical desktop session.",
@@ -638,7 +643,7 @@ export const dict = {
   "nativePaths.local.description":
     "Use this server or one of its workers to open files on this computer. Selecting it replaces the previous local connection.",
   "nativePaths.description":
-    "Web browsers need a connected Sions server or worker running on this computer to launch the default app or file manager. These settings are saved only in this browser or desktop app.",
+    "This computer and its location mappings are saved only in this browser or app. Local files need no mapping.",
   "nativePaths.mappings.title": "Location mappings",
   "nativePaths.mappings.description":
     "Map a directory on this server (or machine:/directory on one of its workers) to an existing local mount, such as Z:\\projects or /Volumes/share. Mount SMB shares in your OS first. Each machine has separate mappings; the most specific directory wins.",
@@ -649,7 +654,10 @@ export const dict = {
   "nativePaths.mapping.target": "Directory on this computer",
   "nativePaths.mapping.source.placeholder": "/home/user/projects or pi5:/home/user/projects",
   "nativePaths.mapping.target.placeholder": "Z:\\projects or /Volumes/projects",
-  "nativePaths.unavailable": "Enable Open files and folders under Settings → Experimental → Files & connected computers, then choose the local computer and location mappings in Servers.",
+  "nativePaths.noLauncher":
+    "Cannot open this path. In Settings → Servers, turn on Runs on this computer for the server or worker on this PC.",
+  "nativePaths.unavailable":
+    "Cannot open this path. In Settings → Servers → Location mappings, map the source folder to a folder on this computer.",
   "nativePaths.disconnected": "Connect the selected local server or worker before opening files or folders.",
   "nativePaths.missing": "The local file or folder could not be found. Check its location mapping.",
   "experiment.voiceCalls": "Voice calls",
@@ -1765,7 +1773,6 @@ export const dict = {
   "settings.experimental.group.other": "Other server features",
   "settings.experimental.scope.client": "This browser / app",
   "settings.experimental.scope.server": "Selected server",
-  "settings.experimental.files.description": "To open files locally, enable both Open files and folders options. For a worker, also enable Connected computers (workers). Then choose the local computer and location mappings in Servers.",
   "settings.experimental.group.models": "Models & providers",
   "settings.experimental.group.web": "Web app & links",
   "settings.experimental.scope.local": "This computer’s server",
@@ -1779,8 +1786,6 @@ export const dict = {
   "settings.experimental.preview.model": "Model A",
   "settings.experimental.preview.fastModel": "Model A Fast",
   "settings.experimental.preview.limit": "Usage limit reached",
-  "settings.experimental.preview.nativePaths.off": "Copy the path to open it yourself",
-  "settings.experimental.preview.nativePaths.on": "Open the folder from its menu",
   "settings.experimental.preview.showOtherTabs.off": "Title model only on its own tab",
   "settings.experimental.preview.showOtherTabs.on": "Title model also in Configuration",
   "settings.experimental.preview.newNavigation.off": "Separate sidebar experiments",
@@ -1817,8 +1822,6 @@ export const dict = {
   "settings.experimental.preview.webAppIcons.on": "Pick a different icon in Preferences",
   "settings.experimental.preview.sidebar_multi_select.off": "Act on one session at a time",
   "settings.experimental.preview.sidebar_multi_select.on": "Select several and act once",
-  "settings.experimental.preview.native_paths.off": "The server declines requests to open files",
-  "settings.experimental.preview.native_paths.on": "The selected computer opens the file",
   "settings.experimental.preview.machines.off": "A path on the server",
   "settings.experimental.preview.machines.on": "A path on a named worker",
   "settings.experimental.preview.browser_stream_tunnel.off": "One call per chunk of browser data",

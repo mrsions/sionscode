@@ -14,7 +14,8 @@ export const sionscode = {
 } as const satisfies Record<string, string>
 
 /**
- * Flags default to on in local and dev builds and off in releases, except for `optInOnly` flags, which must be
+ * Graduated preferences keep their persisted keys and default to on in all builds. Other flags default to on
+ * in local and dev builds and off in releases, except for `optInOnly` flags, which must be
  * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
  */
 export const registry = {
@@ -75,6 +76,8 @@ export const ui: readonly Key[] = [
   "action_memory",
   "catalog_discovery",
 ]
+
+export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
 
 export const optInOnly: ReadonlySet<Key> = new Set([
   "todo",

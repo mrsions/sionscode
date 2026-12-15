@@ -1,3 +1,4 @@
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
 import { isConflictError, isInvalidRequestError, type JsonValue } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
 import { useQueryClient } from "@tanstack/solid-query"
@@ -216,6 +217,8 @@ function ConfigurationSource(props: {
 
   const title = (field: SettingsField) => Settings.referenceName(field.key) ?? configurationLabel(language.t, field.key)
 
+  const nativePaths = useNativePathsSupported()
+
   const fields = createMemo(() => {
     const data = view().data
 
@@ -232,7 +235,9 @@ function ConfigurationSource(props: {
       return key ? [reference(key)] : []
     })
 
-    return data.fields.flatMap((field) => (field.key === "references" ? [field, ...members] : [field]))
+    return data.fields
+      .filter((field) => nativePaths() || field.key !== "experimental.native_paths")
+      .flatMap((field) => (field.key === "references" ? [field, ...members] : [field]))
   })
 
   const filtered = createMemo(() => {

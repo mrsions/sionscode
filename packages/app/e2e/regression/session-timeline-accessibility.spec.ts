@@ -281,7 +281,7 @@ for (const tabLayout of ["horizontal", "vertical"] as const) {
       expect(await readFile((await file.path())!, "utf8")).toBe(bytes)
       await notes.click({ button: "right" })
       await page.getByRole("menuitem", { name: "Open folder" }).click()
-      await expect(page.getByRole("dialog")).toContainText("DesignReview")
+      await expect(page.getByText(/Cannot open this path.*Runs on this computer/)).toBeVisible()
     })
 
     test("zooms with the wheel and two contacts, then swipes from an image to a playable video", async ({

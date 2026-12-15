@@ -1,15 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useServerSwitches } from "../configuration/server-switches"
 import { ConfigFlag } from "@opencode/schema/config/flag"
-import { createEffect, createMemo, For, onCleanup, Show, type JSX } from "solid-js"
+import { createMemo, For, Show, type JSX } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { LabSwitch } from "./lab-row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
-import { configurationCatalog, serverLabsQuery } from "@/settings/configuration/catalog"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
-import { showToast } from "@/shell/notifications/toast"
-import { errorMessage } from "@/shell/layout/helpers"
 import { labGroups, labTarget, serverLabGroup, type LabGroup } from "./groups"
 
 function knownFlag(key: string): key is ConfigFlag.Key {
@@ -18,7 +15,7 @@ function knownFlag(key: string): key is ConfigFlag.Key {
 }
 
 function serverLab(key: string) {
-  if (!knownFlag(key)) return { origin: "unknown", example: undefined } as const
+  if (!knownFlag(key) || key === "native_paths") return { origin: "unknown", example: undefined } as const
 
   return { origin: Object.hasOwn(ConfigFlag.sionscode, key) ? "sionscode" : "opencode", example: key } as const
 }
@@ -41,37 +38,11 @@ export function LabGroups(props: {
   localTools?: JSX.Element
 }) {
   const language = useLanguage()
-  const cache = useQueryClient()
-  const query = useQuery(() => serverLabsQuery(props.sdk))
+  const { query, change } = useServerSwitches(() => props.sdk)
 
-  createEffect(() => {
-    const sdk = props.sdk
-
-    if (!sdk) return
-    onCleanup(
-      sdk.event.on("config.updated", () => {
-        void cache.invalidateQueries({ queryKey: serverLabsQuery(sdk).queryKey })
-      }),
-    )
-  })
-
-  const change = useMutation(() => ({
-    mutationFn: (input: { sdk: ServerSDK; key: string; enabled: boolean; revision: string }) =>
-      input.sdk.api.experimental.settings.setLab(
-        { key: input.key, enabled: input.enabled, revision: input.revision },
-        { signal: AbortSignal.timeout(15_000) },
-      ),
-    onSuccess: (data, input) => {
-      cache.setQueryData(serverLabsQuery(input.sdk).queryKey, data)
-      void cache.invalidateQueries({ queryKey: configurationCatalog(input.sdk).queryKey })
-    },
-    onError: (error, input) => {
-      showToast({ variant: "error", title: language.t("common.requestFailed"), description: errorMessage(error, "") })
-      void cache.invalidateQueries({ queryKey: serverLabsQuery(input.sdk).queryKey })
-    },
-  }))
-
-  const switches = createMemo(() => (query.isSuccess ? query.data.switches : []))
+  const switches = createMemo(() =>
+    query.isSuccess ? query.data.switches.filter((item) => item.key !== "native_paths") : [],
+  )
 
   const visible = createMemo(() =>
     labGroups.filter(
@@ -96,11 +67,6 @@ export function LabGroups(props: {
           return (
             <section class="settings-section" aria-label={title()} data-focus-scope>
               <h3 class="settings-section-title">{title()}</h3>
-              <Show when={group === "files"}>
-                <p class="text-12-regular text-v2-text-text-muted">
-                  {language.t("settings.experimental.files.description")}
-                </p>
-              </Show>
               <Show when={props.controls[group]}>
                 <LabScope scope="client">{props.controls[group]}</LabScope>
               </Show>

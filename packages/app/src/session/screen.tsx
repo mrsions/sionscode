@@ -1,7 +1,5 @@
 import {
   batch,
-  lazy,
-  Suspense,
   ErrorBoundary,
   For,
   Show,
@@ -21,7 +19,6 @@ import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/pl
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { registerWebLinkPane } from "@/runtime/platform/web-link-target"
-import { useDialog } from "@opencode/ui/context/dialog"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
@@ -55,10 +52,6 @@ import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-ac
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 
-const DirectoryPickerDialog = lazy(() =>
-  import("@/workspaces/selection/dialog").then((module) => ({ default: module.DirectoryPickerDialog })),
-)
-
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
   const mounted = createMountedSession(props.session)
@@ -90,7 +83,6 @@ function SessionScreenContent(props: {
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
-  const dialog = useDialog()
   const isDesktop = session.isDesktop
   const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
@@ -495,20 +487,6 @@ function SessionScreenContent(props: {
             registerWebLinkPane(element, {
               session: props.view,
               files: props.screen.file,
-              browse(directory) {
-                const location = props.view().location
-                void dialog.push(() => (
-                  <Suspense>
-                    <DirectoryPickerDialog
-                      server={server.conn}
-                      title={directory}
-                      mode="file"
-                      start={directory}
-                      location={location}
-                    />
-                  </Suspense>
-                ))
-              },
             })
           }}
           data-pane-row

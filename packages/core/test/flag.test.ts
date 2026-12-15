@@ -39,6 +39,7 @@ const every = (
 ): Record<Flag.Key, Flag.State> => ({
   ...Record.map(ConfigFlag.registry, () => state),
   ...Object.fromEntries(optIn.map((key) => [key, { enabled: false, source: "default" }])),
+  native_paths: { ...state, enabled: true },
   opencode_api: local,
 })
 

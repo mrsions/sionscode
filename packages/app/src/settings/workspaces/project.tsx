@@ -1,6 +1,5 @@
 import { Icon } from "@opencode/ui/icon"
 import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
 import {
   displayName,
   getProjectAvatarVariant,
@@ -10,9 +9,8 @@ import {
 import { Select } from "@opencode/ui/select"
 import { Textarea } from "@opencode/ui/textarea"
 import { TextInput } from "@opencode/ui/text-input"
-import { For, Show, Suspense, createMemo, createSignal, lazy, type Component } from "solid-js"
+import { For, Show, createMemo, createSignal, type Component } from "solid-js"
 import { useNativePaths } from "@/runtime/platform/native-paths"
-import { ServerProvider } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -29,10 +27,6 @@ import { SettingsRow } from "@/settings/row"
 import { createEditProjectModel } from "./project-model"
 import "./project.css"
 
-const DirectoryPickerDialog = lazy(() =>
-  import("@/workspaces/selection/dialog").then((module) => ({ default: module.DirectoryPickerDialog })),
-)
-
 export const SettingsProjectGeneral: Component<{
   project: LocalProject
   server: ServerConnection.Any
@@ -42,33 +36,19 @@ export const SettingsProjectGeneral: Component<{
   const model = createEditProjectModel(props)
   const servers = useSettingsServers()
   const registry = useServers()
-  const dialog = useDialog()
   const nativePaths = useNativePaths()
 
+  const paths = () => nativePaths.forServer(ServerConnection.key(props.server))
+
   function openFolder() {
-    const directory = props.project.worktree
-
-    const paths = nativePaths.forServer(ServerConnection.key(props.server))
-
-    if (paths.available(directory)) {
-      void paths.open(directory).catch((cause: unknown) =>
+    void paths()
+      .open(props.project.worktree)
+      .catch((cause: unknown) =>
         showToast({
           title: language.t("common.requestFailed"),
           description: errorMessage(cause, language.t("common.requestFailed")),
         }),
       )
-
-      return
-    }
-
-    const server = props.server
-    dialog.push(() => (
-      <ServerProvider conn={server}>
-        <Suspense>
-          <DirectoryPickerDialog title={directory} mode="file" start={directory} location={{ directory }} server={server} />
-        </Suspense>
-      </ServerProvider>
-    ))
   }
 
   return (
@@ -106,9 +86,17 @@ export const SettingsProjectGeneral: Component<{
         <SettingsList>
           <SettingsRow
             title={language.t("dialog.directory.breadcrumbs")}
-            description={<bdi dir="ltr" class="project-settings-folder-missing-path">{props.project.worktree}</bdi>}
+            description={
+              <bdi dir="ltr" class="project-settings-folder-missing-path">
+                {props.project.worktree}
+              </bdi>
+            }
           >
-            <Button variant="neutral" onClick={openFolder}>{language.t("project.settings.folder.open")}</Button>
+            <Show when={paths().available(props.project.worktree)}>
+              <Button variant="neutral" onClick={openFolder}>
+                {language.t("project.settings.folder.open")}
+              </Button>
+            </Show>
           </SettingsRow>
           <SettingsRow
             title={language.t("project.settings.name.title")}
