@@ -1,3 +1,6 @@
+import { useSettingsSurface } from "@/settings/surface"
+import { useConfigurationFields } from "../configuration/catalog"
+import { useServerSDK } from "@/runtime/server/client"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
@@ -155,6 +158,9 @@ export const SettingsRoles: Component<{
   headerAction?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
+  const surface = useSettingsSurface()
+  const sdk = useServerSDK()
+  const fields = useConfigurationFields(() => sdk)
   const agentModels = createAgentModelsController()
 
   const subagentTitle = (entry: SubagentEntry) =>
@@ -181,6 +187,11 @@ export const SettingsRoles: Component<{
       </div>
 
       <div class="settings-tab-body settings-tab-body--sectioned settings-roles">
+        <Show when={fields()?.length && !props.directory}>
+          <Button variant="neutral" onClick={() => surface.select("prompts")}>
+            {language.t("settings.prompts.title")}
+          </Button>
+        </Show>
         <Show when={agentModels.subagentIds().length > 0}>
           <section class="settings-section">
             <h3 class="settings-section-title">{language.t("settings.roles.section.subagents")}</h3>

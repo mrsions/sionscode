@@ -8,6 +8,8 @@ import { Project } from "@opencode/schema/project"
 import { Session } from "@opencode/schema/session"
 import type { Tool } from "@opencode/schema/tool"
 import { Database } from "../database/database.js"
+import { ActionEvidence } from "./action-evidence.js"
+import { ActionSearch } from "./action-search.js"
 import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
 import { SessionSearchIndex } from "./search-index.js"
@@ -91,12 +93,19 @@ export const SearchOutput = Schema.Struct({
 })
 export type SearchOutput = typeof SearchOutput.Type
 
+const Evidence = Schema.Struct({
+  target: Schema.String,
+  ...ActionEvidence.Entry.fields,
+  patch: Schema.optionalKey(Schema.String),
+})
+
 export const CallDetail = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
   error: Schema.String.pipe(optional),
   input: Schema.String.pipe(optional),
   output: Schema.String.pipe(optional),
+  evidence: Schema.Array(Evidence).pipe(optional),
 })
 export type CallDetail = typeof CallDetail.Type
 
@@ -138,6 +147,11 @@ export interface ReadInput {
 }
 
 export interface Interface {
+  readonly actions: (caller: Session.ID, input: typeof ActionSearch.Input.Type) => Effect.Effect<ActionSearch.Output>
+  readonly recall: (
+    caller: Session.ID,
+    input: ReadInput,
+  ) => Effect.Effect<ReadOutput, SessionNotFoundError | MessageNotFoundError>
   readonly search: (input?: SearchInput) => Effect.Effect<SearchOutput, IndexUnavailableError>
   readonly read: (input: ReadInput) => Effect.Effect<ReadOutput, SessionNotFoundError | MessageNotFoundError>
 }
@@ -159,7 +173,12 @@ export const layer = Layer.effect(
       return yield* readSession(db, input)
     })
 
-    return Service.of({ search, read })
+    return Service.of({
+      search,
+      read,
+      actions: (caller, input) => ActionSearch.search(db, caller, input),
+      recall: (caller, input) => readSession(db, input, caller),
+    })
   }),
 )
 
@@ -319,18 +338,25 @@ const searchSessions = Effect.fnUntraced(function* (
 const readSession = Effect.fnUntraced(function* (
   db: DatabaseService,
   input: ReadInput,
+  caller?: Session.ID,
 ): Effect.fn.Return<ReadOutput, SessionNotFoundError | MessageNotFoundError> {
   const session = yield* db
     .select()
     .from(SessionTable)
-    .where(eq(SessionTable.id, input.sessionID))
+    .where(and(eq(SessionTable.id, input.sessionID), caller !== undefined ? ActionSearch.project(caller) : undefined))
     .get()
     .pipe(Effect.orDie)
   if (!session) return yield* new SessionNotFoundError({ sessionID: input.sessionID })
 
-  const full = input.full === true
-  const visible = full ? VISIBLE_WITH_SYSTEM : VISIBLE_TYPES
-  const filter = and(eq(SessionMessageTable.session_id, input.sessionID), inArray(SessionMessageTable.type, visible))
+  const detail = !input.full ? "summary" : caller === undefined ? "full" : "recall"
+  const visible = detail === "summary" ? VISIBLE_TYPES : VISIBLE_WITH_SYSTEM
+  const scope = and(
+    eq(SessionMessageTable.session_id, input.sessionID),
+    caller !== undefined && session.revert
+      ? sql`${SessionMessageTable.seq} < (select seq from ${SessionMessageTable} where id = ${session.revert.messageID} and session_id = ${session.id})`
+      : undefined,
+  )
+  const filter = and(scope, inArray(SessionMessageTable.type, visible))
   const limit = clamp(input.limit ?? 7, 1, 50)
   const direction = input.direction ?? "around"
   const pageRows = (dir: "older" | "newer", seq: number | undefined, count: number) =>
@@ -351,7 +377,7 @@ const readSession = Effect.fnUntraced(function* (
     ? yield* db
         .select()
         .from(SessionMessageTable)
-        .where(and(eq(SessionMessageTable.session_id, input.sessionID), eq(SessionMessageTable.id, input.messageID)))
+        .where(and(scope, eq(SessionMessageTable.id, input.messageID)))
         .get()
         .pipe(Effect.orDie)
     : undefined
@@ -367,7 +393,7 @@ const readSession = Effect.fnUntraced(function* (
     return formatReadOutput(
       session,
       yield* decodeWindowRows(db, rows),
-      full,
+      detail,
       before.length > beforeCount ? rows[0]?.id : undefined,
       after.length > afterCount ? rows.at(-1)?.id : undefined,
     )
@@ -379,7 +405,7 @@ const readSession = Effect.fnUntraced(function* (
     return formatReadOutput(
       session,
       yield* decodeWindowRows(db, page),
-      full,
+      detail,
       anchor ? (page[0]?.id ?? anchor.id) : undefined,
       rows.length > limit ? page.at(-1)?.id : undefined,
     )
@@ -390,7 +416,7 @@ const readSession = Effect.fnUntraced(function* (
   return formatReadOutput(
     session,
     yield* decodeWindowRows(db, page),
-    full,
+    detail,
     rows.length > limit ? page[0]?.id : undefined,
     anchor ? (page.at(-1)?.id ?? anchor.id) : undefined,
   )
@@ -427,10 +453,12 @@ const decodeWindowRows = (
   )
 }
 
+type Detail = "summary" | "full" | "recall"
+
 function formatReadOutput(
   session: typeof SessionTable.$inferSelect,
   rows: ReadonlyArray<DecodedRow>,
-  full: boolean,
+  detail: Detail,
   older: SessionMessage.ID | undefined,
   newer: SessionMessage.ID | undefined,
 ): ReadOutput {
@@ -438,14 +466,14 @@ function formatReadOutput(
     session: toSummary(session),
     ...(older === undefined ? {} : { older }),
     ...(newer === undefined ? {} : { newer }),
-    messages: rows.map((entry) => formatMessage(entry.row, entry.message, full)),
+    messages: rows.map((entry) => formatMessage(entry.row, entry.message, detail)),
   }
 }
 
 function formatMessage(
   row: typeof SessionMessageTable.$inferSelect,
   message: SessionMessage.MediaInfo,
-  full: boolean,
+  detail: Detail,
 ): ReadMessage {
   const base: {
     messageID: SessionMessage.ID
@@ -482,7 +510,9 @@ function formatMessage(
   }
   if (message.type === "shell") {
     const raw =
-      full && message.output?.output ? `$ ${message.command}\n${message.output.output}` : `$ ${message.command}`
+      detail !== "summary" && message.output?.output
+        ? `$ ${message.command}\n${message.output.output}`
+        : `$ ${message.command}`
     const text = nonEmpty(raw)
     if (text !== undefined) base.text = text
     return base
@@ -493,16 +523,16 @@ function formatMessage(
       .join("\n\n")
     const text = nonEmpty(joined)
     if (text !== undefined) base.text = text
-    const calls = message.content.flatMap((part) => (part.type === "tool" ? [formatCall(part, full)] : []))
+    const calls = message.content.flatMap((part) => (part.type === "tool" ? [formatCall(part, detail)] : []))
     if (calls.length > 0) base.calls = calls
     return base
   }
   return base
 }
 
-function formatCall(part: SessionMessage.AssistantTool, full: boolean): string | CallDetail {
+function formatCall(part: SessionMessage.AssistantTool, mode: Detail): string | CallDetail {
   const inputText = part.state.status === "streaming" ? part.state.input : JSON.stringify(part.state.input)
-  if (!full) {
+  if (mode === "summary") {
     const args = cap(inputText, TOOL_SUMMARY_INPUT) ?? ""
     const suffix = part.state.status === "error" ? " → error" : ""
     return `${part.name}(${args})${suffix}`
@@ -513,7 +543,14 @@ function formatCall(part: SessionMessage.AssistantTool, full: boolean): string |
     input?: string
     output?: string
     error?: string
+    evidence?: CallDetail["evidence"]
   } = { name: part.name, status: part.state.status }
+  // A script can discard an inner failure or return no diff. Only expose the recorded
+  // action fields on explicit recall; arbitrary tool metadata can contain private data.
+  if (mode === "recall" && (part.name === "execute" || part.name === "patch" || part.name === "shell")) {
+    const evidence = ActionEvidence.tool(part).map(({ entry, ...source }) => ({ ...entry, ...source }))
+    if (evidence.length) detail.evidence = evidence
+  }
   const input = nonEmpty(inputText)
   if (input !== undefined) detail.input = input
   if (part.state.status === "completed") {

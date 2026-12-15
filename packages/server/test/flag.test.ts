@@ -45,25 +45,25 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
         go_notices: true,
         execution_proxy: false,
         action_memory: false,
-        catalog_discovery: false,
+        catalog_discovery: true,
       },
     })
   }),
 )
 
-it.live("reports full_codemode and web_settings off by default in releases", () =>
+it.live("reports full_codemode off and web_settings on by default in releases", () =>
   Effect.gen(function* () {
     const result = yield* request({ channel: "latest" })
     expect(result.body.data).toEqual({
       full_codemode: false,
-      web_settings: false,
+      web_settings: true,
       mcp_apps: false,
       env_secrets: false,
-      sidebar_multi_select: false,
+      sidebar_multi_select: true,
       go_notices: false,
       execution_proxy: false,
       action_memory: false,
-      catalog_discovery: false,
+      catalog_discovery: true,
     })
   }),
 )
@@ -85,7 +85,7 @@ it.live("follows the project's opencode.json", () =>
       web_settings: true,
       mcp_apps: false,
       env_secrets: false,
-      sidebar_multi_select: false,
+      sidebar_multi_select: true,
       go_notices: false,
       execution_proxy: true,
       action_memory: true,
@@ -100,7 +100,7 @@ it.live("follows the project's opencode.json", () =>
       go_notices: true,
       execution_proxy: false,
       action_memory: false,
-      catalog_discovery: false,
+      catalog_discovery: true,
     })
   }),
 )
@@ -115,14 +115,14 @@ it.live("lets OPENCODE_FLAGS override config", () =>
     const off = yield* request({ channel: "dev", overrides: "-full_codemode" })
     expect(on.body.data).toEqual({
       full_codemode: true,
-      web_settings: false,
+      web_settings: true,
       mcp_apps: false,
       env_secrets: false,
-      sidebar_multi_select: false,
+      sidebar_multi_select: true,
       go_notices: false,
       execution_proxy: false,
       action_memory: false,
-      catalog_discovery: false,
+      catalog_discovery: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -133,7 +133,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       go_notices: true,
       execution_proxy: false,
       action_memory: false,
-      catalog_discovery: false,
+      catalog_discovery: true,
     })
   }),
 )

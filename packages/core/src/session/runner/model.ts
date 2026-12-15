@@ -70,7 +70,7 @@ const route = Effect.fnUntraced(function* (
 })
 
 /** Same primary routing as the runner, without constructing the provider's SDK just to inspect history. */
-export const previewRef = Effect.fnUntraced(function* (
+export const previewTarget = Effect.fnUntraced(function* (
   session: SessionSchema.Info,
   available: () => Effect.Effect<ReadonlyArray<Model.Info>>,
 ) {
@@ -80,7 +80,7 @@ export const previewRef = Effect.fnUntraced(function* (
   const selected = yield* runner.select(session, available)
   const agent = yield* agents.select(session.agent)
   const { ref, model } = yield* route(hooks, session.id, selected, { kind: "primary", agent: agent.id })
-  return model.providerID === ref.providerID ? model : undefined
+  return model.providerID === ref.providerID ? { ref: model, agent: agent.id } : undefined
 })
 
 /** Builds a Resolved whose catalog identity mirrors the route model. Test or embedding seam. */

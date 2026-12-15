@@ -15,7 +15,31 @@ export const CachePolicy = Schema.Struct({
 }).annotate({ identifier: "ContextUsage.CachePolicy" })
 export type CachePolicy = typeof CachePolicy.Type
 
+export const Decision = Schema.Struct({
+  apply: Schema.Boolean,
+  reason: Schema.Literals([
+    "immediate",
+    "pressure",
+    "cold",
+    "expiry",
+    "collecting",
+    "draft",
+    "unknown",
+    "cost",
+    "saving",
+  ]),
+  savedTokens: Schema.Int,
+  reuseRequests: Schema.Int,
+  cacheUntil: Schema.optionalKey(Schema.Number),
+  rewriteTokens: Schema.optionalKey(Schema.Int),
+  rewriteUSD: Schema.optionalKey(Schema.Number),
+  savingsUSD: Schema.optionalKey(Schema.Number),
+}).annotate({ identifier: "ContextUsage.Decision" })
+export type Decision = typeof Decision.Type
+
 export const Fold = Schema.Struct({
+  goalID: Schema.optionalKey(SessionMessage.ID),
+  goal: Schema.optionalKey(Schema.String),
   sourceIDs: Schema.Array(SessionMessage.ID),
   status: Schema.Literals(["candidate", "prepared", "applied", "archived"]),
   replacement: Schema.String,
@@ -44,6 +68,7 @@ export type Warming = typeof Warming.Type
 export const Info = Schema.Struct({
   enabled: Schema.Boolean,
   preparing: Schema.optionalKey(Schema.Boolean),
+  decision: Schema.optionalKey(Decision),
   messageCount: Schema.Int,
   lastMessageID: Schema.optionalKey(SessionMessage.ID),
   protectedFrom: Schema.optionalKey(SessionMessage.ID),

@@ -4,9 +4,14 @@ import { Schema } from "effect"
 import { optional, PositiveInt } from "../schema.js"
 import { ConfigModel } from "./model.js"
 
+export const defaultSummaryPrompt = "Describe when to use each catalog entry."
 export const defaultSummaryChars = 240
 
 export class Info extends Schema.Class<Info>("Config.Catalog")({
+  summary_prompt: Schema.NonEmptyString.pipe(optional).annotate({
+    description:
+      "Instructions for summarizing MCP servers and skills. The length limit and JSON format are enforced separately.",
+  }),
   summary_model: ConfigModel.Selection.pipe(optional).annotate({
     description:
       "Model for writing MCP server and skill summaries (provider/model#variant). Without a model, use the published descriptions without making a model request.",

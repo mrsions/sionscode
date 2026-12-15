@@ -3,7 +3,7 @@ import os from "os"
 import path from "path"
 import { pathToFileURL } from "url"
 
-const module = pathToFileURL(path.join(import.meta.dir, "../src/global-roots.ts")).href
+const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
 
 describe("global roots", () => {
   test("uses XDG overrides", () => {
@@ -15,10 +15,10 @@ describe("global roots", () => {
       XDG_STATE_HOME: path.join(root, "state"),
     }
 
-    expect(run(env)).toEqual({
+    expect(run(env)).toMatchObject({
       data: path.join(env.XDG_DATA_HOME, "opencode"),
       cache: path.join(env.XDG_CACHE_HOME, "opencode"),
-      config: path.join(env.XDG_CONFIG_HOME, "opencode"),
+      config: path.join(env.XDG_CONFIG_HOME, "sionscode"),
       state: path.join(env.XDG_STATE_HOME, "opencode"),
       tmp: path.join(os.tmpdir(), "opencode"),
     })
@@ -35,10 +35,10 @@ describe("global roots", () => {
         XDG_STATE_HOME: "",
         ...(process.platform === "win32" ? { USERPROFILE: home } : { HOME: home }),
       }),
-    ).toEqual({
+    ).toMatchObject({
       data: path.join(home, ".local", "share", "opencode"),
       cache: path.join(home, ".cache", "opencode"),
-      config: path.join(home, ".config", "opencode"),
+      config: path.join(home, ".config", "sionscode"),
       state: path.join(home, ".local", "state", "opencode"),
       tmp: path.join(os.tmpdir(), "opencode"),
     })
@@ -50,9 +50,9 @@ function run(env: Record<string, string>) {
     cmd: [
       process.execPath,
       "-e",
-      `const { roots } = await import(${JSON.stringify(module)}); console.log(JSON.stringify(roots("opencode")))`,
+      `const { Global } = await import(${JSON.stringify(module)}); console.log(JSON.stringify(Global.Path))`,
     ],
-    env: { ...process.env, ...env },
+    env: { ...process.env, SIONS_PROFILE: undefined, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   })

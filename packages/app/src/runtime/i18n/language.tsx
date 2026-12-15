@@ -12,6 +12,7 @@ import {
   type UiI18nPluralKey,
   type UiPluralCategory,
 } from "@opencode/ui/context/i18n"
+import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import en from "@/runtime/i18n/en"
@@ -254,7 +255,9 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       locale: initial,
     })
 
-    const stored = untrack(() => store.locale)
+    const profiles = useWebSettingsProfiles()
+    const effective = () => profiles?.read("locale", LocaleSchema) ?? store.locale
+    const stored = untrack(effective)
 
     const boot = createLanguageState({
       initial: stored,
@@ -297,7 +300,8 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       }
 
       if (effect.type === "persist") {
-        if (untrack(() => store.locale) !== effect.locale) setStore("locale", effect.locale)
+        if (!profiles?.edit("locale", effect.locale) && untrack(() => store.locale) !== effect.locale)
+          setStore("locale", effect.locale)
 
         return
       }
@@ -412,13 +416,16 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       )
     })
 
-    // Storage hydrating after mount, or another window picking a language.
+    // A profile switch also cancels a pending pick even if both sources currently have the same locale.
     createEffect(
-      on(
-        () => store.locale,
-        (next) => dispatch({ type: "locale.synced", locale: next, cached: dicts.get(next) }),
-        { defer: true },
-      ),
+      on([() => profiles?.selected(), effective] as const, ([source, next], previous) => {
+        if (!previous) return
+        dispatch({
+          type: source === previous[0] ? "locale.synced" : "source.changed",
+          locale: next,
+          cached: dicts.get(next),
+        })
+      }),
     )
 
     onCleanup(() => dispatch({ type: "disposed" }))

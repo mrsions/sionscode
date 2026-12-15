@@ -135,11 +135,12 @@ describe("SessionCwdInstructions", () => {
     }),
   )
 
-  it.effect("reports a machine cwd and loads its AGENTS.md", () =>
+  it.effect("reports a machine cwd and loads both of its instruction files", () =>
     Effect.gen(function* () {
       const gpu = machine("gpu")
       yield* gpu.files.mkdir("/work/app")
       yield* gpu.files.write("/work/app/AGENTS.md", bytes("Use pnpm."))
+      yield* gpu.files.write("/work/app/SIONSCODE.md", bytes("Run checks."))
 
       const loaded = yield* readInitial(yield* load(at(gpu, "/work/app")))
 
@@ -153,6 +154,7 @@ describe("SessionCwdInstructions", () => {
         ].join("\n"),
       )
       expect(loaded.text).toContain("Instructions from: gpu:/work/app/AGENTS.md\nUse pnpm.")
+      expect(loaded.text).toContain("Instructions from: gpu:/work/app/SIONSCODE.md\nRun checks.")
     }),
   )
 

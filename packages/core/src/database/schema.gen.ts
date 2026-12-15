@@ -312,6 +312,21 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`session_action\` (
+          \`session_id\` text NOT NULL,
+          \`goal_id\` text NOT NULL,
+          \`message_id\` text NOT NULL,
+          \`seq\` integer NOT NULL,
+          \`target\` text NOT NULL,
+          \`evidence\` text NOT NULL,
+          \`terms\` text NOT NULL,
+          CONSTRAINT \`session_action_pk\` PRIMARY KEY(\`message_id\`, \`target\`),
+          CONSTRAINT \`fk_session_action_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_action_goal_id_session_message_id_fk\` FOREIGN KEY (\`goal_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_action_message_id_session_message_id_fk\` FOREIGN KEY (\`message_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`session_fold\` (
           \`session_id\` text NOT NULL,
           \`first_id\` text NOT NULL,
@@ -467,6 +482,10 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(`CREATE INDEX \`blob_ref_v2_session_seq_idx\` ON \`blob_ref_v2\` (\`session_id\`,\`seq\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_hash_idx\` ON \`blob_ref\` (\`hash\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_session_seq_idx\` ON \`blob_ref\` (\`session_id\`,\`seq\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`session_action_goal_target_seq_idx\` ON \`session_action\` (\`goal_id\`,\`target\`,\`seq\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`session_action_session_seq_idx\` ON \`session_action\` (\`session_id\`,\`seq\`);`)
       yield* tx.run(
         `CREATE INDEX \`session_inbox_session_delivery_seq_idx\` ON \`session_inbox\` (\`session_id\`,\`delivery\`,\`enqueued_seq\`);`,
       )

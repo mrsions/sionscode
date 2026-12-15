@@ -551,6 +551,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         payload: Schema.Struct({
           id: SessionMessage.ID.pipe(Schema.optional),
           delivery: SessionInbox.Delivery.pipe(Schema.optional),
+          experimental: Schema.Struct({ focus: Schema.String.pipe(Schema.optional) }).pipe(Schema.optional),
         }),
         success: Schema.Struct({ data: SessionInbox.Compaction }),
         error: [ConflictError, SessionNotFoundError],
@@ -793,7 +794,10 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
     .add(
       HttpApiEndpoint.post("session.generate", "/api/session/:sessionID/generate", {
         params: { sessionID: Session.ID },
-        payload: Schema.Struct({ prompt: Schema.String }),
+        payload: Schema.Struct({
+          prompt: Schema.String,
+          experimental: Schema.Struct({ summary: Schema.Boolean.pipe(Schema.optional) }).pipe(Schema.optional),
+        }),
         success: Schema.Struct({
           // Same `tokens` and `cost` an assistant message reports for a step.
           data: Schema.Struct({ text: Schema.String, tokens: TokenUsage.Info, cost: Money.USD }),

@@ -4,6 +4,7 @@ import { directoryColumn, pathColumn } from "../database/path.js"
 import { ProjectTable } from "../project/sql.js"
 import { BlobV2Table } from "../blob-store/sql.js"
 import type { BlobStore } from "@opencode/schema/blob-store"
+import type { ActionEvidence } from "./action-evidence.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionInbox } from "./inbox.js"
 import type { Agent } from "@opencode/schema/agent"
@@ -106,6 +107,34 @@ export const SessionMessageTable = sqliteTable(
   ],
 )
 
+/** Searchable evidence, independent of whether the request ever needs to fold the source. */
+export const SessionActionTable = sqliteTable(
+  "session_action",
+  {
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    goal_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    message_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    seq: integer().notNull(),
+    target: text().notNull(),
+    evidence: text({ mode: "json" }).$type<ActionEvidence.Entry[]>().notNull(),
+    terms: text().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.message_id, table.target] }),
+    index("session_action_goal_target_seq_idx").on(table.goal_id, table.target, table.seq),
+    index("session_action_session_seq_idx").on(table.session_id, table.seq),
+  ],
+)
+
 /** A fold is a reversible model-facing projection. The messages and their tool results remain in their own tables. */
 export const SessionFoldTable = sqliteTable(
   "session_fold",
@@ -155,7 +184,12 @@ export const SessionInboxTable = sqliteTable(
       .references(() => SessionTable.id, { onDelete: "cascade" }),
     type: text().$type<SessionInbox.Info["type"]>().notNull(),
     payload: text({ mode: "json" })
-      .$type<SessionStored.UserPayload | SyntheticPayload | CompactionPayload | MovePayload>()
+      .$type<
+        | (typeof SessionStored.UserPayload)["Encoded"]
+        | (typeof SyntheticPayload)["Encoded"]
+        | (typeof CompactionPayload)["Encoded"]
+        | (typeof MovePayload)["Encoded"]
+      >()
       .notNull(),
     delivery: text().$type<SessionInbox.Delivery>().notNull(),
     wake_on_restart: integer({ mode: "boolean" }).notNull().default(false),

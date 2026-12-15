@@ -323,7 +323,8 @@ test("web file menus open mapped files and reveal their folder through the local
   ])
 
   await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })
-  await expect(page.getByRole("menuitem", { name: "Default application", exact: true })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await expect(page.getByText(/Cannot open this path.*Location mappings/)).toBeVisible()
   expect(opens).toHaveLength(2)
 })
 
@@ -625,9 +626,26 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
   const workspace = await openSession(page, {
     name: "ContextPricing",
     folds: (id) => ({
-      enabled: true, messageCount: 9, lastMessageID: `msg_${id}`, protectedFrom: "msg_recent",
-      folds: [{ sourceIDs: ["msg_move"], status: prepared ? "prepared" : "candidate", originalTokens: 1300, replacementTokens: 35,
-        replacement: prepared ? "Verified the diagonal fix in PlayerMove.Move." : "Fixed the movement bug in PlayerMove.Move." }],
+      enabled: true,
+      messageCount: 9,
+      lastMessageID: `msg_${id}`,
+      protectedFrom: "msg_recent",
+      decision: prepared
+        ? { apply: true, reason: "cold", savedTokens: 1265, reuseRequests: 3 }
+        : { apply: false, reason: "cost", savedTokens: 1265, reuseRequests: 3, savingsUSD: 0.003, rewriteUSD: 0.015 },
+      folds: [
+        {
+          sourceIDs: ["msg_move"],
+          goalID: "msg_goal",
+          goal: "Fix diagonal movement",
+          status: prepared ? "prepared" : "candidate",
+          originalTokens: 1300,
+          replacementTokens: 35,
+          replacement: prepared
+            ? "Verified the diagonal fix in PlayerMove.Move."
+            : "Fixed the movement bug in PlayerMove.Move.",
+        },
+      ],
     }),
     message: (id, messageID) => id === "ses_context_go" && messageID === "msg_move"
       ? { type: "assistant", id: messageID, agent: "build", model: { id: "paid", providerID: "opencode-go" },
@@ -706,12 +724,17 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
       await expect(panel.getByText("Total Cost", { exact: true })).toBeVisible({ visible: item.cost > 0 })
 
       if (item.id === "ses_context_go") {
-        await panel.getByText("Preview for the next request · msg_move · 1300 → 35 estimated tokens").click()
+        await expect(panel.getByText("Estimated savings do not cover the cache rewrite.")).toBeVisible()
+        await expect(
+          panel.getByText("Estimated savings over 3 requests: $0.003 · one cache rewrite: $0.015"),
+        ).toBeVisible()
+        await panel.getByText("Goal: Fix diagonal movement", { exact: true }).click()
         await expect(panel.getByText("Fixed the movement bug in PlayerMove.Move.", { exact: true })).toBeVisible()
         await panel.getByText("msg_move", { exact: true }).click()
         await expect(panel.locator("pre").filter({ hasText: "Original: diagonal movement doubled the step." })).toBeVisible()
         prepared = true
         await workspace.push([{ id: "evt_fold_prepared", created: 3, type: "session.folds.updated", data: { sessionID: item.id } }])
+        await expect(panel.getByText("Next request: use summaries · save about 1265 tokens")).toBeVisible()
         await expect(panel.getByText("Verified the diagonal fix in PlayerMove.Move.", { exact: true })).toBeVisible()
         await expect(panel.locator("pre").filter({ hasText: "Original: diagonal movement doubled the step." })).toBeVisible()
         await expect(panel.getByText(/Requests sent: 2 \/ 4/)).toBeVisible()

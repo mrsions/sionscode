@@ -22,7 +22,11 @@ Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수
 curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
 ```
 
-설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터·설정·캐시에 `sions` 디렉터리를 사용합니다. 프로젝트의 `opencode.json` 설정 형식과 기존 플러그인 API를 지원합니다.
+설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터와 캐시에 `sions` 디렉터리를 사용합니다. 기존 플러그인 API를 지원합니다.
+
+- 전역 설정 파일은 `~/.config/sionscode/globalconfig.json`입니다. `XDG_CONFIG_HOME`을 지정하면 그 아래의 `sionscode` 폴더를 사용합니다.
+- 프로젝트에서는 `opencode.json`과 `opencode.jsonc`를 읽습니다. 같은 디렉터리에서 설정이 겹치면 `.sionscode/` → `.opencode/` → 디렉터리 자체의 설정 파일 순으로 우선합니다.
+- 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
 
 배포판의 백그라운드 서비스는 10분마다 업데이트를 확인합니다. 기본값은 **모든 세션 작업·백그라운드 작업·자동화 실행이 끝나고 10분간 새 작업이 없으면 설치**입니다. 다음 두 방식 중 하나를 선택할 수 있습니다.
 
@@ -117,9 +121,15 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 ## 브랜치와 변경 기록
 
-개발 브랜치는 `dev`, npm 배포 브랜치는 `main`입니다. 새 작업은 `origin/dev`에서 시작해 `dev`에 모읍니다. 배포 전에는 최신 `main`의 변경이 모두 `dev`에 포함됐는지 확인합니다. 빠진 변경이 있으면 먼저 `dev`에 병합하고 다시 검증합니다. 배포할 때는 최신 `origin/main`에서 `git merge --squash origin/dev`를 실행하고, 배포할 파일이 검증한 `dev`와 일치할 때만 단일 커밋으로 `main`에 푸시합니다. 배포 커밋을 다시 `dev`에 병합해 다음 배포의 기준점으로 삼습니다.
+**모든 변경은 `dev`에 먼저 올립니다.** 기능 개발, 긴급 수정, 문서, CI 변경 모두 `origin/dev`에서 시작하고 일반 PR은 `dev`로 보냅니다.
 
-GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/workflows/`를 제외한 내용을 `base`에 동기화한 뒤 `dev`에 병합합니다. 두 브랜치는 각자의 워크플로를 유지합니다. 워크플로만 바뀌면 `base`에 커밋을 만들지 않고, 다른 변경이 있으면 `Upstream-Commit`에 원본 SHA를 기록합니다. 충돌은 `dev`에서 해결합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
+`main`은 npm 릴리스 전용입니다. 직접 푸시는 금지하며, 배포할 때만 같은 저장소의 **`dev` → `main` PR**으로 검증된 변경 전체를 한 커밋으로 반영합니다.
+
+1. `git fetch origin main dev` 후 `git merge-base --is-ancestor origin/main origin/dev`로 최신 `main`이 포함됐는지 확인합니다. 빠진 변경이나 충돌은 `dev`에서 해결합니다.
+2. 검증한 `origin/dev`의 SHA를 기록합니다. [필수 검사 `sions/dev-to-main`](.github/workflows/sions-promotion.yml)가 통과하면 `gh pr merge <PR번호> -R mrsions/sionscode --squash --match-head-commit <검증한-SHA>`로 병합합니다. `dev`가 바뀌면 다시 검증합니다.
+3. 두 브랜치를 다시 가져와 `git diff --exit-code <검증한-SHA> origin/main --`으로 파일 일치를 확인합니다. 배포 커밋을 `dev`에 다시 병합하고 원격 상태와 `main` 빌드 결과를 확인합니다.
+
+업스트림 변경은 `anomalyco/opencode:dev` → `base` → `dev` 순서로 반영합니다. `.github/workflows/`는 각 브랜치의 파일을 유지하고, 나머지 변경이 있을 때만 `base`에 원본 SHA를 `Upstream-Commit`으로 기록합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 
 | 파일 | 기록 대상 |
 | --- | --- |
@@ -128,7 +138,7 @@ GitHub Actions는 **매시 정각**에 `anomalyco/opencode:dev`에서 `.github/w
 
 ## npm 자동 배포
 
-`main`에 배포 커밋을 푸시하면 GitHub Actions가 TUI와 웹이 포함된 CLI의 npm 빌드를 시작합니다. `dev` 푸시로는 npm을 발행하지 않습니다. 예약 워크플로는 10분 주기로 `main`을 확인해 마지막 갱신 후 10분이 지난 미처리 커밋을 찾습니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 같은 커밋을 두 번 발행하지 않습니다. 실패하면 `dev`에서 원인을 수정한 뒤 새 배포 커밋을 만듭니다.
+GitHub Actions는 10분마다 `main`을 확인해 마지막 갱신 후 10분이 지난 미처리 커밋을 npm 배포 대상으로 선별합니다. `dev`에서는 npm을 발행하지 않습니다. 빌드 전에 커밋 상태 `sions/npm`을 기록하므로 같은 커밋을 두 번 발행하지 않습니다. 실패하면 `dev`에서 원인을 수정한 뒤 새 배포 커밋을 만듭니다.
 
 버전은 `0.1.<워크플로 실행 번호>`입니다. Linux·macOS·Windows용 `sions-*` 바이너리 12개를 먼저 발행하고, 모든 버전이 레지스트리에 보이면 `sionscode`를 `latest`로 발행합니다.
 

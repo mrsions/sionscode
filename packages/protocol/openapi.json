@@ -22896,6 +22896,18 @@
               "action_memory": {
                 "type": "object",
                 "properties": {
+                  "group_by_goal": {
+                    "type": "boolean"
+                  },
+                  "apply_when": {
+                    "type": "string",
+                    "enum": ["economic", "cold", "immediate"]
+                  },
+                  "reuse_requests": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "exclusiveMinimum": 0
+                  },
                   "precompute": {
                     "type": "boolean"
                   },
@@ -24174,9 +24186,77 @@
         "required": ["rule"],
         "additionalProperties": false
       },
+      "ContextUsage.Decision": {
+        "type": "object",
+        "properties": {
+          "apply": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["immediate", "pressure", "cold", "expiry", "collecting", "draft", "unknown", "cost", "saving"]
+          },
+          "savedTokens": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reuseRequests": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cacheUntil": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "rewriteTokens": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "rewriteUSD": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "savingsUSD": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          }
+        },
+        "required": ["apply", "reason", "savedTokens", "reuseRequests"],
+        "additionalProperties": false
+      },
       "ContextUsage.Fold": {
         "type": "object",
         "properties": {
+          "goalID": {
+            "$ref": "#/components/schemas/Session.Message.ID"
+          },
+          "goal": {
+            "type": "string"
+          },
           "sourceIDs": {
             "type": "array",
             "items": {
@@ -24223,6 +24303,9 @@
           },
           "preparing": {
             "type": "boolean"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ContextUsage.Decision"
           },
           "messageCount": {
             "type": "integer",

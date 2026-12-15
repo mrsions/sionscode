@@ -1,3 +1,4 @@
+import { InteractiveCompaction } from "./interactive-compaction"
 import { For, Show, type Component } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
 import { OtherTabSettings } from "../configuration/other-tab-settings"
@@ -7,9 +8,10 @@ import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
-import { useServers } from "@/runtime/server/registry"
+import { settingsScroller } from "@/settings/scroller"
 import { webInteractions } from "@/settings/web-interactions"
-import { SettingsRow } from "@/settings/row"
+import { useWebSettingsProfiles } from "@/settings/profiles/state"
+import { LabRow, LabSwitch } from "./lab-row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -28,6 +30,32 @@ import "@/settings/settings.css"
 export const experimentalSettingsAvailable = true
 
 const RecentPinsSchema = Persistence.struct({ pins: Persistence.array(Schema.String) })
+
+function centerY(element: Element) {
+  const rect = element.getBoundingClientRect()
+
+  return rect.top + rect.height / 2
+}
+
+// Every row above the reader changes height at once. Keep the feature in the middle of the page in view.
+function anchorLab(header: HTMLElement | undefined) {
+  const panel = header?.closest<HTMLElement>(".settings-panel")
+
+  if (!panel) return
+  const scroller = settingsScroller(panel)
+
+  if (!scroller.scrollTop) return
+  const middle = centerY(scroller)
+  const rows = panel.querySelectorAll('[data-component="settings-row"]')
+  const row = Array.from(rows).find((item) => item.getBoundingClientRect().bottom > middle)
+
+  if (!row) return
+  const before = centerY(row)
+
+  queueMicrotask(() => {
+    if (row.isConnected) scroller.scrollBy({ top: centerY(row) - before, behavior: "instant" })
+  })
+}
 
 /**
  * The first enable's store moves: this window's manual tab groups, the pin folders and Recent's pins into
@@ -73,12 +101,13 @@ function createNavigationMigration() {
   }
 }
 
-export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
+export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: boolean }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
-  const nativePaths = useServers().nativePaths
+  const profiles = useWebSettingsProfiles()
   const platform = usePlatform()
   const mcpApps = createMcpAppsController()
+  let header: HTMLDivElement | undefined
 
   const customizedSubagents = createCustomizedSubagents()
 
@@ -109,252 +138,233 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK }> = (props) => {
 
   return (
     <>
-      <div class="settings-tab-header">
-        <div class="settings-tab-header-row">
-          <div class="flex flex-col gap-1">
-            <h2 class="settings-tab-title">{language.t("settings.tab.experimental")}</h2>
-            <span class="text-11-regular text-v2-text-text-muted">
-              {language.t("settings.experimental.description")}
-            </span>
-          </div>
+      <div ref={header} class="settings-tab-header">
+        <div class="settings-tab-header-row settings-lab-header">
+          <h2 class="settings-tab-title">
+            {language.t(props.recommended ? "settings.features.title" : "settings.tab.experimental")}
+          </h2>
+          <Show when={platform.platform === "web"}>
+            <div class="settings-lab-options">
+              <Switch
+                data-action="settings-lab-previews"
+                checked={settings.general.showLabPreviews()}
+                onChange={(value) => {
+                  anchorLab(header)
+                  settings.general.setShowLabPreviews(value)
+                }}
+              >
+                {language.t("settings.experimental.showPreviews")}
+              </Switch>
+              <Switch
+                data-action="settings-lab-origins"
+                checked={settings.general.showLabOrigins()}
+                onChange={settings.general.setShowLabOrigins}
+              >
+                {language.t("settings.experimental.showOrigins")}
+              </Switch>
+            </div>
+          </Show>
         </div>
+        <p class="mt-1 text-11-regular text-v2-text-text-muted">
+          {language.t(props.recommended ? "settings.features.description" : "settings.experimental.description")}
+        </p>
       </div>
 
       <div class="settings-tab-body">
         <LabGroups
+          recommended={props.recommended}
           sdk={props.sdk}
           controls={{
-            files: (
-              <SettingsRow
-                title={language.t("nativePaths.labs.title")}
-                description={language.t("nativePaths.labs.description")}
-              >
-                <Switch
-                  data-action="settings-native-paths"
-                  hideLabel
-                  checked={nativePaths.enabled()}
-                  onChange={nativePaths.setEnabled}
-                >
-                  {language.t("nativePaths.labs.title")}
-                </Switch>
-              </SettingsRow>
-            ),
-            configuration: (
-              <SettingsRow
+            configuration: !props.recommended && (
+              <LabRow
+                origin="sionscode"
                 title={language.t("settings.configuration.showOtherTabs")}
                 description={language.t("settings.configuration.showOtherTabs.description")}
+                example="showOtherTabs"
+                checked={settings.general.showOtherTabSettings()}
               >
                 <div data-action="settings-show-other-tabs">
                   <OtherTabSettings hideLabel />
                 </div>
-              </SettingsRow>
+              </LabRow>
             ),
             navigation: (
               <>
-                <Show when={settings.general.newNavigationAvailable}>
-                  <SettingsRow
+                <Show when={!props.recommended && settings.general.newNavigationAvailable}>
+                  <LabSwitch
+                    origin="opencode"
                     title={language.t("navigation.experiment.title")}
                     description={language.t("navigation.experiment.description")}
-                  >
-                    <div data-action="settings-new-navigation">
-                      <Switch checked={settings.general.newNavigation()} onChange={setNewNavigation} hideLabel>
-                        {language.t("navigation.experiment.title")}
-                      </Switch>
-                    </div>
-                  </SettingsRow>
+                    example="newNavigation"
+                    action="settings-new-navigation"
+                    checked={settings.general.newNavigation()}
+                    onChange={setNewNavigation}
+                  />
                 </Show>
                 <Show when={!settings.general.newNavigation()}>
-                  <SettingsRow
+                  <LabSwitch
+                    origin="opencode"
                     title={language.t("settings.experimental.row.tabGroups.title")}
                     description={language.t("settings.experimental.row.tabGroups.description")}
-                  >
-                    <div data-action="settings-tab-groups">
-                      <Switch
-                        checked={settings.general.tabGroups()}
-                        onChange={(checked) => settings.general.setTabGroups(checked)}
-                        hideLabel
-                      >
-                        {language.t("settings.experimental.row.tabGroups.title")}
-                      </Switch>
-                    </div>
-                  </SettingsRow>
-                  <SettingsRow
-                    title={language.t("settings.experimental.row.sidebarOrganize.title")}
-                    description={language.t("settings.experimental.row.sidebarOrganize.description")}
-                  >
-                    <Select
-                      data-action="settings-sidebar-organize"
-                      options={settings.general.sidebarOrganizeOptions}
-                      current={settings.general.sidebarOrganize()}
-                      label={(mode) => language.t(`settings.experimental.sidebarOrganize.${mode}`)}
-                      onSelect={(mode) => mode && settings.general.setSidebarOrganize(mode)}
-                      placement="bottom-end"
-                      gutter={6}
-                    />
-                  </SettingsRow>
+                    example="tabGroups"
+                    action="settings-tab-groups"
+                    checked={settings.general.tabGroups()}
+                    onChange={settings.general.setTabGroups}
+                  />
+                  <Show when={!props.recommended}>
+                    <LabRow
+                      origin="opencode"
+                      title={language.t("settings.experimental.row.sidebarOrganize.title")}
+                      description={language.t("settings.experimental.row.sidebarOrganize.description")}
+                      example="sidebarOrganize"
+                      checked={settings.general.sidebarOrganize() === "customize"}
+                    >
+                      <Select
+                        data-action="settings-sidebar-organize"
+                        options={settings.general.sidebarOrganizeOptions}
+                        current={settings.general.sidebarOrganize()}
+                        label={(mode) => language.t(`settings.experimental.sidebarOrganize.${mode}`)}
+                        onSelect={(mode) => mode && settings.general.setSidebarOrganize(mode)}
+                        placement="bottom-end"
+                        gutter={6}
+                      />
+                    </LabRow>
+                  </Show>
                 </Show>
-                <SettingsRow
+                <LabSwitch
+                  origin="sionscode"
                   title={language.t("settings.experimental.row.closeAllSideTabs.title")}
                   description={language.t("settings.experimental.row.closeAllSideTabs.description")}
-                >
-                  <div data-action="settings-close-all-side-tabs">
-                    <Switch
-                      checked={settings.general.closeAllSideTabs()}
-                      onChange={settings.general.setCloseAllSideTabs}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.closeAllSideTabs.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
+                  example="closeAllSideTabs"
+                  action="settings-close-all-side-tabs"
+                  checked={settings.general.closeAllSideTabs()}
+                  onChange={settings.general.setCloseAllSideTabs}
+                />
               </>
             ),
             conversation: (
               <>
-                <SettingsRow
-                  title={language.t("settings.experimental.row.newTimeline.title")}
-                  description={language.t("settings.experimental.row.newTimeline.description")}
-                  nested="parent"
-                >
-                  <div data-action="settings-new-timeline">
-                    <Switch
-                      checked={settings.general.newTimeline()}
-                      onChange={(checked) => settings.general.setNewTimeline(checked)}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.newTimeline.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
-                <SettingsRow
-                  title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
-                  description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
-                  nested="child"
-                  disabled={!settings.general.newTimeline()}
-                >
-                  <div data-action="settings-new-code-mode-timeline">
-                    <Switch
-                      checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
-                      disabled={!settings.general.newTimeline()}
-                      onChange={(checked) => settings.general.setNewCodeModeTimeline(checked)}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.newCodeModeTimeline.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
-                <SettingsRow
+                <Show when={!props.recommended}>
+                  <LabSwitch
+                    origin="opencode"
+                    title={language.t("settings.experimental.row.newTimeline.title")}
+                    description={language.t("settings.experimental.row.newTimeline.description")}
+                    nested="parent"
+                    example="newTimeline"
+                    action="settings-new-timeline"
+                    checked={settings.general.newTimeline()}
+                    onChange={settings.general.setNewTimeline}
+                  />
+                  <LabSwitch
+                    origin="opencode"
+                    title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
+                    description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
+                    nested="child"
+                    disabled={!settings.general.newTimeline()}
+                    example="newCodeModeTimeline"
+                    action="settings-new-code-mode-timeline"
+                    checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
+                    onChange={settings.general.setNewCodeModeTimeline}
+                  />
+                </Show>
+                <LabSwitch
+                  origin="opencode"
                   title={language.t("settings.experimental.row.questionComposer.title")}
                   description={language.t("settings.experimental.row.questionComposer.description")}
-                >
-                  <div data-action="settings-question-composer">
-                    <Switch
-                      checked={settings.general.questionComposer()}
-                      onChange={(checked) => settings.general.setQuestionComposer(checked)}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.questionComposer.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
+                  example="questionComposer"
+                  action="settings-question-composer"
+                  checked={settings.general.questionComposer()}
+                  onChange={settings.general.setQuestionComposer}
+                />
+                <InteractiveCompaction />
               </>
             ),
             models: (
               <>
-                <SettingsRow
+                <LabSwitch
+                  origin="opencode"
                   title={language.t("settings.experimental.row.modelPresets.title")}
                   description={language.t("settings.experimental.row.modelPresets.description")}
-                >
-                  <div data-action="settings-model-presets">
-                    <Switch
-                      checked={settings.general.modelPresets() !== "off"}
-                      onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.modelPresets.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
-                <SettingsRow
+                  example="modelPresets"
+                  action="settings-model-presets"
+                  checked={settings.general.modelPresets() !== "off"}
+                  onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
+                />
+                <LabSwitch
+                  origin="opencode"
                   title={language.t("settings.experimental.row.modelRoles.title")}
                   description={language.t("settings.experimental.row.modelRoles.description")}
-                >
-                  <div data-action="settings-model-roles">
-                    <Switch
-                      checked={settings.general.modelRoles()}
-                      onChange={(checked) => settings.general.setModelRoles(checked)}
-                      hideLabel
-                    >
-                      {language.t("settings.experimental.row.modelRoles.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
+                  example="modelRoles"
+                  action="settings-model-roles"
+                  checked={settings.general.modelRoles()}
+                  onChange={settings.general.setModelRoles}
+                />
               </>
             ),
             media: (
-              <SettingsRow
+              <LabSwitch
+                origin="opencode"
                 title={language.t("settings.experimental.row.transcriptMedia.title")}
                 description={language.t("settings.experimental.row.transcriptMedia.description")}
-              >
-                <div data-action="settings-transcript-media">
-                  <Switch
-                    checked={settings.general.transcriptMedia()}
-                    onChange={(checked) => settings.general.setTranscriptMedia(checked)}
-                    hideLabel
-                  >
-                    {language.t("settings.experimental.row.transcriptMedia.title")}
-                  </Switch>
-                </div>
-              </SettingsRow>
+                example="transcriptMedia"
+                action="settings-transcript-media"
+                checked={settings.general.transcriptMedia()}
+                onChange={settings.general.setTranscriptMedia}
+              />
             ),
             web: platform.platform === "web" && (
               <>
+                <Show when={profiles}>
+                  {(profile) => (
+                    <LabSwitch
+                      origin="sionscode"
+                      title={language.t("settings.profiles.title")}
+                      description={language.t("settings.profiles.labs.description")}
+                      example="profiles"
+                      action="settings-web-profiles"
+                      checked={profile().enabled()}
+                      onChange={profile().setEnabled}
+                    />
+                  )}
+                </Show>
                 <For each={webInteractions}>
                   {(key) => (
-                    <SettingsRow
+                    <LabSwitch
+                      origin="sionscode"
                       title={language.t(`webInteraction.${key}.title`)}
                       description={language.t(`webInteraction.${key}.description`)}
-                    >
-                      <Switch
-                        hideLabel
-                        checked={settings.general.webInteraction(key)}
-                        onChange={(value) => settings.general.setWebInteraction(key, value)}
-                      >
-                        {language.t(`webInteraction.${key}.title`)}
-                      </Switch>
-                    </SettingsRow>
+                      example={key}
+                      action={`settings-web-${key}`}
+                      checked={settings.general.webInteraction(key)}
+                      onChange={(value) => settings.general.setWebInteraction(key, value)}
+                    />
                   )}
                 </For>
-                <SettingsRow
+                <LabSwitch
+                  origin="sionscode"
                   title={language.t("settings.experimental.row.webAppIcons.title")}
                   description={language.t("settings.experimental.row.webAppIcons.description")}
-                >
-                  <div data-action="settings-web-app-icons-enabled">
-                    <Switch
-                      hideLabel
-                      checked={settings.general.webAppIconsEnabled()}
-                      onChange={settings.general.setWebAppIconsEnabled}
-                    >
-                      {language.t("settings.experimental.row.webAppIcons.title")}
-                    </Switch>
-                  </div>
-                </SettingsRow>
+                  example="webAppIcons"
+                  action="settings-web-app-icons-enabled"
+                  checked={settings.general.webAppIconsEnabled()}
+                  onChange={settings.general.setWebAppIconsEnabled}
+                />
               </>
             ),
           }}
           localTools={
             platform.platform === "desktop" &&
+            !props.recommended &&
             mcpApps.available() && (
-              <SettingsRow
+              <LabSwitch
+                origin="opencode"
                 title={language.t("settings.experimental.row.mcpApps.title")}
                 description={language.t("settings.experimental.row.mcpApps.description")}
-              >
-                <div data-action="settings-mcp-apps">
-                  <Switch checked={mcpApps.enabled()} onChange={mcpApps.set} hideLabel>
-                    {language.t("settings.experimental.row.mcpApps.title")}
-                  </Switch>
-                </div>
-              </SettingsRow>
+                example="mcp_apps"
+                action="settings-mcp-apps"
+                checked={mcpApps.enabled()}
+                onChange={mcpApps.set}
+              />
             )
           }
         />

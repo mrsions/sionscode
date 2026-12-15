@@ -1,3 +1,4 @@
+import { createMediaQuery } from "@solid-primitives/media"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { resolveNativeSource } from "@opencode/util/native-path"
 import { isMachinePath } from "@opencode/util/path"
@@ -6,12 +7,26 @@ import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { usePlatform } from "./platform"
 
+export function useNativePathsSupported() {
+  const platform = usePlatform()
+  const narrow = createMediaQuery("(max-width: 767px)")
+
+  const handheld =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+
+  return () => platform.platform === "desktop" || (!handheld && !narrow())
+}
+
 /** One resolver for project menus, settings and plugin file actions. */
 export function useNativePaths() {
   const registry = useServers()
   const global = useGlobal()
   const platform = usePlatform()
   const language = useLanguage()
+
+  const supported = useNativePathsSupported()
+  const visible = () => supported() && registry.nativePaths.enabled()
 
   const resolve = (server: string, path: string, workspaceID?: string) => {
     const source = registry.list.find((conn) => ServerConnection.key(conn) === server)
@@ -20,25 +35,21 @@ export function useNativePaths() {
     const launcher = registry.nativePaths.localServer()
     const desktop = platform.platform === "desktop" && !!platform.openPath
 
-    // Keep the desktop's existing local integration; web opening and mount resolution are a Labs preference.
-    const enabled = registry.nativePaths.enabled()
-
-    if (!enabled && !desktop) return
+    if (!visible()) return
 
     if (!desktop && !launcher) return
 
-    const local =
-      enabled && launcher
-        ? ServerConnection.key(launcher) === server
-          ? registry.nativePaths.localMachine()
-          : undefined
-        : desktop && registry.local(source)
-          ? "local"
-          : undefined
+    const local = launcher
+      ? ServerConnection.key(launcher) === server
+        ? registry.nativePaths.localMachine()
+        : undefined
+      : desktop && registry.local(source)
+        ? "local"
+        : undefined
 
     const target = resolveNativeSource(
       workspaceID && !isMachinePath(path) ? `${workspaceID}:${path}` : path,
-      enabled ? registry.nativePaths.mappings(server) : [],
+      registry.nativePaths.mappings(server),
       local,
     )
 
@@ -48,11 +59,14 @@ export function useNativePaths() {
   }
 
   const forServer = (server: string): NonNullable<ServerRef["nativePaths"]> => ({
-    available: (path, workspaceID) => !!resolve(server, path, workspaceID),
+    available: visible,
     async open(path, options) {
       const resolved = resolve(server, path, options?.workspaceID)
 
-      if (!resolved) throw new Error(language.t("nativePaths.unavailable"))
+      if (!resolved) {
+        const missingLauncher = platform.platform === "web" && !registry.nativePaths.localServer()
+        throw new Error(language.t(missingLauncher ? "nativePaths.noLauncher" : "nativePaths.unavailable"))
+      }
 
       if (resolved.desktop && platform.openPath) {
         if (options?.reveal && platform.revealPath) {

@@ -31,6 +31,8 @@ describe("ConfigSessionSearchPlugin.Plugin", () => {
       const config = yield* Config.Test
       const plugins = yield* Plugin.Service
       yield* config.setEntries(documents(false))
+      yield* bus.publish(Event.Updated, {})
+      yield* drain
       yield* ConfigSessionSearchPlugin.Plugin.effect(yield* PluginHost.make(plugins, "test"))
       expect(starts.count).toBe(0)
 

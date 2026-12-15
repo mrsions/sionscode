@@ -33,6 +33,7 @@ export function settingsSearchIndex(input: {
   linux: boolean
   browser: boolean
   mobile: boolean
+  nativePaths?: boolean
   /** The New question UI is switched off, so the classic dock's settings apply. */
   classicQuestions: boolean
   /** The Model roles experiment is switched on, moving title generation and adding subagent models on Roles. */
@@ -109,7 +110,10 @@ export function settingsSearchIndex(input: {
       view,
     })
 
+  const nativePaths = input.nativePaths ?? !input.mobile
   clientSettings.forEach((entry) => {
+    if (entry.target === "settings-native-paths" && !nativePaths) return
+
     if (entry.available === "desktop" && !input.desktop) return
 
     if (entry.available === "web" && input.desktop) return
@@ -192,6 +196,27 @@ export function settingsSearchIndex(input: {
     const switches = new Set<string>()
 
     for (const item of server.labs ?? []) {
+      if (item.key === "native_paths") {
+        if (!nativePaths) continue
+        const target = "settings-native-server"
+        controls.set(
+          target,
+          add(
+            {
+              tab: "servers",
+              target,
+              label: "nativePaths.server.title",
+              description: "nativePaths.server.description",
+              keywords: "native_paths SMB " + input.translate("nativePaths.mappings.title"),
+            },
+            view("servers", target),
+            server.name,
+            server.key,
+          ),
+        )
+        continue
+      }
+
       const key = `experimental.${item.key}`
       const group = input.translate(`settings.experimental.group.${serverLabGroup(item.key)}`)
       const target = labTarget(item.key)
@@ -213,6 +238,20 @@ export function settingsSearchIndex(input: {
     }
 
     if (server.configuration) {
+      for (const tab of ["compaction", "prompts"] as const) {
+        add(
+          {
+            tab,
+            label: `settings.${tab}.title`,
+            description: `settings.${tab}.description`,
+            keywords: "compact summary prompt 요약 압축 모델",
+          },
+          view(tab),
+          server.name,
+          server.key,
+        )
+      }
+
       add(
         {
           tab: "configuration",
@@ -226,6 +265,8 @@ export function settingsSearchIndex(input: {
       )
 
       for (const field of server.fields ?? []) {
+        if (!nativePaths && field.key === "experimental.native_paths") continue
+
         const destination = configurationDestination(
           "global",
           field,

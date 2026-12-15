@@ -1,5 +1,6 @@
 import type { useLanguage } from "@/runtime/i18n/language"
 import type { SettingsProjectTab, SettingsRootTab, SettingsServerTab } from "./surface"
+import { webInteractions } from "./web-interactions"
 
 type Label = Parameters<ReturnType<typeof useLanguage>["t"]>[0]
 
@@ -12,10 +13,26 @@ type Entry<Tab> = {
   description?: Label
   section?: Label
   subtab?: "mcps" | "plugins" | "skills" | "lsps"
-  available?: "desktop" | "web" | "linux" | "browser" | "mobile" | "classic-questions" | "model-roles" | "no-model-roles"
+  available?:
+    | "desktop"
+    | "web"
+    | "linux"
+    | "browser"
+    | "mobile"
+    | "classic-questions"
+    | "model-roles"
+    | "no-model-roles"
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
+  {
+    tab: "features",
+    label: "settings.interactiveCompaction.title",
+    description: "settings.interactiveCompaction.description",
+    target: "settings-interactive-compaction",
+    keywords: "compact summary 요약 압축",
+  },
+  { tab: "features", label: "settings.features.title", keywords: "Code Mode recommended 추천 기능" },
   { tab: "general", label: "settings.tab.preferences" },
   {
     tab: "general",
@@ -30,9 +47,23 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
   {
     tab: "experimental",
-    label: "nativePaths.labs.title",
-    description: "nativePaths.labs.description",
-    section: "settings.experimental.group.files",
+    label: "settings.experimental.showPreviews",
+    target: "settings-lab-previews",
+    keywords: "preview compare before after",
+    available: "web",
+  },
+  {
+    tab: "experimental",
+    label: "settings.experimental.showOrigins",
+    target: "settings-lab-origins",
+    keywords: "opencode sionscode",
+    available: "web",
+  },
+  {
+    tab: "general",
+    label: "nativePaths.menu.title",
+    description: "nativePaths.menu.description",
+    section: "settings.general.section.general",
     target: "settings-native-paths",
     keywords: "native_paths local files folders mapping SMB machine",
   },
@@ -60,8 +91,28 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "settings.profiles.title",
+    description: "settings.profiles.labs.description",
+    section: "settings.experimental.group.web",
+    target: "settings-web-profiles",
+    keywords: "profile sync browser overrides 동기화 브라우저",
+    available: "web",
+  },
+  ...webInteractions.map(
+    (key): Entry<SettingsRootTab> => ({
+      tab: "experimental",
+      label: `webInteraction.${key}.title`,
+      description: `webInteraction.${key}.description`,
+      section: "settings.experimental.group.web",
+      target: `settings-web-${key}`,
+      available: "web",
+    }),
+  ),
+  {
+    tab: "experimental",
     label: "settings.experimental.row.webAppIcons.title",
     description: "settings.experimental.row.webAppIcons.description",
+    section: "settings.experimental.group.web",
     target: "settings-web-app-icons-enabled",
     keywords: "favicon pwa browser tab 파비콘",
     available: "web",

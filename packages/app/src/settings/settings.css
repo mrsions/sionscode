@@ -1,6 +1,7 @@
 @import "@opencode/ui/text-input.css";
 @import "@opencode/ui/button.css";
 @import "./configuration/configuration.css";
+@import "./experimental/lab-preview.css";
 
 [data-component="tabs-v2"][data-variant="settings"] {
   height: 100%;
@@ -660,6 +661,34 @@
 
 .settings-tab-header-actions:not(:has(*)) {
   display: none;
+}
+
+.settings-tab-header-row.settings-lab-header {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.settings-lab-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.settings-lab-options [data-slot="switch-label"] {
+  height: 32px;
+  font-size: 13px;
+  color: var(--v2-text-text-base);
+}
+
+[data-component="tag"][data-lab-origin] {
+  flex-shrink: 0;
+  color: var(--v2-text-text-base);
+}
+
+[data-component="tag"][data-lab-origin="sionscode"] {
+  color: var(--v2-text-text-accent-hover);
+  background: color-mix(in srgb, var(--v2-background-bg-accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--v2-background-bg-accent) 24%, transparent);
 }
 
 .settings-server-switcher[data-component="button-v2"] {

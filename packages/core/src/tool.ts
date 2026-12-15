@@ -703,6 +703,7 @@ const layer = Layer.effect(
                 const tool = CodeModeTool.create({
                   inventory,
                   mode,
+                  actionMemory: flags.current().action_memory.enabled,
                   executeTool: (name, item, input, context) => run(reachable, item, name, input, context, reachable),
                   permission,
                   services: options?.services,

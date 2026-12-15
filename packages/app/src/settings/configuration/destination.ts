@@ -21,5 +21,7 @@ export function configurationDestination(
   if (field.access !== "flag" || !field.key.startsWith("experimental.")) return
   const key = field.key.slice("experimental.".length)
 
+  if (key === "native_paths") return { tab: "servers", target: "settings-native-server" } as const
+
   if (switches?.has(key)) return { tab: "experimental", target: labTarget(key) } as const
 }

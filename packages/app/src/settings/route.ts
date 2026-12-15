@@ -1,6 +1,7 @@
 import { canHoldProjectRoute, type SettingsServerAvailability } from "./servers/machine"
 
 export type SettingsRootTab =
+  | "features"
   | "general"
   | "appearance"
   | "notifications"
@@ -9,6 +10,8 @@ export type SettingsRootTab =
   | "workspaces"
   | "providers"
   | "models"
+  | "compaction"
+  | "prompts"
   | "configuration"
   | "roles"
   | "secrets"
@@ -31,6 +34,8 @@ export type SettingsServerTab =
   | "roles"
   | "secrets"
   | "extensions"
+  | "compaction"
+  | "prompts"
   | "configuration"
 
 export type SettingsProjectTab = "general" | "workspaces" | "extensions" | "configuration"
@@ -57,6 +62,9 @@ export type SettingsHostView = ({ type: "root"; tab: SettingsRootTab; server?: s
 export type SettingsTransientView = Pick<SettingsView, "target" | "searchActivation">
 
 const rootTabs: Record<SettingsRootTab, true> = {
+  features: true,
+  compaction: true,
+  prompts: true,
   general: true,
   appearance: true,
   notifications: true,

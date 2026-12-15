@@ -250,7 +250,7 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
     const language = useLanguage()
 
     const [native, setNative] = persisted({ ...Persist.global("native-paths"), sync: true }, NativePathsState, {
-      enabled: false,
+      enabled: true,
       localServer: "",
       localMachine: "local",
       mappings: {},

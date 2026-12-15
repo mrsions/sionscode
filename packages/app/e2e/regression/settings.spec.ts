@@ -1,17 +1,17 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { ConfigEntry, ExperimentalMcpRegisterInput, McpInventoryItem, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
+import type {
+  ConfigEntry,
+  ExperimentalMcpRegisterInput,
+  McpInventoryItem,
+  OpenCodeEvent,
+  SessionMessageInfo,
+  WorktreeDirectory,
+} from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
 import { ConfigFlag } from "@opencode/schema/config/flag"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session, sessionHref } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
-import {
-  fileNode,
-  mockRemoteServer,
-  mockWorkspace,
-  openSession,
-  openSettings,
-  type WorkspaceInput,
-} from "../utils/workspace"
+import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
 import { recordNotifications } from "../utils/notifications"
 import { installSseTransport } from "../utils/sse-transport"
@@ -76,6 +76,7 @@ test("settings has its own route and returns through app history", async ({ page
   await expect(page).toHaveURL("/settings")
   await expect(settings.getByRole("tab")).toHaveText([
     "Preferences",
+    "Feature preferences",
     "Appearance",
     "Notifications",
     "Shortcuts",
@@ -99,6 +100,159 @@ test("settings has its own route and returns through app history", async ({ page
   await home.click()
   await expect(page).toHaveURL("/")
   await expect(settings).toBeHidden()
+})
+
+test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
+  const file = "/home/test/.config/opencode/opencode.jsonc"
+  const key = "agents.summary.system"
+  const model = "agents.summary.model"
+  const prompt = "Summarize completed work and pending decisions."
+  const values: Record<string, Settings.Change["value"]> = {}
+  const changes: Settings.Change[] = []
+
+  const switches = (["full_codemode", "codemode_repl", "codemode_agents"] satisfies ConfigFlag.Key[]).map((key) => ({
+    key,
+    description: ConfigFlag.registry[key],
+    enabled: false,
+    writable: true,
+  }))
+
+  const inspect = (scope: Settings.Scope) =>
+    new Settings.Inspection({
+      scope,
+      sources: [],
+      origins: {},
+      effective: { ...values },
+      locked: [],
+      target: new Settings.Target({
+        id: "global-file",
+        path: file,
+        revision: String(changes.length),
+        status: "ready",
+        hidden: [],
+        values: { ...values },
+      }),
+    })
+
+  const { settings } = await open(page, {
+    labs: {
+      switches,
+      setLab: ({ key, enabled }) => {
+        const feature = switches.find((item) => item.key === key)
+
+        if (feature) feature.enabled = enabled
+
+        return new Settings.Labs({ revision: "updated", switches })
+      },
+    },
+    configuration: {
+      fields: [
+        new Settings.Field({
+          key: "compaction.auto",
+          access: "edit",
+          control: "boolean",
+          paths: [],
+          defaultValue: true,
+        }),
+        new Settings.Field({
+          key: "compaction.background",
+          access: "edit",
+          control: "boolean",
+          paths: [],
+          defaultValue: true,
+        }),
+        new Settings.Field({
+          key: "compaction.keep.tokens",
+          access: "edit",
+          control: "number",
+          paths: [],
+          defaultValue: 15000,
+        }),
+        new Settings.Field({ key: "compaction.buffer", access: "edit", control: "buffer", paths: [] }),
+        new Settings.Field({ key: "compaction.summary.model", access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key: "compaction.summary.prompt", access: "edit", control: "multiline", paths: [] }),
+        new Settings.Field({ key: model, access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key, access: "edit", control: "multiline", paths: [], defaultValue: prompt }),
+        new Settings.Field({ key: "agents.title.model", access: "edit", control: "model", paths: [] }),
+        new Settings.Field({ key: "agents.title.system", access: "edit", control: "multiline", paths: [] }),
+      ],
+      inspect,
+      preview: (change) =>
+        new Settings.Preview({ path: file, changed: true, before: values[change.key] ?? null, after: change.value }),
+      apply: (change) => {
+        changes.push(change)
+
+        if (change.value !== null) values[change.key] = change.value
+        else delete values[change.key]
+
+        return new Settings.Saved({ reloaded: true, inspection: inspect(change.scope) })
+      },
+    },
+  })
+
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  const tab = (name: string) => settings.getByRole("tab", { name, exact: true }).click()
+
+  const capture = async (name: string) =>
+    testInfo.attach(name, { body: await page.screenshot(), contentType: "image/png" })
+
+  await tab(ko["settings.features.title"])
+  const mode = settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch").first()
+  await expect(mode).not.toBeChecked()
+  await mode.press("Space")
+  await expect(mode).toBeChecked()
+  await capture("preferences-ko")
+  await mode.evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await capture("codemode-ko")
+  await mode.press("Space")
+  await expect(mode).not.toBeChecked()
+  await tab(ko["settings.compaction.title"])
+  const field = (key: string) => settings.getByRole("button").filter({ hasText: key })
+  await expect(field("compaction.auto")).toBeVisible()
+  await expect(field(key)).toHaveCount(0)
+  const interactive = settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })
+
+  await expect(interactive).toBeChecked()
+  await interactive.press("Space")
+  await expect(interactive).not.toBeChecked()
+  await interactive.press("Space")
+  await expect(interactive).toBeChecked()
+  await capture("compaction-ko")
+  await tab(ko["settings.prompts.title"])
+  await expect(field("compaction.auto")).toHaveCount(0)
+  const value = settings.getByRole("textbox", { name: ko["settings.configuration.value"] })
+
+  const save = async (remove = false) => {
+    await settings
+      .getByRole("button", {
+        name: ko[remove ? "settings.configuration.inherit" : "settings.configuration.preview"],
+        exact: true,
+      })
+      .click()
+    await settings.getByRole("button", { name: ko["common.save"], exact: true }).click()
+    await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  }
+
+  await field(model).click()
+  await value.fill("test/summary")
+  await save()
+  await field(key).click()
+  await expect(value).toHaveValue(prompt)
+  const custom = "한국어로 요약합니다.\n진행 중인 작업과 다음 단계를 포함합니다."
+  await value.fill(custom)
+  await save()
+  await field(key).click()
+  await expect(value).toHaveValue(custom)
+  await capture("prompts-ko")
+  await save(true)
+  await field(key).click()
+  await expect(value).toHaveValue(prompt)
+  expect(changes.map(({ key, value }) => [key, value])).toEqual([
+    [model, "test/summary"],
+    [key, custom],
+    [key, null],
+  ])
 })
 
 test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
@@ -125,7 +279,16 @@ test("project configuration previews an explicit off value before saving it to t
 
   const { settings } = await open(page, {
     configuration: {
-      fields: [new Settings.Field({ key, access: "edit", control: "boolean", paths: [], defaultValue: true })],
+      fields: [
+        new Settings.Field({ key, access: "edit", control: "boolean", paths: [], defaultValue: true }),
+        new Settings.Field({
+          key: "compaction.action_memory.apply_when",
+          access: "edit",
+          control: "text",
+          paths: [],
+          defaultValue: "economic",
+        }),
+      ],
       inspect,
       preview: (change) => new Settings.Preview({ path: file, changed: true, before: null, after: change.value }),
       apply: (change) => {
@@ -150,6 +313,16 @@ test("project configuration previews an explicit off value before saving it to t
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
   await expect(field).toBeFocused()
+
+  const timing = settings.getByRole("button", { name: /compaction\.action_memory\.apply_when/ })
+  await timing.click()
+
+  const policy = settings.getByRole("combobox", { name: "New value" })
+  await expect(policy).toHaveValue("economic")
+  await policy.selectOption({ label: "Wait for cache expiry (cold)" })
+  await settings.getByRole("button", { name: "Preview change" }).click()
+  await expect(settings.getByText('"cold"', { exact: true })).toBeVisible()
+  expect(applied).toHaveLength(1)
 })
 
 test("catalog settings pin individual tools from usage, keep offline IDs, and add usage notes", async ({ page }) => {
@@ -349,6 +522,80 @@ test("a settings page survives refresh", async ({ page }) => {
   await page.reload()
   await expect(appearance).toHaveAttribute("aria-selected", "true")
   await expect(page).toHaveURL("/settings?tab=appearance")
+})
+
+test("web settings profiles share saved changes and preserve each browser’s overrides", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const spaces: NonNullable<WorkspaceInput["spaces"]> = new Map()
+
+  const setup = async (device: Page, appName: string, scheme: "light" | "dark") => {
+    const { settings } = await openSettings(device, {
+      name: "Settings profiles",
+      spaces,
+      seed: { settings: { general: { webAppName: appName } }, theme: { id: "oc-2", scheme } },
+    })
+
+    const region = settings.getByRole("region", { name: "Web settings profiles" })
+    const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+    const toggle = settings.getByRole("switch", { name: "Web settings profiles" })
+    const preferences = settings.getByRole("tab", { name: "Preferences", exact: true })
+    await expect(region).toBeVisible()
+    await labs.click()
+    await expect(toggle).toBeChecked()
+    await preferences.click()
+
+    return {
+      region,
+      labs,
+      toggle,
+      preferences,
+      source: region.getByRole("button", { name: /^Settings source/ }),
+      appName: settings.getByRole("textbox", { name: "Web app name" }),
+      fold: settings.getByRole("switch", { name: "Collapse long messages" }),
+    }
+  }
+
+  const desk = await setup(page, "Studio", "dark")
+  await desk.region.getByRole("textbox", { name: "Profile name" }).fill("Work")
+  await desk.region.getByRole("button", { name: "Create profile" }).click()
+  await expect(desk.source).toHaveText("Work")
+
+  const mobile = await browser.newContext({ baseURL, serviceWorkers: "block" })
+
+  try {
+    const other = await mobile.newPage()
+    const phone = await setup(other, "Phone", "light")
+    await expect(phone.appName).toHaveValue("Phone")
+    await phone.source.click()
+    await other.getByRole("option", { name: "Work", exact: true }).click()
+    await expect(phone.appName).toHaveValue("Studio")
+    await expect(other.locator("html")).toHaveAttribute("data-color-scheme", "dark")
+
+    await phone.appName.fill("Mobile override")
+    await expect(phone.region.getByRole("button", { name: "Save to profile" })).toBeEnabled()
+    await desk.appName.fill("Shared desk")
+    await desk.fold.press("Space")
+    await desk.region.getByRole("button", { name: "Save to profile" }).click()
+    await expect(desk.region.getByRole("button", { name: "Save to profile" })).toBeDisabled()
+    // The other browser receives the saved field without having to reload or give up its local override.
+    await expect(phone.fold).toBeChecked({ timeout: 20_000 })
+    await expect(phone.appName).toHaveValue("Mobile override")
+    await phone.region.getByRole("button", { name: "Use profile values" }).click()
+    await expect(phone.appName).toHaveValue("Shared desk")
+
+    await phone.labs.click()
+    await phone.toggle.press("Space")
+    await phone.preferences.click()
+    await expect(phone.region).toBeHidden()
+    await expect(phone.appName).toHaveValue("Phone")
+    await expect(phone.fold).not.toBeChecked()
+    await expect(other.locator("html")).toHaveAttribute("data-color-scheme", "light")
+  } finally {
+    await mobile.close()
+  }
 })
 
 test("web app icon changes the tab and install icons and survives refresh", async ({ page }) => {
@@ -760,7 +1007,7 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
-test("Labs groups related features while keeping browser and server switches separate", async ({ page }, testInfo) => {
+test("Labs groups server switches and omits graduated native paths", async ({ page }, testInfo) => {
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 
   const switches = [
@@ -776,7 +1023,7 @@ test("Labs groups related features while keeping browser and server switches sep
   await mockRemoteServer(page, {
     name: "Build server",
     labs: {
-      switches: [{ key: "native_paths", description: ConfigFlag.registry.native_paths, enabled: true, writable: true }],
+      switches: [{ key: "machines", description: ConfigFlag.registry.machines, enabled: true, writable: true }],
     },
   })
 
@@ -800,53 +1047,43 @@ test("Labs groups related features while keeping browser and server switches sep
   await expect(page.locator("html")).toHaveAttribute("lang", "ko")
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
   const files = settings.getByRole("region", { name: ko["settings.experimental.group.files"], exact: true })
-  const client = files.getByRole("group", { name: ko["settings.experimental.scope.client"], exact: true })
   const server = files.getByRole("group", { name: ko["settings.experimental.scope.server"], exact: true })
-  const local = client.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
-  const remote = server.getByRole("switch", { name: ko["nativePaths.labs.title"], exact: true })
-  await expect(local).not.toBeChecked()
+
+  await expect(settings.getByText("native_paths", { exact: true })).toHaveCount(0)
+  await expect(settings.getByText(ko["nativePaths.menu.title"])).toHaveCount(0)
+
+  const remote = server.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.machines"],
+    exact: true,
+  })
+
+  const current = files.getByRole("listitem").filter({ hasText: ko["settings.experimental.preview.current"] })
   await expect(remote).not.toBeChecked()
-  await expect(
-    server.getByRole("switch", { name: ko["settings.configuration.key.experimental.machines"], exact: true }),
-  ).toBeVisible()
+  await expect(current).toContainText([ko["settings.experimental.preview.machines.off"]])
   await expect(settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch")).toHaveCount(2)
-  await expect(
-    settings
-      .getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
-      .getByRole("switch", { name: "future_feature" }),
-  ).toBeDisabled()
-  await local.press("Space")
-  await expect(local).toBeChecked()
-  await expect(remote).not.toBeChecked()
-  expect(updates).toEqual([])
+  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
+  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
+  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
   await remote.press("Space")
   await expect(remote).toBeChecked()
-  expect(updates).toEqual([{ key: "native_paths", enabled: true, revision: "mock" }])
-  await remote.press("Shift+Tab")
-  await expect(local).toBeFocused()
-  await local.press("Tab")
-  await expect(remote).toBeFocused()
+  await expect(current).toContainText([ko["settings.experimental.preview.machines.on"]])
+  expect(updates).toEqual([{ key: "machines", enabled: true, revision: "mock" }])
   await settings.locator('[data-action="settings-server-select"]:visible').click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await expect(remote).toBeChecked()
-  await expect(local).toBeChecked()
-  await expect(server.getByRole("switch")).toHaveCount(1)
-  await settings.locator('[data-action="settings-server-select"]:visible').click()
-  await page.getByRole("menuitemradio", { name: /^My computer\b/ }).click()
-  await expect(server.getByRole("switch")).toHaveCount(2)
-  await expect(local).toBeChecked()
+  await expect(settings.getByRole("region", { name: "Code Mode", exact: true })).toHaveCount(0)
   await files.scrollIntoViewIfNeeded()
   await testInfo.attach("labs-grouped-desktop-ko", { body: await page.screenshot(), contentType: "image/png" })
   await page.setViewportSize({ width: 390, height: 844 })
   await settings
     .getByRole("tabpanel", { name: ko["settings.tab.experimental"], exact: true })
     .evaluate((panel) => panel.scrollTo({ top: 0, behavior: "instant" }))
-  await expect(local).toBeVisible()
+  await expect(remote).toBeVisible()
   expect(await files.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   await testInfo.attach("labs-grouped-mobile-ko", { body: await page.screenshot(), contentType: "image/png" })
 })
 
-test("native path settings persist a local bridge and route mapped folders to it", async ({ page }) => {
+test("native path settings persist a local bridge and route mapped folders to it", async ({ page }, testInfo) => {
   const opens: { path: string; reveal?: boolean; machine?: string }[] = []
   const remoteOpens: { path: string; reveal?: boolean }[] = []
   const remote = "/srv/projects/demo"
@@ -857,8 +1094,18 @@ test("native path settings persist a local bridge and route mapped folders to it
     onNativePathOpen: (input) => remoteOpens.push(input),
   })
 
+  const permission = { key: "native_paths", description: "", enabled: false, writable: true }
+
   const { settings } = await open(page, {
     hostname: "My computer",
+    labs: {
+      switches: [permission],
+      setLab: ({ enabled }) => {
+        permission.enabled = enabled
+
+        return new Settings.Labs({ revision: "updated", switches: [{ ...permission }] })
+      },
+    },
     onNativePathOpen: (input) => opens.push(input),
     machines: [{ id: "desktop", status: { type: "online", os: "windows", arch: "x64" } }],
   })
@@ -868,17 +1115,18 @@ test("native path settings persist a local bridge and route mapped folders to it
   const server = settings.getByRole("region", { name: "Build server", exact: true })
   const localSwitch = local.getByRole("switch", { name: "Runs on this computer", exact: true })
   const remoteSwitch = server.getByRole("switch", { name: "Runs on this computer", exact: true })
-  await expect(localSwitch).toHaveCount(0)
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
-  const enabled = settings.getByRole("switch", { name: "Open files and folders", exact: true })
-  await expect(enabled).not.toBeChecked()
-  await enabled.press("Space")
+  const allow = local.getByRole("switch", { name: "Allow opening files and folders on this server" })
+  await expect(allow).not.toBeChecked()
+  await allow.press("Space")
+  await expect(allow).toBeChecked()
+  await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
+  const enabled = settings.getByRole("switch", { name: "Show file and folder opening menus", exact: true })
   await expect(enabled).toBeChecked()
   await settings.getByRole("tab", { name: "Servers", exact: true }).click()
   await expect(localSwitch).not.toBeChecked()
   await remoteSwitch.press("Space")
   await expect(remoteSwitch).toBeChecked()
-  await local.locator('[data-slot="switch-control"]').click()
+  await localSwitch.press("Space")
   await expect(localSwitch).toBeChecked()
   await expect(remoteSwitch).not.toBeChecked()
 
@@ -940,13 +1188,30 @@ test("native path settings persist a local bridge and route mapped folders to it
   await page.reload()
   await expect(saved).toHaveCount(0)
   await expect(localSwitch).toBeChecked()
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
   await enabled.press("Space")
   await expect(enabled).not.toBeChecked()
   await page.reload()
   await expect(enabled).not.toBeChecked()
   await settings.getByRole("tab", { name: "Servers", exact: true }).click()
   await expect(localSwitch).toHaveCount(0)
+  await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
+  await enabled.press("Space")
+  await expect(enabled).toBeChecked()
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await settings.getByRole("tab", { name: ko["settings.tab.servers"], exact: true }).click()
+  await expect(local.getByRole("switch", { name: ko["nativePaths.local.title"] })).toBeChecked()
+  await expect(local.getByRole("switch", { name: ko["nativePaths.server.title"] })).toBeChecked()
+  await testInfo.attach("native-server", { body: await page.screenshot(), contentType: "image/png" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(local).toBeVisible()
+  await expect(settings.getByText(ko["nativePaths.title"], { exact: true })).toHaveCount(0)
+  await testInfo.attach("native-mobile", { body: await page.screenshot(), contentType: "image/png" })
+  await settings.getByRole("button", { name: ko["settings.tab.servers"], exact: true }).click()
+  await page.getByRole("menuitemradio", { name: ko["settings.tab.preferences"], exact: true }).click()
+  await expect(settings.locator('[data-action="settings-language"]')).toBeVisible()
+  await expect(settings.getByText(ko["nativePaths.menu.title"])).toHaveCount(0)
 })
 
 test("several servers share one selected server across per-server pages", async ({ page }) => {
@@ -1519,18 +1784,12 @@ test("clearing project fields sends explicit removal values", async ({ page }) =
   }
 })
 
-test("project settings browse the project folder and generate an icon from text", async ({ page }) => {
-  const { settings } = await open(page, {
-    fileList: (path) => (path === directory ? [fileNode(directory, "README.md")] : []),
-  })
-
+test("project settings explain missing local setup and generate an icon from text", async ({ page }) => {
+  const { settings } = await open(page)
   await openProject(page)
   await expect(settings.getByText(directory, { exact: true })).toBeVisible()
   await settings.getByRole("button", { name: "Open folder", exact: true }).click()
-  const browser = page.getByRole("dialog", { name: directory, exact: true })
-  await expect(browser.getByRole("button", { name: "Select file", exact: true })).toHaveCount(0)
-  await expect(browser.getByRole("treeitem", { name: "README.md" })).toBeVisible()
-  await browser.getByText("Close", { exact: true }).click()
+  await expect(page.getByText(/Cannot open this path.*Runs on this computer/)).toBeVisible()
   await settings.getByRole("textbox", { name: "Icon text", exact: true }).fill("Code")
   const generate = settings.getByRole("button", { name: "Generate", exact: true })
 
@@ -3712,6 +3971,91 @@ for (const viewport of [
     }
   })
 }
+
+test("Experimental previews follow the gallery switch and sidebar layout without changing them", async ({ page }) => {
+  const { settings } = await open(page, {
+    seed: { settings: { general: { showLabPreviews: false, mediaGallery: false } } },
+  })
+
+  const search = settings.getByRole("combobox", { name: "Search", exact: true })
+  await search.fill("Media gallery controls")
+  await settings.getByRole("option", { name: /Media gallery controls/ }).click()
+
+  const gallery = settings.getByRole("group", { name: "Media gallery controls Sionscode", exact: true })
+  const toggle = gallery.getByRole("switch")
+  const compare = settings.getByRole("switch", { name: "Show comparisons", exact: true })
+  const examples = gallery.getByRole("list", { name: "Before and after examples" })
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await expect(compare).not.toBeChecked()
+  await expect(examples).toHaveCount(0)
+  await settings.getByText("Show comparisons", { exact: true }).click()
+  await expect(examples.getByRole("listitem")).toContainText([
+    en["settings.experimental.preview.mediaGallery.off"],
+    en["settings.experimental.preview.mediaGallery.on"],
+  ])
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await examples.getByText(en["settings.experimental.preview.mediaGallery.on"], { exact: true }).click()
+  await expect(toggle).not.toBeChecked()
+  const current = examples.getByRole("listitem").filter({ hasText: "Current" })
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.off"])
+  await toggle.press("Space")
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
+
+  const sidebar = settings.getByRole("group", { name: "Organize vertical sidebar OpenCode", exact: true })
+  const layout = sidebar.getByRole("listitem").filter({ hasText: "Current" })
+  await expect(layout).toContainText("One list")
+  await sidebar.locator('[data-action="settings-sidebar-organize"]').click()
+  await page.getByRole("option", { name: "Customize", exact: true }).click()
+  await expect(layout).toContainText("Customize")
+
+  await page.reload()
+  await expect(compare).toBeChecked()
+  await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
+  await gallery.scrollIntoViewIfNeeded()
+  await compare.press("Space")
+  await expect(compare).not.toBeChecked()
+  await expect(examples).toHaveCount(0)
+  await expect(gallery).toBeInViewport({ ratio: 1 })
+  await expect(toggle).toBeChecked()
+})
+
+test("Experimental shows the original project of each feature and remembers hiding origins", async ({ page }) => {
+  const { settings } = await open(page, {
+    labs: {
+      switches: [
+        { key: "todo", enabled: false, writable: true, description: "Task list" },
+        { key: "profile_import", enabled: true, writable: true, description: "Profile importer" },
+        { key: "newer_feature", enabled: false, writable: false, description: "Newer server" },
+      ],
+    },
+  })
+
+  const search = settings.getByRole("combobox", { name: "Search", exact: true })
+  await search.fill("Show feature origins")
+  await settings.getByRole("option", { name: /Show feature origins/ }).click()
+
+  const origins = settings.getByRole("switch", { name: "Show feature origins", exact: true })
+  const lab = (name: string) => settings.getByRole("group", { name, exact: true })
+  await expect(origins).toBeChecked()
+  await expect(lab("Task list tool OpenCode")).toBeVisible()
+  await expect(lab("Import profiles and conversations Sionscode")).toBeVisible()
+  await expect(lab("newer_feature Unknown origin").getByRole("switch")).toBeDisabled()
+  await expect(lab("Link address tooltips Sionscode")).toBeVisible()
+  await expect(lab("Web settings profiles Sionscode")).toBeVisible()
+  await expect(lab("Close all side panel tabs Sionscode")).toBeVisible()
+  await expect(lab("Show settings from other tabs Sionscode")).toBeVisible()
+  await expect(lab("Media in the timeline OpenCode")).toBeVisible()
+
+  await origins.press("Space")
+  await expect(settings.getByText(/^(OpenCode|Sionscode|Unknown origin)$/)).toHaveCount(0)
+  await page.reload()
+  await expect(origins).not.toBeChecked()
+  await expect(settings.getByRole("switch", { name: "Import profiles and conversations" })).toBeChecked()
+  await expect(settings.getByRole("switch", { name: "Link address tooltips" })).toBeChecked()
+  await origins.press("Space")
+  await expect(lab("Task list tool OpenCode")).toBeVisible()
+  await expect(lab("Link address tooltips Sionscode")).toBeVisible()
+})
 
 test("enables all four web interactions from Experimental and keeps them on reload", async ({ page }) => {
   const { session } = await openSession(page, {

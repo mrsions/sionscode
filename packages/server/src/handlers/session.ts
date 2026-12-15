@@ -214,14 +214,28 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
           const folds = yield* SessionFolds.Service
           const load = (boundary: SessionHistory.Boundary) =>
             SessionHistory.load(database.db, info.id, boundary).pipe(Effect.catchTag("Session.MessageDecodeError", failedMessageDecode))
-          let messages = yield* load("latest")
-          if (messages[0] && SessionHistory.isNativeCompaction(messages[0])) {
-            // A native window is tied to its model. Account for agent/default selections and routing overrides.
-            const models = yield* Model.Service
-            const target = yield* SessionRunnerModel.previewRef(info, models.available).pipe(Effect.orElseSucceed(() => undefined))
-            messages = yield* load(target ?? info.model ?? "local")
-          }
-          return { data: yield* folds.inspect(info.id, messages) }
+          const latest = yield* load("latest")
+          const native = latest[0] && SessionHistory.isNativeCompaction(latest[0])
+          const anchor = latest.findLast((m) => m.type === "assistant")
+          const cache = anchor?.tokens?.cache
+          if (!native && !cache?.read && !cache?.write) return { data: yield* folds.inspect(info.id, latest) }
+
+          // The cache (and any native checkpoint) belongs to the actual routed model, not the picker default.
+          const models = yield* Model.Service
+          const routed = yield* SessionRunnerModel.previewTarget(info, models.available).pipe(
+            Effect.orElseSucceed(() => undefined),
+          )
+          const ref = routed?.ref ?? info.model
+          const messages = native ? yield* load(ref ?? "local") : latest
+          const model = ref && (yield* models.get(ref.providerID, ref.id))
+          const target =
+            ref && model
+              ? {
+                  agent: routed?.agent ?? info.agent,
+                  model: { ref, limit: model.limit, cost: model.cost, cache: model.settings?.cache },
+                }
+              : undefined
+          return { data: yield* folds.inspect(info.id, messages, target) }
         }),
       )
       .handle(
@@ -504,7 +518,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fnUntraced(function* (ctx) {
           return {
             data: yield* session
-              .compact({ sessionID: ctx.params.sessionID, id: ctx.payload.id, delivery: ctx.payload.delivery })
+              .compact({
+                sessionID: ctx.params.sessionID,
+                id: ctx.payload.id,
+                delivery: ctx.payload.delivery,
+                focus: ctx.payload.experimental?.focus,
+              })
               .pipe(
                 Effect.catchTag("Session.NotFoundError", missingSession),
                 Effect.catchTag("Session.ClosedError", closedSession),
@@ -698,7 +717,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         "session.generate",
         Effect.fnUntraced(function* (ctx) {
           const result = yield* session
-            .generate({ sessionID: ctx.params.sessionID, prompt: ctx.payload.prompt })
+            .generate({
+              sessionID: ctx.params.sessionID,
+              prompt: ctx.payload.prompt,
+              summary: ctx.payload.experimental?.summary,
+            })
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "Session.NotFoundError"

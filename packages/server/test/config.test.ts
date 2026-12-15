@@ -70,11 +70,17 @@ it.live("registers a server from Extensions and persists pins separately by scop
     const global = path.join(tmp.path, "global")
     const project = path.join(tmp.path, "project")
     const file = path.join(project, "opencode.jsonc")
-    const defaults = path.join(global, "opencode.jsonc")
+    const defaults = path.join(global, "globalconfig.json")
     yield* Effect.promise(async () => {
       await Promise.all([fs.mkdir(global), fs.mkdir(project)])
-      await fs.writeFile(defaults, `{"experimental":{"catalog_discovery":false},"catalog":{"pinned_prompts":["base/review"]}}`)
-      await fs.writeFile(file, `{\n  // team configuration\n  "experimental": { "todo": false },\n  "mcp": { "servers": {} }\n}\n`)
+      await fs.writeFile(
+        defaults,
+        `{"experimental":{"catalog_discovery":false},"catalog":{"pinned_prompts":["base/review"]}}`,
+      )
+      await fs.writeFile(
+        file,
+        `{\n  // team configuration\n  "experimental": { "todo": false, "catalog_discovery": false },\n  "mcp": { "servers": {} }\n}\n`,
+      )
     })
     const server = yield* startServer(global)
     const request = (route: string, method = "GET", body?: unknown, directory = project) =>
@@ -88,19 +94,24 @@ it.live("registers a server from Extensions and persists pins separately by scop
     const register = { scope: "project", config }
     // The Extensions button edits the block that controls this location. The next management
     // call sees the setting immediately, without waiting for another location's file watcher.
-    const activate = (directory: string, scope: "global" | "project") => Effect.promise(async () => {
-      const url = new URL("/api/experimental/settings/labs", server.base)
-      url.searchParams.set("location[directory]", directory)
-      const read = await fetch(url, { headers: server.headers })
-      const labs = Schema.decodeUnknownSync(Settings.Labs)(await read.json())
-      expect(labs.scope).toBe(scope)
-      expect(labs.switches.find((s) => s.key === "catalog_discovery")).toMatchObject({ writable: true, enabled: false })
-      const response = await fetch(url, {
-        method: "PATCH", headers: { ...server.headers, "content-type": "application/json" },
-        body: JSON.stringify({ revision: labs.revision, key: "catalog_discovery", enabled: true }),
+    const activate = (directory: string, scope: "global" | "project") =>
+      Effect.promise(async () => {
+        const url = new URL("/api/experimental/settings/labs", server.base)
+        url.searchParams.set("location[directory]", directory)
+        const read = await fetch(url, { headers: server.headers })
+        const labs = Schema.decodeUnknownSync(Settings.Labs)(await read.json())
+        expect(labs.scope).toBe(scope)
+        expect(labs.switches.find((s) => s.key === "catalog_discovery")).toMatchObject({
+          writable: true,
+          enabled: false,
+        })
+        const response = await fetch(url, {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify({ revision: labs.revision, key: "catalog_discovery", enabled: true }),
+        })
+        expect(response.status).toBe(200)
       })
-      expect(response.status).toBe(200)
-    })
     expect((yield* request("docs/register", "POST", register)).status).toBe(503)
     yield* activate(project, "project")
     expect((yield* request("docs/register", "POST", register)).status).toBe(204)
@@ -156,7 +167,7 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-shells-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -196,7 +207,7 @@ it.live("sets and clears the global mcp_apps flag without replacing unrelated JS
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-mcp-apps-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -235,7 +246,7 @@ it.live("updates and clears the global title agent model without replacing unrel
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-title-model-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -292,7 +303,7 @@ it.live("preserves sibling title fields and other agents when clearing agents.ti
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-title-siblings-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -331,7 +342,7 @@ it.live("overrides legacy small_model with an empty native title entry when clea
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-title-legacy-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -371,11 +382,15 @@ it.live(
       const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-settings-")))
       const global = path.join(tmp.path, "global")
       const project = path.join(tmp.path, "project")
-      const dir = path.join(project, ".opencode")
+      const dir = path.join(project, ".sionscode")
+      const legacy = path.join(project, ".opencode", "opencode.jsonc")
       const file = path.join(dir, "opencode.jsonc")
-      const defaults = path.join(global, "opencode.jsonc")
+      const defaults = path.join(global, "globalconfig.json")
       yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(dir, { recursive: true })]))
-      const globalText = JSON.stringify({ experimental: { web_settings: true }, compaction: { auto: true } })
+      const globalText = JSON.stringify({
+        experimental: { web_settings: true, project_overlay: false },
+        compaction: { auto: true },
+      })
       const projectText = `{
   // the author's note
   "timezone": "{file:region.txt}",
@@ -393,6 +408,7 @@ it.live(
         Promise.all([
           fs.writeFile(defaults, globalText),
           fs.writeFile(file, projectText),
+          Bun.write(legacy, JSON.stringify({ snapshots: false, warming: false })),
           fs.writeFile(path.join(dir, "region.txt"), "Europe/Rome"),
         ]),
       )
@@ -431,6 +447,7 @@ it.live(
       expect(raw).not.toContain("Authorization")
       const document = Schema.decodeUnknownSync(Schema.fromJsonString(Settings.Inspection))(raw)
       expect(document.effective["compaction.auto"]).toBe(true)
+      expect(document.effective.snapshots).toBe(false)
       expect(document.effective.warming).toEqual({ interval: "auto", duration: "15 minutes" })
       expect(document.flags?.web_settings).toEqual({ enabled: true, source: "config" })
       const declarations = document.sources.find((source) => source.path === file)?.keys
@@ -476,6 +493,8 @@ it.live(
         { key: "compaction.buffer", value: "101%" },
         { key: "compaction.summary.model", value: "no-provider" },
         { key: "compaction.action_memory.sampling", value: "unordered" },
+        { key: "compaction.action_memory.apply_when", value: "always" },
+        { key: "compaction.action_memory.reuse_requests", value: 0 },
         { key: "compaction.precompute.tail_percent", value: 101 },
         { key: "catalog.summary_model", value: "no-provider" },
         { key: "catalog.summary_chars", value: 0 },
@@ -493,8 +512,15 @@ it.live(
         { key: "compaction.summary.prompt", value: "행동\n근거" },
         { key: "compaction.summary.model", value: "test/model#small" },
         { key: "compaction.action_memory.max_cues", value: 0 },
+        { key: "compaction.action_memory.group_by_goal", value: false },
+        { key: "compaction.action_memory.apply_when", value: "cold" },
+        { key: "compaction.action_memory.reuse_requests", value: 15 },
         { key: "compaction.gemini.model", value: "gemini-flash" },
         { key: "catalog.summary_model", value: "test/model#small" },
+        { key: "agents.summary.model", value: "test/model#small" },
+        { key: "agents.summary.system", value: "요약 지침" },
+        { key: "agents.compaction.system", value: "압축 지침" },
+        { key: "catalog.summary_prompt", value: "검색용 요약" },
         { key: "catalog.summary_chars", value: 120 },
         { key: "catalog.full_skills", value: [] },
         { key: "catalog.full_mcp", value: ["notes"] },
@@ -573,7 +599,7 @@ it.live("creates a personal override outside the project and inherits the shared
     yield* Effect.promise(() =>
       Promise.all([
         fs.writeFile(
-          path.join(global, "opencode.jsonc"),
+          path.join(global, "globalconfig.json"),
           JSON.stringify({
             experimental: { web_settings: true, project_overlay: true },
           }),
@@ -636,7 +662,7 @@ it.live("edits literal local reference aliases and preserves comments, other ali
     yield* Effect.promise(() =>
       Promise.all([
         fs.writeFile(
-          path.join(global, "opencode.jsonc"),
+          path.join(global, "globalconfig.json"),
           JSON.stringify({
             experimental: { web_settings: true },
             references: { "tools.docs": "./shared", layered: { repository: "invalid repository name" } },
@@ -716,7 +742,7 @@ it.live("explains permission and policy precedence without returning rule conten
     const global = path.join(tmp.path, "global")
     const project = path.join(tmp.path, "project")
     yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(project)]))
-    const defaults = path.join(global, "opencode.jsonc")
+    const defaults = path.join(global, "globalconfig.json")
     const local = path.join(project, "opencode.jsonc")
     yield* Effect.promise(() =>
       Promise.all([
@@ -771,7 +797,7 @@ it.live("updates and clears subagent models independently while preserving sibli
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-subagent-model-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -855,7 +881,7 @@ it.live("preserves V1 agent and mode sibling fields when setting or clearing the
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-v1-agent-siblings-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -945,7 +971,7 @@ it.live("prunes agents block back to pristine file when a newly set subagent mod
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-subagent-prune-")))
     const global = path.join(tmp.path, "global")
-    const config = path.join(global, "opencode.jsonc")
+    const config = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
@@ -1001,10 +1027,13 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-labs-")))
     const global = path.join(tmp.path, "global")
-    const file = path.join(global, "opencode.jsonc")
+    const file = path.join(global, "globalconfig.json")
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
-      fs.writeFile(file, '{\n // keep\n "experimental": {"web_settings": false, "todo": false}\n}'),
+      fs.writeFile(
+        file,
+        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "catalog_discovery": false}\n}',
+      ),
     )
     const server = yield* startServer(global)
     const url = new URL("/api/experimental/settings/labs", server.base)
@@ -1048,7 +1077,7 @@ it.live("native opening requires authentication and the live native_paths and ma
     yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
     yield* Effect.promise(() =>
       fs.writeFile(
-        path.join(global, "opencode.json"),
+        path.join(global, "globalconfig.json"),
         JSON.stringify({
           experimental: { native_paths: false, machines: false },
         }),

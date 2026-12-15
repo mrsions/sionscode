@@ -257,9 +257,13 @@ describe("SessionInstructions", () => {
       expect(second[1]!.text).toBe(`Instructions from: ${subAgents}\nsub-agents`)
       expect(second[1]!.metadata).toEqual({ instruction: { paths: [subAgents] } })
 
-      // Once AGENTS.md (index 0) is injected, later reads in sub/ skip probing cleanly.
+      // A previous claim on AGENTS.md must not suppress a new sibling file.
+      const sions = path.resolve(dir, "sub", "SIONSCODE.md")
+      yield* writeAgents(sions, "sub-sions")
       yield* executeTool(registry, readCall(sessionID, "call-again", "sub/c.txt"))
-      expect(yield* synthetics(sessionID)).toHaveLength(2)
+      const third = yield* synthetics(sessionID)
+      expect(third).toHaveLength(3)
+      expect(third[2]!.text).toBe(`Instructions from: ${sions}\nsub-sions`)
     }),
   )
 

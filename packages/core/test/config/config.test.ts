@@ -198,12 +198,13 @@ describe("Config", () => {
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {
         // The location sits BENEATH the global config dir, so the upward walk
-        // reaches the global opencode.json as a direct file.
+        // reaches the global directory. A project config there must not leak in either.
         const global = path.join(tmp.path, "global")
         const project = path.join(global, "plugins", "demo")
         return Effect.promise(async () => {
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global-sentinel" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global-sentinel" }))
+          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "legacy" }))
         }).pipe(
           Effect.andThen(
             // Fixture control: with global enabled the file loads.
@@ -268,7 +269,7 @@ describe("Config", () => {
         return Effect.promise(async () => {
           await fs.mkdir(project, { recursive: true })
           await fs.mkdir(path.join(tmp.path, ".opencode"), { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.writeFile(path.join(project, "opencode.json"), JSON.stringify({ shell: "project" }))
           // The global dir is also the server's base configuration, so its ancestors stay out.
           await fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ shell: "ancestor" }))
@@ -322,7 +323,7 @@ describe("Config", () => {
         })
         return Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.symlink(real, link, process.platform === "win32" ? "junction" : undefined)
         }).pipe(
           Effect.andThen(once.pipe(Effect.provide(testLayer(link, global, real)))),
@@ -347,7 +348,7 @@ describe("Config", () => {
             path.join(system, "opencode.json"),
             JSON.stringify({ shell: "system", username: "system-user", experimental: { policies: [tool("deny")] } }),
           )
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.writeFile(
             path.join(project, "opencode.json"),
             JSON.stringify({ shell: "project", experimental: { policies: [tool("allow")] } }),
@@ -499,7 +500,7 @@ describe("Config", () => {
         return Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.writeFile(explicit, JSON.stringify({ shell: "explicit" }))
           await fs.writeFile(path.join(project, "opencode.json"), JSON.stringify({ shell: "project" }))
         }).pipe(
@@ -534,7 +535,7 @@ describe("Config", () => {
         yield* Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify(named("global")))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify(named("global")))
           await fs.writeFile(path.join(project, "opencode.json"), JSON.stringify(named("project")))
         })
         const integrationID = Integration.ID.make("https://example.com")
@@ -617,7 +618,12 @@ describe("Config", () => {
         const write = (directory: string, policies: unknown[]) =>
           fs
             .mkdir(directory, { recursive: true })
-            .then(() => fs.writeFile(path.join(directory, "opencode.json"), JSON.stringify({ policies })))
+            .then(() =>
+              fs.writeFile(
+                path.join(directory, directory === global ? "globalconfig.json" : "opencode.json"),
+                JSON.stringify({ policies }),
+              ),
+            )
         return Effect.promise(() =>
           Promise.all([
             write(system, [shell("shell:rm*", "deny")]),
@@ -790,7 +796,7 @@ describe("Config", () => {
         return Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.writeFile(path.join(project, "opencode.json"), JSON.stringify({ shell: "project" }))
         }).pipe(
           Effect.andThen(
@@ -818,7 +824,7 @@ describe("Config", () => {
         Effect.gen(function* () {
           const global = path.join(tmp.path, "global")
           const project = path.join(tmp.path, "project")
-          const file = path.join(global, "opencode.json")
+          const file = path.join(global, "globalconfig.json")
           const source = path.join(global, "shell.txt")
           yield* Effect.promise(async () => {
             await fs.mkdir(global, { recursive: true })
@@ -970,7 +976,7 @@ describe("Config", () => {
         Effect.gen(function* () {
           const global = path.join(tmp.path, "global")
           const project = path.join(tmp.path, "project")
-          const file = path.join(global, "opencode.json")
+          const file = path.join(global, "globalconfig.json")
           yield* Effect.promise(async () => {
             await fs.mkdir(path.join(global, "skills", "demo"), { recursive: true })
             await fs.mkdir(project, { recursive: true })
@@ -989,10 +995,10 @@ describe("Config", () => {
             // The config file changed on disk, but only unrelated paths report updates.
             yield* Effect.promise(() => fs.writeFile(file, JSON.stringify({ shell: "two" })))
             yield* watcher.emit({ type: "update", path: path.join(global, "skills", "demo", "SKILL.md") })
-            yield* watcher.emit({ type: "update", path: path.join(global, "opencode.json.bak") })
+            yield* watcher.emit({ type: "update", path: path.join(global, "globalconfig.json.bak") })
             expect(Array.from(yield* Fiber.join(changes)).map((update) => update.path)).toEqual([
               path.join(global, "skills", "demo", "SKILL.md"),
-              path.join(global, "opencode.json.bak"),
+              path.join(global, "globalconfig.json.bak"),
             ])
             // Outlasts the 5 ms reload debounce; proving no reload needs a wait.
             yield* Effect.sleep("50 millis")
@@ -1013,7 +1019,7 @@ describe("Config", () => {
       Effect.gen(function* () {
         const real = path.join(tmp.path, "real")
         const link = path.join(tmp.path, "link")
-        const file = path.join(real, process.platform === "linux" ? "opencode.json" : "OpenCode.JSON")
+        const file = path.join(real, process.platform === "linux" ? "globalconfig.json" : "GlobalConfig.JSON")
         yield* Effect.promise(async () => {
           await fs.mkdir(real)
           await fs.symlink(real, link, "junction")
@@ -1171,7 +1177,7 @@ describe("Config", () => {
         yield* Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ shell: "global" }))
+          await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ shell: "global" }))
           await fs.writeFile(path.join(project, "opencode.json"), JSON.stringify({ shell: "project" }))
         })
 
@@ -1411,7 +1417,7 @@ describe("Config", () => {
         yield* Effect.promise(async () => {
           await fs.mkdir(global, { recursive: true })
           await fs.mkdir(project, { recursive: true })
-          await fs.writeFile(path.join(global, "opencode.json"), "null")
+          await fs.writeFile(path.join(global, "globalconfig.json"), "null")
           await fs.writeFile(path.join(project, "opencode.json"), "")
           await fs.writeFile(malformed, '{ "credential": "file-secret"')
         })
@@ -1476,7 +1482,7 @@ describe("Config", () => {
 
         expect(output.map((item) => `${item.source}:${item.path}:${item.kind}`).toSorted()).toEqual(
           [
-            `${path.join(global, "opencode.json")}:$:invalid`,
+            `${path.join(global, "globalconfig.json")}:$:invalid`,
             `${path.join(project, "opencode.json")}:$:invalid`,
             `${malformed}:$:invalid`,
             "https://invalid.example.com:$:invalid",
@@ -1790,7 +1796,7 @@ describe("Config", () => {
               {
                 type: "entries",
                 path: tmp.path,
-                names: [".agents", ".claude", ".opencode", "opencode.json", "opencode.jsonc"],
+                names: [".agents", ".claude", ".opencode", ".sionscode", "opencode.json", "opencode.jsonc"],
               },
             ])
           }).pipe(Effect.provide(testLayer(tmp.path, undefined, undefined, undefined, Watcher.testLayer)))
@@ -2161,7 +2167,7 @@ describe("Config", () => {
             expect(yield* watcher.subscriptions()).toContainEqual({
               path: tmp.path,
               type: "entries",
-              names: [".agents", ".claude", ".opencode", "opencode.json", "opencode.jsonc"],
+              names: [".agents", ".claude", ".opencode", ".sionscode", "opencode.json", "opencode.jsonc"],
             })
           }).pipe(Effect.provide(testLayer(tmp.path)))
         }),
@@ -2192,7 +2198,7 @@ describe("Config", () => {
             await fs.mkdir(path.join(directory, ".opencode"), { recursive: true })
             await Promise.all([
               fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ $schema: "outside" })),
-              fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ $schema: "global" })),
+              fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ $schema: "global" })),
               fs.writeFile(path.join(root, "opencode.json"), JSON.stringify({ $schema: "root" })),
               fs.writeFile(path.join(parent, "opencode.jsonc"), JSON.stringify({ $schema: "parent" })),
               fs.writeFile(path.join(directory, "opencode.json"), JSON.stringify({ $schema: "directory" })),

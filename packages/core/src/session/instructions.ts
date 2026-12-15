@@ -22,6 +22,7 @@ import { SessionSchema } from "./schema.js"
 // Guidance belongs in context; a file this large is not guidance, so it is skipped instead of crowding out history.
 export const MAX_BYTES = 512 * 1024
 const decoder = new TextDecoder()
+type Groups = ReadonlyArray<ReadonlyArray<string>>
 
 const InjectedMetadata = Schema.Struct({
   instruction: Schema.Struct({ paths: Schema.Array(Schema.String) }),
@@ -33,7 +34,7 @@ export interface Interface {
     readonly target: FileAccess.Target
     readonly workingDirectory: { readonly absolute: string; readonly environment: Environment.Interface }
     readonly isDirectory: boolean
-    readonly names: ReadonlyArray<string>
+    readonly names: Groups
   }) => Effect.Effect<void, MessageDecodeError>
 }
 
@@ -75,40 +76,46 @@ export const readFile = (
         }),
       )
 
-/** Reads candidate paths in priority order; returns the first found file, `unavailable`, or `undefined`. */
-export const readFirst = (
-  environment: Pick<Environment.Interface, "files" | "available">,
-  targets: ReadonlyArray<string>,
-  formatPath: (filepath: string) => string = (filepath) => filepath,
-): Effect.Effect<InstructionDiscovery.File | Instructions.Unavailable | undefined> =>
-  Effect.forEach(targets, (target) => readFile(environment, target, formatPath(target)), {
-    concurrency: "unbounded",
-  }).pipe(Effect.map((outcomes) => outcomes.find((outcome) => outcome !== undefined)))
+export const readDirectory = Effect.fnUntraced(function* (
+  groups: Groups,
+  read: (target: string) => Effect.Effect<InstructionDiscovery.File | Instructions.Unavailable | undefined>,
+) {
+  for (const group of groups) {
+    const outcomes = yield* Effect.forEach(group, read, { concurrency: "unbounded" })
+    const files = outcomes.filter(
+      (item): item is InstructionDiscovery.File => item instanceof InstructionDiscovery.File,
+    )
+    const unavailable = outcomes.includes(Instructions.unavailable)
+    if (files.length || unavailable) return { files, unavailable }
+  }
+  return { files: [], unavailable: false }
+})
 
-/** Walks upward through `environment.files`, picking the highest-priority instruction file per directory. */
+/** Walks upward through `environment.files`, loading the first matching group per directory. */
 export const discoverUp = Effect.fn("SessionInstructions.discoverUp")(function* (options: {
   readonly environment: Pick<Environment.Interface, "files" | "path" | "available">
   readonly start: string
   readonly stop?: string
-  readonly names: ReadonlyArray<string>
+  readonly names: Groups
   readonly exclude?: ReadonlySet<string>
   readonly formatPath?: (filepath: string) => string
 }) {
   const outcomes = yield* Effect.forEach(
     ancestors(options.start, options.stop, options.environment.path),
     (dir) =>
-      readFirst(
-        options.environment,
-        options.names
-          .map((name) => options.environment.path.join(dir, name))
-          .filter((target) => !options.exclude?.has(target)),
-        options.formatPath,
+      readDirectory(
+        options.names.map((group) =>
+          group
+            .map((name) => options.environment.path.join(dir, name))
+            .filter((target) => !options.exclude?.has(target)),
+        ),
+        (target) => readFile(options.environment, target, options.formatPath?.(target)),
       ),
     { concurrency: "unbounded" },
   )
   return {
-    files: outcomes.filter((item): item is InstructionDiscovery.File => item instanceof InstructionDiscovery.File),
-    unavailable: outcomes.some((item) => item === Instructions.unavailable),
+    files: outcomes.flatMap((item) => item.files),
+    unavailable: outcomes.some((item) => item.unavailable),
   }
 })
 
@@ -164,14 +171,7 @@ const layer = Layer.effect(
         if (parent === current) break
         current = parent
       }
-      // If the read file itself is the top-priority instruction in its directory, skip that directory so we
-      // neither re-inject it nor fall back to CLAUDE.md in the same directory.
-      const dirs = walked
-        .filter(
-          (dir) =>
-            input.isDirectory || input.names.length === 0 || !sameDirectory(rules.join(dir, input.names[0]), resolved),
-        )
-        .map((dir) => ({ dir, key: normalizeKey(format(dir)) }))
+      const dirs = walked.map((dir) => ({ dir, key: normalizeKey(format(dir)) }))
       if (dirs.length === 0) return
 
       const claimed = yield* Ref.modify(inFlight, (map) => {
@@ -186,25 +186,27 @@ const layer = Layer.effect(
 
       yield* Effect.gen(function* () {
         const alreadyInjected = yield* previouslyInjected(database.db, input.sessionID)
-        // Skip already-injected files and lower-priority fallbacks before hitting the wire, while still
-        // probing higher-priority names (e.g. a newly created AGENTS.md above a previously injected CLAUDE.md).
-        const pending = claimed
-          .map((entry) => {
-            const injected = input.names.findIndex((name) =>
-              alreadyInjected.has(normalizeKey(format(rules.join(entry.dir, name)))),
-            )
-            return (injected < 0 ? input.names : input.names.slice(0, injected))
-              .map((name) => rules.join(entry.dir, name))
-              .filter((target) => input.isDirectory || !sameDirectory(target, resolved))
-          })
-          .filter((targets) => targets.length > 0)
-        if (pending.length === 0) return
-        const outcomes = yield* Effect.forEach(pending, (targets) => readFirst(targetEnv, targets, format), {
-          concurrency: "unbounded",
-        })
-        const readable = outcomes.filter(
-          (item): item is InstructionDiscovery.File => item instanceof InstructionDiscovery.File,
+        const outcomes = yield* Effect.forEach(
+          claimed,
+          ({ dir }) => {
+            const pending: string[][] = []
+            for (const group of input.names) {
+              const targets = group
+                .map((name) => rules.join(dir, name))
+                .filter(
+                  (target) =>
+                    (input.isDirectory || !sameDirectory(target, resolved)) &&
+                    !alreadyInjected.has(normalizeKey(format(target))),
+                )
+              if (targets.length) pending.push(targets)
+              // A direct read or a prior injection suppresses fallbacks, but not its sibling file.
+              if (targets.length < group.length) break
+            }
+            return readDirectory(pending, (target) => readFile(targetEnv, target, format(target)))
+          },
+          { concurrency: "unbounded" },
         )
+        const readable = outcomes.flatMap((item) => item.files)
         if (readable.length === 0) return
         // Publish directly rather than through Session.synthetic to avoid a LocationServiceMap layer cycle.
         yield* bus.publish(SessionEvent.Synthetic, {

@@ -146,12 +146,21 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.summary.retry_prompt": "Reminder sent after a summary fails validation.",
   "settings.configuration.detail.compaction.summary.max_output_tokens": "Cap the summary output in tokens, subject to the model window.",
   "settings.configuration.detail.compaction.action_memory.instruction": "How the model groups, prioritizes and describes actions. Used by both Sionscode and Gemini.",
-  "settings.configuration.detail.compaction.action_memory.precompute": "Prepare one model-written range summary after an idle turn while its prompt cache is fresh. This optional model call is billed even if the draft is never applied (default: false).",
-  "settings.configuration.detail.compaction.action_memory.model": "Model used to prepare action folds. The session model can reuse the current prompt prefix; a different model receives only the chosen range.",
+  "settings.configuration.detail.compaction.action_memory.group_by_goal":
+    "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+  "settings.configuration.detail.compaction.action_memory.apply_when":
+    "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
+  "settings.configuration.detail.compaction.action_memory.reuse_requests":
+    "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
+  "settings.configuration.detail.compaction.action_memory.precompute":
+    "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
+  "settings.configuration.detail.compaction.action_memory.model":
+    "Model for action summaries. A different model receives only the selected actions and a short goal cue.",
   "settings.configuration.detail.compaction.action_memory.max_output_tokens": "Maximum output tokens for one prepared action fold (default: 384).",
   "settings.configuration.detail.compaction.action_memory.cache_margin_ms": "Minimum estimated cache lifetime remaining to start preparing a fold (default: 30000 ms).",
   "settings.configuration.detail.compaction.action_memory.protect_messages": "Keep at least this many recent conversation messages verbatim when folding completed tool actions (default: 4). User prompts and unfinished actions are always protected.",
-  "settings.configuration.detail.compaction.action_memory.range_messages": "Maximum consecutive completed tool steps in one reversible fold (default: 3).",
+  "settings.configuration.detail.compaction.action_memory.range_messages":
+    "Maximum completed tool steps per action summary, in chronological order (default: 3).",
   "settings.configuration.detail.compaction.action_memory.min_saved_tokens": "Only fold a range if its replacement saves at least this many estimated tokens (default: 512).",
   "settings.configuration.detail.compaction.action_memory.sampling": "Choose evenly spaced, most recent, or earliest matching messages. Results stay chronological.",
   "settings.configuration.detail.compaction.action_memory.kinds": "Message categories eligible for lookup cues. Gemini has no standalone shell messages.",
@@ -166,7 +175,8 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.precompute.cache_margin_ms": "Minimum remaining prompt cache lifetime for starting a background summary (milliseconds).",
   "settings.configuration.detail.compaction.precompute.tail_percent": "Maximum percentage of the input budget a background summary may keep verbatim after its anchor (0–100).",
   "settings.configuration.detail.compaction.precompute.max_failures": "Stop replacing failed background summaries after this many failures in the same cycle.",
-  "settings.experimental.detail.action_memory": "Fold session work into chronological actions with references to the original messages.",
+  "settings.experimental.detail.action_memory":
+    "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
@@ -211,17 +221,16 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.all_flags":
     "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
   "settings.configuration.detail.experimental.profile_import":
-    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Defaults to on in local and dev builds and off in releases.",
+    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Enabled by default.",
   "settings.configuration.detail.experimental.native_paths":
-    "Open files and folders on an explicitly selected local server or paired worker from the web UI. Defaults to on in local and dev builds and off in releases.",
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.configuration.detail.experimental.web_settings":
-    "Inspect configuration sources and edit supported fields from web settings. Defaults to on in local and dev builds and off in releases.",
-  "settings.configuration.detail.experimental.todo":
-    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+    "Inspect configuration sources and edit supported fields from web settings. Enabled by default.",
+  "settings.configuration.detail.experimental.todo": "Track a task list and its progress with the todowrite tool.",
   "settings.configuration.detail.experimental.media_blob":
-    "Store new session media once in a deduplicated blob table instead of inline in every message row. Defaults to on in local and dev builds and off in releases.",
+    "Store new session media once in a deduplicated blob table instead of inline in every message row. Enabled by default.",
   "settings.configuration.detail.experimental.artifacts":
-    "Enable experimental artifacts backed by pluggable providers. Defaults to on in local and dev builds and off in releases.",
+    "Enable experimental artifacts backed by pluggable providers. Enabled by default.",
   "settings.configuration.detail.experimental.console_watches":
     "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.full_codemode":
@@ -231,19 +240,19 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.codemode_agents":
     "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.machines":
-    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes. Defaults to on in local and dev builds and off in releases.",
+    "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes. Enabled by default.",
   "settings.configuration.detail.experimental.home_memory":
     "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.project_overlay":
-    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own. Defaults to on in local and dev builds and off in releases.",
+    "Load a personal config dir for each project from ~/.config/sionscode/project/<project-id>/, read like an extra .sionscode dir that ranks above the repo's own. Enabled by default.",
   "settings.configuration.detail.experimental.opencode_api":
     'Let Code Mode scripts call the OpenCode HTTP API with fetch("opencode:///api/..."), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.',
   "settings.configuration.detail.experimental.mcp_skills":
     "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>. Defaults to on in local and dev builds and off in releases.",
   "settings.configuration.detail.experimental.compaction_jobs":
-    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting. Defaults to on in local and dev builds and off in releases.",
+    "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting. Enabled by default.",
   "settings.configuration.detail.experimental.sqlite_fts":
-    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off. Defaults to on in local and dev builds and off in releases.",
+    "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off. Enabled by default.",
   "settings.configuration.detail.experimental.google_ai_plan":
     "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
   "settings.configuration.detail.experimental.browser_stream_tunnel":
@@ -278,11 +287,10 @@ export const configurationDescriptions = {
   "settings.experimental.detail.sidebar_multi_select": "In the desktop and web app sidebar, select several sessions or tabs with shift-click and cmd/ctrl-click and act on them together: archive, delete, pin, mute, mark read, regenerate titles and close tabs.",
   "settings.experimental.detail.env_secrets": "Store write-only environment secrets, inject them into shell commands and scrub them from tool output. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=env_secrets or experimental.env_secrets: true.",
   "settings.experimental.detail.native_paths":
-    "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.experimental.detail.web_settings":
     "Inspect configuration sources and edit supported fields from web settings.",
-  "settings.experimental.detail.todo":
-    "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  "settings.experimental.detail.todo": "Track a task list and its progress with the todowrite tool.",
   "settings.experimental.detail.media_blob":
     "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   "settings.experimental.detail.artifacts": "Enable experimental artifacts backed by pluggable providers.",
@@ -298,7 +306,7 @@ export const configurationDescriptions = {
   "settings.experimental.detail.home_memory":
     "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects.",
   "settings.experimental.detail.project_overlay":
-    "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own.",
+    "Load a personal config dir for each project from ~/.config/sionscode/project/<project-id>/, read like an extra .sionscode dir that ranks above the repo's own.",
   "settings.experimental.detail.opencode_api":
     'Let Code Mode scripts call the OpenCode HTTP API with fetch("opencode:///api/..."), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.',
   "settings.experimental.detail.mcp_skills":
@@ -318,6 +326,26 @@ export const configurationDescriptions = {
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "settings.profiles.title": "Web settings profiles",
+  "settings.profiles.labs.description":
+    "Save browser preferences on this server and use them on other devices. Choose a profile in Preferences.",
+  "settings.profiles.source": "Settings source",
+  "settings.profiles.source.description": "Follow a profile on this server, or use this browser’s own settings.",
+  "settings.profiles.browser": "This browser only",
+  "settings.profiles.edits": "Browser overrides",
+  "settings.profiles.edits.local":
+    "This browser has changes. Save them to share with other devices using this profile.",
+  "settings.profiles.edits.following":
+    "Following the saved profile. Changes you make here stay on this browser until you save them.",
+  "settings.profiles.revert": "Use profile values",
+  "settings.profiles.save": "Save to profile",
+  "settings.profiles.create": "Create profile",
+  "settings.profiles.create.description":
+    "Save the current language, theme, appearance, shortcuts, notifications and general preferences. Anyone using this server can choose the profile.",
+  "settings.profiles.name": "Profile name",
+  "settings.profiles.loading": "Loading profiles…",
+  "settings.profiles.unavailable": "Couldn’t sync with this server. Your browser keeps its last settings.",
+  "settings.profiles.saveFailed": "Couldn’t confirm the save. Your changes are still on this browser.",
   ...configurationDescriptions,
   "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.model_promotions": "Model discounts and offers",
@@ -328,7 +356,7 @@ export const dict = {
   "settings.configuration.key.experimental.mcp_apps": "MCP Apps",
   "settings.configuration.key.experimental.sidebar_multi_select": "Select multiple sessions and tabs",
   "settings.configuration.key.experimental.env_secrets": "Environment secrets",
-  "settings.configuration.key.experimental.native_paths": "Open files and folders",
+  "settings.configuration.key.experimental.native_paths": "Allow opening files and folders on this server",
   "settings.configuration.key.experimental.todo": "Task list tool",
   "settings.configuration.key.experimental.media_blob": "Deduplicate stored media",
   "settings.configuration.key.experimental.artifacts": "Artifacts",
@@ -347,6 +375,23 @@ export const dict = {
   "settings.configuration.key.experimental.browser_stream_tunnel": "Remote browser streaming",
   "settings.configuration.key.experimental.rich_media": "Videos in the terminal",
 
+  "settings.features.title": "Feature preferences",
+  "settings.features.description":
+    "Manage recommended features and Code Mode. Browser options apply here; server options apply to the selected server.",
+  "settings.compaction.title": "Conversation compaction",
+  "settings.compaction.description":
+    "Control automatic and background summaries, retained context, and retry behavior. Use /compact to summarize or compact manually.",
+  "settings.prompts.title": "Role models & prompts",
+  "settings.prompts.description":
+    "Choose a model and edit instructions for each task. Clear an override to inherit the default again.",
+  "settings.configuration.key.agents.title.system": "Title prompt",
+  "settings.configuration.key.agents.explore.model": "Exploration model",
+  "settings.configuration.key.agents.explore.system": "Exploration prompt",
+  "settings.configuration.key.agents.summary.model": "Summary agent model",
+  "settings.configuration.key.agents.summary.system": "Summary agent prompt",
+  "settings.configuration.key.catalog.summary_prompt": "MCP and skill summary prompt",
+  "settings.configuration.key.agents.compaction.model": "Compaction agent model",
+  "settings.configuration.key.agents.compaction.system": "Compaction system prompt",
   "settings.configuration.title": "Configuration",
   "settings.configuration.description":
     "Find server and project configuration keys, see where they come from, and preview changes before saving.",
@@ -512,6 +557,12 @@ export const dict = {
   "settings.configuration.key.compaction.summary.retry_prompt": "compaction.summary.retry_prompt",
   "settings.configuration.key.compaction.summary.max_output_tokens": "compaction.summary.max_output_tokens",
   "settings.configuration.key.compaction.action_memory.instruction": "compaction.action_memory.instruction",
+  "settings.configuration.fold.economic": "Compare costs (economic)",
+  "settings.configuration.fold.cold": "Wait for cache expiry (cold)",
+  "settings.configuration.fold.immediate": "Apply immediately (immediate)",
+  "settings.configuration.key.compaction.action_memory.group_by_goal": "Group actions by goal",
+  "settings.configuration.key.compaction.action_memory.apply_when": "When to apply action summaries",
+  "settings.configuration.key.compaction.action_memory.reuse_requests": "Expected prefix reuses",
   "settings.configuration.key.compaction.action_memory.precompute": "compaction.action_memory.precompute",
   "settings.configuration.key.compaction.action_memory.model": "compaction.action_memory.model",
   "settings.configuration.key.compaction.action_memory.max_output_tokens": "compaction.action_memory.max_output_tokens",
@@ -604,9 +655,14 @@ export const dict = {
   "session.kind.branch": "Branch other than main: {{branch}}",
   "session.kind.subagent": "Subagent session",
   "nativePaths.title": "Files on this computer",
-  "nativePaths.labs.title": "Open files and folders",
-  "nativePaths.labs.description": "Show native file and folder actions in this browser or app. Also enable the server option with the same name below.",
-  "nativePaths.labs.disabled": "Enable Open files and folders under Settings → Experimental → Files & connected computers to configure local opening and location mappings.",
+  "nativePaths.menu.title": "Show file and folder opening menus",
+  "nativePaths.menu.description":
+    "Show commands to open files and folders outside this browser or app. Choose the computer and map remote paths in Settings → Servers.",
+  "nativePaths.menu.disabled":
+    "To set up this computer, turn on Show file and folder opening menus in Settings → Preferences.",
+  "nativePaths.server.title": "Allow opening files and folders on this server",
+  "nativePaths.server.description":
+    "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "nativePaths.machine.title": "Local computer",
   "nativePaths.machine.description":
     "Choose this server or its worker running on the computer with your browser. The worker must run in a graphical desktop session.",
@@ -618,7 +674,7 @@ export const dict = {
   "nativePaths.local.description":
     "Use this server or one of its workers to open files on this computer. Selecting it replaces the previous local connection.",
   "nativePaths.description":
-    "Web browsers need a connected Sions server or worker running on this computer to launch the default app or file manager. These settings are saved only in this browser or desktop app.",
+    "This computer and its location mappings are saved only in this browser or app. Local files need no mapping.",
   "nativePaths.mappings.title": "Location mappings",
   "nativePaths.mappings.description":
     "Map a directory on this server (or machine:/directory on one of its workers) to an existing local mount, such as Z:\\projects or /Volumes/share. Mount SMB shares in your OS first. Each machine has separate mappings; the most specific directory wins.",
@@ -629,7 +685,10 @@ export const dict = {
   "nativePaths.mapping.target": "Directory on this computer",
   "nativePaths.mapping.source.placeholder": "/home/user/projects or pi5:/home/user/projects",
   "nativePaths.mapping.target.placeholder": "Z:\\projects or /Volumes/projects",
-  "nativePaths.unavailable": "Enable Open files and folders under Settings → Experimental → Files & connected computers, then choose the local computer and location mappings in Servers.",
+  "nativePaths.noLauncher":
+    "Cannot open this path. In Settings → Servers, turn on Runs on this computer for the server or worker on this PC.",
+  "nativePaths.unavailable":
+    "Cannot open this path. In Settings → Servers → Location mappings, map the source folder to a folder on this computer.",
   "nativePaths.disconnected": "Connect the selected local server or worker before opening files or folders.",
   "nativePaths.missing": "The local file or folder could not be found. Check its location mapping.",
   "experiment.voiceCalls": "Voice calls",
@@ -818,6 +877,16 @@ export const dict = {
   "command.session.undo.description": "Undo the last message",
   "command.session.redo": "Redo",
   "command.session.redo.description": "Redo the last undone message",
+  "settings.interactiveCompaction.title": "Interactive compaction",
+  "settings.interactiveCompaction.description":
+    "Ask what to keep when using /compact. Turn off to compact immediately.",
+  "session.compact.focus": "What should the summary keep? (optional)",
+  "session.compact.help":
+    "Priorities apply only this time. Summary only uses the summary model without changing the conversation. Compaction uses the compaction model. Each can incur a separate charge.",
+  "session.compact.summarize": "Summary only",
+  "session.compact.request": "Summarize this conversation.",
+  "session.compact.busy": "Summarizing…",
+  "session.compact.error": "Could not summarize. Check the summary model and try again.",
   "command.session.compact": "Compact session",
   "command.session.compact.description": "Summarize the session to reduce context size",
   "command.session.fork": "Fork from message",
@@ -1745,10 +1814,113 @@ export const dict = {
   "settings.experimental.group.other": "Other server features",
   "settings.experimental.scope.client": "This browser / app",
   "settings.experimental.scope.server": "Selected server",
-  "settings.experimental.files.description": "To open files locally, enable both Open files and folders options. For a worker, also enable Connected computers (workers). Then choose the local computer and location mappings in Servers.",
   "settings.experimental.group.models": "Models & providers",
   "settings.experimental.group.web": "Web app & links",
   "settings.experimental.scope.local": "This computer’s server",
+  "settings.experimental.showOrigins": "Show feature origins",
+  "settings.experimental.showPreviews": "Show comparisons",
+  "settings.experimental.preview.label": "Before and after examples",
+  "settings.experimental.preview.current": "Current",
+  "settings.experimental.preview.login": "Fix sign-in",
+  "settings.experimental.preview.search": "Add search",
+  "settings.experimental.preview.guide": "User guide",
+  "settings.experimental.preview.model": "Model A",
+  "settings.experimental.preview.fastModel": "Model A Fast",
+  "settings.experimental.preview.limit": "Usage limit reached",
+  "settings.experimental.preview.showOtherTabs.off": "Title model only on its own tab",
+  "settings.experimental.preview.showOtherTabs.on": "Title model also in Configuration",
+  "settings.experimental.preview.newNavigation.off": "Separate sidebar experiments",
+  "settings.experimental.preview.newNavigation.on": "Choose tabs or sessions in Preferences",
+  "settings.experimental.preview.tabGroups.off": "Each session has its own tab",
+  "settings.experimental.preview.tabGroups.on": "Collapse related tabs as a group",
+  "settings.experimental.preview.sidebarOrganize.off": "Open tabs in a single list",
+  "settings.experimental.preview.sidebarOrganize.on": "Group, sort and filter sessions",
+  "settings.experimental.preview.closeAllSideTabs.off": "Close this tab or the others",
+  "settings.experimental.preview.closeAllSideTabs.on": "Close all eligible tabs, keeping pins",
+  "settings.experimental.preview.newTimeline.off": "Work shown throughout the reply",
+  "settings.experimental.preview.newTimeline.on": "Grouped work with one status line",
+  "settings.experimental.preview.newCodeModeTimeline.off": "One entry for the script in full Code Mode",
+  "settings.experimental.preview.newCodeModeTimeline.on": "A row for each operation",
+  "settings.experimental.preview.questionComposer.off": "Custom input is the last choice",
+  "settings.experimental.preview.questionComposer.on": "Type below the choices or press a number",
+  "settings.experimental.preview.modelPresets.off": "Choose from the model list",
+  "settings.experimental.preview.modelPresets.on": "Recall a favorite with its speed and effort",
+  "settings.experimental.preview.modelRoles.off": "Set the title model under Models",
+  "settings.experimental.preview.modelRoles.on": "Assign models by task under Roles",
+  "settings.experimental.preview.transcriptMedia.off": "A filename in the reply",
+  "settings.experimental.preview.transcriptMedia.on": "A preview below the filename",
+  "settings.experimental.preview.profiles.off": "Each browser keeps its own theme",
+  "settings.experimental.preview.profiles.on": "Share the saved theme through one profile",
+  "settings.experimental.preview.linkTooltips.off": "Only the link text appears in the reply",
+  "settings.experimental.preview.linkTooltips.on": "Hover or focus to see the URL",
+  "settings.experimental.preview.linkMenu.off": "The browser’s context menu",
+  "settings.experimental.preview.linkMenu.on": "Copy the label or address separately",
+  "settings.experimental.preview.mediaGallery.off": "Open one image at a time",
+  "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
+  "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
+  "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
+  "settings.experimental.preview.webAppIcons.off": "Classic icon on every tab",
+  "settings.experimental.preview.webAppIcons.on": "Pick a different icon in Preferences",
+  "settings.experimental.preview.sidebar_multi_select.off": "Act on one session at a time",
+  "settings.experimental.preview.sidebar_multi_select.on": "Select several and act once",
+  "settings.experimental.preview.machines.off": "A path on the server",
+  "settings.experimental.preview.machines.on": "A path on a named worker",
+  "settings.experimental.preview.browser_stream_tunnel.off": "One call per chunk of browser data",
+  "settings.experimental.preview.browser_stream_tunnel.on": "One connection for the stream",
+  "settings.experimental.preview.model_promotions.off": "Model name only",
+  "settings.experimental.preview.model_promotions.on": "Available offer beside the model",
+  "settings.experimental.preview.model_speeds.off": "Fast appears as a separate model",
+  "settings.experimental.preview.model_speeds.on": "Pick a speed on the same model",
+  "settings.experimental.preview.go_notices.off": "A limit error in the session",
+  "settings.experimental.preview.go_notices.on": "A notice with a next step",
+  "settings.experimental.preview.litellm.off": "No built-in LiteLLM option",
+  "settings.experimental.preview.litellm.on": "Connect to a LiteLLM proxy",
+  "settings.experimental.preview.execution_proxy.off": "The client contacts the provider",
+  "settings.experimental.preview.execution_proxy.on": "Calls go through a local proxy",
+  "settings.experimental.preview.full_codemode.off": "No file changes shown for the script",
+  "settings.experimental.preview.full_codemode.on": "See the script’s file changes in the timeline",
+  "settings.experimental.preview.codemode_repl.off": "Declare the variable again next time",
+  "settings.experimental.preview.codemode_repl.on": "Reuse it in the next call",
+  "settings.experimental.preview.codemode_agents.off": "The script calls tools",
+  "settings.experimental.preview.codemode_agents.on": "It can also delegate to agents",
+  "settings.experimental.preview.opencode_api.off": "No built-in API access from scripts",
+  "settings.experimental.preview.opencode_api.on": "Call the API from a development build",
+  "settings.experimental.preview.todo.off": "A plan written as text",
+  "settings.experimental.preview.todo.on": "The agent can update a task list",
+  "settings.experimental.preview.console_watches.off": "Check for replies manually",
+  "settings.experimental.preview.console_watches.on": "A new comment can wake the session",
+  "settings.experimental.preview.mcp_apps.off": "Tool output on desktop",
+  "settings.experimental.preview.mcp_apps.on": "An interactive view under the tool on desktop",
+  "settings.experimental.preview.catalog_discovery.off": "Use the supplied tool list",
+  "settings.experimental.preview.catalog_discovery.on": "Read summaries, then search for details",
+  "settings.experimental.preview.artifacts.off": "Work with the output file",
+  "settings.experimental.preview.artifacts.on": "Publish an artifact through a provider",
+  "settings.experimental.preview.media_blob.off": "Repeated copies in messages",
+  "settings.experimental.preview.media_blob.on": "New messages reference one stored copy",
+  "settings.experimental.preview.rich_media.off": "Video file in the terminal",
+  "settings.experimental.preview.rich_media.on": "Play video in the terminal",
+  "settings.experimental.preview.compaction_jobs.off": "Conversation summary",
+  "settings.experimental.preview.compaction_jobs.on": "Summary includes agents and running jobs",
+  "settings.experimental.preview.home_memory.off": "Work in the project folder",
+  "settings.experimental.preview.home_memory.on": "Share notes across sessions",
+  "settings.experimental.preview.sqlite_fts.off": "No indexed search tool for the agent",
+  "settings.experimental.preview.sqlite_fts.on": "Search titles and messages by text",
+  "settings.experimental.preview.action_memory.off": "Recent work as individual messages",
+  "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
+  "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
+  "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",
+  "settings.experimental.preview.web_settings.off": "Feature switches in Experimental",
+  "settings.experimental.preview.web_settings.on": "Inspect and edit values in Configuration",
+  "settings.experimental.preview.project_overlay.off": "Shared project settings",
+  "settings.experimental.preview.project_overlay.on": "Personal overrides layered on top",
+  "settings.experimental.preview.identities.off": "Credentials per connection",
+  "settings.experimental.preview.identities.on": "Reuse a named sign-in",
+  "settings.experimental.preview.env_secrets.off": "No Secrets tab",
+  "settings.experimental.preview.env_secrets.on": "Store write-only values for shell commands",
+  "settings.experimental.origin.opencode": "OpenCode",
+  "settings.experimental.origin.sionscode": "Sionscode",
+  "settings.experimental.origin.unknown": "Unknown origin",
+  "settings.experimental.origin.label": "Feature origin: {{name}}",
   "settings.experimental.serverLabsUnavailable": "This server could not provide its feature switches.",
   "settings.experimental.description":
     "Related features are grouped together. Browser/app settings apply here; server settings apply to the selected server.",

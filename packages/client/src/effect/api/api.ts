@@ -265,6 +265,7 @@ export type SessionCompactInput = {
   readonly sessionID: Session.ID
   readonly id?: SessionMessage.ID | undefined
   readonly delivery?: SessionInbox.Delivery | undefined
+  readonly experimental?: { readonly focus?: string | undefined } | undefined
 }
 export type SessionCompactOutput = SessionInbox.Compaction
 export type SessionCompactOperation<E = never> = (input: SessionCompactInput) => Effect.Effect<SessionCompactOutput, E>
@@ -326,7 +327,11 @@ export type SessionInboxUpdateOperation<E = never> = (
   input: SessionInboxUpdateInput,
 ) => Effect.Effect<SessionInboxUpdateOutput, E>
 
-export type SessionGenerateInput = { readonly sessionID: Session.ID; readonly prompt: string }
+export type SessionGenerateInput = {
+  readonly sessionID: Session.ID
+  readonly prompt: string
+  readonly experimental?: { readonly summary?: boolean | undefined } | undefined
+}
 export type SessionGenerateOutput = {
   readonly text: string
   readonly tokens: {
@@ -580,10 +585,31 @@ export type ExperimentalSessionFoldsInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionFoldsOutput = {
   readonly enabled: boolean
   readonly preparing?: boolean
+  readonly decision?: {
+    readonly apply: boolean
+    readonly reason:
+      | "immediate"
+      | "pressure"
+      | "cold"
+      | "expiry"
+      | "collecting"
+      | "draft"
+      | "unknown"
+      | "cost"
+      | "saving"
+    readonly savedTokens: number
+    readonly reuseRequests: number
+    readonly cacheUntil?: number
+    readonly rewriteTokens?: number
+    readonly rewriteUSD?: number
+    readonly savingsUSD?: number
+  }
   readonly messageCount: number
   readonly lastMessageID?: SessionMessage.ID
   readonly protectedFrom?: SessionMessage.ID
   readonly folds: ReadonlyArray<{
+    readonly goalID?: SessionMessage.ID
+    readonly goal?: string
     readonly sourceIDs: ReadonlyArray<SessionMessage.ID>
     readonly status: "candidate" | "prepared" | "applied" | "archived"
     readonly replacement: string

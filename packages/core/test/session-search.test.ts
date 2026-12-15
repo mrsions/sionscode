@@ -431,6 +431,55 @@ describe("SessionSearch", () => {
       }),
   )
 
+  it.effect("reopens the recorded diff and a failed inner command even if the script returned only done", () =>
+    Effect.gen(function* () {
+      const { search, addSession, addMessages, addParts } = yield* setup
+      yield* addSession({ id: "current" })
+      yield* addSession({ id: "previous" })
+      yield* addMessages("previous", [assistant("move", [])])
+      const patch = "@@ -1 +1 @@\n-velocity = input\n+velocity = normalize(input)\n" + " context\n".repeat(80)
+      yield* addParts("previous", "move", [
+        SessionMessage.AssistantTool.make({
+          type: "tool",
+          id: "code",
+          name: "execute",
+          time: { created: DateTime.makeUnsafe(NOW) },
+          state: SessionMessage.ToolStateCompleted.make({
+            status: "completed",
+            input: { code: "await update(); await check(); return 'done'" },
+            content: [{ type: "text", text: "done" }],
+            metadata: {
+              toolCalls: [
+                { tool: "write", status: "completed", input: { path: "Move.cs" } },
+                {
+                  tool: "shell",
+                  status: "completed",
+                  input: { command: "bun test movement" },
+                  metadata: { exit: 7, error: "lost stick intensity", other: "private tool data" },
+                },
+              ],
+              files: [{ file: "Move.cs", status: "modified", afterCalls: 1, patch }],
+            },
+          }),
+        }),
+      ])
+      const input = { sessionID: ses("previous"), messageID: msg("move"), full: true }
+      const page = yield* search.recall(ses("current"), input)
+      expect(page.messages[0]?.calls).toMatchObject([
+        {
+          name: "execute",
+          output: "done",
+          evidence: [
+            { tool: "modified", target: "Move.cs", patch },
+            { tool: "shell", status: "failed", attempt: "bun test movement", exit: 7, result: "lost stick intensity" },
+          ],
+        },
+      ])
+      expect(JSON.stringify(page)).not.toContain("private tool data")
+      expect((yield* search.read(input)).messages[0]?.calls?.[0]).not.toHaveProperty("evidence")
+    }),
+  )
+
   it.effect("skips corrupt message rows when batch window decode falls back to per-row decoding", () =>
     Effect.gen(function* () {
       const { db, search, addSession, addMessages } = yield* setup

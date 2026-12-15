@@ -2597,7 +2597,7 @@ function seedInbox(
   return database.db
     .insert(SessionInboxTable)
     .values(
-      items.map((item, index) => {
+      items.map((item, index): typeof SessionInboxTable.$inferInsert => {
         const entry = typeof item === "string" ? { delivery: item, type: "user" as const } : item
         return {
           id: SessionMessage.ID.create(),

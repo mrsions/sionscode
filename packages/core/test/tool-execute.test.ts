@@ -10,6 +10,7 @@ import { compileRequest } from "@opencode/ai/testing"
 import { Location } from "@opencode/core/location"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Permission } from "@opencode/core/permission"
+import { ActionEvidence } from "@opencode/core/session/action-evidence"
 import { Tool } from "@opencode/core/tool"
 import { definition, execute } from "@opencode/core/tool/runtime"
 import { Agent } from "@opencode/schema/agent"
@@ -41,9 +42,11 @@ const createCodeMode = (
   permission = allowAll,
   services?: Context.Context<CodeModeTool.Services>,
   api?: Context.Context<CodeModeTool.Api>,
+  actionMemory = false,
 ) =>
   CodeModeTool.create({
     inventory: { tools },
+    actionMemory,
     mode: { full: services !== undefined, agents: false },
     executeTool: (_, tool, input, context) => execute(tool, input, context),
     permission,
@@ -500,7 +503,7 @@ describe("Bun", () => {
       },
     }))
     const result = await Effect.runPromise(
-      createCodeMode(new Map(), allowAll, services).execute(
+      createCodeMode(new Map(), allowAll, services, undefined, true).execute(
         {
           code: `await Bun.write("notes.txt", "old\\nnew\\n")
           await Bun.write("notes.txt", "newer\\n")
@@ -508,6 +511,8 @@ describe("Bun", () => {
           const log = Bun.file("log.txt").writer()
           log.write("one\\n")
           await log.flush()
+          await Bun.file("notes.txt").text()
+          await Bun.write("middle.txt", "saved")
           log.write("two\\nthree\\n")
           await log.end()
           await Bun.file("gone.txt").delete()
@@ -525,11 +530,36 @@ describe("Bun", () => {
       ["notes.txt", "modified", 1, true],
       ["created.txt", "added", 2, true],
       ["log.txt", "added", 1, true],
+      ["middle.txt", "added", 1, true],
       ["log.txt", "modified", 2, false],
       ["gone.txt", "deleted", undefined, false],
     ])
-    // Only the permission request's own diff reads a file it overwrites; nothing reads to record a change.
-    expect(reads).toEqual(["notes.txt", "notes.txt"])
+    // Two permission diffs and the script's explicit read; nothing reads to record a change.
+    expect(reads).toEqual(["notes.txt", "notes.txt", "notes.txt"])
+    const evidence = ActionEvidence.tool(
+      Schema.decodeUnknownSync(SessionMessage.AssistantTool)({
+        type: "tool",
+        id: "call_files",
+        name: "execute",
+        state: {
+          status: "completed",
+          input: { code: "return []" },
+          content: [{ type: "text", text: "[]" }],
+          metadata: result.metadata,
+        },
+        time: { created: 0 },
+      }),
+    )
+    expect(evidence.map(({ target, entry }) => [target, entry.tool])).toEqual([
+      ["notes.txt", "modified"],
+      ["notes.txt", "modified"],
+      ["created.txt", "added"],
+      ["log.txt", "added"],
+      ["notes.txt", "read"],
+      ["middle.txt", "added"],
+      ["log.txt", "modified"],
+      ["gone.txt", "deleted"],
+    ])
   })
 
   test("a namespaced tool named like a file tool records no changes", async () => {

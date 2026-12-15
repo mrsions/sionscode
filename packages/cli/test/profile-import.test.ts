@@ -108,6 +108,13 @@ test("Sions reads and writes the new global config, ignores the old directory, a
   expect(await Bun.file(path.join(config, "sionscode", "opencode.json")).exists()).toBe(false)
   await ok(root.path, ["mcp", "add", "project", "--url", "https://example.test/project"], root.path)
   expect(parse(await fs.readFile(path.join(root.path, "opencode.json"), "utf8")).mcp.servers.project).toBeDefined()
+  const legacy = path.join(root.path, ".opencode", "opencode.jsonc")
+  const preferred = path.join(root.path, ".sionscode", "opencode.json")
+  await write(legacy, "{}")
+  await write(preferred, "{}")
+  await ok(root.path, ["mcp", "add", "nested", "--url", "https://example.test/nested"], root.path)
+  expect(parse(await fs.readFile(preferred, "utf8")).mcp.servers.nested).toBeDefined()
+  expect(await fs.readFile(legacy, "utf8")).toBe("{}")
 
   await write(current, '{"experimental":{"profile_import":false}}')
   const source = path.join(root.path, "xdg-config/opencode/opencode.json")
@@ -121,6 +128,7 @@ test("Sions reads and writes the new global config, ignores the old directory, a
   const loaded = JSON.parse(await service.cli(["debug", "config"]))
   expect(loaded).toContainEqual(expect.objectContaining({ info: expect.objectContaining({ username: "new-global" }) }))
   expect(loaded).not.toContainEqual(expect.objectContaining({ info: expect.objectContaining({ username: "old" }) }))
+  expect(loaded).not.toContainEqual(expect.objectContaining({ info: expect.objectContaining({ username: "fixture" }) }))
 }, 30_000)
 
 test("import sions previews and merges legacy XDG settings without touching shared data", async () => {

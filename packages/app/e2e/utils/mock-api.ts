@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { Pty } from "@opencode/schema/pty"
 import { Settings } from "@opencode/schema/settings"
+import { Space } from "@opencode/schema/space"
 import { Mcp } from "@opencode/schema/mcp"
 import { Worktree } from "@opencode/schema/worktree"
 
@@ -255,6 +256,22 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
   .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
+  .add(
+    HttpApiEndpoint.post("spaceSync", "/api/experimental/space/sync", {
+      payload: Schema.Struct({
+        spaces: Schema.Array(Schema.Struct({ space: Space.Name, cursor: Schema.optional(Space.Cursor) })),
+      }),
+      success: Schema.Struct({ pages: Schema.Array(Space.Page) }),
+      error: Unsupported,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("spaceWrite", "/api/experimental/space/write", {
+      payload: Schema.Struct({ changes: Schema.Array(Space.Change) }),
+      success: Json,
+      error: Unsupported,
+    }),
+  )
   .add(HttpApiEndpoint.get("settingsLabs", "/api/experimental/settings/labs", { success: Settings.Labs }))
   .add(
     HttpApiEndpoint.patch("settingsSetLab", "/api/experimental/settings/labs", {

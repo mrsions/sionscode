@@ -280,6 +280,28 @@ const setup = Effect.gen(function* () {
   }
 })
 
+it.effect("summary-only generation uses the summary role without changing the conversation", () =>
+  Effect.gen(function* () {
+    requests.length = 0
+    const { db, bus, instructions, session, instances } = yield* setup
+    yield* InstructionState.prepare(db, bus, instructions, sessionID)
+    const agents = yield* Agent.Service
+    yield* agents.transform((editor) =>
+      editor.update(Agent.ID.make("summary"), (agent) => {
+        agent.mode = "primary"
+        agent.system = "Summarize decisions only"
+      }),
+    )
+    const before = yield* durableState(db, sessionID)
+    yield* SessionGenerate.generate({ session, summary: true, prompt: "Include next steps" }).pipe(
+      Effect.provideService(Instance.Service, instances),
+    )
+    expect(requests[0]?.system.map((part) => part.text)).toContain("Summarize decisions only")
+    expect(userTexts(requests[0])).toContain("Include next steps")
+    expect(yield* durableState(db, sessionID)).toEqual(before)
+  }),
+)
+
 it.effect(
   "generates from fresh settled Session context and records only its usage",
   () =>

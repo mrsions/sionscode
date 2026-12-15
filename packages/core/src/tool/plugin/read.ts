@@ -156,7 +156,7 @@ export const Plugin = {
                     }),
                 ),
               )
-              // After a successful read, discover nearby AGENTS.md (or CLAUDE.md) walking up the
+              // After a successful read, discover nearby instruction files walking up the
               // target environment's ancestors and inject them as durable synthetic instructions.
               // Discovery failures never fail the read.
               yield* sessionInstructions

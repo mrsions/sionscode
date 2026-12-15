@@ -28,7 +28,7 @@ export type SessionCommandsState =
   | { readonly status: "disposed" }
 
 export type SessionCommandsEvent =
-  | { readonly type: "compact.requested"; readonly sessionID: string }
+  | { readonly type: "compact.requested"; readonly focus?: string; readonly sessionID: string }
   | { readonly type: "compact.succeeded"; readonly attempt: number; readonly sessionID: string }
   | { readonly type: "compact.failed"; readonly attempt: number; readonly sessionID: string; readonly cause: unknown }
   | { readonly type: "dialog.requested"; readonly kind: SessionDialogKind; readonly sessionKey: string }
@@ -39,7 +39,7 @@ export type SessionCommandsEvent =
   | { readonly type: "disposed" }
 
 export type SessionCommandsEffect =
-  | { readonly type: "compact.run"; readonly attempt: number; readonly sessionID: string }
+  | { readonly type: "compact.run"; readonly focus?: string; readonly attempt: number; readonly sessionID: string }
   | {
       readonly type: "dialog.load"
       readonly attempt: number
@@ -75,7 +75,9 @@ export function transitionSessionCommands(
 
     return {
       state: { ...state, issued: attempt, compacting: { ...state.compacting, [event.sessionID]: attempt } },
-      effects: [{ type: "compact.run", attempt, sessionID: event.sessionID }],
+      effects: [
+        { type: "compact.run", attempt, sessionID: event.sessionID, ...(event.focus && { focus: event.focus }) },
+      ],
     }
   }
 

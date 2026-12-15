@@ -40,13 +40,12 @@ export default Runtime.handler(
 )
 
 export async function resolveConfigPath(directory: string, global = false) {
-  const candidates =
-    global && Global.configNames !== Global.projectConfigNames
-      ? Global.configNames.map((name) => path.join(directory, name))
-      : [directory, path.join(directory, ".opencode")].flatMap((dir) =>
-          Global.projectConfigNames.map((name) => path.join(dir, name)),
-        )
-  for (const candidate of candidates) {
+  const candidates = global
+    ? Global.configNames.map((name) => path.join(directory, name))
+    : [directory, ...Global.projectConfigDirs.map((name) => path.join(directory, name))].flatMap((dir) =>
+        Global.projectConfigNames.map((name) => path.join(dir, name)),
+      )
+  for (const candidate of candidates.toReversed()) {
     if (
       await stat(candidate).then(
         (info) => info.isFile(),

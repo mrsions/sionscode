@@ -119,7 +119,7 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
       .handle("experimental.settings.catalog", (ctx) =>
         Effect.gen(function* () {
           yield* editor
-          const fields = SettingsCatalog.list()
+          const fields = SettingsCatalog.list(yield* Flag.enabled("compaction_jobs"))
           const host = yield* ServerInfo.Service
           if (explicitDirectory(ctx.request, ctx.query.location) || !host.hostSettings) return fields
           return [...fields, ...(yield* Effect.tryPromise(host.hostSettings).pipe(Effect.mapError(unavailable)))]

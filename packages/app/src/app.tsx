@@ -1,4 +1,7 @@
 import "@/index.css"
+import { Schema } from "effect"
+import { WebSettingsProfileSync } from "@/settings/profiles/provider"
+import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
 import { DialogProvider } from "@opencode/ui/context/dialog"
@@ -87,13 +90,25 @@ export function AppBaseProviders(
     onThemeApplied?: (mode: "light" | "dark", scheme: "system" | "light" | "dark") => void
   }>,
 ) {
+  const profiles = useWebSettingsProfiles()
+  const scheme = Schema.Literals(["system", "light", "dark"])
   onMount(() => onCleanup(installFocusRescue()))
 
   return (
     <MetaProvider>
       <Title>scode</Title>
       <Font />
-      <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
+      <ThemeProvider
+        preferences={
+          profiles && {
+            theme: () => profiles.read("theme", Schema.String),
+            scheme: () => profiles.read("scheme", scheme),
+            setTheme: (id) => profiles.edit("theme", id),
+            setScheme: (value) => profiles.edit("scheme", value),
+          }
+        }
+        onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}
+      >
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
             <ErrorBoundary
@@ -131,22 +146,24 @@ export function AppInterface(props: {
   const Root = (rootProps: ParentProps) => (
     <TabsProvider>
       <GlobalProvider>
-        <SessionTitleRegeneratorProvider>
-          <ProjectIconsProvider>
-            <BodyTypography />
-            <CommandProvider>
-              <DesktopCommands />
-              <VoiceProvider>
-                <WebInteractions>
-                  {props.children}
-                  {rootProps.children}
-                </WebInteractions>
-                <VoiceOverlay />
-              </VoiceProvider>
-              <KeySequenceHint />
-            </CommandProvider>
-          </ProjectIconsProvider>
-        </SessionTitleRegeneratorProvider>
+        <WebSettingsProfileSync>
+          <SessionTitleRegeneratorProvider>
+            <ProjectIconsProvider>
+              <BodyTypography />
+              <CommandProvider>
+                <DesktopCommands />
+                <VoiceProvider>
+                  <WebInteractions>
+                    {props.children}
+                    {rootProps.children}
+                  </WebInteractions>
+                  <VoiceOverlay />
+                </VoiceProvider>
+                <KeySequenceHint />
+              </CommandProvider>
+            </ProjectIconsProvider>
+          </SessionTitleRegeneratorProvider>
+        </WebSettingsProfileSync>
       </GlobalProvider>
     </TabsProvider>
   )

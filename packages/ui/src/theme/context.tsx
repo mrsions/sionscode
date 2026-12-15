@@ -1,6 +1,6 @@
 // @refresh reload
 
-import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createSimpleContext } from "../context/helper"
 import oc2ThemeJson from "./themes/oc-2.json"
@@ -287,13 +287,25 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   name: "Theme",
   init: (props: {
     defaultTheme?: string
+    /** An optional shared preference layer. A handled edit leaves the browser's own choice intact. */
+    preferences?: {
+      theme: () => string | undefined
+      scheme: () => ColorScheme | undefined
+      setTheme: (id: string) => boolean
+      setScheme: (scheme: ColorScheme) => boolean
+    }
     /** The window shows the theme: its colors, or until a registered theme arrives, those cached from the last run. */
     onThemeApplied?: (mode: "light" | "dark", scheme: ColorScheme) => void
   }) => {
     // An id no theme has yet stays selected until `settle`: a registered theme can arrive after startup.
+    const theme = () =>
+      props.preferences?.theme() || read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || DEFAULT_THEME_ID
+
+    const scheme = () => props.preferences?.scheme() ?? parseColorScheme(read(STORAGE_KEYS.COLOR_SCHEME))
+
     const initial = createThemeState({
-      themeId: read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || DEFAULT_THEME_ID,
-      scheme: parseColorScheme(read(STORAGE_KEYS.COLOR_SCHEME)),
+      themeId: theme(),
+      scheme: scheme(),
       systemMode: getSystemMode(),
       defaultTheme: oc2Theme,
       bundled: knownThemes(),
@@ -345,9 +357,11 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     }
 
     const run = (effect: ThemeEffect) => {
-      if (effect.type === "persist-theme") return write(STORAGE_KEYS.THEME_ID, effect.id)
+      if (effect.type === "persist-theme")
+        return props.preferences?.setTheme(effect.id) || write(STORAGE_KEYS.THEME_ID, effect.id)
 
-      if (effect.type === "persist-scheme") return write(STORAGE_KEYS.COLOR_SCHEME, effect.scheme)
+      if (effect.type === "persist-scheme")
+        return props.preferences?.setScheme(effect.scheme) || write(STORAGE_KEYS.COLOR_SCHEME, effect.scheme)
 
       if (effect.type === "cache-theme") return cacheThemeVariants(effect.theme)
 
@@ -392,12 +406,22 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
     enqueue(() => initial)
 
+    if (props.preferences)
+      createEffect(() => {
+        dispatch({ type: "storage.theme.changed", id: theme() })
+        dispatch({ type: "storage.scheme.changed", scheme: scheme() })
+      })
+
     onMount(() => {
       makeEventListener(window, "storage", (e: StorageEvent) => {
-        if (e.key === STORAGE_KEYS.THEME_ID && e.newValue) dispatch({ type: "storage.theme.changed", id: e.newValue })
+        if (e.key === STORAGE_KEYS.THEME_ID && e.newValue)
+          dispatch({ type: "storage.theme.changed", id: props.preferences?.theme() ?? e.newValue })
 
         if (e.key === STORAGE_KEYS.COLOR_SCHEME && e.newValue)
-          dispatch({ type: "storage.scheme.changed", scheme: parseColorScheme(e.newValue) })
+          dispatch({
+            type: "storage.scheme.changed",
+            scheme: props.preferences?.scheme() ?? parseColorScheme(e.newValue),
+          })
       })
 
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")

@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { useI18n } from "@opencode/ui/context/i18n"
-import type { ContextUsageFold, ModelRef, SessionMessageInfo } from "@opencode/client/promise"
+import type { ContextUsageDecision, ContextUsageFold, ModelRef, SessionMessageInfo } from "@opencode/client/promise"
 import { createKeyed, createLatest, type MountedSession, usePlugin } from "@opencode/plugin/gui"
 
 type Target = { session: MountedSession; sessionID: string }
@@ -42,7 +42,10 @@ function Fold(props: Target & { fold: ContextUsageFold }) {
       class="rounded-md border border-border-weak-base p-2"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary class="cursor-pointer break-all">
+      <summary class="cursor-pointer break-words">
+        <Show when={props.fold.goal}>
+          {(goal) => <span class="block text-text-strong">{ctx.t("fold.goal", { goal: goal() })}</span>}
+        </Show>
         {ctx.t(`fold.${props.fold.status}`)} · {props.fold.sourceIDs[0]} ·{" "}
         {ctx.t("fold.estimate", {
           before: props.fold.originalTokens,
@@ -54,12 +57,51 @@ function Fold(props: Target & { fold: ContextUsageFold }) {
           <strong>{ctx.t("fold.replacement")}</strong>
           <pre class="whitespace-pre-wrap break-all select-text">{props.fold.replacement}</pre>
           <strong>{ctx.t("fold.sources")}</strong>
+          <Show when={props.fold.goalID}>
+            {(id) => <Source session={props.session} sessionID={props.sessionID} messageID={id()} />}
+          </Show>
           <For each={props.fold.sourceIDs}>
             {(id) => <Source session={props.session} sessionID={props.sessionID} messageID={id} />}
           </For>
         </div>
       </Show>
     </details>
+  )
+}
+
+function Decision(props: { value: ContextUsageDecision }) {
+  const ctx = usePlugin()
+  const i18n = useI18n()
+
+  const costs = createMemo(() => {
+    const { savingsUSD, rewriteUSD } = props.value
+
+    if (savingsUSD === undefined || rewriteUSD === undefined) return
+
+    const usd = new Intl.NumberFormat(i18n.locale(), {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 8,
+    })
+
+    return ctx.t("fold.costs", {
+      count: props.value.reuseRequests,
+      savings: usd.format(savingsUSD),
+      cost: usd.format(rewriteUSD),
+    })
+  })
+
+  return (
+    <div class="flex flex-col gap-1 rounded-md border border-border-weak-base p-2">
+      <strong class="text-text-strong">
+        {ctx.t(props.value.apply ? "fold.apply" : "fold.hold", { tokens: props.value.savedTokens })}
+      </strong>
+      <div>{ctx.t(`fold.reason.${props.value.reason}`)}</div>
+      <Show when={costs()}>{(text) => <div>{text()}</div>}</Show>
+      <Show when={props.value.cacheUntil}>
+        {(until) => <div>{ctx.t("fold.expiry", { time: new Date(until()).toLocaleTimeString(i18n.locale()) })}</div>}
+      </Show>
+    </div>
   )
 }
 
@@ -158,15 +200,31 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
   const [tick, setTick] = createSignal(1)
   const [catalog, setCatalog] = createSignal(false)
 
+  const warming = createLatest(tick, (_, signal) =>
+    props.session.server.client.experimental.session.warming({ sessionID: props.sessionID }, { signal }),
+  )
+
   const revision = () => {
     const last = props.last
     const completed = last?.type === "assistant" ? last.time.completed : ""
 
-    return `${refresh()}:${last?.id}:${completed}:${props.session.server.data.session.status(props.sessionID)}:${props.model?.providerID}:${props.model?.id}`
+    const ping = warming.latest?.attempts ? warming.latest.cacheUntil : ""
+
+    return `${refresh()}:${ping}:${last?.id}:${completed}:${props.session.server.data.session.status(props.sessionID)}:${props.model?.providerID}:${props.model?.id}`
   }
 
   const folds = createLatest(revision, (_, signal) =>
     props.session.server.client.experimental.session.folds({ sessionID: props.sessionID }, { signal }),
+  )
+
+  // A quiet session can become cheap to fold without a history event. Check the server again at expiry.
+  createKeyed(
+    () => folds.latest?.decision?.cacheUntil,
+    (until) => {
+      const timeout = setTimeout(() => setRefresh((value) => value + 1), Math.max(0, until - Date.now()))
+
+      onCleanup(() => clearTimeout(timeout))
+    },
   )
 
   // Drafts can start and finish while the session stays idle. Reuse the server's shared event connection.
@@ -205,10 +263,6 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
           fold,
         ]),
       ),
-  )
-
-  const warming = createLatest(tick, (_, signal) =>
-    props.session.server.client.experimental.session.warming({ sessionID: props.sessionID }, { signal }),
   )
 
   // A different session can extend this window without changing this session's transcript.
@@ -250,6 +304,7 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
                 first: info().protectedFrom ?? "—",
               })}
             </div>
+            <Show when={info().decision}>{(value) => <Decision value={value()} />}</Show>
             <Show when={info().preparing}>
               <div>{ctx.t("fold.preparing")}</div>
             </Show>

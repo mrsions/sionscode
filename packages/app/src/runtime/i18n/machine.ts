@@ -32,6 +32,8 @@ export type LanguageEvent<Dict> =
   | { readonly type: "locale.requested"; readonly locale: DesktopNativeLocale; readonly cached: Dict | undefined }
   /** The stored choice changed under us: storage hydrated, or another window picked a language. */
   | { readonly type: "locale.synced"; readonly locale: DesktopNativeLocale; readonly cached: Dict | undefined }
+  /** Switching profiles supersedes a pick made in the previous settings source. */
+  | { readonly type: "source.changed"; readonly locale: DesktopNativeLocale; readonly cached: Dict | undefined }
   | { readonly type: "load.succeeded"; readonly attempt: number; readonly dictionary: Dict }
   | { readonly type: "load.failed"; readonly attempt: number }
   | { readonly type: "load.timed-out"; readonly attempt: number }
@@ -93,15 +95,16 @@ export function transitionLanguage<Dict>(
     return load(state, event.locale, true)
   }
 
-  if (event.type === "locale.synced") {
+  if (event.type === "locale.synced" || event.type === "source.changed") {
     // The user's own pick wins over the stored value it is about to replace.
-    if (state.status === "loading" && state.persist) return { state, effects: [] }
+    if (event.type === "locale.synced" && state.status === "loading" && state.persist) return { state, effects: [] }
 
     if (state.status === "ready" && state.locale === event.locale) return { state, effects: [] }
 
     if (event.cached !== undefined) return { state: ready(state, event.locale, event.cached), effects: stop }
 
-    if (state.status === "loading" && state.target === event.locale) return { state, effects: [] }
+    if (state.status === "loading" && state.target === event.locale)
+      return { state: state.persist ? { ...state, persist: false } : state, effects: [] }
 
     return load(state, event.locale, false)
   }

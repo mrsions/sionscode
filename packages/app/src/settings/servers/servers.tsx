@@ -81,7 +81,14 @@ export const SettingsServerList: Component<{
                   action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
                 />
               </SettingsList>
-              <Show when={entry.connection}>{(server) => <NativePathsSettings server={server()} />}</Show>
+              <Show when={entry.connection}>
+                {(server) => (
+                  <NativePathsSettings
+                    server={server()}
+                    action={entry.key === props.selected ? undefined : `settings-native-server:${entry.key}`}
+                  />
+                )}
+              </Show>
             </section>
           )}
         </For>

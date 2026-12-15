@@ -104,7 +104,7 @@ export type SessionInboxDelivery = "steer" | "queue"
 
 export type SessionInboxSyntheticPayload = { text: string; description?: string; metadata?: { [x: string]: JsonValue } }
 
-export type SessionInboxCompactionPayload = {}
+export type SessionInboxCompactionPayload = { focus?: string }
 
 export type ShellID = string
 
@@ -161,6 +161,17 @@ export type SessionStatsToolUsage = {
 }
 
 export type SessionStatsActivity = { date: string; steps: number }
+
+export type ContextUsageDecision = {
+  apply: boolean
+  reason: "immediate" | "pressure" | "cold" | "expiry" | "collecting" | "draft" | "unknown" | "cost" | "saving"
+  savedTokens: number
+  reuseRequests: number
+  cacheUntil?: number
+  rewriteTokens?: number
+  rewriteUSD?: number
+  savingsUSD?: number
+}
 
 export type ContextUsageWarming = {
   providerID: string
@@ -637,6 +648,8 @@ export type SessionMessageCompactionRunning = {
 }
 
 export type ContextUsageFold = {
+  goalID?: SessionMessageID
+  goal?: string
   sourceIDs: Array<SessionMessageID>
   status: "candidate" | "prepared" | "applied" | "archived"
   replacement: string
@@ -1481,6 +1494,7 @@ export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: Autom
 export type ContextUsageInfo = {
   enabled: boolean
   preparing?: boolean
+  decision?: ContextUsageDecision
   messageCount: number
   lastMessageID?: SessionMessageID
   protectedFrom?: SessionMessageID
@@ -3045,6 +3059,7 @@ export type ConfigEntry =
           }
         }
         catalog?: {
+          summary_prompt?: string
           summary_model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
           summary_chars?: number
           full_mcp?: Array<string>
@@ -3066,6 +3081,9 @@ export type ConfigEntry =
             max_output_tokens?: number
           }
           action_memory?: {
+            group_by_goal?: boolean
+            apply_when?: "economic" | "cold" | "immediate"
+            reuse_requests?: number
             precompute?: boolean
             model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
             max_output_tokens?: number
@@ -4251,6 +4269,7 @@ export type SessionCompactInput = {
   readonly sessionID: string
   readonly id?: string | undefined
   readonly delivery?: ("steer" | "queue") | undefined
+  readonly experimental?: { readonly focus?: string | undefined } | undefined
 }
 
 export type SessionCompactOutput = { data: SessionInboxCompaction }["data"]
@@ -4300,7 +4319,11 @@ export type SessionInboxUpdateInput = {
 
 export type SessionInboxUpdateOutput = void
 
-export type SessionGenerateInput = { readonly sessionID: string; readonly prompt: string }
+export type SessionGenerateInput = {
+  readonly sessionID: string
+  readonly prompt: string
+  readonly experimental?: { readonly summary?: boolean | undefined } | undefined
+}
 
 export type SessionGenerateOutput = SessionGenerateResponse["data"]
 

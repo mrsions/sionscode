@@ -131,7 +131,10 @@ live(
         await fs.mkdir(project)
         await initRepo(project)
         await fs.mkdir(config)
-        await Bun.write(path.join(config, "opencode.json"), JSON.stringify({ worktree: { directory: destination } }))
+        await Bun.write(
+          path.join(config, "globalconfig.json"),
+          JSON.stringify({ worktree: { directory: destination } }),
+        )
       })
       const server = yield* startServer(config)
       const api = OpenCode.make({
@@ -173,7 +176,10 @@ live(
         await $`git remote set-url origin https://github.com/example/worktree-fixture.git`.cwd(second).quiet()
         await fs.mkdir(nested)
         await fs.mkdir(config)
-        await Bun.write(path.join(config, "opencode.json"), JSON.stringify({ worktree: { directory: destination } }))
+        await Bun.write(
+          path.join(config, "globalconfig.json"),
+          JSON.stringify({ worktree: { directory: destination } }),
+        )
         await Bun.write(
           path.join(first, "opencode.json"),
           JSON.stringify({

@@ -32,12 +32,15 @@ Server and project configuration uses JSON or JSONC with the published schema:
 }
 ```
 
-Global config lives at `~/.config/sionscode/globalconfig.json`. Project config
-lives in any directory as `opencode.json(c)` or `.opencode/opencode.json(c)`.
-Discovery walks from the filesystem root down to the current Location directory,
-merging direct `opencode.json(c)` files first, then `.opencode/opencode.json(c)`
-files — so any `.opencode` config overrides any direct config, and both
-override global config.
+Global config lives at `~/.config/sionscode/globalconfig.json` (under
+`$XDG_CONFIG_HOME/sionscode` when set). Project config overrides it. Discovery
+merges direct `opencode.json(c)` files first, then config directories, walking
+from the filesystem root to the current Location on each pass. At each level,
+`.sionscode/opencode.json(c)` overrides `.opencode/opencode.json(c)`.
+
+The global config directory and project directories each contribute both
+`AGENTS.md` and `SIONSCODE.md` when present. `CLAUDE.md` is a fallback only
+when both are absent (globally, `~/.claude/CLAUDE.md`).
 
 Common fields: `model`, `default_agent`, `permissions`, `agents`,
 `commands`, `plugins`, `providers`, `mcp`, `skills`, `instructions`,

@@ -152,6 +152,7 @@ const layer = Layer.effect(
                 return DrainResult.Moved({ at: at._tag === "Fresh" ? { _tag: "Fresh", forced: false } : at })
               if (pending._tag === "Control") {
                 const inputID = pending.item.id
+                const focus = pending.item.type === "compaction" ? pending.item.focus : undefined
                 const compacted = yield* restore(
                   Effect.gen(function* () {
                     yield* plugins.awaitActivation
@@ -164,6 +165,7 @@ const layer = Layer.effect(
                     const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, model.ref)
                     const result = yield* compaction.compact({
                       reason: "manual",
+                      focus,
                       inputID,
                       context: {
                         session: selected.session,
@@ -298,7 +300,7 @@ const layer = Layer.effect(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
-        const projection = yield* folds.project(sessionID, raw.messages, "primary")
+        const projection = yield* folds.project(sessionID, raw.messages, "primary", raw)
         const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })

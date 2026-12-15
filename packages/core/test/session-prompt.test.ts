@@ -77,12 +77,13 @@ const execution = Layer.succeed(
 const mediaDirectory = "/media"
 // A location whose instance fails to boot, the way a bad config or unreadable directory does: as a defect.
 const brokenDirectory = "/broken"
-const mediaBlob = Flag.testLayer([
+const mediaConfig = (enabled: boolean) => [
   new Document({
     type: "document",
-    info: new Info({ experimental: new ConfigExperimental.Info({ media_blob: true }) }),
+    info: new Info({ experimental: new ConfigExperimental.Info({ media_blob: enabled }) }),
   }),
-])
+]
+const mediaBlob = Flag.testLayer(mediaConfig(true))
 const locations = makeGlobalNode({
   service: LocationServiceMap.Service,
   layer: Layer.effect(
@@ -100,7 +101,11 @@ const locations = makeGlobalNode({
               replacements: [
                 App.node.replace(Layer.succeed(App.Service, app)),
                 Bus.node.replace(Layer.succeed(Bus.Service, bus)),
-                Config.node.replace(ref.directory === mediaDirectory ? mediaBlob : Config.testLayer([])),
+                Config.node.replace(
+                  ref.directory === mediaDirectory
+                    ? mediaBlob
+                    : Config.testLayer(app.channel === "dev" ? [] : mediaConfig(false)),
+                ),
               ],
             }),
             Layer.mock(Image.Service, {
@@ -1490,7 +1495,14 @@ describe("Session.inbox", () => {
       const session = yield* Session.Service
       const { db } = yield* Database.Service
 
-      const barrier = yield* session.compact({ sessionID })
+      const barrier = yield* session.compact({ sessionID, focus: "  Keep decisions  " })
+      expect(yield* SessionInbox.boundary(db, sessionID, "input")).toMatchObject({
+        _tag: "Control",
+        item: { focus: "Keep decisions" },
+      })
+      expect(yield* Effect.flip(session.compact({ sessionID, focus: "other" }))).toBeInstanceOf(
+        Session.CompactionConflictError,
+      )
       expect(yield* SessionInbox.has(db, sessionID, "input")).toBe(true)
       expect(yield* session.inbox(sessionID)).toMatchObject([{ id: barrier.id, type: "compaction" }])
 
