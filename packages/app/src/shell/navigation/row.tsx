@@ -414,26 +414,28 @@ export function NavigationSubagentMore(props: {
 /** A draft: the draft row with its pencil icon, on top of the list. */
 export function NavigationDraftRow(props: { ctx: NavigationRowContext; row: DraftRow }) {
   const language = useLanguage()
+  // The shortcut can update after the draft leaves the list but before this row unmounts.
+  const row = createMemo<DraftRow>((previous) => props.row ?? previous, props.row)
 
   return (
     <div
       data-titlebar-tab-slot
       data-orientation="vertical"
-      data-active={props.row.selected}
+      data-active={row().selected}
       data-slot="navigation-row"
-      data-row={props.row.key}
+      data-row={row().key}
       data-draft=""
-      data-selected={props.row.selected ? "" : undefined}
+      data-selected={row().selected ? "" : undefined}
       class="relative flex w-full shrink-0"
     >
       <DraftTabItem
-        href={draftHref(props.row.draft.draftID)}
-        title={props.row.draft.preview.trim() || language.t("command.session.new")}
-        shortcut={props.ctx.shortcut(props.row.key)}
-        active={props.row.selected}
+        href={draftHref(row().draft.draftID)}
+        title={row().draft.preview.trim() || language.t("command.session.new")}
+        shortcut={props.ctx.shortcut(row().key)}
+        active={row().selected}
         orientation="vertical"
-        onNavigate={() => props.ctx.actions.onOpen(props.row.key)}
-        onClose={() => props.ctx.actions.onCloseDraft(props.row.key)}
+        onNavigate={() => props.ctx.actions.onOpen(row().key)}
+        onClose={() => props.ctx.actions.onCloseDraft(row().key)}
       />
     </div>
   )
