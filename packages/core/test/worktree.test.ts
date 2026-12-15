@@ -299,7 +299,7 @@ describe.concurrent("Worktree", () => {
       yield* config.setEntries([
         new Document({
           type: "document",
-          path: abs(path.join(root.path, "global/opencode.json")),
+          path: abs(path.join(root.path, "global/globalconfig.json")),
           info: new Info({ worktree: { directory: ".lane/trees" } }),
         }),
       ])
@@ -972,7 +972,7 @@ describe.concurrent("Worktree", () => {
         yield* config.setEntries([
           new Document({
             type: "document",
-            path: abs(path.join(home, ".config/opencode/opencode.json")),
+            path: abs(path.join(home, ".config/sionscode/globalconfig.json")),
             info: new Info({ worktree: { directory } }),
           }),
         ])

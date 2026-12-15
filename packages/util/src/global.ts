@@ -16,9 +16,13 @@ const app =
     ? "sions"
     : "opencode"
 export const projectConfigNames = ["opencode.json", "opencode.jsonc"] as const
-export const configNames = app === "sions" ? (["globalconfig.json"] as const) : projectConfigNames
+/** Project roots in merge order, lowest precedence first. */
+export const projectConfigDirs: readonly string[] = [".opencode", ".sionscode"]
+export const configNames = ["globalconfig.json"] as const
 export const openCodePaths = roots("opencode")
-const { data, cache, config, state, tmp } = roots(app)
+const { data, cache, state, tmp } = roots(app)
+// Source entry points and workers may run without the release channel or SIONS_PROFILE.
+const { config } = roots("sions")
 
 const paths = {
   get home() {

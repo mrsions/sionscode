@@ -174,7 +174,7 @@ test("global --server and --standalone flags parse in any position for server-co
   for (const [server, expected] of inferred) {
     captured.length = 0
     await runArgs(["--server", server, "session", "list"])
-    expect(captured).toEqual([{ path: "opencode session list", server: expected, standalone: false }])
+    expect(captured).toEqual([{ path: "scode session list", server: expected, standalone: false }])
   }
 
   for (const server of ["ftp://example.com", "exa mple.com"]) {
@@ -228,7 +228,7 @@ test("local config commands do not start or require a server", async () => {
     ])
     expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
     expect(stdout).toContain('MCP server "demo" added')
-    const config = await Bun.file(path.join(root, "config", "opencode.json")).json()
+    const config = await Bun.file(path.join(root, "config", "globalconfig.json")).json()
     expect(config).toMatchObject({
       mcp: {
         servers: {

@@ -29,7 +29,7 @@ it.live(
       const ask = path.join(dir, "ask")
       yield* Effect.promise(async () => {
         await Promise.all([global, enabled, ask].map((item) => fs.mkdir(item, { recursive: true })))
-        await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ automations: true }))
+        await fs.writeFile(path.join(global, "globalconfig.json"), JSON.stringify({ automations: true }))
         await fs.writeFile(path.join(enabled, "opencode.json"), JSON.stringify({}))
         await fs.writeFile(path.join(ask, "opencode.json"), JSON.stringify({ permission: { execute: "ask" } }))
       })
@@ -249,7 +249,7 @@ it.live("starts one child for a due automation when two servers share a database
     const dbPath = path.join(dir, "shared.db")
     yield* Effect.promise(() =>
       fs.writeFile(
-        path.join(dir, "opencode.json"),
+        path.join(dir, "globalconfig.json"),
         JSON.stringify({
           // Exercise the child's durable prompt and wake, not inference through a default provider.
           policies: [{ action: "provider.use", resource: "*", effect: "deny" }],

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { globalConfigDirectory, serviceConfigFile } from "./config-file"
 
-const global = "/home/kit/.config/opencode/opencode.jsonc"
+const global = "/home/kit/.config/sionscode/globalconfig.json"
 
 const project = "/work/acme/.opencode/opencode.jsonc"
 
@@ -46,13 +46,14 @@ test("setup sessions run in the global configuration's directory, never an ances
 
   const entries = [
     { type: "document" as const, path: global, info: {} },
-    { type: "directory" as const, path: "/home/kit/.config/opencode" },
+    { type: "directory" as const, path: "/home/kit/.config/sionscode" },
     { type: "document" as const, path: ancestor, info: {} },
     { type: "document" as const, path: project, info: {} },
     projectRoot,
   ]
 
-  expect(globalConfigDirectory(entries, "/work/acme")).toBe("/home/kit/.config/opencode")
+  expect(globalConfigDirectory(entries, "/work/acme")).toBe("/home/kit/.config/sionscode")
+  expect(globalConfigDirectory([{ type: "directory", path: "/work/.sionscode" }], "/work/acme")).toBe("/work/acme")
   // With global configuration off, the ancestor's directory is still not taken for the global one.
   expect(
     globalConfigDirectory(

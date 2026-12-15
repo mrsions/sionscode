@@ -386,7 +386,7 @@ export const dict = {
   "settings.configuration.detail.experimental.home_memory":
     "세션에서 memory/, docs/, scripts/를 공유합니다. 에이전트가 자유롭게 사용하며, 매일 유지 관리 세션이 여러 프로젝트의 최근 대화를 읽고 정리합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있고 릴리스에서는 꺼져 있습니다.",
   "settings.configuration.detail.experimental.project_overlay":
-    "프로젝트별 개인 구성 디렉터리 ~/.config/opencode/project/<project-id>/를 추가 .opencode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다. 기본적으로 켜져 있습니다.",
+    "프로젝트별 개인 구성 디렉터리 ~/.config/sionscode/project/<project-id>/를 추가 .sionscode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.opencode_api":
     'Code Mode에서 fetch("opencode:///api/...")로 로그인된 OpenCode HTTP API를 프로세스 내에서 호출합니다. 호출에는 해당 opencode api 셸 명령과 같은 권한 검사를 적용합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있으며 릴리스에서는 사용할 수 없습니다.',
   "settings.configuration.detail.experimental.mcp_skills":
@@ -467,7 +467,7 @@ export const dict = {
     "세션에서 memory/, docs/, scripts/를 공유합니다. 에이전트가 자유롭게 사용하며, 매일 유지 관리 세션이 여러 프로젝트의 최근 대화를 읽고 정리합니다.",
   "settings.configuration.key.experimental.home_memory": "전역 공유 메모리",
   "settings.experimental.detail.project_overlay":
-    "프로젝트별 개인 구성 디렉터리 ~/.config/opencode/project/<project-id>/를 추가 .opencode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다.",
+    "프로젝트별 개인 구성 디렉터리 ~/.config/sionscode/project/<project-id>/를 추가 .sionscode 디렉터리처럼 읽습니다. 저장소의 구성보다 우선합니다.",
   "settings.configuration.key.experimental.project_overlay": "프로젝트별 개인 구성",
   "settings.experimental.detail.opencode_api":
     'Code Mode에서 fetch("opencode:///api/...")로 로그인된 OpenCode HTTP API를 프로세스 내에서 호출합니다. 호출에는 해당 opencode api 셸 명령과 같은 권한 검사를 적용합니다. 로컬 및 개발 빌드에서 기본적으로 켜져 있으며 릴리스에서는 사용할 수 없습니다.',

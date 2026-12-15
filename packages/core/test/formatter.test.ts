@@ -82,7 +82,7 @@ function withLayers<A, E, R>(
       yield* Effect.promise(async () => {
         await fs.mkdir(path.join(directory, ".opencode"))
         const files = [
-          path.join(global.config, "opencode.jsonc"),
+          path.join(global.config, "globalconfig.json"),
           path.join(directory, "opencode.json"),
           path.join(directory, ".opencode", "opencode.jsonc"),
         ]

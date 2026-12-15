@@ -22,7 +22,11 @@ Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수
 curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
 ```
 
-설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터·설정·캐시에 `sions` 디렉터리를 사용합니다. 프로젝트의 `opencode.json` 설정 형식과 기존 플러그인 API를 지원합니다.
+설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터와 캐시에 `sions` 디렉터리를 사용합니다. 기존 플러그인 API를 지원합니다.
+
+- 전역 설정 파일은 `~/.config/sionscode/globalconfig.json`입니다. `XDG_CONFIG_HOME`을 지정하면 그 아래의 `sionscode` 폴더를 사용합니다.
+- 프로젝트에서는 `opencode.json`과 `opencode.jsonc`를 읽습니다. 같은 디렉터리에서 설정이 겹치면 `.sionscode/` → `.opencode/` → 디렉터리 자체의 설정 파일 순으로 우선합니다.
+- 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
 
 배포판의 백그라운드 서비스는 10분마다 업데이트를 확인합니다. 기본값은 **모든 세션 작업·백그라운드 작업·자동화 실행이 끝나고 10분간 새 작업이 없으면 설치**입니다. 다음 두 방식 중 하나를 선택할 수 있습니다.
 

@@ -47,14 +47,15 @@ export const Plugin = define({
       const project = environment.local && discovery.project && containsDirectory(root, start)
       const stop = home !== undefined && containsDirectory(home, start) ? home : root
       const names = InstructionDiscovery.filenames(discovery)
-      // ~/.claude/CLAUDE.md stands in for the global AGENTS.md when it is missing.
-      const globalFiles =
+      const globalGroups =
         home !== undefined
-          ? [
-              yield* fs.resolve(path.join(global.config, "AGENTS.md")),
-              ...(discovery.claude ? [yield* fs.resolve(path.join(home, ".claude", "CLAUDE.md"))] : []),
-            ]
+          ? yield* Effect.forEach(names, (group) =>
+              Effect.forEach(group, (name) =>
+                fs.resolve(name === "CLAUDE.md" ? path.join(home, ".claude", name) : path.join(global.config, name)),
+              ),
+            )
           : []
+      const globalFiles = globalGroups.flat()
       const loaded: { current: Loaded } = { current: { type: "available", files: [] } }
       const configured: { sources: string[]; remote: Map<string, InstructionDiscovery.File> } = {
         sources: [],
@@ -69,7 +70,7 @@ export const Plugin = define({
             ...(discovery.global ? globalFiles : []),
             ...(project
               ? SessionInstructions.ancestors(start, stop, rules)
-                  .flatMap((directory) => names.map((name) => rules.join(directory, name)))
+                  .flatMap((directory) => names.flat().map((name) => rules.join(directory, name)))
                   .filter((file) => discovery.global || !globalFiles.includes(file))
               : []),
           ]
@@ -85,9 +86,8 @@ export const Plugin = define({
 
       const globalSource = Effect.fn("ConfigInstructionPlugin.globalSource")(function* () {
         if (!discovery.global || globalFiles.length === 0) return []
-        const outcomes = yield* Effect.forEach(globalFiles, readHost, { concurrency: "unbounded" })
-        const found = outcomes.find((outcome) => outcome !== undefined)
-        return found instanceof InstructionDiscovery.File ? [found] : found === undefined ? [] : found
+        const discovered = yield* SessionInstructions.readDirectory(globalGroups, readHost)
+        return discovered.unavailable ? Instructions.unavailable : discovered.files
       })
 
       const projectSource = Effect.fn("ConfigInstructionPlugin.projectSource")(function* () {

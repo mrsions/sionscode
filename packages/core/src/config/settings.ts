@@ -148,7 +148,7 @@ export function make(input: {
     const sources = input.sources()
     const project = input.project
     const direct = sources.direct.filter((file) => path.dirname(file) === project)
-    const nested = sources.project.find((root) => root.path === path.join(project, ".opencode"))
+    const nested = sources.project.filter((root) => path.dirname(root.path) === project && root.path !== input.personal)
     const personal = sources.project.find((root) => root.path === input.personal)?.path
     const base = scope === "global" ? sources.global : scope === "personal" ? personal : project
     if (!base || (scope === "project" && !direct.length)) return
@@ -161,21 +161,19 @@ export function make(input: {
     const names = scope === "global" ? Global.configNames : ConfigDiscovery.names
     const candidates =
       scope === "project"
-        ? [...direct, ...(nested ? ConfigDiscovery.names.map((name) => path.join(nested.path, name)) : [])]
+        ? [...direct, ...nested.flatMap((root) => names.map((name) => path.join(root.path, name)))]
         : names.map((name) => path.join(base, name))
-    const nestedLink = nested && (yield* stat(nested.path))?.type === "SymbolicLink"
     const found = yield* Effect.forEach(candidates, (file) => stat(file).pipe(Effect.map((info) => ({ file, info }))))
     const selected = found.findLast((candidate) => candidate.info)
     const file = selected?.file ?? path.join(base, names.at(-1)!)
     if (!candidates.includes(file)) return
-    // lstat the parent even for an absent file: writing through a linked .opencode or personal dir is not a project edit.
+    // lstat the parent even for an absent file: writing through a linked config dir is not a project edit.
     const parent = path.dirname(file)
     const linked = !!(
       (scope === "project" && (yield* fs.resolve(project)) !== path.resolve(project)) ||
       (scope === "personal" &&
         sources.global &&
         (yield* fs.resolve(sources.global)) !== path.resolve(sources.global)) ||
-      (scope === "project" && parent === nested?.path && nestedLink) ||
       (scope === "personal" && (yield* stat(path.dirname(base)))?.type === "SymbolicLink") ||
       (yield* stat(parent))?.type === "SymbolicLink" ||
       (selected?.info && selected.info.type !== "File")

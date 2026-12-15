@@ -36,7 +36,7 @@ describe("debug paths command", () => {
       expect(paths).toMatchObject({
         home: os.homedir(),
         data: path.join(root, "data", "opencode"),
-        config: path.join(root, "config", "opencode"),
+        config: path.join(root, "config", "sionscode"),
         cache: path.join(root, "cache", "opencode"),
         state: path.join(root, "state", "opencode"),
         bin: path.join(root, "cache", "opencode", "bin"),

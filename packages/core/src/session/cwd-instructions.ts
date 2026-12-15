@@ -21,8 +21,8 @@ type Value = typeof Value.Type
 
 export interface Interface {
   /**
-   * Loads the working directory's own instruction file(s): AGENTS.md, or the CLAUDE.md that stands in
-   * for it. On non-local locations, walks ancestors up to `location.project.directory`. Skips when
+   * Loads AGENTS.md and SIONSCODE.md, falling back to CLAUDE.md when both are absent.
+   * On non-local locations, walks ancestors up to `location.project.directory`. Skips when
    * project discovery is off or when local InstructionDiscovery already covers the directory.
    */
   readonly load: (

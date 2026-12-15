@@ -1,15 +1,18 @@
 import path from "node:path"
 import { stat } from "node:fs/promises"
+import { Global } from "@opencode/util/global"
+
+function projectRoots(directory: string) {
+  return Global.projectConfigDirs.map((name) => path.join(directory, name))
+}
 
 export function configDirectories(config: string, cwd: string) {
-  return [...new Set([config, ...ancestors(cwd).map((directory) => path.join(directory, ".opencode"))])]
+  return [...new Set([config, ...ancestors(cwd).flatMap(projectRoots)])]
 }
 
 export function projectConfigDirectories(project: string, cwd: string) {
   const directories = ancestors(cwd)
-  return directories
-    .slice(directories.indexOf(path.resolve(project)))
-    .map((directory) => path.join(directory, ".opencode"))
+  return directories.slice(directories.indexOf(path.resolve(project))).flatMap(projectRoots)
 }
 
 export async function localProjectDirectory(cwd: string) {

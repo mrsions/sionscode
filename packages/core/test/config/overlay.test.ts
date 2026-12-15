@@ -30,7 +30,7 @@ afterAll(() => temp[Symbol.asyncDispose]())
 // A release channel keeps project_overlay off by default, so global config turns it on for every test here.
 await fs.mkdir(path.join(temp.path, "config"), { recursive: true })
 await fs.writeFile(
-  path.join(temp.path, "config", "opencode.json"),
+  path.join(temp.path, "config", "globalconfig.json"),
   JSON.stringify({ experimental: { project_overlay: true } }),
 )
 // One Global for the app and every instance, so the test writes where the instances read.

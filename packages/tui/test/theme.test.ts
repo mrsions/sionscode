@@ -134,17 +134,21 @@ test("custom theme precedence follows directory order", async () => {
   await expect(discoverThemes([global, project])).resolves.toEqual({ custom: { source: "project" } })
 })
 
-test("theme directories include global config before project directories", async () => {
+test("theme directories load global, .opencode and .sionscode in priority order", async () => {
   await using tmp = await tmpdir()
   const global = path.join(tmp.path, "global")
   const project = path.join(tmp.path, "repo", "package")
   await mkdir(path.join(global, "themes"), { recursive: true })
   await mkdir(path.join(project, ".opencode", "themes"), { recursive: true })
+  await mkdir(path.join(project, ".sionscode", "themes"), { recursive: true })
   await writeFile(path.join(global, "themes", "global.json"), JSON.stringify({ source: "global" }))
   await writeFile(path.join(project, ".opencode", "themes", "project.json"), JSON.stringify({ source: "project" }))
+  await writeFile(path.join(project, ".opencode", "themes", "custom.json"), JSON.stringify({ source: "legacy" }))
+  await writeFile(path.join(project, ".sionscode", "themes", "custom.json"), JSON.stringify({ source: "sions" }))
 
   await expect(discoverThemes(configDirectories(global, project))).resolves.toEqual({
     global: { source: "global" },
     project: { source: "project" },
+    custom: { source: "sions" },
   })
 })

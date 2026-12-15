@@ -238,16 +238,22 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           const watcher = yield* Watcher.Test
           expect(yield* watcher.subscriptions()).toEqual([
             { path: globalFile, type: "file" },
+            { path: path.join(global, "SIONSCODE.md"), type: "file" },
             { path: path.join(home, ".claude", "CLAUDE.md"), type: "file" },
             { path: packageFile, type: "file" },
+            { path: path.join(directory, "SIONSCODE.md"), type: "file" },
             { path: path.join(directory, "CLAUDE.md"), type: "file" },
             { path: path.join(project, "packages", "AGENTS.md"), type: "file" },
+            { path: path.join(project, "packages", "SIONSCODE.md"), type: "file" },
             { path: path.join(project, "packages", "CLAUDE.md"), type: "file" },
             { path: projectFile, type: "file" },
+            { path: path.join(project, "SIONSCODE.md"), type: "file" },
             { path: path.join(project, "CLAUDE.md"), type: "file" },
             { path: sharedFile, type: "file" },
+            { path: path.join(shared, "SIONSCODE.md"), type: "file" },
             { path: path.join(shared, "CLAUDE.md"), type: "file" },
             { path: path.join(home, "AGENTS.md"), type: "file" },
+            { path: path.join(home, "SIONSCODE.md"), type: "file" },
             { path: path.join(home, "CLAUDE.md"), type: "file" },
           ])
           expect(yield* watcher.subscriptions()).not.toContainEqual({
@@ -436,7 +442,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
     ),
   )
 
-  it.live("falls back to CLAUDE.md where no AGENTS.md exists", () =>
+  it.live("loads AGENTS.md and SIONSCODE.md together and falls back to CLAUDE.md only where neither exists", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((tmp) => {
         const global = path.join(tmp.path, "global")
@@ -484,14 +490,22 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           yield* Effect.promise(async () => {
             await fs.mkdir(global, { recursive: true })
             await fs.writeFile(path.join(global, "AGENTS.md"), "global agents")
+            await fs.writeFile(path.join(global, "SIONSCODE.md"), "global sions")
+            await fs.writeFile(path.join(directory, "SIONSCODE.md"), "package sions")
+            await fs.writeFile(path.join(project, "SIONSCODE.md"), "project sions")
           })
           const preferred = yield* load()
-          expect(preferred).toContain(`Instructions from: ${path.join(global, "AGENTS.md")}\nglobal agents`)
-          expect(preferred).not.toContain("claude global")
+          expect(preferred).toBe(
+            [
+              `Instructions from: ${path.join(global, "AGENTS.md")}\nglobal agents`,
+              `Instructions from: ${path.join(global, "SIONSCODE.md")}\nglobal sions`,
+              `Instructions from: ${path.join(directory, "SIONSCODE.md")}\npackage sions`,
+              `Instructions from: ${projectAgents}\nproject agents`,
+              `Instructions from: ${path.join(project, "SIONSCODE.md")}\nproject sions`,
+            ].join("\n\n"),
+          )
 
-          const disabled = yield* load(false)
-          expect(disabled).not.toContain("CLAUDE.md")
-          expect(disabled).toContain(`Instructions from: ${projectAgents}\nproject agents`)
+          expect(yield* load(false)).toBe(preferred)
         })
       }),
     ),
@@ -577,12 +591,16 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           const watcher = yield* Watcher.Test
           expect(yield* watcher.subscriptions()).toEqual([
             { path: path.join(global, "AGENTS.md"), type: "file" },
+            { path: path.join(global, "SIONSCODE.md"), type: "file" },
             { path: path.join(home, ".claude", "CLAUDE.md"), type: "file" },
             { path: path.join(directory, "AGENTS.md"), type: "file" },
+            { path: path.join(directory, "SIONSCODE.md"), type: "file" },
             { path: path.join(directory, "CLAUDE.md"), type: "file" },
             { path: path.join(project, "packages", "AGENTS.md"), type: "file" },
+            { path: path.join(project, "packages", "SIONSCODE.md"), type: "file" },
             { path: path.join(project, "packages", "CLAUDE.md"), type: "file" },
             { path: path.join(project, "AGENTS.md"), type: "file" },
+            { path: path.join(project, "SIONSCODE.md"), type: "file" },
             { path: path.join(project, "CLAUDE.md"), type: "file" },
           ])
         }).pipe(
@@ -624,8 +642,10 @@ describe("ConfigInstructionPlugin.Plugin", () => {
             const watcher = yield* Watcher.Test
             expect(yield* watcher.subscriptions()).toEqual([
               { path: path.join(global, "AGENTS.md"), type: "file" },
+              { path: path.join(global, "SIONSCODE.md"), type: "file" },
               { path: path.join(home, ".claude", "CLAUDE.md"), type: "file" },
               { path: path.join(directory, "AGENTS.md"), type: "file" },
+              { path: path.join(directory, "SIONSCODE.md"), type: "file" },
               { path: path.join(directory, "CLAUDE.md"), type: "file" },
             ])
             expect((yield* readInitial(yield* discovery.load())).text).toBe(
@@ -767,7 +787,11 @@ describe("ConfigInstructionPlugin.Plugin", () => {
       )
 
       const repo = path.resolve("/repo")
-      expect(observed).toEqual([path.join(repo, "AGENTS.md"), path.join(repo, "CLAUDE.md")])
+      expect(observed).toEqual([
+        path.join(repo, "AGENTS.md"),
+        path.join(repo, "SIONSCODE.md"),
+        path.join(repo, "CLAUDE.md"),
+      ])
     }),
   )
 
