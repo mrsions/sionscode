@@ -2,6 +2,7 @@
 
 ## Branches and releases
 
+- After the required checks pass, commit only the task's changes and push them to `origin/dev` unless the user specifies otherwise. Verify the remote branch contains the commit before reporting completion. If blocked, report what remains unpushed and why.
 - Start from `origin/dev`. All changes, including hotfixes, documentation, CI and release fixes, land on `dev` first. Ordinary pushes and PRs target `dev`. Upstream snapshots flow from `anomalyco/opencode:dev` through `base` to `dev`, preserving each branch's `.github/workflows/`.
 - `main` is release-only. Never work on or push to `main` directly. Only an explicit release request authorizes promoting the entire verified `mrsions/sionscode:dev` through a same-repository `dev` → `main` PR. Never bypass protection or cherry-pick changes into `main`.
 - Fetch both refs and verify `git merge-base --is-ancestor origin/main origin/dev`. If it fails, merge `origin/main` into `dev` and resolve conflicts there first. Test the exact `origin/dev` SHA. Require `sions/dev-to-main` and squash-merge the PR with `--match-head-commit <tested-sha>`; if `dev` moves, retest. Keep the `dev` branch.
