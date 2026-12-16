@@ -74,6 +74,10 @@ function update(previous: Task[], todos: readonly Pick<Task, "content" | "status
     if (!open(todo)) matches[i] ??= take(todo.content, "in_progress")
   }
   for (const [i, todo] of todos.entries()) matches[i] ??= take(todo.content, todo.status)
+  // A surviving open duplicate can change state without reopening a closed sibling.
+  for (const [i, todo] of todos.entries()) {
+    if (open(todo)) matches[i] ??= take(todo.content, todo.status === "in_progress" ? "pending" : "in_progress")
+  }
 
   const items = todos.map(({ content, status }, index): Task => {
     const task = matches[index] ?? labels.get(content)?.shift()

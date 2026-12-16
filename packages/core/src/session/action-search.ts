@@ -1,6 +1,6 @@
 export * as ActionSearch from "./action-search.js"
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 import { Effect, Option, Schema } from "effect"
 import { Project } from "@opencode/schema/project"
@@ -51,6 +51,7 @@ export const Output = Schema.Struct({
       goalID: SessionMessage.ID,
       goal: Schema.String,
       task: Schema.optionalKey(Task),
+      requestIDs: Schema.optionalKey(Schema.Array(SessionMessage.ID)),
       steps: Schema.Array(Step),
       omitted: Schema.Int,
     }),
@@ -126,16 +127,20 @@ export const search = Effect.fn("ActionSearch.search")(function* (
   const query = input.query?.trim()
   const owner = todo && query && TodoTimeline.isKey(query) ? query : undefined
   const words = owner ? [] : Array.from(new Set(query?.toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 12)
-  // The request occupies the first line of new index entries. With a known
-  // owner, search its label instead: one prompt can name many unrelated tasks.
-  const terms = sql`case when ${p.owner} is null then ${a.terms}
-    else ${p.terms} || substr(${a.terms}, instr(${a.terms}, char(10))) end`
-  const score = words.length
-    ? sql<number>`${sql.join(
-        words.map((word) => sql`max(instr(${terms}, ${word}) > 0)`),
-        sql` + `,
-      )}`
-    : sql<number>`0`
+  // A single request can name unrelated tasks. Rank its first-line excerpt
+  // separately so it only supplies hits when no task label or evidence matched.
+  const split = sql`instr(${a.terms}, char(10))`
+  const terms = todo
+    ? sql`case when ${a.boundary} is null then ${a.terms}
+        else coalesce(${p.terms}, '') || substr(${a.terms}, ${split}) end`
+    : sql`${a.terms}`
+  const score = (text: SQL) =>
+    words.length
+      ? sql<number>`${sql.join(
+          words.map((word) => sql`max(instr(${text}, ${word}) > 0)`),
+          sql` + `,
+        )}`
+      : sql<number>`0`
   const filter = and(
     project(caller),
     visible(a.seq),
@@ -143,20 +148,27 @@ export const search = Effect.fn("ActionSearch.search")(function* (
     input.since ? sql`${m.time_created} >= strftime('%s', ${input.since}) * 1000` : undefined,
     input.before ? sql`${m.time_created} < strftime('%s', ${input.before}) * 1000` : undefined,
   )
-  const hits = yield* db
-    .select({ id: key, owner: p.owner, session: a.session_id })
+  const ranked = yield* db
+    .select({
+      id: key,
+      owner: p.owner,
+      session: a.session_id,
+      relevance: score(terms).as("relevance"),
+      request: (todo ? score(sql`substr(${a.terms}, 1, ${split} - 1)`) : sql<number>`0`).as("request_score"),
+    })
     .from(SessionTable)
     .innerJoin(a, eq(a.session_id, SessionTable.id))
     .innerJoin(m, eq(m.id, a.message_id))
     .leftJoin(p, plan)
     .where(filter)
     .groupBy(key)
-    .having(words.length ? sql`${score} > 0` : undefined)
-    .orderBy(...(words.length ? [desc(score)] : []), desc(sql`max(${m.time_created})`), desc(key))
+    .having(words.length ? sql`relevance > 0 or request_score > 0` : undefined)
+    .orderBy(desc(sql`relevance`), desc(sql`request_score`), desc(sql`max(${m.time_created})`), desc(key))
     .limit(Math.max(1, Math.min(20, input.limit ?? 5)))
     .all()
     .pipe(Effect.orDie)
-  if (!hits.length) return { actions: [] }
+  if (!ranked.length) return { actions: [] }
+  const hits = ranked[0]?.relevance ? ranked.filter((hit) => hit.relevance > 0) : ranked
 
   const sessions = new Set(hits.flatMap((hit) => (hit.owner ? [hit.session] : [])))
   const tasks = yield* states(db, caller, [...sessions])
@@ -165,6 +177,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
       sessionID: a.session_id,
       id: key,
       goalID: a.goal_id,
+      goalType: goal.type,
       messageID: a.message_id,
       goal: sql<string | null>`substr(json_extract(${goal.data}, '$.text'), 1, 512)`,
       time: m.time_created,
@@ -190,6 +203,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
         ),
       ),
     )
+    .orderBy(a.seq)
     .all()
     .pipe(Effect.orDie)
   return {
@@ -198,6 +212,9 @@ export const search = Effect.fn("ActionSearch.search")(function* (
       const task = tasks.get(id)
       const first = group[0]
       if (!first) return []
+      const requestIDs = task
+        ? Array.from(new Set(group.filter((row) => row.goalType === "user").map((row) => row.goalID)))
+        : []
       const steps = group
         .flatMap((row) =>
           row.evidence.map((entry) => ({
@@ -218,6 +235,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
           goalID: task?.source ?? first.goalID,
           goal: ActionTrail.excerpt(task?.content ?? first.goal ?? "", 512),
           ...(task ? { task } : {}),
+          ...(requestIDs.length ? { requestIDs } : {}),
           steps: selected,
           omitted: steps.length - selected.length,
         },

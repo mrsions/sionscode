@@ -148,6 +148,22 @@ test("reordering or pruning identical labels keeps the surviving active task's h
   }
 })
 
+test("starting a pending duplicate does not reopen the completed check when the list shrinks", () => {
+  for (const reversed of [false, true]) {
+    const pending = todo("Check", "pending")
+    const completed = todo("Check", "completed")
+    const { rows } = TodoTimeline.build([
+      user("request"),
+      assistant("start", plan(todo("Check"), pending)),
+      assistant("first", tool("shell")),
+      assistant("close", plan(...(reversed ? [pending, completed] : [completed, pending]))),
+      assistant("next", plan(todo("Check")), tool("shell")),
+    ])
+    expect(rows.get(id("first"))).toMatchObject({ protected: false, task: { status: "completed" } })
+    expect(rows.get(id("next"))?.task).toMatchObject({ id: `${id("start")}:0:1`, status: "in_progress" })
+  }
+})
+
 test("pending and parallel work falls back to the request until all possible owners close", () => {
   const messages = [
     user("request"),

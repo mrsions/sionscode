@@ -294,7 +294,7 @@ describe("SessionProjector", () => {
       sessionID,
       item: {
         type: "user",
-        payload: { text: "check both analog response and camera tracking" },
+        payload: { text: "SpecialGoal: check both analog response and camera tracking" },
         delivery: "steer",
       },
     })
@@ -410,6 +410,9 @@ describe("SessionProjector", () => {
         })
         expect(previous.steps[0]?.recheck).toBeUndefined()
         expect((yield* find("tracking"))[0]?.steps.map((s) => s.result)).toEqual(["camera only"])
+        const byRequest = yield* find("specialgoal")
+        expect(byRequest.map((action) => action.goal).sort()).toEqual([move.content, camera.content])
+        expect(byRequest.map((action) => action.requestIDs)).toEqual([[request], [request]])
         yield* set(
           reopen,
           plan(move, { ...camera, status: "cancelled" }),
