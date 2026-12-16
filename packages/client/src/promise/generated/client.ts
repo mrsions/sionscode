@@ -411,6 +411,9 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsBootOutput,
+  ExperimentalSettingsSetBootInput,
+  ExperimentalSettingsSetBootOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2497,6 +2500,29 @@ export function make(options: ClientOptions) {
           ),
       },
       settings: {
+        boot: (requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsBootOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/boot`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        setBoot: (input: ExperimentalSettingsSetBootInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsSetBootOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/settings/boot`,
+              body: { enabled: input["enabled"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
         labs: (input?: ExperimentalSettingsLabsInput, requestOptions?: RequestOptions) =>
           request<ExperimentalSettingsLabsOutput>(
             {

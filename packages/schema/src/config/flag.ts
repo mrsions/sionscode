@@ -12,6 +12,7 @@ export const sionscode = {
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
+  restart_after_update: "Restart the background service after an automatic update when the service is idle.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
 } as const satisfies Record<string, string>
 
@@ -86,6 +87,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "profile_import",
   "catalog_discovery",
   "web_settings",
+  "restart_after_update",
   "todo",
   "media_blob",
   "artifacts",

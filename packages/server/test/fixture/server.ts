@@ -1,9 +1,11 @@
 import { Effect } from "effect"
 import { HttpServer } from "effect/http"
+import type { ServerOptions } from "../../src/options"
 import { ServerProcess } from "../../src/process"
 
-export const startServer = Effect.fnUntraced(function* (directory: string) {
+export const startServer = Effect.fnUntraced(function* (directory: string, serviceBoot?: ServerOptions["serviceBoot"]) {
   const server = yield* ServerProcess.start<never, never>({
+    serviceBoot,
     hostname: "127.0.0.1",
     port: 0,
     password: "secret",
@@ -14,6 +16,7 @@ export const startServer = Effect.fnUntraced(function* (directory: string) {
     models: { fetch: false },
   })
   return {
+    restartAfterUpdate: server.restartAfterUpdate,
     base: HttpServer.formatAddress(server.address),
     headers: { authorization: `Basic ${btoa("opencode:secret")}` },
   }

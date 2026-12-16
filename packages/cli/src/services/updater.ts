@@ -129,6 +129,8 @@ export interface Interface {
     ready: Effect.Effect<boolean>
     available: (version: string) => Effect.Effect<void>
     installed: (version: string) => Effect.Effect<void>
+    restartEnabled: Effect.Effect<boolean>
+    restart: (version: string) => Effect.Effect<void, Error>
   }) => Effect.Effect<never>
   readonly run: (onInstall?: (version: string) => void) => Effect.Effect<RunResult | undefined>
   readonly check: () => Effect.Effect<CheckResult | undefined, Error>
@@ -767,6 +769,9 @@ const make = Effect.gen(function* () {
     UpdateSchedule.run({
       ...options,
       inspect: inspect(),
+      restartEnabled: readPolicy().pipe(
+        Effect.flatMap((policy) => (policy === "auto" ? options.restartEnabled : Effect.succeed(false))),
+      ),
       install: (version) =>
         install(
           version,

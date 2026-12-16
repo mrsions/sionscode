@@ -3436,6 +3436,15 @@ export interface ExperimentalFlagApi<E = never> {
   readonly get: ExperimentalFlagGetOperation<E>
 }
 
+export type ExperimentalSettingsBootOutput = { readonly enabled: boolean; readonly disabled: boolean } | null
+export type ExperimentalSettingsBootOperation<E = never> = () => Effect.Effect<ExperimentalSettingsBootOutput, E>
+
+export type ExperimentalSettingsSetBootInput = { readonly enabled: boolean }
+export type ExperimentalSettingsSetBootOutput = { readonly enabled: boolean; readonly disabled: boolean }
+export type ExperimentalSettingsSetBootOperation<E = never> = (
+  input: ExperimentalSettingsSetBootInput,
+) => Effect.Effect<ExperimentalSettingsSetBootOutput, E>
+
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3500,6 +3509,8 @@ export type ExperimentalSettingsApplyOperation<E = never> = (
 ) => Effect.Effect<ExperimentalSettingsApplyOutput, E>
 
 export interface ExperimentalSettingsApi<E = never> {
+  readonly boot: ExperimentalSettingsBootOperation<E>
+  readonly setBoot: ExperimentalSettingsSetBootOperation<E>
   readonly labs: ExperimentalSettingsLabsOperation<E>
   readonly setLab: ExperimentalSettingsSetLabOperation<E>
   readonly catalog: ExperimentalSettingsCatalogOperation<E>

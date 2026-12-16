@@ -14,6 +14,7 @@ import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
 import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
+import { ServerBoot } from "./boot"
 import { NativePathsSettings } from "./native-paths"
 import "@/settings/settings.css"
 
@@ -38,6 +39,7 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServ
             <section class="settings-section">
               <h3 class="settings-section-title">{language.t("settings.tab.preferences")}</h3>
               <SettingsList>
+                <ServerBoot server={server} />
                 <ServerShell server={server} />
               </SettingsList>
             </section>
@@ -80,6 +82,14 @@ export const SettingsServerList: Component<{
                   shellMenu
                   action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
                 />
+                <Show when={serverPagesConnection(entry.availability)} keyed>
+                  {(server) => (
+                    <ServerBoot
+                      server={server}
+                      action={entry.key === props.selected ? undefined : `settings-service-boot:${entry.key}`}
+                    />
+                  )}
+                </Show>
               </SettingsList>
               <Show when={entry.connection}>
                 {(server) => (

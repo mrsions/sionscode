@@ -4,6 +4,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { ConflictError, InvalidRequestError, LocationNotFoundError, ServiceUnavailableError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
+const BootStatus = Schema.Struct({ enabled: Schema.Boolean, disabled: Schema.Boolean })
 const experimental = "Experimental: may change without compatibility guarantees."
 const readErrors = [InvalidRequestError, LocationNotFoundError, ServiceUnavailableError] as const
 const errors = [...readErrors, ConflictError] as const
@@ -15,6 +16,19 @@ const annotations = (method: string, summary: string) =>
   })
 
 export const SettingsGroup = HttpApiGroup.make("server.settings")
+  .add(
+    HttpApiEndpoint.get("experimental.settings.boot", "/api/experimental/settings/boot", {
+      success: Schema.NullOr(BootStatus),
+      error: readErrors,
+    }).annotateMerge(annotations("boot", "Read the service's system startup registration")),
+  )
+  .add(
+    HttpApiEndpoint.patch("experimental.settings.setBoot", "/api/experimental/settings/boot", {
+      payload: Schema.Struct({ enabled: Schema.Boolean }),
+      success: BootStatus,
+      error: readErrors,
+    }).annotateMerge(annotations("setBoot", "Change the service's system startup registration")),
+  )
   .add(
     HttpApiEndpoint.get("experimental.settings.labs", "/api/experimental/settings/labs", {
       query: LocationQuery,

@@ -1071,6 +1071,45 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
   }),
 )
 
+it.live("startup registration belongs to the authenticated host and the restart switch follows server settings", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-startup-")))
+    let registered = false
+    const server = yield* startServer(tmp.path, async (enabled) => {
+      registered = enabled ?? registered
+      return { enabled: registered, disabled: false }
+    })
+    const boot = new URL("/api/experimental/settings/boot", server.base)
+    const labs = new URL("/api/experimental/settings/labs", server.base)
+    const headers = { ...server.headers, "content-type": "application/json" }
+    const set = (key: string, enabled: boolean) => Effect.promise(async () => {
+      const { revision } = Schema.decodeUnknownSync(Settings.Labs)(await (await fetch(labs, { headers })).json())
+      const response = await fetch(labs, { method: "PATCH", headers, body: JSON.stringify({ key, enabled, revision }) })
+      expect(response.status).toBe(200)
+    })
+    const change = (enabled: boolean) => fetch(boot, { method: "PATCH", headers, body: JSON.stringify({ enabled }) })
+    yield* Effect.promise(async () => {
+      expect((await fetch(boot, { method: "PATCH", body: '{"enabled":true}' })).status).toBe(401)
+      const catalog = await fetch(new URL("/api/experimental/settings/catalog", server.base), { headers })
+      expect(await catalog.json()).toContainEqual(expect.objectContaining({ key: "service.startOnBoot", access: "existing" }))
+      expect(await (await fetch(boot, { headers })).json()).toEqual({ enabled: false, disabled: false })
+      expect(await (await change(true)).json()).toEqual({ enabled: true, disabled: false })
+      expect(registered).toBe(true)
+    })
+    expect(yield* server.restartAfterUpdate).toBe(true)
+    yield* set("restart_after_update", false)
+    expect(yield* server.restartAfterUpdate).toBe(false)
+    yield* set("restart_after_update", true)
+    expect(yield* server.restartAfterUpdate).toBe(true)
+    yield* set("web_settings", false)
+    expect((yield* Effect.promise(() => change(false))).status).toBe(503)
+    expect(registered).toBe(true)
+    yield* set("web_settings", true)
+    expect((yield* Effect.promise(() => change(false))).status).toBe(200)
+    expect(registered).toBe(false)
+  }),
+)
+
 it.live("native opening requires authentication and the live native_paths and machines Labs switches", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-native-labs-")))
