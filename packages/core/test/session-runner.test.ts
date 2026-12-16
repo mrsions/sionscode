@@ -55,7 +55,9 @@ import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { SessionSearch } from "@opencode/core/session/search"
 import { SessionUsage } from "@opencode/core/session/usage"
+import { ActionMemory } from "@opencode/core/plugin/action-memory"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -63,6 +65,7 @@ import { PluginPromise } from "@opencode/core/plugin/promise"
 import { OptimizePlugin } from "@opencode/core/plugin/optimize"
 import { IdentityPlugin } from "@opencode/core/plugin/identity"
 import { QuestionTool } from "@opencode/core/tool/plugin/question"
+import { TodoTool } from "@opencode/core/tool/plugin/todo"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
@@ -112,6 +115,7 @@ import { promptLocationNode } from "./fixture/prompt-location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Expected } from "./lib/session-message"
 import { permissionLayer } from "./lib/permission"
+import { registerToolPlugin } from "./lib/tool"
 import { agentHost, modelHost, host, noProviders } from "./plugin/host"
 import { CodeModeInstructions } from "@opencode/core/codemode/instructions"
 
@@ -1304,34 +1308,128 @@ describe("SessionRunnerLLM", () => {
     )
   }
 
-  testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
-    "remembers a short tool step and the reported result in a later session without folding",
-    () =>
-      Effect.gen(function* () {
-        const s = yield* setup
-        const flags = yield* Flag.Service
-        expect(yield* flags.enabled("action_memory")).toBe(true)
-        yield* s.llm.push(
-          TestLLM.toolCall("call-echo", "echo", { text: "analog input" }),
-          TestLLM.text("Kept the original stick intensity. Gamepad check pending.", "text-result"),
-        )
-        yield* s.runPrompt("Fix PlayerMove.Move")
-        yield* insertSession(otherSessionID)
-        const { actions } = yield* ActionSearch.search(s.db, otherSessionID, { query: "PlayerMove.Move" })
-        expect(actions).toHaveLength(1)
-        expect(actions[0]).toMatchObject({
-          sessionID,
-          goal: "Fix PlayerMove.Move",
-          steps: [
-            { tool: "echo", status: "completed", result: "analog input" },
-            {
-              tool: "assistant",
-              status: "reported",
-              result: "Kept the original stick intensity. Gamepad check pending.",
-            },
+  const memory = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory"))))
+  const setupMemory = Effect.gen(function* () {
+    const s = yield* setup
+    yield* Effect.all([registerToolPlugin(TodoTool.Plugin), registerToolPlugin(ActionMemory.Plugin)]).pipe(
+      Effect.provide(permissionLayer({ assert: () => Effect.void })),
+      Effect.provide(SessionSearch.layer),
+    )
+    yield* insertSession(otherSessionID)
+
+    // Read the tool result the runner actually sends to the other session's model.
+    const lookup = Effect.fnUntraced(function* (name: string, input: unknown) {
+      yield* s.llm.push(TestLLM.toolCall(`call-${name}`, name, input), TestLLM.stop())
+      yield* s.session.prompt({ sessionID: otherSessionID, text: `Use ${name}`, resume: false })
+      yield* s.session.resume(otherSessionID)
+      const part = s.requests.at(-1)?.messages.at(-1)?.content[0]
+      if (part?.type !== "tool-result" || part.name !== name || part.result.type !== "text")
+        throw new Error(`Missing ${name} result`)
+      return part.result.value
+    })
+    const search = (query: string) =>
+      lookup("search_actions", { query }).pipe(
+        Effect.map(Schema.decodeUnknownSync(Schema.fromJsonString(ActionSearch.Output))),
+      )
+    const recall = (sessionID: Session.ID, messageID: SessionMessage.ID) =>
+      lookup("recall_action", { sessionID, messageID }).pipe(
+        Effect.map(Schema.decodeUnknownSync(Schema.fromJsonString(SessionSearch.ReadOutput))),
+      )
+    return { s, search, recall }
+  })
+
+  memory.effect("remembers a short tool step and the reported result in a later session without folding", () =>
+    Effect.gen(function* () {
+      const { s, search } = yield* setupMemory
+      yield* s.llm.push(
+        TestLLM.toolCall("call-echo", "echo", { text: "analog input" }),
+        TestLLM.text("Kept the original stick intensity. Gamepad check pending.", "text-result"),
+      )
+      const request = yield* s.runPrompt("Fix PlayerMove.Move")
+      expect(s.requests).toHaveLength(2)
+      expect(s.requests[0]?.tools.map((tool) => tool.name)).toContain(TodoTool.name)
+      const { actions } = yield* search("PlayerMove.Move")
+      expect(actions).toHaveLength(1)
+      expect(actions[0]).toMatchObject({
+        sessionID,
+        goalID: request.id,
+        goal: "Fix PlayerMove.Move",
+        steps: [
+          { tool: "echo", status: "completed", result: "analog input" },
+          {
+            tool: "assistant",
+            status: "reported",
+            result: "Kept the original stick intensity. Gamepad check pending.",
+          },
+        ],
+      })
+    }),
+  )
+
+  memory.effect("recalls the failed check behind a completed todo after reopening it in a later turn", () =>
+    Effect.gen(function* () {
+      const { s, search, recall } = yield* setupMemory
+      const plan = (stick: TodoTool.Info["status"], camera: TodoTool.Info["status"]) =>
+        TestLLM.toolCall(`plan-${stick}-${camera}`, "todowrite", {
+          todos: [
+            { content: "Check stick intensity", status: stick },
+            { content: "Check camera tracking", status: camera },
           ],
         })
-      }),
+      yield* s.llm.push(
+        plan("in_progress", "pending"),
+        TestLLM.toolCall("call-stick", "defect", {}),
+        plan("completed", "in_progress"),
+        TestLLM.toolCall("call-camera", "echo", { text: "Camera follows player" }),
+        plan("completed", "completed"),
+        TestLLM.stop(),
+      )
+      yield* s.runPrompt("Verify the controller")
+
+      const { actions } = yield* search("Check")
+      expect(actions).toHaveLength(2)
+      const stick = actions.find((action) => action.task?.content === "Check stick intensity")
+      if (!stick?.task || !stick.steps[0]) throw new Error("Missing stick check")
+      expect(stick).toMatchObject({
+        sessionID,
+        task: { status: "completed" },
+        steps: [{ tool: "defect", status: "failed", result: "unexpected tool defect" }],
+      })
+      expect(actions.find((action) => action.task?.content === "Check camera tracking")).toMatchObject({
+        task: { status: "completed" },
+        steps: [{ tool: "echo", status: "completed", result: "Camera follows player" }],
+      })
+
+      yield* s.llm.push(
+        plan("in_progress", "completed"),
+        TestLLM.toolCall("call-recheck", "echo", { text: "Stick intensity: 0.5" }),
+        TestLLM.text("Manual verification pending.", "text-recheck"),
+      )
+      yield* s.runPrompt("Reopen the stick check")
+
+      const reopened = yield* search(stick.task.id)
+      expect(reopened.actions).toMatchObject([
+        {
+          sessionID,
+          task: { ...stick.task, status: "in_progress" },
+          steps: [
+            { messageID: stick.steps[0].messageID, tool: "defect", status: "failed" },
+            { tool: "echo", status: "completed", result: "Stick intensity: 0.5" },
+            { tool: "assistant", status: "reported", result: "Manual verification pending." },
+          ],
+        },
+      ])
+      const original = yield* recall(stick.sessionID, stick.steps[0].messageID)
+      expect(original.session.sessionID).toBe(sessionID)
+      expect(original.messages).toMatchObject([
+        { messageID: stick.task.source, calls: [{ name: "todowrite", status: "completed" }] },
+        {
+          messageID: stick.steps[0].messageID,
+          calls: [{ name: "defect", status: "error", error: "unexpected tool defect" }],
+        },
+        { calls: [{ name: "todowrite", status: "completed" }] },
+      ])
+    }),
   )
 
   scenario("runs the session idle hook only once the session would go idle", function* (s) {
