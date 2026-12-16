@@ -23397,6 +23397,9 @@
               "all_flags": {
                 "type": "boolean"
               },
+              "close_worktree": {
+                "type": "boolean"
+              },
               "profile_import": {
                 "type": "boolean"
               },

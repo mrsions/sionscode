@@ -3204,6 +3204,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          close_worktree?: boolean
           profile_import?: boolean
           native_paths?: boolean
           action_memory?: boolean

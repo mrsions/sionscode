@@ -5,6 +5,7 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
+  close_worktree: "Back up local changes, remove the linked Git worktree, and archive the current session.",
   profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   action_memory:
@@ -84,6 +85,7 @@ export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
 
 export const defaultOn: ReadonlySet<Key> = new Set([
   ...graduated,
+  "close_worktree",
   "profile_import",
   "catalog_discovery",
   "web_settings",

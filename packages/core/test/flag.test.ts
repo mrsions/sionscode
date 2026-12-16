@@ -42,6 +42,7 @@ const every = (
   ...Object.fromEntries(
     [
       "native_paths",
+      "close_worktree",
       "profile_import",
       "catalog_discovery",
       "web_settings",

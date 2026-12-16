@@ -280,3 +280,48 @@ live(
     }),
   30_000,
 )
+
+live(
+  "close-worktree can be enabled from Labs and archives only after successful removal",
+  () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-close-worktree-")))
+      const directory = path.join(tmp.path, "repo")
+      const linked = path.join(tmp.path, "clean")
+      const config = path.join(tmp.path, "config")
+      yield* Effect.promise(async () => {
+        await initRepo(directory)
+        await $`git worktree add --detach ${linked} HEAD`.cwd(directory).quiet()
+        await fs.mkdir(config)
+        await fs.writeFile(
+          path.join(config, "globalconfig.json"),
+          JSON.stringify({ experimental: { close_worktree: false } }),
+        )
+      })
+      const server = yield* startServer(config)
+      const api = OpenCode.make({ baseUrl: server.base, headers: server.headers })
+      yield* Effect.promise(async () => {
+        const session = await api.session.create({ location: { directory: linked } })
+        const main = await api.session.create({ location: { directory } })
+        const close = (sessionID: string) => api.session.command({ sessionID, name: "close-worktree", text: "" })
+        await expect(close(session.id)).rejects.toMatchObject({ name: "CommandNotFoundError" })
+        expect((await fs.stat(linked)).isDirectory()).toBe(true)
+        const labs = await api.experimental.settings.labs({})
+        await api.experimental.settings.setLab({ revision: labs.revision, key: "close_worktree", enabled: true })
+        // This fixture disables file watching; reload the existing location after changing global settings.
+        await api.location.reload({ headers: { "x-opencode-directory": encodeURIComponent(linked) } })
+        await expect(close(main.id)).rejects.toThrow("연결된 Git 워크트리")
+        expect((await api.session.get({ sessionID: main.id })).time.archived).toBeUndefined()
+        await close(session.id)
+        expect((await api.session.get({ sessionID: session.id })).time.archived).toBeDefined()
+        expect(await fs.stat(linked).catch(() => null)).toBeNull()
+        expect(await fs.stat(path.join(config, "backup")).catch(() => null)).toBeNull()
+        expect(await api.worktree.list({ projectID: session.projectID })).not.toContainEqual({
+          directory: linked,
+          strategy: "git",
+        })
+      })
+    }),
+  // Starts a real server, activates two session instances, reloads config and closes a real Git checkout.
+  30_000,
+)

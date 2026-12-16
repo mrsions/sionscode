@@ -289,6 +289,11 @@ export const configurationDescriptions = {
   "settings.experimental.detail.native_paths":
     "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.server.boot.description": "Start the service before sign-in at system startup. Windows requires administrator approval.",
+  "settings.experimental.detail.close_worktree": "Back up local changes, remove the linked Git worktree, and archive the current session.",
+  "settings.configuration.detail.experimental.close_worktree": "Back up local changes, remove the linked Git worktree, and archive the current session.",
+  "settings.configuration.key.experimental.close_worktree": "Close worktree command",
+  "settings.experimental.preview.close_worktree.off": "Command hidden",
+  "settings.experimental.preview.close_worktree.on": "/close-worktree available",
   "settings.experimental.detail.restart_after_update": "Restart the background service after an automatic update when the service is idle.",
   "settings.configuration.detail.experimental.restart_after_update": "Restart the background service after an automatic update when the service is idle. Enabled by default.",
   "settings.experimental.detail.web_settings":

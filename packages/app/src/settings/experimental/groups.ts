@@ -17,6 +17,7 @@ export const labGroups = [
 export type LabGroup = (typeof labGroups)[number]
 
 const serverGroups = {
+  close_worktree: "files",
   machines: "files",
   browser_stream_tunnel: "files",
   full_codemode: "codemode",

@@ -406,6 +406,7 @@ const sketches = {
   todo: flow([icon("prompt"), icon("outline-text")], [icon("prompt"), icon("checklist")]),
   console_watches: flow([icon("github"), icon("clock")], [icon("github"), icon("notifications"), icon("prompt")]),
   mcp_apps: flow([icon("mcp"), icon("outline-text")], [icon("mcp"), icon("window-cursor")]),
+  close_worktree: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
   catalog_discovery: flow([icon("brain"), icon("mcp")], [icon("brain"), icon("magnifying-glass"), icon("mcp")]),
   artifacts: flow([icon("code"), icon("file-document")], [icon("code"), icon("cube"), icon("share")]),
   media_blob: flow([icon("photo"), icon("copy"), icon("photo")], [icon("photo"), icon("link"), icon("server")]),
