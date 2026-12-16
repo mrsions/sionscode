@@ -62,9 +62,9 @@ const steps: Step[] = [
 ]
 
 const box = await sandbox({ OPENCODE_PASSWORD: password })
-await mkdir(path.join(box.env.XDG_CONFIG_HOME, "opencode"), { recursive: true })
+await mkdir(path.join(box.env.XDG_CONFIG_HOME, "sionscode"), { recursive: true })
 await writeFile(
-  path.join(box.env.XDG_CONFIG_HOME, "opencode", "cli.json"),
+  path.join(box.env.XDG_CONFIG_HOME, "sionscode", "cli.json"),
   // The TS CLI from source is the `local` channel, which shows the DevTools bar by default.
   JSON.stringify({ experimental: { "new-designs": true }, animations: false, debug: { devtools: false } }),
 )

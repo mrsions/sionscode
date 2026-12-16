@@ -184,7 +184,7 @@ function hasLiveRegisteredService(serviceFile: string) {
 }
 
 // When OpenCode Dev is already running, snapshot only its small desktop profile (`drafts.sqlite` + window state)
-// into a per-worktree temp userData dir while sharing the main OpenCode database (`~/.local/share/opencode`) in place.
+// into a per-worktree temp userData dir while sharing the main OpenCode database (`~/.local/share/sionscode`) in place.
 function cloneLockedDevProfile() {
   if (process.env.OPENCODE_DESKTOP_USER_DATA || process.env.OPENCODE_DESKTOP_TEST_ROOT) return
   const sourceDir = defaultDevUserData()

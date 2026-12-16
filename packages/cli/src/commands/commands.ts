@@ -31,7 +31,7 @@ export const Server = GlobalFlag.Setting("server")({
 const ServerFlags = [Standalone, Server] as const
 
 const WorkerDirectory = Flag.String("directory").pipe(
-  Flag.withDescription("Worker identity and state directory (default: the sions state directory/worker)"),
+  Flag.withDescription("Worker identity and state directory (default: the sionscode state directory/worker)"),
   Flag.optional,
 )
 
@@ -101,7 +101,7 @@ const Root = Spec.make(CLI_NAME, {
       params: {
         source: Argument.Literals("source", ["opencode", "sions", "claude", "codex"]),
         from: Flag.String("from").pipe(
-          Flag.withDescription("Source home (OpenCode), legacy config directory (Sions), Claude config directory, or Codex home"),
+          Flag.withDescription("Required for OpenCode (source home) and Sions (legacy config directory); optional for Claude and Codex"),
           Flag.optional,
         ),
         database: Flag.String("database").pipe(

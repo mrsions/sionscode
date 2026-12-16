@@ -34,7 +34,7 @@ type Run = { code: string; output: string; error?: string; calls: Call[] }
 
 type Scenario = "text" | "logs-only" | "array" | "object-logs" | "error"
 
-const wd = "/Users/dev/.local/share/opencode/worktree/012780/connected-location"
+const wd = "/Users/dev/.local/share/sionscode/worktree/012780/connected-location"
 
 const file = wd + "/packages/tui/src/component/use-connected.tsx"
 

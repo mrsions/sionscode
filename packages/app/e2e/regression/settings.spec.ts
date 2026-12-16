@@ -41,8 +41,8 @@ function open(page: Page, input: Partial<WorkspaceInput> = {}) {
     project: { icon: { color: "orange", override }, commands: { start: "echo setup" }, sandboxes },
     provider: NO_PROVIDER,
     configEntries: [
-      { type: "document", path: "/home/test/.config/opencode/opencode.jsonc", info: { shell: "/bin/zsh" } },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "document", path: "/home/test/.config/sionscode/opencode.jsonc", info: { shell: "/bin/zsh" } },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
     shells: [
       { path: "/bin/zsh", name: "zsh", acceptable: true },
@@ -103,7 +103,7 @@ test("settings has its own route and returns through app history", async ({ page
 })
 
 test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
-  const file = "/home/test/.config/opencode/opencode.jsonc"
+  const file = "/home/test/.config/sionscode/opencode.jsonc"
   const key = "agents.summary.system"
   const model = "agents.summary.model"
   const prompt = "Summarize completed work and pending decisions."
@@ -1636,7 +1636,7 @@ test("project extensions link Console MCPs and skills and offer sign-in as the s
       },
     ],
     skills: [
-      { id: "review", name: "Code review", path: "/home/test/.config/opencode/skills/review/SKILL.md", content: "x" },
+      { id: "review", name: "Code review", path: "/home/test/.config/sionscode/skills/review/SKILL.md", content: "x" },
       { id: "funnel", name: "Funnel analytics", path: "skill://funnel/SKILL.md", content: "x" },
     ],
   })
@@ -2151,7 +2151,7 @@ test.describe("pages open before slow data", () => {
         },
         {
           type: "document",
-          path: "/home/test/.config/opencode/opencode.json",
+          path: "/home/test/.config/sionscode/opencode.json",
           info: { mcp: { servers: { linear: { type: "remote", url: "https://mcp.linear.app/mcp" } } } },
         },
       ],
@@ -2161,7 +2161,7 @@ test.describe("pages open before slow data", () => {
         {
           id: "review",
           name: "Code review",
-          path: "/home/test/.config/opencode/skills/review/SKILL.md",
+          path: "/home/test/.config/sionscode/skills/review/SKILL.md",
           content: "Review code",
         },
         { id: "opencode", name: "OpenCode", path: "skill://opencode/SKILL.md", content: "OpenCode help" },
@@ -3599,10 +3599,10 @@ test("roles: experiment enables Roles page to assign a subagent model with effor
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/sionscode/opencode.jsonc",
         info: { agents: { reviewer: { mode: "subagent", description: "Reviews pull requests" } } },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
   })
 
@@ -3657,7 +3657,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/sionscode/opencode.jsonc",
         info: {
           agents: {
             reviewer: {
@@ -3667,7 +3667,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
           },
         },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
   })
 

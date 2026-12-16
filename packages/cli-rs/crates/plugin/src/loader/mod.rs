@@ -136,7 +136,7 @@ pub struct Loader {
     /// The JS host, which runs the targets that have no native build.
     #[cfg(feature = "ts")]
     scripts: Option<Rc<Scripts>>,
-    /// The global cache directory TS installs packages into (`~/.cache/opencode`), where a target named by npm
+    /// The global cache directory TS installs packages into (`~/.cache/sionscode`), where a target named by npm
     /// package is found ([`npm::resolve`]), and nothing installed.
     npm: Option<PathBuf>,
     /// The TUI parts of the active server plugins, and the `plugins` entries of the user's global opencode config,

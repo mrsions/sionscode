@@ -22,11 +22,17 @@ Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수
 curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
 ```
 
-설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터와 캐시에 `sions` 디렉터리를 사용합니다. 기존 플러그인 API를 지원합니다.
+설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 기존 플러그인 API를 지원합니다.
 
 - 전역 설정 파일은 `~/.config/sionscode/globalconfig.json`입니다. `XDG_CONFIG_HOME`을 지정하면 그 아래의 `sionscode` 폴더를 사용합니다.
+- 데이터는 `~/.local/share/sionscode`, 상태는 `~/.local/state/sionscode`, 캐시는 `~/.cache/sionscode`에 저장합니다. XDG 환경 변수를 지정하면 해당 경로 아래에 `sionscode`를 사용합니다. 실제 경로는 `scode debug paths`로 확인합니다.
+- 시스템 설정 폴더는 Windows에서 시스템 드라이브의 `\ProgramData\sionscode`, macOS에서 `/Library/Application Support/sionscode`, Linux에서 `/etc/sionscode`입니다.
 - 워크스페이스 설정 폴더는 `.sionscode/`만 사용합니다. 프로젝트의 `opencode.json`과 `opencode.jsonc`도 읽으며, 같은 항목은 `.sionscode/` 안의 설정을 우선합니다.
 - 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
+
+**기존 세션 이전:** 업데이트 전에 모든 클라이언트와 서비스를 종료하고 기존 데이터 폴더를 백업합니다. 새 데이터 폴더가 비어 있으면 기존 `~/.local/share/sions` 또는 `~/.local/share/opencode`의 내용을 `~/.local/share/sionscode`로 복사합니다. 기존 폴더는 자동으로 읽지 않습니다. 이미 새 데이터가 있다면 덮어쓰지 마세요.
+
+프로필 가져오기는 원본 경로를 직접 지정합니다. `scode import opencode --from <원본 홈> --dry-run`은 원본 홈의 `.config/sionscode`, `.local/share/sionscode`, `.local/state/sionscode`를 확인합니다. 기존 설정 폴더만 가져오려면 `scode import sions --from <설정 폴더> --dry-run`을 사용합니다. 미리보기 결과를 확인한 뒤 `--dry-run`을 빼고 실행합니다.
 
 배포판의 백그라운드 서비스는 10분마다 업데이트를 확인합니다. 기본값은 **모든 세션 작업·백그라운드 작업·자동화 실행이 끝나고 10분간 새 작업이 없으면 설치**입니다. 다음 두 방식 중 하나를 선택할 수 있습니다.
 

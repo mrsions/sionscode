@@ -601,7 +601,7 @@ fn cli_config_files_match_typescript() {
         },
         Scenario {
             name: "v1 migration",
-            files: vec![("config/sionscode/tui.json", tui), ("state/opencode/kv.json", kv)],
+            files: vec![("config/sionscode/tui.json", tui), ("state/sionscode/kv.json", kv)],
             overlay: None,
             ops: json!([{"get": true}, {"update": [[["theme", "name"], "nord"]]}]),
         },

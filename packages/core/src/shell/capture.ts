@@ -44,13 +44,13 @@ export const remoteStoragePath = Effect.fnUntraced(function* (
 ) {
   const home = target.home ? yield* target.home.pipe(Effect.orElseSucceed(() => undefined)) : undefined
   if (target.path === path.win32) {
-    if (home) return path.win32.join(home, "AppData", "Local", "Temp", "opencode-shell", `${id}.out`)
+    if (home) return path.win32.join(home, "AppData", "Local", "Temp", "sionscode-shell", `${id}.out`)
     const root = path.win32.parse(cwd).root
-    return path.win32.join(root.length > 2 ? root : "C:\\", `opencode-shell-${projectID}`, `${id}.out`)
+    return path.win32.join(root.length > 2 ? root : "C:\\", `sionscode-shell-${projectID}`, `${id}.out`)
   }
   return home && home !== "/"
-    ? path.posix.join(home, ".cache", "opencode", "shell", `${id}.out`)
-    : `/tmp/opencode-shell-${projectID}/${id}.out`
+    ? path.posix.join(home, ".cache", "sionscode", "shell", `${id}.out`)
+    : `/tmp/sionscode-shell-${projectID}/${id}.out`
 })
 
 export const sweepRemoteOutputDir = (

@@ -16,6 +16,10 @@ const command = [
   path.join(pkg, "src/index.ts"),
 ]
 
+function profile(root: string) {
+  return ["import", "opencode", "--from", path.join(root, "source")]
+}
+
 function env(root: string) {
   return isolatedEnv(root, {
     SIONS_PROFILE: "1",
@@ -117,13 +121,14 @@ test("Sions reads and writes the new global config, ignores the old directory, a
   expect(await fs.readFile(legacy, "utf8")).toBe("invalid configuration")
 
   await write(current, '{"experimental":{"profile_import":false}}')
-  const source = path.join(root.path, "xdg-config/opencode/opencode.json")
+  const source = path.join(root.path, "source/.config/sionscode/opencode.json")
   await write(source, '{"username":"fixture"}')
-  const disabled = await cli(root.path, ["import", "opencode", "--dry-run"])
+  const disabled = await cli(root.path, [...profile(root.path), "--dry-run"])
   expect(disabled.code).not.toBe(0)
   expect(disabled.stderr).toContain("Settings")
   await write(current, '{"experimental":{"profile_import":true},"username":"new-global"}')
-  expect(await ok(root.path, ["import", "opencode", "--dry-run"])).toContain("Preview:")
+  expect((await cli(root.path, ["import", "opencode", "--dry-run"])).stderr).toContain("--from")
+  expect(await ok(root.path, [...profile(root.path), "--dry-run"])).toContain("Preview:")
   await using service = await server(root.path)
   const loaded = JSON.parse(await service.cli(["debug", "config"]))
   expect(loaded).toContainEqual(expect.objectContaining({ info: expect.objectContaining({ username: "new-global" }) }))
@@ -140,7 +145,7 @@ test("import sions previews and merges legacy XDG settings without touching shar
   await write(path.join(old, "opencode.jsonc"), legacy)
   await write(path.join(old, "plugins/example.ts"), "export default {}")
   await write(path.join(current, "globalconfig.json"), '{"username":"current"}')
-  const args = ["import", "sions"]
+  const args = ["import", "sions", "--from", old]
   expect(await ok(root.path, [...args, "--dry-run"])).toContain("Preview: 1 files")
   expect(await Bun.file(path.join(current, "plugins/example.ts")).exists()).toBe(false)
   expect(await ok(root.path, args)).toContain("Imported: 1 files")
@@ -155,8 +160,8 @@ test("import sions previews and merges legacy XDG settings without touching shar
 
 test("OpenCode imports committed WAL, credentials, plugins, projects and session history, then merges without replacing local data", async () => {
   await using root = await tmpdir()
-  const data = path.join(root.path, "data/opencode")
-  const config = path.join(root.path, "xdg-config/opencode")
+  const data = path.join(root.path, "source/.local/share/sionscode")
+  const config = path.join(root.path, "source/.config/sionscode")
   const destination = path.join(root.path, "xdg-config/sionscode")
   await write(
     path.join(config, "opencode.jsonc"),
@@ -165,8 +170,8 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
   await write(path.join(config, "cli.json"), '{"plugins":["fixture-tui"]}')
   await write(path.join(destination, "cli.json"), '{"plugins":["local-tui"]}')
   await write(path.join(config, "plugins/example.ts"), "export default {}")
-  await write(path.join(root.path, "state/opencode/history.jsonl"), '{"entry":"local"}')
-  await write(path.join(root.path, "state/opencode/service-local.json"), '{"pid":123}')
+  await write(path.join(root.path, "source/.local/state/sionscode/history.jsonl"), '{"entry":"local"}')
+  await write(path.join(root.path, "source/.local/state/sionscode/service-local.json"), '{"pid":123}')
   await write(path.join(data, "auth.json"), '{"fixture":{"type":"api","key":"fixture-value"}}')
   const source = path.join(data, "opencode.db")
   await initialize(source)
@@ -186,15 +191,15 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
       "INSERT INTO session_message (id,session_id,type,seq,time_created,time_updated,data) VALUES ('msg_first','ses_first','user',1,1,1,?)",
       [JSON.stringify({ text: "hello", time: { created: 1 } })],
     )
-    expect(await ok(root.path, ["import", "opencode", "--dry-run"])).toContain("Preview:")
+    expect(await ok(root.path, [...profile(root.path), "--dry-run"])).toContain("Preview:")
     expect(await Bun.file(target).exists()).toBe(false)
     expect(await Bun.file(path.join(destination, "globalconfig.json")).exists()).toBe(false)
-    expect(await ok(root.path, ["import", "opencode"])).toContain("full OpenCode snapshot")
+    expect(await ok(root.path, profile(root.path))).toContain("full OpenCode snapshot")
     const globalFile = path.join(destination, "globalconfig.json")
     expect(parse(await fs.readFile(globalFile, "utf8")).providers.fixture.name).toBe("fixture")
     expect(await fs.readFile(path.join(destination, "plugins/example.ts"), "utf8")).toBe("export default {}")
-    expect(await Bun.file(path.join(root.path, "state/sions/history.jsonl")).exists()).toBe(true)
-    expect(await Bun.file(path.join(root.path, "state/sions/service-local.json")).exists()).toBe(false)
+    expect(await Bun.file(path.join(root.path, "state/sionscode/history.jsonl")).exists()).toBe(true)
+    expect(await Bun.file(path.join(root.path, "state/sionscode/service-local.json")).exists()).toBe(false)
     expect(await Bun.file(path.join(destination, "opencode.jsonc")).exists()).toBe(false)
     expect(parse(await fs.readFile(path.join(destination, "cli.json"), "utf8")).plugins).toEqual([
       "local-tui",
@@ -214,7 +219,7 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
         globalFile,
         '{// keep this comment\n"plugins":["local-plugin","-disabled-plugin"],"providers":{"fixture":{"name":"local"}}}',
       )
-      expect(await ok(root.path, ["import", "opencode"])).toContain("new rows")
+      expect(await ok(root.path, profile(root.path))).toContain("new rows")
       expect(local.query("SELECT id,title FROM session_v2 ORDER BY id").all()).toEqual([
         { id: "ses_first", title: "keep" },
         { id: "ses_second", title: "source" },
@@ -226,7 +231,7 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
         providers: { fixture: { name: "local" } },
       })
       expect(parse(merged).plugin).toBeUndefined()
-      expect(await ok(root.path, ["import", "opencode"])).toContain("0 new rows")
+      expect(await ok(root.path, profile(root.path))).toContain("0 new rows")
       expect(local.query("PRAGMA foreign_key_check").all()).toEqual([])
       expect(local.query("SELECT count(*) AS n FROM kv WHERE key='session.search'").get()).toEqual({ n: 0 })
       expect(db.query("SELECT title FROM session_v2 WHERE id='ses_first'").get()).toEqual({ title: "source" })
@@ -238,7 +243,7 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
       db.run(
         "INSERT INTO session_message (id,session_id,type,seq,time_created,time_updated,data) SELECT 'msg_collision','ses_conflict',type,1,time_created,time_updated,data FROM session_message WHERE id='msg_first'",
       )
-      expect((await cli(root.path, ["import", "opencode"])).code).not.toBe(0)
+      expect((await cli(root.path, profile(root.path))).code).not.toBe(0)
       expect(local.query("SELECT id FROM session_v2 WHERE id='ses_conflict'").get()).toBeNull()
     } finally {
       local.close()
@@ -250,7 +255,7 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
 
 test("a channel database with legacy sessions is converted on a copy and its extra tables are archived once", async () => {
   await using root = await tmpdir()
-  const data = path.join(root.path, "data/opencode")
+  const data = path.join(root.path, "source/.local/share/sionscode")
   const source = path.join(data, "opencode-dev.db")
   const target = path.join(root.path, "opencode.db")
   await Promise.all([initialize(source), initialize(target)])
@@ -281,10 +286,10 @@ test("a channel database with legacy sessions is converted on a copy and its ext
     legacy.run("INSERT INTO part VALUES ('prt_old','ses_old','msg_old',1,2,?)", [
       JSON.stringify({ type: "text", text: "Legacy question" }),
     ])
-    const preview = await ok(root.path, ["import", "opencode", "--dry-run"])
+    const preview = await ok(root.path, [...profile(root.path), "--dry-run"])
     expect(preview).toContain("Additional tables")
     expect(local.query("SELECT count(*) AS n FROM session_v2").get()).toEqual({ n: 0 })
-    const imported = await ok(root.path, ["import", "opencode"])
+    const imported = await ok(root.path, profile(root.path))
     expect(imported).toContain("Additional tables")
     expect(local.query("SELECT id,project_id,title FROM session_v2").get()).toEqual({
       id: "ses_old",
@@ -293,10 +298,10 @@ test("a channel database with legacy sessions is converted on a copy and its ext
     })
     expect(local.query("SELECT id FROM session_message").get()).toEqual({ id: "msg_old" })
     expect(legacy.query("SELECT count(*) AS n FROM session_v2").get()).toEqual({ n: 0 })
-    expect(await ok(root.path, ["import", "opencode"])).toContain("0 new rows")
-    const archives = await fs.readdir(path.join(root.path, "data/sions/imports/opencode"))
+    expect(await ok(root.path, profile(root.path))).toContain("0 new rows")
+    const archives = await fs.readdir(path.join(root.path, "data/sionscode/imports/sionscode"))
     expect(archives).toHaveLength(1)
-    const archive = new Sqlite(path.join(root.path, "data/sions/imports/opencode", archives[0]!), { readonly: true })
+    const archive = new Sqlite(path.join(root.path, "data/sionscode/imports/sionscode", archives[0]!), { readonly: true })
     try {
       expect(archive.query("SELECT id FROM part").get()).toEqual({ id: "prt_old" })
     } finally {

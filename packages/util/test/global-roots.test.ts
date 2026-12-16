@@ -16,11 +16,11 @@ describe("global roots", () => {
     }
 
     expect(run(env)).toMatchObject({
-      data: path.join(env.XDG_DATA_HOME, "opencode"),
-      cache: path.join(env.XDG_CACHE_HOME, "opencode"),
+      data: path.join(env.XDG_DATA_HOME, "sionscode"),
+      cache: path.join(env.XDG_CACHE_HOME, "sionscode"),
       config: path.join(env.XDG_CONFIG_HOME, "sionscode"),
-      state: path.join(env.XDG_STATE_HOME, "opencode"),
-      tmp: path.join(os.tmpdir(), "opencode"),
+      state: path.join(env.XDG_STATE_HOME, "sionscode"),
+      tmp: path.join(os.tmpdir(), "sionscode"),
     })
   })
 
@@ -36,11 +36,11 @@ describe("global roots", () => {
         ...(process.platform === "win32" ? { USERPROFILE: home } : { HOME: home }),
       }),
     ).toMatchObject({
-      data: path.join(home, ".local", "share", "opencode"),
-      cache: path.join(home, ".cache", "opencode"),
+      data: path.join(home, ".local", "share", "sionscode"),
+      cache: path.join(home, ".cache", "sionscode"),
       config: path.join(home, ".config", "sionscode"),
-      state: path.join(home, ".local", "state", "opencode"),
-      tmp: path.join(os.tmpdir(), "opencode"),
+      state: path.join(home, ".local", "state", "sionscode"),
+      tmp: path.join(os.tmpdir(), "sionscode"),
     })
   })
 })

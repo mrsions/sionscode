@@ -428,11 +428,11 @@ fn local_source_resolves_paths_and_urls_but_not_packages() {
 #[cfg(windows)]
 #[test]
 fn local_source_resolves_paths_and_urls_but_not_packages() {
-    let dir = Path::new(r"C:\Users\me\.config\opencode");
-    assert_eq!(local_source("./plugins/x", dir), Some(r"C:\Users\me\.config\opencode\plugins\x".into()));
+    let dir = Path::new(r"C:\Users\me\.config\sionscode");
+    assert_eq!(local_source("./plugins/x", dir), Some(r"C:\Users\me\.config\sionscode\plugins\x".into()));
     assert_eq!(local_source("../x.wasm", dir), Some(r"C:\Users\me\.config\x.wasm".into()));
     // Windows' own relative forms, which climb no further than a `/` form does.
-    assert_eq!(local_source(r".\plugins\x", dir), Some(r"C:\Users\me\.config\opencode\plugins\x".into()));
+    assert_eq!(local_source(r".\plugins\x", dir), Some(r"C:\Users\me\.config\sionscode\plugins\x".into()));
     assert_eq!(local_source(r"..\..\..\x", dir), Some(r"C:\Users\x".into()));
     assert_eq!(local_source("/abs/x", dir), Some(r"C:\abs\x".into()));
     assert_eq!(local_source(r"\abs\x", dir), Some(r"C:\abs\x".into()));

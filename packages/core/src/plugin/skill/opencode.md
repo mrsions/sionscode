@@ -140,7 +140,7 @@ project:
 
 - Check `scode service status` and `scode api get /api/info`.
 - Run `scode --standalone` (private server) to isolate shared-service issues.
-- Inspect `~/.local/share/sions/log/opencode.log` (`role=cli` for client
+- Inspect `~/.local/share/sionscode/log/opencode.log` (`role=cli` for client
   startup, `role=server` for sessions, providers, plugins, permissions, tools).
 - Reproduce once with `OPENCODE_LOG_LEVEL=DEBUG` when normal logs aren't enough.
 - Do not delete or edit the database, service registration, or service config

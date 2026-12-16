@@ -20,9 +20,9 @@ export async function writeConfig(root: string, config: unknown) {
 
 export async function register(root: string, server: string | undefined, password: string | undefined) {
   if (server === undefined || password === undefined) throw new Error("register needs the fake server")
-  await mkdir(path.join(root, "home/.local/state/opencode"), { recursive: true })
+  await mkdir(path.join(root, "home/.local/state/sionscode"), { recursive: true })
   await writeFile(
-    path.join(root, "home/.local/state/opencode/service-local.json"),
+    path.join(root, "home/.local/state/sionscode/service-local.json"),
     JSON.stringify({ id: "fake", version: "local", url: server, pid: process.pid, password }),
     { mode: 0o600 },
   )

@@ -810,7 +810,7 @@ test("Extensions lists open on hover, hold course into the open list, and follow
 })
 
 test("Extensions lists open config files and skills in a side tab and start setup sessions", async ({ page }) => {
-  const global = "C:/Users/kit/.config/opencode/opencode.jsonc"
+  const global = "C:/Users/kit/.config/sionscode/opencode.jsonc"
   const skill = `${fixture.directory}/.sionscode/skills/release-notes/SKILL.md`
   let builtinReads = 0
 
@@ -853,7 +853,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
   // A file outside the workspace is read by name from its own directory.
   const read = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/fs/read/opencode.jsonc"))
   await list("MCP").getByRole("button", { name: "Configuration file", exact: true }).click()
-  expect(new URL((await read).url()).searchParams.get("location[directory]")).toBe("C:/Users/kit/.config/opencode/")
+  expect(new URL((await read).url()).searchParams.get("location[directory]")).toBe("C:/Users/kit/.config/sionscode/")
   await expect(summary).toBeHidden()
   await expect(page.getByRole("tab", { name: "opencode.jsonc", exact: true })).toHaveAttribute("aria-selected", "true")
   await expect(page.getByText("contents:opencode.jsonc", { exact: true })).toBeVisible()
@@ -909,7 +909,7 @@ test.describe("remote configuration", () => {
 
   test("remote servers copy each service's configuration path", async ({ page }) => {
     const remote = "http://summary-remote.test:4096"
-    const home = "/home/remote/.config/opencode"
+    const home = "/home/remote/.config/sionscode"
 
     const entries = [
       { type: "document", path: `${home}/mcp.jsonc`, info: { mcp: { servers: {} } } },

@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- 시스템 설정, 데이터, 상태, 캐시, 임시 파일과 서비스 등록 폴더를 `sionscode`로 통일했습니다. Git·Mercurial 프로젝트 ID 파일도 `sionscode`를 사용합니다. 기존 세션은 [README의 이전 안내](README.md)에 따라 복사하세요. 프로필 가져오기에는 `--from`으로 원본을 지정합니다.
+
 - `/close-worktree`는 현재 Git 워크트리의 변경 파일과 diff, 세션 ID를 `~/.config/sionscode/backup/worktrees/`에 ZIP으로 백업한 뒤 워크트리를 제거하고 세션을 보관합니다. 브랜치나 태그에서 참조하지 않는 detached HEAD 커밋은 Git 번들로 함께 보존합니다. 백업할 내용이 없으면 ZIP을 만들지 않습니다. 설정 → Labs에서 명령을 끌 수 있습니다.
 
 ## 2026-12-16
