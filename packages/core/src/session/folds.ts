@@ -21,7 +21,7 @@ import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import type { SessionSchema } from "./schema.js"
-import { SessionFoldTable } from "./sql.js"
+import { SessionFoldTable, SessionTable } from "./sql.js"
 import { WarmingState } from "./warming-state.js"
 
 type Messages = readonly SessionMessage.Info[]
@@ -73,6 +73,22 @@ const layer = Layer.effect(
       if (todoMemory()) policy = { ...policy, todo_memory: true }
       return { policy, buffer }
     })
+    // Staging a revert keeps the tail in storage until commit. Never let a
+    // hidden plan update close a task, even when context predates staging.
+    const visible = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages, policy: FoldPlan.Policy) {
+      if (!policy.todo_memory) return messages
+      const session = yield* db
+        .select({ revert: SessionTable.revert })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, id))
+        .get()
+        .pipe(Effect.orDie)
+      const boundary = session?.revert?.messageID
+      if (!boundary) return messages
+      const at = messages.findIndex((message) => message.id === boundary)
+      // A compacted view can start after the boundary. No prefix is known safe.
+      return messages.slice(0, Math.max(0, at))
+    })
     const prepare = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages, policy: FoldPlan.Policy) {
       const saved = yield* db
         .select()
@@ -84,12 +100,13 @@ const layer = Layer.effect(
     })
     const evaluate = Effect.fnUntraced(function* (
       id: SessionSchema.ID,
-      messages: Messages,
+      history: Messages,
       target?: FoldDecision.Target,
       context?: SessionContext.Loaded,
       replay = false,
     ) {
       const settingsNow = yield* settings()
+      const messages = yield* visible(id, history, settingsNow.policy)
       const plan = yield* prepare(id, messages, settingsNow.policy)
       const now = yield* Clock.currentTimeMillis
       const decision = replay
@@ -102,9 +119,9 @@ const layer = Layer.effect(
             warming: warming.get(id),
             preparing: preparing.has(id),
             target,
-            context,
+            context: context && messages !== history ? { ...context, messages, invalidateMeasurement: true } : context,
           })
-      return { ...plan, decision, now }
+      return { ...plan, messages, decision, now }
     })
     return Service.of({
       prepareDraft: Effect.fnUntraced(function* (load) {
@@ -112,7 +129,8 @@ const layer = Layer.effect(
         const { policy } = yield* settings()
         if (!policy.precompute) return
         const context = yield* load
-        const { messages, session, model } = context
+        const { session, model } = context
+        const messages = yield* visible(session.id, context.messages, policy)
         const cache = FoldDecision.window(messages, { model, agent: context.agent.id }, warming.get(session.id))
         if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
         const at = cache.at
@@ -187,9 +205,15 @@ const layer = Layer.effect(
           return { messages, invalidateMeasurement: messages.some((message) => previouslyFolded.has(message.id)) }
         }
         const target = context && { model: context.model, agent: context.agent.id }
-        const { ranges, restored, decision, now } = yield* evaluate(id, messages, target, context, mode === "replay")
+        const {
+          messages: prefix,
+          ranges,
+          restored,
+          decision,
+          now,
+        } = yield* evaluate(id, messages, target, context, mode === "replay")
         const used = ranges.filter(({ fold }) => decision?.apply || fold.status === "applied")
-        if (!used.length) return { messages, invalidateMeasurement: restored }
+        if (!used.length) return { messages: prefix, invalidateMeasurement: restored || prefix !== messages }
         const fresh = used.filter(({ fold }) => fold.status !== "applied")
         if (fresh.length)
           yield* db
@@ -217,11 +241,17 @@ const layer = Layer.effect(
             .pipe(Effect.orDie)
         if (fresh.length) yield* updated(id)
         // Old provider counts may describe a different prefix (including after toggling Labs). Estimate the actual projection.
-        return { messages: FoldPlan.replace(messages, used), invalidateMeasurement: true }
+        return { messages: FoldPlan.replace(prefix, used), invalidateMeasurement: true }
       }),
-      inspect: Effect.fnUntraced(function* (id, messages, target) {
+      inspect: Effect.fnUntraced(function* (id, history, target) {
         const enabled = flags.current().action_memory.enabled
-        const { ranges, archived, protectedFrom, decision } = yield* evaluate(id, messages, target, undefined, !enabled)
+        const { messages, ranges, archived, protectedFrom, decision } = yield* evaluate(
+          id,
+          history,
+          target,
+          undefined,
+          !enabled,
+        )
         const lastMessageID = messages.at(-1)?.id
         return {
           enabled,

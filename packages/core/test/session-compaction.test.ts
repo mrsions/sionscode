@@ -414,6 +414,74 @@ const draftLayer = buildLayer(
 ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory")))
 
 testEffect(draftLayer).effect(
+  "staged reverts hide the task closure from candidates, drafts and replay until cleared or committed",
+  () =>
+    Effect.gen(function* () {
+      requests = []
+      const session = yield* insertSession(Session.ID.create())
+      const sessionID = session.id
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const finish = todoSnapshot(["Movement", "completed"])
+      const end = measured("Completed turn", 2500)
+      const before = [
+        textUser("Repair"),
+        todoSnapshot(["Movement", "in_progress"]),
+        checkAction(1),
+        ...[1, 2, 3, 4].map(() => measured("Still working", 50)),
+      ]
+      yield* storeMessages(sessionID, [
+        ...before,
+        finish,
+        textUser("one"),
+        textUser("two"),
+        textUser("three"),
+        { ...end, tokens: { ...end.tokens!, cache: { read: 24_000, write: 100 } } },
+      ])
+      const messages = yield* store.context(sessionID)
+      const context = loaded(session, messages)
+      const stage = bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      const clear = bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      expect((yield* folds.inspect(sessionID, messages)).folds[0]?.status).toBe("candidate")
+      yield* stage
+      expect(yield* store.context(sessionID)).toEqual(messages)
+      expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+      yield* folds.prepareDraft(Effect.succeed(context))
+      expect(requests).toHaveLength(0)
+      yield* clear
+      yield* folds.prepareDraft(Effect.succeed(context))
+      expect((yield* folds.inspect(sessionID, messages)).folds[0]?.status).toBe("prepared")
+      yield* stage
+      expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+      yield* clear
+      yield* TestClock.adjust("5 minutes")
+      const applied = yield* folds.project(sessionID, messages, "primary", context)
+      expect(applied.messages[2]).toMatchObject({ type: "synthetic" })
+      yield* stage
+      const staged = yield* store.context(sessionID)
+      expect((yield* folds.inspect(sessionID, staged)).folds).toEqual([])
+      const replay = yield* folds.project(sessionID, staged, "replay")
+      expect(replay.messages).toEqual(messages.slice(0, before.length))
+      expect(replay.invalidateMeasurement).toBe(true)
+      // A compacted view can omit the boundary while still containing the hidden closure.
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: before.at(-1)!.id } })
+      expect((yield* folds.project(sessionID, staged, "replay")).messages).toEqual(staged.slice(0, before.length - 1))
+      const missing = staged.filter((m) => m.id !== before.at(-1)!.id)
+      expect((yield* folds.inspect(sessionID, missing)).folds).toEqual([])
+      expect((yield* folds.project(sessionID, missing, "replay")).messages).toEqual([])
+      yield* clear
+      expect((yield* folds.project(sessionID, messages, "replay")).messages).toEqual(applied.messages)
+      yield* stage
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: finish.id })
+      const committed = yield* store.context(sessionID)
+      expect(committed).toEqual(messages.slice(0, before.length))
+      expect((yield* folds.inspect(sessionID, committed)).folds).toEqual([])
+      expect((yield* folds.project(sessionID, committed, "replay")).messages).toEqual(committed)
+    }),
+)
+
+testEffect(draftLayer).effect(
   "a task draft retains failed and passing checks; reopening invalidates both drafts and applied notes",
   () =>
     Effect.gen(function* () {
