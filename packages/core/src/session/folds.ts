@@ -85,15 +85,8 @@ const layer = Layer.effect(
       // A compacted view can start after the boundary. No prefix is known safe.
       return messages.slice(0, Math.max(0, at))
     })
-    const prepare = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages, policy: FoldPlan.Policy) {
-      const saved = yield* db
-        .select()
-        .from(SessionFoldTable)
-        .where(eq(SessionFoldTable.session_id, id))
-        .all()
-        .pipe(Effect.orDie)
-      return FoldPlan.plan(messages, saved, policy)
-    })
+    const saved = (id: SessionSchema.ID) =>
+      db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, id)).all().pipe(Effect.orDie)
     const evaluate = Effect.fnUntraced(function* (
       id: SessionSchema.ID,
       history: Messages,
@@ -104,7 +97,7 @@ const layer = Layer.effect(
     ) {
       const settingsNow = yield* settings(mode)
       const messages = yield* visible(id, history)
-      const plan = yield* prepare(id, messages, settingsNow.policy)
+      const plan = FoldPlan.plan(messages, yield* saved(id), settingsNow.policy)
       const now = yield* Clock.currentTimeMillis
       const decision = replay
         ? undefined
@@ -132,10 +125,14 @@ const layer = Layer.effect(
         const cache = FoldDecision.window(messages, { model, agent: context.agent.id }, warming.get(session.id))
         if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
         const at = cache.at
-        const { ranges } = yield* prepare(session.id, messages, policy)
+        const stored = yield* saved(session.id)
+        const { ranges } = FoldPlan.plan(messages, stored, policy)
         const candidate = ranges.find(({ fold }) => fold.status === "candidate")
         if (!candidate) return
         const { fold, fingerprint, task } = candidate
+        const [first] = fold.sourceIDs
+        if (!first) return
+        const previous = stored.find((row) => row.first_id === first)
         const ids = new Set(fold.sourceIDs)
         const sources = messages
           .slice(0, at)
@@ -173,14 +170,21 @@ const layer = Layer.effect(
             preparation_key: JSON.stringify(policy),
             time_applied: null,
           }
-          // A primary request may already have committed the literal excerpt while the model was working.
+          // A candidate's first source was not claimed by a valid application.
+          // Replace only the stale application we saw, never one committed during generation.
           yield* db
             .insert(SessionFoldTable)
-            .values({ session_id: session.id, first_id: fold.sourceIDs[0]!, ...data })
+            .values({ session_id: session.id, first_id: first, ...data })
             .onConflictDoUpdate({
               target: [SessionFoldTable.session_id, SessionFoldTable.first_id],
               set: data,
-              setWhere: isNull(SessionFoldTable.time_applied),
+              setWhere:
+                previous && previous.time_applied !== null
+                  ? and(
+                      eq(SessionFoldTable.fingerprint, previous.fingerprint),
+                      eq(SessionFoldTable.time_applied, previous.time_applied),
+                    )
+                  : isNull(SessionFoldTable.time_applied),
             })
             .run()
             .pipe(Effect.orDie)

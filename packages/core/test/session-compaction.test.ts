@@ -54,7 +54,7 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { Money } from "@opencode/schema/money"
 import { Skill } from "@opencode/schema/skill"
 import { Shell } from "@opencode/schema/shell"
-import { DateTime, Deferred, Effect, Fiber, Layer, Option, Schema, Stream, Tracer } from "effect"
+import { Clock, DateTime, Deferred, Effect, Fiber, Layer, Option, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq, inArray, sql } from "drizzle-orm"
 import { testEffect } from "./lib/effect"
@@ -688,7 +688,57 @@ testEffect(draftLayer).effect(
       expect(next[0]?.status).toBe("candidate")
       expect(next[0]?.replacement).toContain("plan status: cancelled")
       expect(next[0]?.replacement).not.toContain("manual summary")
+      const refreshed = [...cancelled, cachedTurn(yield* Clock.currentTimeMillis)]
+      const retry = Effect.succeed(loaded(session, refreshed))
+      yield* folds.prepareDraft(retry)
+      yield* folds.prepareDraft(retry)
+      expect(requests).toHaveLength(2)
+      const [draft] = (yield* folds.inspect(session.id, refreshed)).folds
+      expect(draft).toMatchObject({ status: "prepared", sourceIDs: [fail.id, pass.id] })
+      expect(draft?.replacement).toContain("plan status: cancelled")
+      expect(draft?.replacement).toContain("manual summary")
     }),
+)
+
+testEffect(draftLayer).effect("a replacement draft cannot overwrite a newer primary application", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const first = checkAction(1)
+    const second = checkAction(0)
+    const closed = [
+      textUser("Repair"),
+      todoSnapshot(["Movement", "in_progress"]),
+      first,
+      todoSnapshot(["Movement", "completed"]),
+      ...[1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`)),
+    ]
+    const cancelled = [
+      ...closed,
+      todoSnapshot(["Movement", "in_progress"]),
+      todoSnapshot(["Movement", "cancelled"]),
+      cachedTurn(),
+    ]
+    const newer = [
+      ...cancelled,
+      todoSnapshot(["Movement", "in_progress"]),
+      second,
+      todoSnapshot(["Movement", "cancelled"]),
+      ...[1, 2, 3, 4].map((i) => textUser(`Later ${i}`)),
+    ]
+    yield* storeMessages(session.id, newer)
+    yield* folds.project(session.id, closed, "primary")
+    expect((yield* folds.inspect(session.id, closed)).folds).toMatchObject([
+      { status: "applied", sourceIDs: [first.id] },
+    ])
+    beforeResponse = folds.project(session.id, newer, "primary").pipe(Effect.asVoid)
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, cancelled)))
+    expect(requests).toHaveLength(1)
+    expect((yield* folds.inspect(session.id, newer)).folds).toMatchObject([
+      { status: "applied", sourceIDs: [first.id, second.id] },
+    ])
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
 )
 
 for (const flags of ["action_memory,-todo,todo_memory", "action_memory,todo,-todo_memory"]) {
