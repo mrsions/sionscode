@@ -58,6 +58,10 @@ const layer = Layer.effect(
     const preparing = new Set<SessionSchema.ID>()
     const updated = (sessionID: SessionSchema.ID) =>
       bus.publish(SessionEvent.FoldsUpdated, { sessionID }).pipe(Effect.asVoid)
+    const todoMemory = () => {
+      const current = flags.current()
+      return current.action_memory.enabled && current.todo.enabled && current.todo_memory.enabled
+    }
     const settings = Effect.fnUntraced(function* () {
       let policy: FoldPlan.Policy = {}
       let buffer: SessionCompaction.Settings["buffer"]
@@ -66,6 +70,7 @@ const layer = Layer.effect(
         policy = { ...policy, ...entry.info.compaction.action_memory }
         buffer = entry.info.compaction.buffer ?? buffer
       }
+      if (todoMemory()) policy = { ...policy, todo_memory: true }
       return { policy, buffer }
     })
     const prepare = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages, policy: FoldPlan.Policy) {
@@ -114,12 +119,12 @@ const layer = Layer.effect(
         const { ranges } = yield* prepare(session.id, messages, policy)
         const candidate = ranges.find(({ fold }) => fold.status === "candidate")
         if (!candidate) return
-        const { fold, fingerprint } = candidate
+        const { fold, fingerprint, task } = candidate
         const ids = new Set(fold.sourceIDs)
         const sources = messages
           .slice(0, at)
           .filter((m) => ids.has(m.id))
-          .flatMap((m) => FoldPlan.action(m, policy) ?? [])
+          .flatMap((m) => FoldPlan.action(m, policy, task) ?? [])
         if (sources.length !== ids.size) return
         const prefix = FoldPlan.replace(
           messages.slice(0, at),
@@ -129,15 +134,20 @@ const layer = Layer.effect(
         preparing.add(session.id)
         yield* Effect.gen(function* () {
           yield* updated(session.id)
-          const text = yield* write({ context, prefix, sources, goal: fold.goal, policy }).pipe(
+          const text = yield* write({ context, prefix, sources, goal: fold.goal, task, policy }).pipe(
             Effect.catch((error) =>
               Effect.logWarning("could not prepare action fold", { sessionID: session.id, error }).pipe(
                 Effect.as(undefined),
               ),
             ),
           )
-          if (!text || !flags.current().action_memory.enabled) return
-          const replacement = `${FoldPlan.heading(fold)}\n${text}`
+          if (!text || !flags.current().action_memory.enabled || !!policy.todo_memory !== todoMemory()) return
+          const outcomes = sources.flatMap((source) => source.outcomes)
+          const replacement = [
+            FoldPlan.heading(fold, task),
+            text,
+            ...(outcomes.length ? ["Recorded outcomes:", ...outcomes] : []),
+          ].join("\n")
           if (fold.originalTokens - Token.estimate(replacement) < (policy.min_saved_tokens ?? 512)) return
           const data = {
             source_ids: fold.sourceIDs,
@@ -177,12 +187,9 @@ const layer = Layer.effect(
           return { messages, invalidateMeasurement: messages.some((message) => previouslyFolded.has(message.id)) }
         }
         const target = context && { model: context.model, agent: context.agent.id }
-        const { ranges, archived, decision, now } = yield* evaluate(id, messages, target, context, mode === "replay")
+        const { ranges, restored, decision, now } = yield* evaluate(id, messages, target, context, mode === "replay")
         const used = ranges.filter(({ fold }) => decision?.apply || fold.status === "applied")
-        if (!used.length) {
-          const restored = new Set(archived.flatMap((fold) => fold.sourceIDs))
-          return { messages, invalidateMeasurement: messages.some((message) => restored.has(message.id)) }
-        }
+        if (!used.length) return { messages, invalidateMeasurement: restored }
         const fresh = used.filter(({ fold }) => fold.status !== "applied")
         if (fresh.length)
           yield* db
