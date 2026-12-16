@@ -89,7 +89,7 @@ const it = testEffect(
 )
 
 describe("PluginInternal flags", () => {
-  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo off", () =>
+  it.live("registers todo and other flagged built-in tools on a dev-channel server with no config", () =>
     Effect.gen(function* () {
       const directory = yield* tmpdirScoped()
       const locations = yield* LocationServiceMap.Service
@@ -109,7 +109,7 @@ describe("PluginInternal flags", () => {
       expect(registered).toContain("opencode_artifact_create")
       expect(registered).toContain("shell")
       expect(registered).toContain("opencode_session_interrupt")
-      expect(registered).not.toContain(TodoTool.name)
+      expect(registered).toContain(TodoTool.name)
       expect(direct).not.toContain("shell")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
@@ -139,7 +139,7 @@ describe("Flag-driven tool reloads", () => {
       })
       yield* drain
       const initial = builds.count
-      expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(TodoTool.name)
+      expect((yield* tools.list()).map((tool) => tool.id)).toContain(TodoTool.name)
       expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(CancelTool.name)
       // Not gated on full_codemode.
       expect((yield* tools.list()).map((tool) => tool.id)).toContain("opencode_session_interrupt")
@@ -154,14 +154,14 @@ describe("Flag-driven tool reloads", () => {
         new Document({
           type: "document",
           info: new Info({
-            experimental: new ConfigExperimental.Info({ todo: true, artifacts: true, full_codemode: true }),
+            experimental: new ConfigExperimental.Info({ todo: false, artifacts: true, full_codemode: true }),
           }),
         }),
       ])
       yield* bus.publish(Event.Updated, {})
       yield* drain
       expect(builds.count).toBe(initial + 1)
-      expect((yield* tools.list()).map((tool) => tool.id)).toContain(TodoTool.name)
+      expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(TodoTool.name)
       expect((yield* tools.list()).map((tool) => tool.id)).toContain("opencode_artifact_create")
       // A top-level tool even with full_codemode.
       expect((yield* toolDefinitions(tools)).map((tool) => tool.name)).toContain(CancelTool.name)
@@ -171,7 +171,7 @@ describe("Flag-driven tool reloads", () => {
       yield* bus.publish(Event.Updated, {})
       yield* drain
       expect(builds.count).toBe(initial + 2)
-      expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(TodoTool.name)
+      expect((yield* tools.list()).map((tool) => tool.id)).toContain(TodoTool.name)
       expect((yield* toolDefinitions(tools)).map((tool) => tool.name)).toContain("websearch")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
