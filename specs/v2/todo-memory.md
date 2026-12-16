@@ -12,10 +12,10 @@ A plan describes intent. Only recorded actions, results and reports describe exp
 
 ## Implementation tickets
 
-| ID | Depends on | Acceptance |
-| --- | --- | --- |
-| TM1 | — | One deterministic task timeline handles implicit requests, successful list updates, reorder, duplicate labels, ambiguous work, replacement, terminal states and resume. |
-| TM2 | — | Labs preference and localized discoverability. Verify default behavior, opt-out, opt-in and the existing Todo permission boundary. |
-| TM3 | TM1, TM2 | Index and retrieve task experience with real evidence, source IDs, project isolation and revert-safe state. Plan-only updates are not search hits. |
-| TM4 | TM1, TM2 | Fold by task; protect open and reopened work, invalidate stale drafts and applied folds, and distinguish plan status from actual results in both fallback and model summaries. |
-| TM5 | TM3, TM4 | Exercise one real session path end to end, including mixed success and failure, short tasks, reopening and recall. Record verification in the PR. |
+| ID  | Depends on | Acceptance                                                                                                                                                                     |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| TM1 | —          | One deterministic task timeline handles implicit requests, successful list updates, reorder, duplicate labels, ambiguous work, replacement, terminal states and resume.        |
+| TM2 | —          | Labs preference and localized discoverability. Verify default behavior, opt-out, opt-in and the existing Todo permission boundary.                                             |
+| TM3 | TM1, TM2   | Index and retrieve task experience with real evidence, source IDs, project isolation and revert-safe state. Plan-only updates are not search hits.                             |
+| TM4 | TM1, TM2   | Fold by task; protect open and reopened work, invalidate stale drafts and applied folds, and distinguish plan status from actual results in both fallback and model summaries. |
+| TM5 | TM3, TM4   | Exercise one real session path end to end, including mixed success and failure, short tasks, reopening and recall. Record verification in the PR.                              |
