@@ -22,13 +22,13 @@ const p = SessionActionPlanTable
  * Actions resolve their owner at read time, so edits never leave stale links. */
 const plans = Effect.fnUntraced(function* (
   db: DB,
-  row: typeof SessionMessageTable.$inferSelect,
-  message: SessionMessage.Assistant,
+  row: Pick<typeof SessionMessageTable.$inferSelect, "id" | "session_id" | "seq">,
+  message: SessionMessage.Assistant | undefined,
 ) {
-  const updates = message.content.flatMap((part, index) => {
+  const updates = message?.content.flatMap((part, index) => {
     const todos = TodoTimeline.snapshot(part)
     return todos ? [{ part: index, todos }] : []
-  })
+  }) ?? [{ part: -1, todos: [] }]
   const removed = yield* db
     .delete(p)
     .where(eq(p.message_id, row.id))
@@ -38,14 +38,16 @@ const plans = Effect.fnUntraced(function* (
   if (!updates.length && !removed.length) return
 
   const session = eq(p.session_id, row.session_id)
-  const prior = yield* db
-    .select({ items: p.items })
-    .from(p)
-    .where(and(session, lt(p.seq, row.seq)))
-    .orderBy(desc(p.seq), desc(p.part))
-    .limit(1)
-    .get()
-    .pipe(Effect.orDie)
+  const prior = message
+    ? yield* db
+        .select({ items: p.items })
+        .from(p)
+        .where(and(session, lt(p.seq, row.seq)))
+        .orderBy(desc(p.seq), desc(p.part))
+        .limit(1)
+        .get()
+        .pipe(Effect.orDie)
+    : undefined
   const later = yield* db
     .select()
     .from(p)
@@ -79,11 +81,34 @@ const plans = Effect.fnUntraced(function* (
   for (const batch of DatabaseBatch.insertBatches(p, rows)) yield* db.insert(p).values(batch).run().pipe(Effect.orDie)
 })
 
+// While disabled, probe only indexed keys. An edit invalidates the old evidence.
+// The first unobserved assistant after a snapshot breaks continuity with an
+// empty list at part -1; subsequent steps in the gap need no writes.
+const unobserved = Effect.fnUntraced(function* (db: DB, sessionID: Session.ID, messageID: SessionMessage.ID) {
+  const row = yield* db
+    .get<{ seq: number; type: string; indexed: number; part: number | null }>(
+      sql`
+      select m.seq, m.type,
+        exists (select 1 from ${SessionActionTable} where message_id = m.id) as indexed,
+        (select part from ${p} where session_id = m.session_id and seq <= m.seq
+          order by seq desc, part desc limit 1) as part
+      from ${SessionMessageTable} as m where m.id = ${messageID} and m.session_id = ${sessionID}
+    `,
+    )
+    .pipe(Effect.orDie)
+  if (!row) return
+  if (row.indexed)
+    yield* db.delete(SessionActionTable).where(eq(SessionActionTable.message_id, messageID)).run().pipe(Effect.orDie)
+  if (row.type === "assistant" && row.part !== null && row.part >= 0)
+    yield* plans(db, { id: messageID, session_id: sessionID, seq: row.seq }, undefined)
+})
+
 /** Derive evidence in the event transaction, from the same transcript that recall reads. A delayed
  * result belongs to the prompt before its source step, not the latest prompt at completion. */
 export const project = Effect.fnUntraced(function* (db: DB, sessionID: Session.ID, messageID: SessionMessage.ID) {
   const flags = yield* Effect.serviceOption(Flag.Service)
-  if (Option.isNone(flags) || !(yield* flags.value.enabled("action_memory"))) return
+  if (Option.isNone(flags) || !(yield* flags.value.enabled("action_memory")))
+    return yield* unobserved(db, sessionID, messageID)
   const row = yield* db
     .select()
     .from(SessionMessageTable)
