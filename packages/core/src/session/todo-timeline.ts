@@ -32,7 +32,9 @@ export type Row = {
 
 type Plan = { id: ID; items: Task[] }
 
-function snapshot(input: unknown) {
+export function snapshot(part: Part) {
+  if (part.type !== "tool" || part.name !== "todowrite" || part.state.status !== "completed") return
+  const input = part.state.input
   if (!input || typeof input !== "object" || !("todos" in input) || !Array.isArray(input.todos)) return
   const todos: TodoTool.Info[] = []
   for (const item of input.todos) {
@@ -50,7 +52,7 @@ function open(task: Pick<Task, "status">) {
 
 // Match labels only within consecutive lists. Dropping a label ends that identity;
 // a later new task with the same name must not inherit its evidence.
-function update(previous: Task[], todos: TodoTool.Info[], source: ID, part: number) {
+function update(previous: Task[], todos: readonly Pick<Task, "content" | "status">[], source: ID, part: number) {
   const labels = Map.groupBy(previous, (task) => task.content)
   function take(content: string, status: Task["status"]) {
     const group = labels.get(content)
@@ -77,6 +79,23 @@ function update(previous: Task[], todos: TodoTool.Info[], source: ID, part: numb
     for (const task of rest) if (open(task)) task.status = "removed"
   }
   return items
+}
+
+/** The live timeline and the sparse search index use the same transition.
+ * A task is mutated in place so earlier observations follow a later resume. */
+export function advance(
+  previous: Task[],
+  todos: readonly Pick<Task, "content" | "status">[],
+  source: ID,
+  part: number,
+) {
+  const items = update(previous, todos, source, part)
+  const active = items.filter((item) => item.status === "in_progress")
+  return {
+    items,
+    candidates: active.length ? active : items.filter(open),
+    owner: active.length === 1 ? active[0] : undefined,
+  }
 }
 
 /** Replay one visible session prefix in durable order. Resolve protection only after
@@ -116,13 +135,12 @@ export function build(messages: readonly Message[]) {
     if (message.type === "assistant") {
       for (const [index, part] of message.content.entries()) {
         if (part.type === "tool" && part.name === "todowrite") {
-          const todos = part.state.status === "completed" && snapshot(part.state.input)
+          const todos = snapshot(part)
           if (todos) {
-            const items = update(plan?.items ?? [], todos, id, index)
-            plan = { id, items }
-            const active = items.filter((item) => item.status === "in_progress")
-            candidates = active.length ? active : items.filter(open)
-            owner = active.length === 1 ? active[0] : request
+            const next = advance(plan?.items ?? [], todos, id, index)
+            plan = { id, items: next.items }
+            candidates = next.candidates
+            owner = next.owner ?? request
           }
           parts.push(undefined)
         } else parts.push(part.type === "reasoning" ? undefined : record())
