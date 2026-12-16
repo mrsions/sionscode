@@ -283,6 +283,121 @@ describe("SessionProjector", () => {
     }).pipe(Effect.provide(experimental({ action_memory: true, part_rows: true }))),
   )
 
+  for (const part_rows of [false, true]) {
+    it.effect(`keeps task evidence separate across mixed parts, resume and revert (part_rows: ${part_rows})`, () =>
+      Effect.gen(function* () {
+        const db = yield* seedSession()
+        const bus = yield* Bus.Service
+        const inbox = yield* SessionInbox.Service
+        const request = SessionMessage.ID.create()
+        yield* inbox.admit({
+          id: request,
+          sessionID,
+          item: {
+            type: "user",
+            payload: { text: "check both analog response and camera tracking" },
+            delivery: "steer",
+          },
+        })
+        yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: request })
+        const start = SessionMessage.ID.create()
+        const mixed = SessionMessage.ID.create()
+        const reopen = SessionMessage.ID.create()
+        const close = SessionMessage.ID.create()
+        yield* db
+          .insert(SessionMessageTable)
+          .values(
+            [start, mixed, reopen, close].map((id, i) => assistantRow(id, i + 10, { created, completed: created })),
+          )
+          .run()
+        const set = (messageID: SessionMessage.ID, ...content: SessionMessage.AssistantContentEncoded[]) =>
+          bus.publish(SessionEvent.MessageContentUpdated, { sessionID, messageID, content })
+        const tool = (
+          id: string,
+          name: string,
+          input: Record<string, unknown>,
+          text: string,
+          exit = 0,
+        ): SessionMessage.AssistantContentEncoded => ({
+          type: "tool",
+          id,
+          name,
+          time: { created: 0, completed: 1 },
+          state: { status: "completed", input, content: [{ type: "text", text }], metadata: { exit } },
+        })
+        const move = { content: "Analog response", status: "in_progress" }
+        const camera = { content: "Camera tracking", status: "pending" }
+        const plan = (...todos: (typeof move)[]) => tool("plan", "todowrite", { todos }, "saved")
+        const check = { command: "bun test movement" }
+        const find = (query?: string) =>
+          ActionSearch.search(db, sessionID, { query }).pipe(Effect.map((result) => result.actions))
+        yield* set(start, plan(move, camera))
+        expect(yield* find()).toEqual([])
+        yield* set(
+          mixed,
+          tool("first", "shell", check, "lost intensity", 7),
+          plan({ ...camera, status: "in_progress" }, { ...move, status: "completed" }),
+          tool("different", "shell", check, "camera only"),
+        )
+        const earlier = yield* find("analog")
+        expect(earlier).toHaveLength(1)
+        const previous = earlier[0]!
+        expect(previous).toMatchObject({
+          goalID: start,
+          goal: move.content,
+          task: { source: start, status: "completed" },
+          steps: [{ messageID: mixed, status: "failed", exit: 7, result: "lost intensity" }],
+        })
+        expect(previous.steps[0]?.recheck).toBeUndefined()
+        expect((yield* find("tracking"))[0]?.steps.map((s) => s.result)).toEqual(["camera only"])
+        yield* set(
+          reopen,
+          plan(move, { ...camera, status: "cancelled" }),
+          tool("edit", "edit", { path: "move.ts", oldString: "normalize", newString: "clamp" }, "updated"),
+          tool("second", "shell", check, "passed"),
+          { type: "text", text: "checked again" },
+        )
+        const again = yield* find(previous.task!.id)
+        expect(again).toHaveLength(1)
+        expect(again[0]).toMatchObject({
+          task: { status: "in_progress", source: start },
+          steps: [
+            { messageID: mixed, exit: 7, followingChange: 1, recheck: 2 },
+            { messageID: reopen, change: "normalize → clamp" },
+            { messageID: reopen, exit: 0 },
+            { status: "reported" },
+          ],
+        })
+        expect((yield* find("tracking"))[0]?.task?.status).toBe("cancelled")
+        yield* set(close, plan({ ...move, status: "completed" }))
+        expect((yield* find("analog"))[0]?.task?.status).toBe("completed")
+        expect(yield* find("todowrite")).toEqual([])
+        for (const flags of [{ todo: false }, { todo_memory: false }]) {
+          const ungrouped = yield* find().pipe(Effect.provide(experimental({ action_memory: true, ...flags })))
+          expect(ungrouped).toHaveLength(1)
+          expect(ungrouped[0]?.goalID).toBe(request)
+          expect(ungrouped[0]?.task).toBeUndefined()
+          expect(ungrouped[0]?.steps).toHaveLength(5)
+        }
+        expect(yield* find()).toHaveLength(2)
+        yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: close, files: [] } })
+        expect((yield* find("analog"))[0]?.task?.status).toBe("in_progress")
+        yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+        expect((yield* find("analog"))[0]?.task?.status).toBe("completed")
+        yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: reopen, files: [] } })
+        expect(yield* find("analog")).toEqual(earlier)
+        yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: reopen })
+        expect(yield* find("analog")).toEqual(earlier)
+        expect((yield* find("tracking"))[0]?.task?.status).toBe("in_progress")
+        // Replaying an old edit must repair the identity of later snapshots.
+        yield* set(start)
+        expect(yield* find(previous.task!.id)).toEqual([])
+        expect((yield* find("intensity"))[0]?.goalID).toBe(request)
+        expect((yield* find("tracking"))[0]?.task?.source).toBe(mixed)
+      }).pipe(Effect.provide(experimental({ action_memory: true, part_rows }))),
+    )
+  }
+
   it.effect("keeps the matching failure and renumbers its evidence when a long action is trimmed", () =>
     Effect.gen(function* () {
       const db = yield* seedSession()

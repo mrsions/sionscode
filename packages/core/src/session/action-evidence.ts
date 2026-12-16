@@ -160,13 +160,15 @@ function mergeFiles(items: Observation[], files: readonly unknown[]) {
 }
 
 export function extract(message: SessionMessage.Assistant | SessionMessage.Shell) {
-  const groups = new Map<string, Entry[]>()
+  const groups = new Map<number, Map<string, Entry[]>>()
   // Preserve call order across target rows, including repeated targets and multiple execute blocks.
   let index = 0
-  function add({ target, entry }: Observation) {
-    const group = groups.get(target) ?? []
+  function add({ target, entry }: Observation, part = 0) {
+    const targets = groups.get(part) ?? new Map<string, Entry[]>()
+    const group = targets.get(target) ?? []
     group.push({ ...entry, index: index++ })
-    groups.set(target, group)
+    targets.set(target, group)
+    groups.set(part, targets)
   }
   if (message.time.completed === undefined) return groups
   if (message.type === "shell") {
@@ -181,17 +183,23 @@ export function extract(message: SessionMessage.Assistant | SessionMessage.Shell
     )
     return groups
   }
-  for (const part of message.content) {
+  for (const [ordinal, part] of message.content.entries()) {
     if (part.type === "text" && part.text.trim()) {
-      add({ target: "", entry: { tool: "assistant", status: "reported", result: ActionTrail.excerpt(part.text, 800) } })
+      add(
+        { target: "", entry: { tool: "assistant", status: "reported", result: ActionTrail.excerpt(part.text, 800) } },
+        ordinal,
+      )
     }
     if (part.type !== "tool") continue
     for (const item of tool(part)) {
-      if (item.entry.tool === "recall_action" || item.entry.tool === "search_actions") continue
-      add(item)
+      if (["todowrite", "recall_action", "search_actions"].includes(item.entry.tool)) continue
+      add(item, ordinal)
     }
   }
   if (message.error)
-    add({ target: "", entry: { tool: "assistant", status: "failed", result: cue(message.error.message) } })
+    add(
+      { target: "", entry: { tool: "assistant", status: "failed", result: cue(message.error.message) } },
+      message.content.length,
+    )
   return groups
 }

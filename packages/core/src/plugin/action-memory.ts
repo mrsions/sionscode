@@ -67,7 +67,7 @@ export const Plugin = define({
         editor.add({
           name: "search_actions",
           description:
-            "Search work across sessions of this project. Steps are chronological per goal. Failures may link to nearby edits (precedingChange, followingChange) and a repeated command (recheck) by zero-based position in steps. Check exit codes and reported outcomes; a completed edit alone does not prove a fix. Reopen the source with recall_action({sessionID, messageID}).",
+            "Search work across sessions of this project. Search by task ID, title or evidence. Steps are chronological per task or request. Task status describes the plan only; reported steps are assistant claims. Use task.source or a step's messageID for recall, never a task ID. Failures may link to nearby edits (precedingChange, followingChange) and a repeated command (recheck) by zero-based position in steps. Check exit codes and reported outcomes; a completed edit alone does not prove a fix. Reopen the source with recall_action({sessionID, messageID}).",
           input: ActionSearch.Input,
           output: ActionSearch.Output,
           execute: (input, context) =>
@@ -78,7 +78,9 @@ export const Plugin = define({
                 save: ["*"],
                 ...Permission.invocation(context),
               })
-              const output = yield* history.actions(context.sessionID, input)
+              const output = yield* history
+                .actions(context.sessionID, input)
+                .pipe(Effect.provideService(Flag.Service, flags))
               return { output }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
         })
