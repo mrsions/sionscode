@@ -2,6 +2,7 @@ import { describe, expect } from "bun:test"
 import { Effect, Stream } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Flag } from "@opencode/core/flag"
+import { Permission } from "@opencode/core/permission"
 import { Session } from "@opencode/core/session"
 import { Tool } from "@opencode/core/tool"
 import { TodoTool } from "@opencode/core/tool/plugin/todo"
@@ -21,11 +22,14 @@ const todos = [
 
 const it = testEffect(AppNodeBuilder.build(Tool.node, toolNodeReplacements()))
 
-const setup = (experimental: ConfigExperimental.Info | undefined) =>
+const setup = (
+  experimental: ConfigExperimental.Info | undefined,
+  assert: Permission.Interface["assert"] = () => Effect.void,
+) =>
   Effect.gen(function* () {
     yield* registerToolPlugin(TodoTool.Plugin, { event: { subscribe: () => Stream.never } }).pipe(
       Effect.provide(Flag.testLayer([document(experimental)])),
-      Effect.provide(permissionLayer({ assert: () => Effect.void })),
+      Effect.provide(permissionLayer({ assert })),
     )
     return yield* Tool.Service
   })
@@ -36,7 +40,41 @@ const names = (registry: Tool.Interface) =>
 describe("TodoTool", () => {
   it.effect("is absent when experimental.todo is disabled", () =>
     Effect.gen(function* () {
-      expect(yield* names(yield* setup(new ConfigExperimental.Info({ todo: false })))).not.toContain(TodoTool.name)
+      const registry = yield* setup(
+        new ConfigExperimental.Info({ action_memory: true, todo: false, todo_memory: true }),
+      )
+      expect(yield* names(registry)).not.toContain(TodoTool.name)
+    }),
+  )
+
+  it.effect("still requires todowrite permission when grouping actions by task", () =>
+    Effect.gen(function* () {
+      const requests: Permission.AssertInput[] = []
+      const registry = yield* setup(new ConfigExperimental.Info({ action_memory: true }), (input) => {
+        requests.push(input)
+        return Effect.fail(
+          new Permission.BlockedError({ rules: [], permission: input.action, resources: input.resources }),
+        )
+      })
+      const result = yield* executeTool(registry, {
+        sessionID,
+        ...toolIdentity,
+        call: { type: "tool-call", id: "call-todo", name: TodoTool.name, input: { todos } },
+      })
+      expect(requests).toEqual([
+        {
+          action: "todowrite",
+          resources: ["*"],
+          save: ["*"],
+          sessionID,
+          agent: toolIdentity.agent,
+          source: { type: "tool", messageID: toolIdentity.messageID, id: "call-todo" },
+        },
+      ])
+      expect(result).toEqual({
+        status: "error",
+        error: { type: "permission.rejected", message: "Permission denied: todowrite" },
+      })
     }),
   )
 

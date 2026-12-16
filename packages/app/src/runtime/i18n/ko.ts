@@ -328,6 +328,8 @@ export const dict = {
   "settings.configuration.detail.compaction.precompute.max_failures": "같은 주기에서 이 횟수만큼 실패하면 더 이상 백그라운드 요약을 다시 만들지 않습니다.",
   "settings.experimental.detail.action_memory":
     "접지 않은 짧은 작업도 기억합니다. 같은 프로젝트의 여러 세션에서 시도와 실패 원인, 결과를 검색하고 원본 메시지를 다시 볼 수 있습니다.",
+  "settings.experimental.detail.todo_memory":
+    "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다.",
   "settings.experimental.detail.catalog_discovery": "MCP 서버와 스킬의 요약을 보여 줍니다. 선택한 항목은 전체 내용을 표시하고 나머지는 필요할 때 검색합니다.",
   "settings.experimental.detail.execution_proxy": "Claude Agent의 모델 호출과 명시적으로 실행한 Gemini CLI를 로컬 실행 프록시로 전달합니다.",
   "settings.configuration.detail.warming.max_attempts": "실제 모델 요청 한 번 이후 보낼 캐시 유지 요청의 최대 횟수입니다. 0이면 보내지 않고, 지정하지 않으면 횟수를 제한하지 않습니다.",
@@ -379,6 +381,8 @@ export const dict = {
   "settings.configuration.detail.experimental.web_settings":
     "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.todo": "todowrite 도구로 할 일 목록과 진행 상황을 관리합니다.",
+  "settings.configuration.detail.experimental.todo_memory":
+    "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.media_blob":
     "새 세션 미디어를 메시지마다 저장하는 대신 중복을 제거해 별도 테이블에 한 번만 저장합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.artifacts":
@@ -747,6 +751,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.tail_percent": "요약 기준점 이후 원문 보존 비율",
   "settings.configuration.key.compaction.precompute.max_failures": "백그라운드 요약 최대 실패 횟수",
   "settings.configuration.key.experimental.action_memory": "행동 단위 기억",
+  "settings.configuration.key.experimental.todo_memory": "할 일별로 행동 기록 묶기",
   "settings.configuration.key.experimental.catalog_discovery": "MCP 및 스킬 목록 탐색",
   "settings.configuration.key.experimental.execution_proxy": "로컬 실행 프록시",
   "settings.configuration.key.compaction": "대화 압축",
@@ -940,6 +945,8 @@ export const dict = {
   "settings.experimental.preview.sqlite_fts.on": "세션 제목과 메시지에서 단어 검색",
   "settings.experimental.preview.action_memory.off": "최근 작업을 메시지별로 전달",
   "settings.experimental.preview.action_memory.on": "행동별로 압축하고 원본 메시지 연결",
+  "settings.experimental.preview.todo_memory.off": "요청별로 행동 기록 묶기",
+  "settings.experimental.preview.todo_memory.on": "할 일별로 행동 기록 묶기",
   "settings.experimental.preview.profile_import.off": "기존 앱에서만 프로필 사용",
   "settings.experimental.preview.profile_import.on": "CLI로 기존 프로필을 복사해 가져오기",
   "settings.experimental.preview.web_settings.off": "실험 기능에서 스위치만 조정",

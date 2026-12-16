@@ -416,6 +416,7 @@ const sketches = {
     [icon("prompt"), icon("prompt"), icon("prompt")],
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
+  todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(
     [icon("file-document"), icon("circle-ban-sign")],
     [icon("file-document"), { code: "import" }, icon("prompt")],

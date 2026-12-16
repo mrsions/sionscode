@@ -9,6 +9,9 @@ export const sionscode = {
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   action_memory:
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
+  // Index and fold by task only when action_memory && todo && todo_memory.
+  todo_memory:
+    "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
@@ -87,6 +90,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "catalog_discovery",
   "web_settings",
   "todo",
+  "todo_memory",
   "media_blob",
   "artifacts",
   "machines",

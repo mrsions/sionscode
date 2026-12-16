@@ -1032,7 +1032,7 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
     yield* Effect.promise(() =>
       fs.writeFile(
         file,
-        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "catalog_discovery": false}\n}',
+        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "todo_memory": false, "catalog_discovery": false}\n}',
       ),
     )
     const server = yield* startServer(global)
@@ -1066,6 +1066,16 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
       expect(discovery.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(true)
       const restored = await read(await set("catalog_discovery", false, discovery.revision))
       expect(restored.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(false)
+      expect(restored.switches.find((item) => item.key === "todo_memory")).toMatchObject({
+        enabled: false,
+        writable: true,
+      })
+      const grouped = await read(await set("todo_memory", true, restored.revision))
+      expect(grouped.switches.find((item) => item.key === "todo_memory")?.enabled).toBe(true)
+      expect(grouped.switches.find((item) => item.key === "action_memory")?.enabled).toBe(false)
+      expect(grouped.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
+      const ungrouped = await read(await set("todo_memory", false, grouped.revision))
+      expect(ungrouped.switches.find((item) => item.key === "todo_memory")?.enabled).toBe(false)
     })
   }),
 )
