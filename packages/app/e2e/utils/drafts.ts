@@ -2,8 +2,17 @@ import type { Page } from "@playwright/test"
 import { Schema } from "effect"
 
 // Reads committed inline prompt text so reload tests do not race the draft writer.
-export async function readSessionDraftText(page: Page, sessionID: string) {
-  const raw = await page.evaluate(async (sessionID) => {
+export function readSessionDraftText(page: Page, sessionID: string) {
+  return readDraftText(page, `:session:${sessionID}:prompt`)
+}
+
+// For a workspace with a single new session.
+export function readNewSessionDraftText(page: Page) {
+  return readDraftText(page, ":draft:prompt")
+}
+
+async function readDraftText(page: Page, suffix: string) {
+  const raw = await page.evaluate(async (suffix) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("opencode-drafts", 1)
       request.onsuccess = () => resolve(request.result)
@@ -20,7 +29,7 @@ export async function readSessionDraftText(page: Page, sessionID: string) {
         request.onerror = () => reject(request.error)
       })
 
-      const key = keys.find((key) => String(key).endsWith(`:session:${sessionID}:prompt`))
+      const key = keys.find((key) => String(key).endsWith(suffix))
 
       if (key === undefined) return null
 
@@ -33,7 +42,7 @@ export async function readSessionDraftText(page: Page, sessionID: string) {
     } finally {
       db.close()
     }
-  }, sessionID)
+  }, suffix)
 
   if (raw === null) return ""
 

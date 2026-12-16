@@ -2,7 +2,7 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { displayName } from "@opencode/ui/project-avatar"
-import { createDraftComposerState } from "@/composer/state"
+import { createDraftComposerState, type ComposerState } from "@/composer/state"
 import { isAttachment } from "@/composer/prompt-parts"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, serverName, useServers } from "@/runtime/server/registry"
@@ -144,9 +144,10 @@ export function createNavigationSource() {
     tabs.visible.flatMap((tab, index): NavDraft[] => {
       if (tab.type !== "draft") return []
 
-      const text = draftText(tabs, tab)
+      const composer = draftComposer(tabs, tab)
 
-      if (!draftHolds(tabs, tab, text) && !draftSelected(layout, tab)) return []
+      // The selected draft is always visible. Only its row should subscribe to typing, not the whole session list.
+      if (!draftSelected(layout, tab) && !draftHolds(composer)) return []
 
       return [
         {
@@ -155,7 +156,9 @@ export function createNavigationSource() {
           server: tab.server,
           projectID: global.serverCtx(tab.server)?.projects.forDirectory(tab.directory)?.id,
           directory: tab.directory,
-          preview: text.split("\n")[0] ?? "",
+          get preview() {
+            return draftText(composer).split("\n", 1)[0] ?? ""
+          },
           // Drafts carry no time; a later tab is a newer draft.
           updated: index,
         },
@@ -287,8 +290,8 @@ function draftComposer(tabs: Tabs, tab: DraftTab) {
   return tabs.state(tab, "prompt", () => createDraftComposerState(tab.draftID))
 }
 
-function draftText(tabs: Tabs, tab: DraftTab) {
-  return draftComposer(tabs, tab)
+function draftText(composer: ComposerState) {
+  return composer
     .current()
     .flatMap((part) => (part.type === "text" ? [part.content] : []))
     .join("")
@@ -296,10 +299,11 @@ function draftText(tabs: Tabs, tab: DraftTab) {
 }
 
 // A draft shows while it holds something, as in the Inbox; an empty one only while it is open on screen.
-function draftHolds(tabs: Tabs, tab: DraftTab, text: string) {
-  const composer = draftComposer(tabs, tab)
-
-  return !!text || composer.current().some(isAttachment) || composer.context.items().length > 0
+function draftHolds(composer: ComposerState) {
+  return (
+    composer.current().some((part) => isAttachment(part) || (part.type === "text" && !!part.content.trim())) ||
+    composer.context.items().length > 0
+  )
 }
 
 function draftSelected(layout: ReturnType<typeof useLayout>, tab: DraftTab) {

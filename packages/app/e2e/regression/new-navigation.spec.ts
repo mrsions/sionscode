@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { OpenCodeEvent } from "@opencode/client/promise"
 import { expectPath, sessionHref, tabKey } from "../utils/app"
-import { mockWorkspace } from "../utils/workspace"
+import { readNewSessionDraftText } from "../utils/drafts"
+import { mockWorkspace, openDraft } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
 const a = { id: "ses_nav_a", title: "Nav A session" }
@@ -45,6 +46,32 @@ async function setNewNavigation(page: Page, on: boolean) {
   await settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(settings).toBeHidden()
 }
+
+test("a new session keeps its draft across reloads and drops it when its service restarts", async ({ page }) => {
+  const { editor, push } = await openDraft(page, {
+    name: "DraftRestart",
+    serviceID: "first",
+    sessions: [a, b],
+    seed: sessionsMode(),
+  })
+
+  const list = page.locator('[data-component="navigation-list"]')
+  const draft = list.locator("[data-draft]")
+
+  await editor.fill("Keep until restart")
+  await expect(draft).toContainText("Keep until restart")
+  await expect.poll(() => readNewSessionDraftText(page)).toBe("Keep until restart")
+
+  await page.reload()
+  await expect(editor).toHaveText("Keep until restart")
+  await expect(draft).toContainText("Keep until restart")
+
+  await push([{ id: "evt_restart", type: "server.connected", data: { experimental: { serviceID: "second" } } }])
+  await expect(draft).toHaveCount(0)
+  await expect(list.getByText(a.title, { exact: true })).toBeVisible()
+  await expect(list.getByText(b.title, { exact: true })).toBeVisible()
+  await expect.poll(() => readNewSessionDraftText(page)).toBe("")
+})
 
 test("enabling New navigation seeds the sessions list from Customize, and disabling restores it", async ({ page }) => {
   await mockWorkspace(page, {

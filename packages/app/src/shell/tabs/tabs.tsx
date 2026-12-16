@@ -1,7 +1,7 @@
 import type { SessionInfo, SessionMessageUser } from "@opencode/client/promise"
 import type { ComposerSelection } from "@/composer/adapter"
 import { createSimpleContext } from "@opencode/ui/context"
-import { produce } from "solid-js/store"
+import { createStore, produce } from "solid-js/store"
 import { Persist, persisted, removePersisted, draftPersistedKeys } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePluginServers } from "@/runtime/plugin/servers"
@@ -133,6 +133,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
     const shared = (region: TabRegion) => region === "side" && settings.general.sharedSidePanel()
 
     const [closed, setClosed, , closedReady] = persisted(Persist.window("tabs.closed"), TabStorage.Closed, [])
+    const [services, setServices] = createStore<Record<ServerConnection.Key, string | undefined>>({})
     const [promotion, setPromotion] = createSignal(INITIAL_TAB_PROMOTION_STATE)
 
     const navigate = useNavigate()
@@ -490,6 +491,9 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
     let removedSessionSuccessor: ((input: SessionTabsRemovedDetail) => boolean) | undefined
 
     const actions = {
+      serviceConnected(server: ServerConnection.Key, serviceID: string) {
+        setServices(server, serviceID)
+      },
       restoreReady() {
         if (!ready() || !recentReady() || !servers.hydrated()) return false
 
@@ -620,7 +624,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       },
       /** Opens a draft tab; pass `draftID` to know it before the draft opens. */
       async newDraft(
-        draft: Omit<DraftTab, "type" | "draftID"> & { draftID?: string },
+        draft: Omit<DraftTab, "type" | "draftID" | "serviceID"> & { draftID?: string },
         prompt?: string,
         model?: PromptModel,
         options?: { selection?: { start: number; end: number } },
@@ -645,11 +649,14 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         return tab
       },
-      updateDraft(draftID: string, draft: Partial<Omit<DraftTab, "type" | "draftID">>) {
+      updateDraft(draftID: string, draft: Partial<Omit<DraftTab, "type" | "draftID" | "serviceID">>) {
         void startTransition(() => {
           setStore(
             (tab) => tab.type === "draft" && tab.draftID === draftID,
-            produce((tab) => Object.assign(tab, draft)),
+            produce((tab) => {
+              if (tab.type === "draft" && draft.server && tab.server !== draft.server) tab.serviceID = undefined
+              Object.assign(tab, draft)
+            }),
           )
         })
       },
@@ -757,8 +764,11 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         const remaining = store.filter((tab) => !removed.has(tabKey(tab)))
 
-        const next =
+        const candidate =
           keep && !removed.has(tabKey(keep)) ? keep : remaining[Math.min(entries[0].index, remaining.length - 1)]
+
+        const next =
+          candidate && isHiddenServerTab(candidate) ? remaining.find((tab) => !isHiddenServerTab(tab)) : candidate
 
         const route = currentRoute()
         const shown = !previewRoute() && entries.some((entry) => tabMatchesRoute(entry.tab, route))
@@ -1079,6 +1089,35 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
         setRegions(key, size, value)
       },
     }
+
+    // Bind legacy and newly opened drafts to the first known service. A missing handshake (offline or an
+    // older server) says nothing about a restart. While cleanup is off, advance the binding without deleting.
+    createEffect(() => {
+      if (!ready() || !settings.ready() || platform.platform !== "web") return
+      const clear = settings.general.webInteraction("clearDraftsOnRestart")
+      const expired: string[] = []
+      const bind: number[] = []
+
+      store.forEach((tab, index) => {
+        if (tab.type !== "draft") return
+        const serviceID = services[tab.server]
+
+        if (!serviceID || serviceID === tab.serviceID) return
+
+        if (clear && tab.serviceID) expired.push(tabKey(tab))
+        else bind.push(index)
+      })
+
+      if (bind.length)
+        setStore(
+          bind,
+          produce((tab) => {
+            if (tab.type === "draft") tab.serviceID = services[tab.server]
+          }),
+        )
+
+      if (expired.length) untrack(() => actions.closeTabs(expired))
+    })
 
     return {
       ...actions,

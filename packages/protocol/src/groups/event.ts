@@ -34,6 +34,13 @@ const schema = <const Definitions extends ReadonlyArray<Definition>>(definitions
             ...fields,
             type: Schema.Literal("server.connected"),
             data: Schema.Struct({
+              experimental: Schema.optional(
+                Schema.Struct({
+                  serviceID: Schema.optional(Schema.String).annotate({
+                    description: "Identifies this service lifetime across stream reconnects. Changes on restart.",
+                  }),
+                }),
+              ),
               // Optional for clients and fixtures that predate it; the server always sends it.
               stream: Schema.optional(Schema.String).annotate({
                 description: "This stream's random ID, which addresses it, e.g. in experimental.space.subscribe.",

@@ -8,6 +8,8 @@ import { EventFeed } from "../event-feed"
 export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers) =>
   Effect.gen(function* () {
     const feed = yield* EventFeed.Service
+    // Shared by every stream in this service, including browser reloads and network reconnects.
+    const serviceID = crypto.randomUUID()
     return handlers.handleRaw("event.subscribe", (ctx) =>
       Effect.gen(function* () {
         const output = Stream.unwrap(
@@ -19,7 +21,7 @@ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers)
                   EventFeed.frame({
                     id: Event.ID.create(),
                     type: "server.connected",
-                    data: { stream: subscription.id },
+                    data: { stream: subscription.id, experimental: { serviceID } },
                   }),
                 ).pipe(Stream.concat(subscription.events)),
               ),

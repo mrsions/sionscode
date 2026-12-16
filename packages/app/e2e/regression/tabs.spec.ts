@@ -290,7 +290,7 @@ for (const [tabLayout, direction, label] of [
       sessions: [a, b, c],
       seed: {
         tabs: [a.id, { draft: "draft_bulk_close", directory: "C:/OpenCode/Tabs" }, b.id, c.id],
-        settings: { appearance: { tabLayout } },
+        settings: { appearance: { tabLayout }, general: { tabGroups: false } },
       },
     })
     await openWithDirection(page, sessionHref(a.id), direction)
@@ -337,6 +337,7 @@ for (const [tabLayout, direction, label] of [
       "Regenerate title",
       "Archive",
       "Copy",
+      "Open in browser",
       "Export…",
       "Close tab",
       "Close other tabs",

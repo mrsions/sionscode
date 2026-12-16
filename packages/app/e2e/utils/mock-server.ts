@@ -55,6 +55,7 @@ export interface MockServerConfig {
   server?: string
   // The machine name `/api/info` reports; omitted like a server that predates it.
   hostname?: string
+  serviceID?: string
   provider: Resolvable<MockProviderCatalog>
   integrations?: Resolvable<unknown[]>
   // Runs on POST /api/credential/:id/activate; the fixture swaps its integrations and catalog to the new account.
@@ -241,7 +242,7 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
   mockedOrigins(page).add(server)
 
   await page.addInitScript(
-    ({ server, retry, keepalive: idle }) => {
+    ({ server, serviceID, retry, keepalive: idle }) => {
       // SAFETY: only this script, `installSseTransport`, and the benchmarks' event source write these globals, in the declared shapes.
       const host = window as MockStreamWindow
 
@@ -287,7 +288,13 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
             if (retry !== undefined) controller.enqueue(encoder.encode(`retry: ${retry}\n\n`))
             controller.enqueue(
               encoder.encode(
-                frame(JSON.stringify({ id: `evt_mock_connected_${id}`, type: "server.connected", data: {} })),
+                frame(
+                  JSON.stringify({
+                    id: `evt_mock_connected_${id}`,
+                    type: "server.connected",
+                    data: serviceID ? { experimental: { serviceID } } : {},
+                  }),
+                ),
               ),
             )
             state.buffer.splice(0).forEach((item) => controller.enqueue(encoder.encode(item)))
@@ -327,7 +334,7 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
       Object.defineProperty(window, "fetch", { configurable: true, writable: true, value: fetch })
     },
-    { server, retry: config.eventRetry, keepalive: config.keepalive !== false },
+    { server, serviceID: config.serviceID, retry: config.eventRetry, keepalive: config.keepalive !== false },
   )
 
   // Delivers events on this server's mock stream; buffered until the app connects.

@@ -1866,6 +1866,8 @@ export const dict = {
   "settings.experimental.preview.linkMenu.on": "Copy the label or address separately",
   "settings.experimental.preview.mediaGallery.off": "Open one image at a time",
   "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
+  "settings.experimental.preview.clearDraftsOnRestart.off": "Keep drafts when the service restarts",
+  "settings.experimental.preview.clearDraftsOnRestart.on": "Delete new session drafts after restart",
   "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
   "settings.experimental.preview.webAppIcons.off": "Classic icon on every tab",
@@ -1943,6 +1945,9 @@ export const dict = {
   "webInteraction.mediaGallery.title": "Media gallery controls",
   "webInteraction.mediaGallery.description":
     "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",
+  "webInteraction.clearDraftsOnRestart.title": "Clear drafts on service restart",
+  "webInteraction.clearDraftsOnRestart.description":
+    "Delete new session drafts for the restarted server. Unsent messages in existing sessions are kept.",
   "webInteraction.sessionDrag.title": "Drag session links",
   "webInteraction.sessionDrag.description":
     "Drop a session from the list or its tab icon into a conversation to reference it.",
