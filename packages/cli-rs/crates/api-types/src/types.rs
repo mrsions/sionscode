@@ -5873,6 +5873,8 @@ pub struct ModelInfoExperimental {
     pub speed: Option<ModelSpeed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promotion: Option<ModelPromotion>,
+    #[serde(rename = "defaultVariant", default, skip_serializing_if = "Option::is_none")]
+    pub default_variant: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -14960,8 +14962,6 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub portkey: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bifrost: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gateway_discovery: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity_status: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
