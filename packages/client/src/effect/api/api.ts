@@ -584,6 +584,7 @@ export type ExperimentalSessionExportOperation<E = never> = (
 export type ExperimentalSessionFoldsInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionFoldsOutput = {
   readonly enabled: boolean
+  readonly hierarchyInactive?: boolean | undefined
   readonly preparing?: boolean
   readonly decision?: {
     readonly apply: boolean
@@ -608,6 +609,11 @@ export type ExperimentalSessionFoldsOutput = {
   readonly lastMessageID?: SessionMessage.ID
   readonly protectedFrom?: SessionMessage.ID
   readonly folds: ReadonlyArray<{
+    readonly nodeID?: string | undefined
+    readonly level?: number | undefined
+    readonly children?: ReadonlyArray<string> | undefined
+    readonly hold?: "minimum" | "draft" | undefined
+    readonly generationUSD?: number | undefined
     readonly goalID?: SessionMessage.ID
     readonly goal?: string
     readonly sourceIDs: ReadonlyArray<SessionMessage.ID>

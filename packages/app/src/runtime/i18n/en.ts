@@ -146,6 +146,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.summary.retry_prompt": "Reminder sent after a summary fails validation.",
   "settings.configuration.detail.compaction.summary.max_output_tokens": "Cap the summary output in tokens, subject to the model window.",
   "settings.configuration.detail.compaction.action_memory.instruction": "How the model groups, prioritizes and describes actions. Used by both Sionscode and Gemini.",
+  "settings.configuration.detail.compaction.action_memory.max_depth": "Maximum action memory level, counting task folds as level 1 (default: 3).",
   "settings.configuration.detail.compaction.action_memory.group_by_goal":
     "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
@@ -177,6 +178,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.precompute.max_failures": "Stop replacing failed background summaries after this many failures in the same cycle.",
   "settings.experimental.detail.action_memory":
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
+  "settings.experimental.detail.hierarchical_action_memory": "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
   "settings.experimental.detail.todo_memory":
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   "settings.experimental.detail.marketplace": "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
@@ -600,6 +602,7 @@ export const dict = {
   "settings.configuration.fold.economic": "Compare costs (economic)",
   "settings.configuration.fold.cold": "Wait for cache expiry (cold)",
   "settings.configuration.fold.immediate": "Apply immediately (immediate)",
+  "settings.configuration.key.compaction.action_memory.max_depth": "Maximum action memory level",
   "settings.configuration.key.compaction.action_memory.group_by_goal": "Group actions by goal",
   "settings.configuration.key.compaction.action_memory.apply_when": "When to apply action summaries",
   "settings.configuration.key.compaction.action_memory.reuse_requests": "Expected prefix reuses",
@@ -624,6 +627,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.tail_percent": "compaction.precompute.tail_percent",
   "settings.configuration.key.compaction.precompute.max_failures": "compaction.precompute.max_failures",
   "settings.configuration.key.experimental.action_memory": "Action memory",
+  "settings.configuration.key.experimental.hierarchical_action_memory": "Hierarchical action memory",
   "settings.configuration.key.experimental.todo_memory": "Group action memory by task",
   "settings.configuration.key.experimental.catalog_discovery": "MCP and skill discovery",
   "settings.configuration.key.experimental.execution_proxy": "Local execution proxy",
@@ -1967,7 +1971,9 @@ export const dict = {
   "settings.experimental.preview.sqlite_fts.on": "Search titles and messages by text",
   "settings.experimental.preview.action_memory.off": "Recent work as individual messages",
   "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
+  "settings.experimental.preview.hierarchical_action_memory.off": "Keep individual task summaries",
   "settings.experimental.preview.todo_memory.off": "Actions grouped by request",
+  "settings.experimental.preview.hierarchical_action_memory.on": "Group by feature and topic",
   "settings.experimental.preview.todo_memory.on": "Actions grouped by task",
   "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
   "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",

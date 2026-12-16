@@ -44,6 +44,20 @@ const Task = Schema.Struct({
   status: Schema.Literals(["in_progress", "pending", "completed", "cancelled", "removed", "implicit"]),
 })
 
+export const Children = Schema.Struct({
+  sessionID: Session.ID,
+  nodeID: Schema.String,
+  children: Schema.Array(Schema.Struct({
+    nodeID: Schema.String,
+    level: Schema.Int,
+    title: Schema.String,
+    status: Schema.String,
+    summary: Schema.String,
+    sourceIDs: Schema.optionalKey(Schema.Array(SessionMessage.ID)),
+    taskID: Schema.optionalKey(Schema.String),
+  })),
+})
+
 export const Output = Schema.Struct({
   actions: Schema.Array(
     Schema.Struct({
@@ -51,6 +65,7 @@ export const Output = Schema.Struct({
       goalID: SessionMessage.ID,
       goal: Schema.String,
       task: Schema.optionalKey(Task),
+      path: Schema.optionalKey(Schema.Array(Schema.Struct({nodeID: Schema.String, level: Schema.Int, title: Schema.String}))),
       requestIDs: Schema.optionalKey(Schema.Array(SessionMessage.ID)),
       steps: Schema.Array(Step),
       omitted: Schema.Int,

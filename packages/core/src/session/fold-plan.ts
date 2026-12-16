@@ -119,7 +119,7 @@ function goals(messages: Messages, policy: Policy) {
       result.set(message.id, owner)
     } else if (message.type !== "idle" && message.type !== "system" && message.type !== "skill") goal = undefined
   }
-  return { goalFor: result, protectedIDs }
+  return { goalFor: result, protectedIDs, tasks: timeline ? timeline.plan?.items : undefined }
 }
 
 export function heading(fold: Pick<ContextUsage.Fold, "goal" | "goalID" | "sourceIDs">, task?: TodoTimeline.Task) {
@@ -144,6 +144,14 @@ function fingerprint(messages: Messages, goal?: Goal) {
   return (goal?.task ? "task:" : goal ? "goal:" : "") + hash.digest("hex")
 }
 
+/** The staged tail remains in storage until commit. If a compacted view
+ * omitted the boundary, none of its messages is a known safe prefix. */
+export function visible(messages: Messages, boundary?: SessionMessage.ID) {
+  if (!boundary) return messages
+  const at = messages.findIndex((message) => message.id === boundary)
+  return messages.slice(0, Math.max(0, at))
+}
+
 /** Shared by previews, idle preparation, primary requests and transient replays. */
 export function plan(messages: Messages, saved: readonly Saved[], policy: Policy) {
   const ranges: Range[] = []
@@ -154,7 +162,7 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
     .slice(-(policy.protect_messages ?? 4))[0]
   const boundary = recent ? index.get(recent.id)! : 0
   const claimed = new Set<SessionMessage.ID>()
-  const { goalFor, protectedIDs } = goals(messages, policy)
+  const { goalFor, protectedIDs, tasks } = goals(messages, policy)
   let restored = false
   // Applied history always wins over a speculative draft, including after history edits.
   for (const row of saved.toSorted((a, b) => Number(a.time_applied === null) - Number(b.time_applied === null))) {
@@ -256,7 +264,7 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
   flush()
   for (const [goal, entries] of taskBatches) emit(entries, goal)
   ranges.sort((a, b) => index.get(a.fold.sourceIDs[0]!)! - index.get(b.fold.sourceIDs[0]!)!)
-  return { ranges, archived, restored, protectedFrom: recent?.id }
+  return { ranges, archived, restored, protectedFrom: recent?.id, index, tasks }
 }
 
 /** Never move an outcome ahead of its evidence or drop a message in a gap. */

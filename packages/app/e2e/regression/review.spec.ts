@@ -749,6 +749,102 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
   }
 })
 
+test("Korean usage drills into the applied topic, feature, task and original failure", async ({ page }, testInfo) => {
+  let grouped = true
+
+  const tasks = ["이동 속도", "점프 입력", "대기 상태", "달리기 상태"].map((goal, index) => ({
+    nodeID: `mem_task${index}`,
+    level: 1,
+    goal,
+    sourceIDs: [`msg_action${index}`],
+    status: "applied" as const,
+    originalTokens: 1300,
+    replacementTokens: 150,
+    replacement: index ? `${goal} 점검` : "이동 검사 실패 후 수정. 재검증 필요.",
+  }))
+
+  const features = ["조작 개선", "상태 전환"].map((goal, index) => ({
+    nodeID: `mem_feature${index}`,
+    level: 2,
+    goal,
+    sourceIDs: tasks.slice(index * 2, index * 2 + 2).flatMap((task) => task.sourceIDs),
+    children: tasks.slice(index * 2, index * 2 + 2).map((task) => task.nodeID),
+    status: "applied" as const,
+    originalTokens: 300,
+    replacementTokens: 120,
+    replacement: `${goal} 기록`,
+  }))
+
+  const workspace = await openSession(page, {
+    name: "Hierarchy",
+    seed: { locale: "ko" },
+    folds: () => ({
+      enabled: true,
+      messageCount: 20,
+      folds: grouped
+        ? [
+            ...tasks,
+            ...features,
+            {
+              nodeID: "mem_topic",
+              level: 3,
+              goal: "캐릭터 시스템",
+              status: "applied",
+              originalTokens: 240,
+              replacementTokens: 95,
+              sourceIDs: tasks.flatMap((task) => task.sourceIDs),
+              children: features.map((feature) => feature.nodeID),
+              replacement: "캐릭터 조작 및 상태 전환 변경. 이동 검사 실패.",
+            },
+          ]
+        : tasks,
+    }),
+    message: (_, id) =>
+      id === "msg_action0"
+        ? {
+            type: "assistant",
+            id,
+            agent: "build",
+            model: { id: "paid", providerID: "opencode" },
+            content: [{ type: "text", text: "Movement failed: expected 0.25, got 1" }],
+            time: { created: 1, completed: 2 },
+          }
+        : undefined,
+  })
+
+  await page.getByRole("button", { name: "세션 컨텍스트 토글", exact: true }).click()
+
+  const panel = page.locator('[data-slot="session-usage-content"]')
+  const title = (name: string) => panel.getByText(`목표: ${name}`, { exact: true })
+
+  const applied = panel.locator("summary").filter({ hasText: "적용된 요약" })
+  await expect(applied).toHaveText(/적용된 요약 · 1\s*예상 토큰: 240 → 95/)
+  await applied.click()
+  await expect(title("캐릭터 시스템")).toBeVisible()
+  await expect(title("이동 속도")).toHaveCount(0)
+  await title("캐릭터 시스템").click()
+  await expect(panel.getByText("캐릭터 조작 및 상태 전환 변경. 이동 검사 실패.", { exact: true })).toBeVisible()
+  await expect(panel.getByText(/하위 합계 240 → 상위 95/)).toBeVisible()
+  await title("조작 개선").click()
+  await title("이동 속도").click()
+  await expect(panel.getByText("이동 검사 실패 후 수정. 재검증 필요.", { exact: true })).toBeVisible()
+
+  const leaf = panel
+    .locator("details")
+    .filter({ has: page.locator(":scope > summary").filter({ hasText: "목표: 이동 속도" }) })
+
+  await leaf.getByText("msg_action0", { exact: true }).click()
+  await expect(panel.locator("pre").filter({ hasText: "Movement failed: expected 0.25, got 1" })).toBeVisible()
+  await testInfo.attach("hierarchy-usage-ko", { body: await page.screenshot(), contentType: "image/png" })
+  grouped = false
+  await workspace.push([
+    { id: "evt_fold_switch", created: 3, type: "session.folds.updated", data: { sessionID: "ses_hierarchy" } },
+  ])
+  await expect(title("캐릭터 시스템")).toHaveCount(0)
+  await expect(applied).toHaveText(/적용된 요약 · 4\s*예상 토큰: 5,200 → 600/)
+  await expect(title("점프 입력")).toBeVisible()
+})
+
 test("file tree expands Windows paths and scrolls long names in both directions", async ({ page }) => {
   const directory = "C:/OpenCode/OpenFileExpand"
   const longFilename = "a-very-long-file-name-that-must-overflow-the-file-sidebar-instead-of-being-truncated.ts"

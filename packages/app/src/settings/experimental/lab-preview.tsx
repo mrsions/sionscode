@@ -450,6 +450,7 @@ const sketches = {
     [icon("prompt"), icon("prompt"), icon("prompt")],
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
+  hierarchical_action_memory: flow([icon("checklist"), icon("brain")], [icon("brain"), icon("brain")]),
   todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(
     [icon("file-document"), icon("circle-ban-sign")],

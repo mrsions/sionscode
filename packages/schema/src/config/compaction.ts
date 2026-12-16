@@ -35,7 +35,19 @@ export class Summary extends Schema.Class<Summary>("Config.Compaction.Summary")(
   }),
 }) {}
 
+export const ActionLevel = Schema.Struct({
+  model: ConfigModel.Selection.pipe(optional),
+  instruction: Schema.NonEmptyString.pipe(optional),
+  min_saved_tokens: PositiveInt.pipe(optional),
+})
+
 export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.ActionMemory")({
+  max_depth: PositiveInt.pipe(optional).annotate({
+    description: "Maximum action memory level, counting task folds as level 1 (default: 3).",
+  }),
+  levels: Schema.Record(Schema.String.check(Schema.isPattern(/^[1-9]\d*$/)), ActionLevel).pipe(optional).annotate({
+    description: "Override the summary model, instruction or minimum savings by level (1 = task).",
+  }),
   group_by_goal: Schema.Boolean.pipe(optional).annotate({
     description:
       "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",

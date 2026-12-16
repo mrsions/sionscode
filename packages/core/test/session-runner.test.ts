@@ -324,7 +324,7 @@ const transformTools = (registry: Tool.Interface, tools: Readonly<Record<string,
   registry.transform((editor) =>
     Object.entries(tools).forEach(([name, tool]) => editor.add({ ...tool, name, options: options ?? tool.options })),
   )
-const layer = Layer.unwrap(
+const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unwrap(
   Effect.map(RunnerState, (state) => {
     const modelTransport = Layer.succeed(
       SessionModelTransport.Service,
@@ -342,7 +342,7 @@ const layer = Layer.unwrap(
             echo: {
               name: "echo",
               description: "Echo text",
-              input: Schema.Struct({ text: Schema.String }),
+              input: Schema.Struct({ text: Schema.String, path: Schema.optionalKey(Schema.String) }),
               output: Schema.Struct({ text: Schema.String }),
               execute: ({ text }, context) =>
                 Effect.gen(function* () {
@@ -460,6 +460,7 @@ const layer = Layer.unwrap(
           // This harness supplies per-agent skill instructions and compares prompts without a job list.
           experimental: new ConfigExperimental.Info({ catalog_discovery: false, compaction_jobs: false }),
           compaction: new ConfigCompaction.Info({
+            action_memory,
             buffer: 3_000,
             keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
           }),
@@ -583,6 +584,7 @@ const layer = Layer.unwrap(
     )
   }),
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
+const layer = runnerLayer()
 const it = testEffect(layer)
 const sessionID = Session.ID.make("ses_runner_test")
 const otherSessionID = Session.ID.make("ses_runner_other")
@@ -1319,12 +1321,12 @@ describe("SessionRunnerLLM", () => {
     yield* insertSession(otherSessionID)
 
     // Read the tool result the runner actually sends to the other session's model.
-    const lookup = Effect.fnUntraced(function* (name: string, input: unknown) {
+    const lookup = Effect.fnUntraced(function* (name: string, input: unknown, result: "text" | "error" = "text") {
       yield* s.llm.push(TestLLM.toolCall(`call-${name}`, name, input), TestLLM.stop())
       yield* s.session.prompt({ sessionID: otherSessionID, text: `Use ${name}`, resume: false })
       yield* s.session.resume(otherSessionID)
       const part = s.requests.at(-1)?.messages.at(-1)?.content[0]
-      if (part?.type !== "tool-result" || part.name !== name || part.result.type !== "text")
+      if (part?.type !== "tool-result" || part.name !== name || part.result.type !== result)
         throw new Error(`Missing ${name} result`)
       return part.result.value
     })
@@ -1336,8 +1338,113 @@ describe("SessionRunnerLLM", () => {
       lookup("recall_action", { sessionID, messageID }).pipe(
         Effect.map(Schema.decodeUnknownSync(Schema.fromJsonString(SessionSearch.ReadOutput))),
       )
-    return { s, search, recall }
+    return { s, search, recall, lookup }
   })
+
+  const tree = testEffect(
+    runnerLayer(
+      new ConfigCompaction.ActionMemory({
+        apply_when: "immediate",
+        min_saved_tokens: 1,
+        protect_messages: 1,
+      }),
+    ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory,hierarchical_action_memory"))),
+  )
+  tree.effect(
+    "projects only the highest applied memory and drills down across sessions before reopening one task",
+    () =>
+      Effect.gen(function* () {
+        const { s, lookup, search, recall } = yield* setupMemory
+        const tasks = [
+          "Fix character controls movement",
+          "Fix character controls jump",
+          "Fix character state entry",
+          "Fix character state exit",
+        ]
+        const plan = (active: number, resume = false) =>
+          TestLLM.toolCall(`plan-${active}-${resume}`, "todowrite", {
+            todos: tasks.map((content, index) => ({
+              content,
+              status: index === active ? "in_progress" : resume || index < active ? "completed" : "pending",
+            })),
+          })
+        for (const [i, task] of tasks.entries()) {
+          yield* s.llm.push(plan(i))
+          if (!i) yield* s.llm.push(TestLLM.toolCall("failed-move", "defect", {}))
+          yield* s.llm.push(
+            TestLLM.toolCall(`verify-${i}`, "echo", {
+              path: `character/${i < 2 ? "controls" : "state"}.ts`,
+              text: `${task}: verified ` + "log ".repeat(800) + `original-tail-${i}`,
+            }),
+          )
+        }
+        yield* s.llm.push(plan(tasks.length), TestLLM.stop())
+        yield* s.runPrompt("Repair the character")
+        const next = Effect.fnUntraced(function* (text: string) {
+          yield* s.llm.push(TestLLM.stop())
+          yield* s.runPrompt(text)
+          return JSON.stringify(s.requests.at(-1)?.messages)
+        })
+        yield* next("Inspect the features")
+        const sent = yield* next("Inspect the result")
+        expect(sent).toContain("L3")
+        expect(sent).not.toContain("[Folded actions")
+        expect(sent).toContain("unexpected tool defect")
+        expect(sent).not.toContain("original-tail-0")
+        const [movement] = (yield* search("movement")).actions
+        if (!movement?.task || !movement.steps[0]) throw new Error("Missing movement")
+        const drill = (nodeID: string) => lookup("recall_action", { sessionID, nodeID })
+        const [topic, feature] = movement.path ?? []
+        if (!topic || !feature) throw new Error("Missing path")
+        expect(sent).toContain(topic.nodeID)
+        const features = yield* drill(topic.nodeID)
+        expect(features).toContain(feature.nodeID)
+        expect(features).not.toContain(movement.steps[0].messageID)
+        const leaves = yield* drill(feature.nodeID)
+        expect(leaves).toContain(movement.steps[0].messageID)
+        expect(leaves).not.toContain("state entry")
+        expect((yield* recall(sessionID, movement.steps[0].messageID)).messages).toContainEqual(
+          expect.objectContaining({
+            messageID: movement.steps[0].messageID,
+            calls: [expect.objectContaining({ error: "unexpected tool defect" })],
+          }),
+        )
+        // A handle obtained while authorized cannot cross a later project or
+        // global-directory boundary, even when the other session knows the ID.
+        const foreign = Project.ID.make("other-project")
+        yield* s.db
+          .insert(ProjectTable)
+          .values({ id: foreign, worktree: AbsolutePath.make("/other"), sandboxes: [] })
+          .run()
+          .pipe(Effect.orDie)
+        for (const project_id of [Project.ID.global, foreign]) {
+          yield* s.db
+            .update(SessionTable)
+            .set({ project_id, directory: "/other" })
+            .where(eq(SessionTable.id, sessionID))
+            .run()
+            .pipe(Effect.orDie)
+          const denied = yield* lookup("recall_action", { sessionID, nodeID: topic.nodeID }, "error")
+          expect(JSON.stringify(denied)).toContain("node unavailable")
+          expect((yield* search(movement.task.id)).actions).toEqual([])
+        }
+        yield* s.db
+          .update(SessionTable)
+          .set({ project_id: Project.ID.global, directory: "/project" })
+          .where(eq(SessionTable.id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* s.llm.push(plan(0, true), TestLLM.stop())
+        yield* s.runPrompt("Reopen movement")
+        const reopened = JSON.stringify(s.requests.at(-1)?.messages)
+        expect(reopened).toContain("original-tail-0")
+        expect(reopened).not.toContain("original-tail-1")
+        expect(reopened).toContain("[Folded actions")
+        expect(reopened).toContain("L2")
+        expect(reopened).not.toContain(topic.nodeID)
+        expect((yield* search(movement.task.id)).actions[0]?.path).toBeUndefined()
+      }),
+  )
 
   memory.effect("remembers a short tool step and the reported result in a later session without folding", () =>
     Effect.gen(function* () {

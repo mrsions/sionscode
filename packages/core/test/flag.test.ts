@@ -30,7 +30,14 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
     info: new Info(experimental === undefined ? {} : { experimental: new ConfigExperimental.Info(experimental) }),
   })
 
-const optIn = ["archive_temp_compaction", "env_secrets", "model_speeds", "action_memory", "execution_proxy"] as const
+const optIn = [
+  "archive_temp_compaction",
+  "env_secrets",
+  "model_speeds",
+  "action_memory",
+  "hierarchical_action_memory",
+  "execution_proxy",
+] as const
 
 // Opt-in-only flags stay off for build defaults and both wildcards.
 const every = (

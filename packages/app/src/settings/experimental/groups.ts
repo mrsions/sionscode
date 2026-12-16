@@ -53,6 +53,7 @@ const serverGroups = {
   sidebar_multi_select: "navigation",
   action_memory: "memory",
   todo_memory: "memory",
+  hierarchical_action_memory: "memory",
 } satisfies Record<Exclude<ConfigFlag.Key, "native_paths">, LabGroup>
 
 const groups = new Map<string, LabGroup>(Object.entries(serverGroups))

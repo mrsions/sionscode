@@ -9,6 +9,9 @@ pub const FLAGS: &[&str] = &[
     "profile_import",
     "native_paths",
     "action_memory",
+    "todo_memory",
+    "hierarchical_action_memory",
+    "marketplace",
     "catalog_discovery",
     "execution_proxy",
     "shell_noninteractive",
@@ -45,6 +48,7 @@ pub const OPT_IN_ONLY: &[&str] = &[
     "env_secrets",
     "model_speeds",
     "action_memory",
+    "hierarchical_action_memory",
     "execution_proxy",
 ];
 

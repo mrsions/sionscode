@@ -186,6 +186,27 @@ export const SessionFoldTable = sqliteTable(
   (table) => [primaryKey({ columns: [table.session_id, table.first_id] })],
 )
 
+/** Derived cache. The last source is the projection anchor, so truncating any
+ * child also deletes the parent. Never traverse persisted links directly. */
+export const SessionFoldNodeTable = sqliteTable(
+  "session_fold_node",
+  {
+    session_id: text().$type<SessionSchema.ID>().notNull().references(() => SessionTable.id, { onDelete: "cascade" }),
+    node_id: text().notNull(),
+    anchor_id: text().$type<SessionMessage.ID>().notNull().references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    level: integer().notNull(),
+    topic: text().notNull(),
+    children: text().notNull(),
+    fingerprint: text().notNull(),
+    replacement: text().notNull(),
+    original_tokens: integer().notNull(),
+    replacement_tokens: integer().notNull(),
+    time_applied: integer(),
+    generation_cost: real(),
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.node_id] })],
+)
+
 export const SessionPartTable = sqliteTable(
   "session_part",
   {

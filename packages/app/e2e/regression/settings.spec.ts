@@ -1095,14 +1095,21 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 
   const switches = [
-    ...(["native_paths", "machines", "full_codemode", "codemode_repl", "todo_memory"] satisfies ConfigFlag.Key[]).map(
-      (key) => ({
-        key,
-        description: ConfigFlag.registry[key],
-        enabled: false,
-        writable: true,
-      }),
-    ),
+    ...(
+      [
+        "native_paths",
+        "machines",
+        "full_codemode",
+        "codemode_repl",
+        "todo_memory",
+        "hierarchical_action_memory",
+      ] satisfies ConfigFlag.Key[]
+    ).map((key) => ({
+      key,
+      description: ConfigFlag.registry[key],
+      enabled: false,
+      writable: true,
+    })),
     { key: "future_feature", description: "", enabled: false, writable: false },
   ]
 
@@ -1184,6 +1191,30 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   ])
   await testInfo.attach("todo-memory-on-ko", { body: await memory.screenshot(), contentType: "image/png" })
 
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+
+  const hierarchy = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.hierarchical_action_memory"],
+    exact: true,
+  })
+
+  await expect(hierarchy).not.toBeChecked()
+  await expect(
+    memory.getByText(ko["settings.experimental.detail.hierarchical_action_memory"], { exact: true }),
+  ).toBeVisible()
+
+  for (const enabled of [true, false]) {
+    await hierarchy.press("Space")
+    await expect(hierarchy).toBeChecked({ checked: enabled })
+    const state = enabled ? "on" : "off"
+    await expect(
+      preview.getByText(ko[`settings.experimental.preview.hierarchical_action_memory.${state}`], { exact: true }),
+    ).toBeVisible()
+    await testInfo.attach(`hierarchy-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
+  }
+
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+  await expect(grouping).toBeChecked()
   await settings.locator('[data-action="settings-server-select"]:visible').click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await expect(remote).toBeChecked()

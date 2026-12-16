@@ -35,32 +35,69 @@ function Source(props: Target & { messageID: string }) {
   )
 }
 
-function Fold(props: Target & { fold: ContextUsageFold; position: number }) {
+function Fold(
+  props: Target & {
+    fold: ContextUsageFold
+    position: number
+    index: ReadonlyMap<string, ContextUsageFold>
+    nested?: boolean
+  },
+) {
   const ctx = usePlugin()
   const [open, setOpen] = createSignal(false)
 
   return (
     <details class="border-t border-border-weak-base py-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary class="cursor-pointer break-words">
+        <Show when={props.fold.level}>{(level) => <bdi>L{level()} · </bdi>}</Show>
         <span class="text-text-strong">
           {props.fold.goal
             ? ctx.t("fold.goal", { goal: props.fold.goal })
             : ctx.t("group.range", { index: props.position })}
         </span>
-        <Show when={props.fold.status === "candidate" || props.fold.status === "prepared"}>
+        <Show when={props.nested || props.fold.status === "candidate" || props.fold.status === "prepared"}>
           {" "}
-          · {ctx.t(`fold.${props.fold.status}`)}
+          · {props.nested ? ctx.t("fold.child") : ctx.t(`fold.${props.fold.status}`)}
         </Show>{" "}
         ·{" "}
-        {ctx.t("fold.estimate", {
+        {ctx.t(props.fold.children ? "fold.levelEstimate" : "fold.estimate", {
           before: props.fold.originalTokens,
           after: props.fold.replacementTokens,
         })}
       </summary>
       <Show when={open()}>
         <div class="mt-2 flex flex-col gap-2">
-          <strong>{ctx.t("fold.replacement")}</strong>
+          <Show when={props.fold.hold}>{(reason) => <div>{ctx.t(`fold.${reason()}`)}</div>}</Show>
+          <Show when={props.fold.generationUSD !== undefined}>
+            <div>{ctx.t("fold.generation", { cost: props.fold.generationUSD ?? 0 })}</div>
+          </Show>
+          <strong>
+            {ctx.t(
+              props.nested ? "fold.childText" : props.fold.status === "applied" ? "fold.sent" : "fold.replacement",
+            )}
+          </strong>
           <pre class="whitespace-pre-wrap break-all select-text">{props.fold.replacement}</pre>
+          <Show when={props.fold.children?.length}>
+            <strong>{ctx.t("fold.children")}</strong>
+            <For each={props.fold.children}>
+              {(id, index) => (
+                <Show when={props.index.get(id)}>
+                  {(child) => (
+                    <Show when={child().level === (props.fold.level ?? 1) - 1}>
+                      <Fold
+                        session={props.session}
+                        sessionID={props.sessionID}
+                        fold={child()}
+                        position={index() + 1}
+                        index={props.index}
+                        nested
+                      />
+                    </Show>
+                  )}
+                </Show>
+              )}
+            </For>
+          </Show>
           <strong>{ctx.t("fold.sources")}</strong>
           <Show when={props.fold.goalID}>
             {(id) => <Source session={props.session} sessionID={props.sessionID} messageID={id()} />}
@@ -264,7 +301,7 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
     () =>
       new Map(
         folds.latest?.folds.map((fold) => [
-          `${fold.status === "archived" ? "archived" : "active"}:${fold.sourceIDs[0]}`,
+          fold.nodeID ?? `${fold.status === "archived" ? "archived" : "active"}:${fold.sourceIDs[0]}`,
           fold,
         ]),
       ),
@@ -273,7 +310,16 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
   const groups = createMemo(() => {
     const ranges: Record<"applied" | "pending" | "archived", string[]> = { applied: [], pending: [], archived: [] }
 
-    for (const [key, fold] of byRange()) {
+    const all = byRange()
+    const nested = new Set<string>()
+
+    for (const fold of all.values()) {
+      if (fold.status === "applied") for (const child of fold.children ?? []) nested.add(child)
+    }
+
+    for (const [key, fold] of all) {
+      if (nested.has(key)) continue
+
       const status = fold.status
       ranges[status === "candidate" || status === "prepared" ? "pending" : status].push(key)
     }
@@ -328,6 +374,9 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
       <Show when={!folds.error && folds.latest} fallback={ctx.t(folds.error ? "inspect.failed" : "inspect.loading")}>
         {(info) => (
           <>
+            <Show when={info().hierarchyInactive}>
+              <div>{ctx.t("fold.inactive")}</div>
+            </Show>
             <Show when={!info().enabled}>
               <div>{ctx.t("fold.disabled")}</div>
             </Show>
@@ -357,6 +406,7 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
                         {(fold) => (
                           <Fold
                             fold={fold()}
+                            index={byRange()}
                             position={index() + 1}
                             session={props.session}
                             sessionID={props.sessionID}

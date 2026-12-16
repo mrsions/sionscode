@@ -297,6 +297,7 @@ export const dict = {
   "settings.configuration.detail.compaction.summary.retry_prompt": "요약이 검증을 통과하지 못했을 때 다시 보내는 안내입니다.",
   "settings.configuration.detail.compaction.summary.max_output_tokens": "모델의 컨텍스트 한도 내에서 요약의 최대 출력 토큰 수를 제한합니다.",
   "settings.configuration.detail.compaction.action_memory.instruction": "모델이 행동을 묶고 우선순위를 정해 설명하는 방법입니다. scode와 Gemini에 모두 적용됩니다.",
+  "settings.configuration.detail.compaction.action_memory.max_depth": "할 일 요약을 1단계로 세는 최대 요약 단계입니다(기본값: 3).",
   "settings.configuration.detail.compaction.action_memory.group_by_goal":
     "완료된 도구 단계를 할 일별로 묶습니다. 해당하는 할 일을 알 수 없으면 요청과 작업 대상별로 묶습니다. 사이에 있는 다른 메시지는 유지합니다(기본값: 켬).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
@@ -328,6 +329,7 @@ export const dict = {
   "settings.configuration.detail.compaction.precompute.max_failures": "같은 주기에서 이 횟수만큼 실패하면 더 이상 백그라운드 요약을 다시 만들지 않습니다.",
   "settings.experimental.detail.action_memory":
     "접지 않은 짧은 작업도 기억합니다. 같은 프로젝트의 여러 세션에서 시도와 실패 원인, 결과를 검색하고 원본 메시지를 다시 볼 수 있습니다.",
+  "settings.experimental.detail.hierarchical_action_memory": "서로 관련된 완료 항목을 기능별로 묶고, 관련 기능을 주제별로 요약합니다. 행동 단위 기억, 할 일 목록 도구, 할 일별·목표별 묶기가 모두 켜져 있어야 작동합니다.",
   "settings.experimental.detail.todo_memory":
     "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다.",
   "settings.experimental.detail.marketplace": "설정 → 확장에서 추천 스킬, 플러그인, MCP 서버를 찾아 설치합니다.",
@@ -762,6 +764,7 @@ export const dict = {
   "settings.configuration.fold.economic": "비용 비교 후 적용 (economic)",
   "settings.configuration.fold.cold": "캐시 만료 후 적용 (cold)",
   "settings.configuration.fold.immediate": "즉시 적용 (immediate)",
+  "settings.configuration.key.compaction.action_memory.max_depth": "행동 기억 최대 요약 단계",
   "settings.configuration.key.compaction.action_memory.group_by_goal": "목표별 행동 묶기",
   "settings.configuration.key.compaction.action_memory.apply_when": "행동 요약 적용 시점",
   "settings.configuration.key.compaction.action_memory.reuse_requests": "예상 재사용 요청 수",
@@ -786,6 +789,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.tail_percent": "요약 기준점 이후 원문 보존 비율",
   "settings.configuration.key.compaction.precompute.max_failures": "백그라운드 요약 최대 실패 횟수",
   "settings.configuration.key.experimental.action_memory": "행동 단위 기억",
+  "settings.configuration.key.experimental.hierarchical_action_memory": "행동 기억을 계층별로 요약",
   "settings.configuration.key.experimental.todo_memory": "할 일별로 행동 기록 묶기",
   "settings.configuration.key.experimental.catalog_discovery": "MCP 및 스킬 목록 탐색",
   "settings.configuration.key.experimental.execution_proxy": "로컬 실행 프록시",
@@ -986,7 +990,9 @@ export const dict = {
   "settings.experimental.preview.sqlite_fts.on": "세션 제목과 메시지에서 단어 검색",
   "settings.experimental.preview.action_memory.off": "최근 작업을 메시지별로 전달",
   "settings.experimental.preview.action_memory.on": "행동별로 압축하고 원본 메시지 연결",
+  "settings.experimental.preview.hierarchical_action_memory.off": "할 일별 요약 유지",
   "settings.experimental.preview.todo_memory.off": "요청별로 행동 기록 묶기",
+  "settings.experimental.preview.hierarchical_action_memory.on": "기능별·주제별로 요약",
   "settings.experimental.preview.todo_memory.on": "할 일별로 행동 기록 묶기",
   "settings.experimental.preview.profile_import.off": "기존 앱에서만 프로필 사용",
   "settings.experimental.preview.profile_import.on": "CLI로 기존 프로필을 복사해 가져오기",

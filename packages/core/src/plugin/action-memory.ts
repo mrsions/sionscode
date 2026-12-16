@@ -8,6 +8,7 @@ import { Effect, Schema } from "effect"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
 import { Permission } from "../permission.js"
+import { FoldPolicy } from "../session/fold-policy.js"
 import { ActionSearch } from "../session/action-search.js"
 import { SessionMessage } from "../session/message.js"
 import { SessionSearch } from "../session/search.js"
@@ -81,19 +82,43 @@ export const Plugin = define({
               const output = yield* history
                 .actions(context.sessionID, input)
                 .pipe(Effect.provideService(Flag.Service, flags))
-              return { output }
+              const settings = yield* FoldPolicy.read(config, flags)
+              if (settings.depth < 2 || !output.actions.length) return { output }
+              const paths = new Map<string, { nodeID: string; level: number; title: string }[]>()
+              for (const id of new Set(output.actions.map((item) => item.sessionID))) {
+                const parents = yield* history.parents(context.sessionID, id, settings)
+                const byChild = new Map(
+                  parents.flatMap((parent) => parent.children.map((child) => [child.id, parent] as const)),
+                )
+                for (const parent of parents) {
+                  if (parent.level !== 2) continue
+                  const path = []
+                  for (let node: typeof parent | undefined = parent; node; node = byChild.get(node.id))
+                    path.unshift({ nodeID: node.id, level: node.level, title: node.topic })
+                  for (const child of parent.children) if (child.task) paths.set(child.task.id, path)
+                }
+              }
+              return {
+                output: {
+                  actions: output.actions.map((action) => {
+                    const path = action.task && paths.get(action.task.id)
+                    return path ? { ...action, path } : action
+                  }),
+                },
+              }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
         })
         editor.add({
           name: "recall_action",
           description:
-            "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. For more context, pass an older/newer cursor and the corresponding before/after direction.",
+            "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. Alternatively pass sessionID and nodeID from an action path to retrieve direct children only. For more context, pass an older/newer cursor and the corresponding before/after direction.",
           input: Schema.Struct({
             sessionID: Schema.optionalKey(Session.ID),
-            messageID: SessionMessage.ID,
+            nodeID: Schema.optionalKey(Schema.String),
+            messageID: Schema.optionalKey(SessionMessage.ID),
             direction: Schema.optionalKey(Schema.Literals(["around", "before", "after"])),
           }),
-          output: SessionSearch.ReadOutput,
+          output: Schema.Union([SessionSearch.ReadOutput, ActionSearch.Children]),
           execute: (input, context) =>
             Effect.gen(function* () {
               const sessionID = input.sessionID ?? context.sessionID
@@ -103,6 +128,30 @@ export const Plugin = define({
                 save: ["*"],
                 ...Permission.invocation(context),
               })
+              if (input.nodeID !== undefined) {
+                if (!input.sessionID || input.messageID || input.direction)
+                  return yield* new ToolFailure({ message: "Use sessionID and nodeID alone to read children." })
+                const settings = yield* FoldPolicy.read(config, flags)
+                const parents = yield* history.parents(context.sessionID, sessionID, settings)
+                const node = parents.find((parent) => parent.id === input.nodeID)
+                if (!node) return yield* new ToolFailure({ message: "Action memory node unavailable." })
+                return {
+                  output: {
+                    sessionID,
+                    nodeID: node.id,
+                    children: node.children.map((child) => ({
+                      nodeID: child.id,
+                      level: node.level - 1,
+                      title: child.topic,
+                      status: child.task?.status ?? child.fold.status,
+                      summary: child.fold.replacement,
+                      ...(child.task ? { taskID: child.task.id, sourceIDs: child.fold.sourceIDs } : {}),
+                    })),
+                  },
+                }
+              }
+              if (!input.messageID)
+                return yield* new ToolFailure({ message: "Provide messageID or sessionID and nodeID." })
               let limit = 3
               for (const entry of yield* config.entries())
                 if (entry.type === "document") limit = entry.info.compaction?.action_memory?.recall_messages ?? limit

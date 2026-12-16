@@ -62,6 +62,7 @@ import { testEffect } from "./lib/effect"
 let requests: LLMRequest[] = []
 /** Runs before a request's response streams; tests hold it back to keep a background summary in flight. */
 let beforeResponse: Effect.Effect<void> = Effect.void
+let draftResponse: string | undefined
 let reject: ((request: LLMRequest) => boolean) | undefined
 const model = LanguageModel.make({
   id: "summary-model",
@@ -92,7 +93,7 @@ const client = TestAI.layer({
       Stream.drain,
       Stream.concat(
         Stream.make(
-          StreamEvent.textDelta({ id: "summary", text: "## Objective\n- manual summary" }),
+          StreamEvent.textDelta({ id: "summary", text: draftResponse ?? "## Objective\n- manual summary" }),
           StreamEvent.finish({
             reason: "stop",
             usage: {
@@ -420,6 +421,151 @@ const draftSettings = (experimental: { action_memory?: boolean; todo_memory?: bo
 const draftConfig = Config.testLayer([draftSettings()])
 const draftLayer = Layer.merge(draftConfig, buildLayer(draftConfig)).pipe(
   Layer.provide(Layer.succeed(Flag.Overrides, "")),
+)
+
+testEffect(draftLayer).effect(
+  "only promotes valid child versions after expiry and restores the visible cut when policy changes",
+  () =>
+    Effect.gen(function* () {
+      const session = yield* insertSession(Session.ID.create())
+      const sessionID = session.id
+      const config = yield* Config.Test
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const configure = (enabled: boolean, options: Record<string, unknown> = {}) =>
+        config.setEntries([
+          Option.getOrThrow(
+            Config.parseInline(
+              JSON.stringify({
+                experimental: {
+                  action_memory: true,
+                  todo: true,
+                  todo_memory: true,
+                  hierarchical_action_memory: enabled,
+                },
+                compaction: {
+                  action_memory: {
+                    precompute: true,
+                    min_saved_tokens: 1,
+                    apply_when: "cold",
+                    levels: { 2: { instruction: "Only controller changes." } },
+                    ...options,
+                  },
+                },
+              }),
+            ),
+          ),
+        ])
+      const move = "Fix character controls movement"
+      const jump = "Fix character controls jump"
+      const finish = todoSnapshot([move, "completed"], [jump, "completed"])
+      const gap = textUser("Keep this independent observation")
+      const first = movementAction("character/controls.ts")
+      const second = movementAction("character/controls.ts")
+      yield* storeMessages(sessionID, [
+        textUser("Controls"),
+        todoSnapshot([move, "in_progress"], [jump, "pending"]),
+        first,
+        checkAction(7),
+        gap,
+        todoSnapshot([move, "completed"], [jump, "in_progress"]),
+        second,
+        checkAction(0),
+        finish,
+        textUser("one"),
+        textUser("two"),
+        textUser("three"),
+        cachedTurn(),
+      ])
+      const messages = yield* store.context(sessionID)
+      const context = loaded(session, messages)
+      const draft = folds.prepareDraft(Effect.succeed(context))
+      const project = folds.project(sessionID, messages, "primary", context)
+      const replay = folds.project(sessionID, messages, "replay")
+      const inspect = folds.inspect(sessionID, messages, { model: resolved })
+      yield* configure(false, { apply_when: "immediate" })
+      const flat = yield* project
+      expect(flat.messages.filter((m) => m.type === "synthetic")).toHaveLength(2)
+      yield* configure(true, { levels: { 2: { min_saved_tokens: 1000 } } })
+      expect((yield* inspect).folds.at(-1)).toMatchObject({ level: 2, hold: "minimum" })
+      requests = []
+      yield* draft
+      expect(requests).toHaveLength(0)
+      yield* configure(true)
+      const candidate = (yield* inspect).folds.at(-1)
+      if (candidate?.children?.length !== 2) throw new Error("Missing two task summaries")
+      const stage = bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      const clear = bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      const reply = JSON.stringify(candidate.children.map((id) => ({ id, summary: "Check recorded." })))
+      reject = () => true
+      yield* draft
+      expect((yield* replay).messages).toEqual(flat.messages)
+      reject = undefined
+      draftResponse = JSON.stringify([{ id: "unknown", summary: "Everything passed" }])
+      yield* draft
+      expect((yield* replay).messages).toEqual(flat.messages)
+      expect((yield* inspect).folds.at(-1)?.status).toBe("candidate")
+      draftResponse = reply
+      beforeResponse = stage.pipe(Effect.asVoid)
+      yield* draft
+      yield* clear
+      expect((yield* inspect).folds.at(-1)?.status).toBe("candidate")
+      beforeResponse = Effect.void
+      requests = []
+      yield* Effect.all([draft, draft], { concurrency: "unbounded" })
+      yield* draft
+      expect(requests).toHaveLength(1)
+      const prompt = JSON.stringify(requests[0]?.messages)
+      expect(prompt).toContain("Only controller changes.")
+      expect(prompt).not.toContain(gap.text)
+      const prepared = yield* inspect
+      const parent = prepared.folds.at(-1)
+      expect(parent).toMatchObject({ status: "prepared", level: 2 })
+      const childSum = prepared.folds.filter((fold) => fold.level === 1).reduce((sum, fold) => sum + fold.replacementTokens, 0)
+      expect(parent?.originalTokens).toBe(childSum)
+      expect(prepared.decision).toMatchObject({
+        apply: false,
+        reason: "expiry",
+        savedTokens: childSum - (parent?.replacementTokens ?? 0),
+      })
+      expect((yield* project).messages).toEqual(flat.messages)
+      yield* TestClock.adjust("5 minutes")
+      const sent = yield* project
+      const notes = sent.messages.filter((m) => m.type === "synthetic")
+      expect(notes).toHaveLength(1)
+      expect(notes[0]?.text).toContain("failed exit 7")
+      expect(notes[0]?.text).toContain("completed exit 0")
+      expect(notes[0]?.text).toContain("Check recorded.")
+      expect(sent.messages.findIndex((m) => m.id === gap.id)).toBeLessThan(sent.messages.indexOf(notes[0]!))
+      expect(sent.messages).toContainEqual(gap)
+      expect((yield* replay).messages).toEqual(sent.messages)
+      for (const options of [{ max_depth: 1 }, { group_by_goal: false }]) {
+        yield* configure(true, options)
+        expect((yield* replay).messages).toEqual(flat.messages)
+      }
+      yield* configure(false)
+      expect((yield* replay).messages).toEqual(flat.messages)
+      yield* configure(true)
+      expect((yield* replay).messages).toEqual(sent.messages)
+      yield* stage
+      expect((yield* inspect).folds.some((fold) => fold.level === 2)).toBe(false)
+      expect((yield* replay).messages).not.toContainEqual(notes[0])
+      yield* clear
+      expect((yield* replay).messages).toEqual(sent.messages)
+      yield* stage
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: finish.id })
+      const committed = yield* store.context(sessionID)
+      expect((yield* folds.inspect(sessionID, committed)).folds.some((fold) => fold.level === 2)).toBe(false)
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          reject = undefined
+          draftResponse = undefined
+          beforeResponse = Effect.void
+        }),
+      ),
+    ),
 )
 
 testEffect(draftLayer).effect("discards a draft if grouping changes before its response arrives", () =>

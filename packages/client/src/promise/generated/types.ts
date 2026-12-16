@@ -656,6 +656,11 @@ export type SessionMessageCompactionRunning = {
 }
 
 export type ContextUsageFold = {
+  nodeID?: string
+  level?: number
+  children?: Array<string>
+  hold?: "minimum" | "draft"
+  generationUSD?: number
   goalID?: SessionMessageID
   goal?: string
   sourceIDs: Array<SessionMessageID>
@@ -1501,6 +1506,7 @@ export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: Autom
 
 export type ContextUsageInfo = {
   enabled: boolean
+  hierarchyInactive?: boolean
   preparing?: boolean
   decision?: ContextUsageDecision
   messageCount: number
@@ -3089,6 +3095,14 @@ export type ConfigEntry =
             max_output_tokens?: number
           }
           action_memory?: {
+            max_depth?: number
+            levels?: {
+              [x: string]: {
+                model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+                instruction?: string
+                min_saved_tokens?: number
+              }
+            }
             group_by_goal?: boolean
             apply_when?: "economic" | "cold" | "immediate"
             reuse_requests?: number
@@ -3219,6 +3233,8 @@ export type ConfigEntry =
           profile_import?: boolean
           native_paths?: boolean
           action_memory?: boolean
+          todo_memory?: boolean
+          hierarchical_action_memory?: boolean
           marketplace?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean

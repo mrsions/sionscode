@@ -20134,6 +20134,205 @@
         "summary": "Get usage limits"
       }
     },
+    "/api/experimental/marketplace": {
+      "get": {
+        "tags": ["marketplace"],
+        "operationId": "experimental.marketplace.list",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Marketplace.Item"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees.",
+        "summary": "List server recommendations"
+      }
+    },
+    "/api/experimental/marketplace/install": {
+      "post": {
+        "tags": ["marketplace"],
+        "operationId": "experimental.marketplace.install",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees.",
+        "summary": "Install a recommendation for all projects on this server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/experimental/flag": {
       "get": {
         "tags": ["flag"],
@@ -23112,6 +23311,58 @@
               "action_memory": {
                 "type": "object",
                 "properties": {
+                  "max_depth": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "exclusiveMinimum": 0
+                  },
+                  "levels": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "model": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Config.ModelShort"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "providerID": {
+                                  "type": "string",
+                                  "pattern": "^[^/#]+$"
+                                },
+                                "model": {
+                                  "type": "string",
+                                  "pattern": "^[^#]+$"
+                                },
+                                "variant": {
+                                  "type": "string",
+                                  "pattern": "^[^#]+$"
+                                }
+                              },
+                              "required": ["providerID", "model"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "instruction": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "min_saved_tokens": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
                   "group_by_goal": {
                     "type": "boolean"
                   },
@@ -23416,6 +23667,15 @@
                 "type": "boolean"
               },
               "action_memory": {
+                "type": "boolean"
+              },
+              "todo_memory": {
+                "type": "boolean"
+              },
+              "hierarchical_action_memory": {
+                "type": "boolean"
+              },
+              "marketplace": {
                 "type": "boolean"
               },
               "catalog_discovery": {
@@ -24441,15 +24701,7 @@
             "maximum": 9007199254740991
           },
           "cacheUntil": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": ["Infinity", "-Infinity", "NaN"]
-              }
-            ]
+            "type": "number"
           },
           "rewriteTokens": {
             "type": "integer",
@@ -24457,26 +24709,10 @@
             "maximum": 9007199254740991
           },
           "rewriteUSD": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": ["Infinity", "-Infinity", "NaN"]
-              }
-            ]
+            "type": "number"
           },
           "savingsUSD": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": ["Infinity", "-Infinity", "NaN"]
-              }
-            ]
+            "type": "number"
           }
         },
         "required": ["apply", "reason", "savedTokens", "reuseRequests"],
@@ -24485,6 +24721,27 @@
       "ContextUsage.Fold": {
         "type": "object",
         "properties": {
+          "nodeID": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hold": {
+            "type": "string",
+            "enum": ["minimum", "draft"]
+          },
+          "generationUSD": {
+            "type": "number"
+          },
           "goalID": {
             "$ref": "#/components/schemas/Session.Message.ID"
           },
@@ -24515,15 +24772,7 @@
             "maximum": 9007199254740991
           },
           "appliedAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": ["Infinity", "-Infinity", "NaN"]
-              }
-            ]
+            "type": "number"
           }
         },
         "required": ["sourceIDs", "status", "replacement", "originalTokens", "replacementTokens"],
@@ -24533,6 +24782,9 @@
         "type": "object",
         "properties": {
           "enabled": {
+            "type": "boolean"
+          },
+          "hierarchyInactive": {
             "type": "boolean"
           },
           "preparing": {
@@ -28071,6 +28323,29 @@
           }
         },
         "required": ["_tag", "machine", "message"],
+        "additionalProperties": false
+      },
+      "Marketplace.Item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["skill", "plugin", "mcp"]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "type", "title", "description", "installed"],
         "additionalProperties": false
       },
       "Mcp.AppCallResult": {
@@ -40342,6 +40617,10 @@
     {
       "name": "usage",
       "description": "Experimental usage limit routes."
+    },
+    {
+      "name": "marketplace",
+      "description": "Experimental: may change without compatibility guarantees."
     },
     {
       "name": "flag",

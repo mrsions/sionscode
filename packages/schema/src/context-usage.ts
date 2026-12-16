@@ -1,6 +1,7 @@
 export * as ContextUsage from "./context-usage.js"
 
 import { Schema } from "effect"
+import { optional } from "./schema.js"
 import { SessionMessage } from "./session-message.js"
 import { ConfigWarming } from "./config/warming.js"
 import { Provider } from "./provider.js"
@@ -30,14 +31,19 @@ export const Decision = Schema.Struct({
   ]),
   savedTokens: Schema.Int,
   reuseRequests: Schema.Int,
-  cacheUntil: Schema.optionalKey(Schema.Number),
+  cacheUntil: Schema.optionalKey(Schema.Finite),
   rewriteTokens: Schema.optionalKey(Schema.Int),
-  rewriteUSD: Schema.optionalKey(Schema.Number),
-  savingsUSD: Schema.optionalKey(Schema.Number),
+  rewriteUSD: Schema.optionalKey(Schema.Finite),
+  savingsUSD: Schema.optionalKey(Schema.Finite),
 }).annotate({ identifier: "ContextUsage.Decision" })
 export type Decision = typeof Decision.Type
 
 export const Fold = Schema.Struct({
+  nodeID: Schema.String.pipe(optional),
+  level: Schema.Int.pipe(optional),
+  children: Schema.Array(Schema.String).pipe(optional),
+  hold: Schema.Literals(["minimum", "draft"]).pipe(optional),
+  generationUSD: Schema.Finite.pipe(optional),
   goalID: Schema.optionalKey(SessionMessage.ID),
   goal: Schema.optionalKey(Schema.String),
   sourceIDs: Schema.Array(SessionMessage.ID),
@@ -45,7 +51,7 @@ export const Fold = Schema.Struct({
   replacement: Schema.String,
   originalTokens: Schema.Int,
   replacementTokens: Schema.Int,
-  appliedAt: Schema.optionalKey(Schema.Number),
+  appliedAt: Schema.optionalKey(Schema.Finite),
 }).annotate({ identifier: "ContextUsage.Fold" })
 export type Fold = typeof Fold.Type
 
@@ -67,6 +73,7 @@ export type Warming = typeof Warming.Type
 
 export const Info = Schema.Struct({
   enabled: Schema.Boolean,
+  hierarchyInactive: Schema.Boolean.pipe(optional),
   preparing: Schema.optionalKey(Schema.Boolean),
   decision: Schema.optionalKey(Decision),
   messageCount: Schema.Int,

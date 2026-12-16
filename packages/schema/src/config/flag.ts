@@ -17,6 +17,7 @@ export const sionscode = {
   // Index and fold by task only when action_memory && todo && todo_memory.
   todo_memory:
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
+  hierarchical_action_memory: "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
   marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
@@ -114,7 +115,14 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "sidebar_multi_select",
 ])
 
-export const optInOnly: ReadonlySet<Key> = new Set(["archive_temp_compaction", "env_secrets", "model_speeds", "action_memory", "execution_proxy"])
+export const optInOnly: ReadonlySet<Key> = new Set([
+  "archive_temp_compaction",
+  "env_secrets",
+  "model_speeds",
+  "action_memory",
+  "hierarchical_action_memory",
+  "execution_proxy",
+])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])

@@ -12,7 +12,9 @@ import { Flag } from "../flag.js"
 import { Model } from "../model.js"
 import { Token } from "../util/token.js"
 import { ActionMode } from "./action-mode.js"
-import type { SessionCompaction } from "./compaction.js"
+import { FoldTree } from "./fold-tree.js"
+import { FoldPolicy } from "./fold-policy.js"
+import { SessionHistory } from "./history.js"
 import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { FoldDecision } from "./fold-decision.js"
@@ -22,7 +24,7 @@ import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import type { SessionSchema } from "./schema.js"
-import { SessionFoldTable, SessionTable } from "./sql.js"
+import { SessionFoldNodeTable, SessionFoldTable, SessionTable } from "./sql.js"
 import { WarmingState } from "./warming-state.js"
 
 type Messages = readonly SessionMessage.Info[]
@@ -59,16 +61,63 @@ const layer = Layer.effect(
     const preparing = new Set<SessionSchema.ID>()
     const updated = (sessionID: SessionSchema.ID) =>
       bus.publish(SessionEvent.FoldsUpdated, { sessionID }).pipe(Effect.asVoid)
-    const settings = Effect.fnUntraced(function* (mode: ActionMode.Mode) {
-      let policy: FoldPlan.Policy = {}
-      let buffer: SessionCompaction.Settings["buffer"]
-      for (const entry of yield* config.entries()) {
-        if (entry.type !== "document" || !entry.info.compaction) continue
-        policy = { ...policy, ...entry.info.compaction.action_memory }
-        buffer = entry.info.compaction.buffer ?? buffer
-      }
-      if (mode === "task") policy = { ...policy, todo_memory: true }
-      return { policy, buffer }
+    const settings = (mode: ActionMode.Mode) => FoldPolicy.read(config, flags, mode)
+    const tree = Effect.fnUntraced(function* (
+      id: SessionSchema.ID,
+      messages: Messages,
+      plan: ReturnType<typeof FoldPlan.plan>,
+      policy: FoldPolicy.Settings,
+    ) {
+      if (policy.depth < 2) return []
+      return FoldTree.build(id, messages, plan, policy, yield* FoldTree.load(db, id))
+    })
+    const prepareParent = Effect.fnUntraced(function* (
+      context: SessionContext.Loaded,
+      parent: FoldTree.Parent,
+      policy: FoldPlan.Policy,
+    ) {
+      const id = context.session.id
+      if (preparing.has(id)) return
+      preparing.add(id)
+      yield* Effect.gen(function* () {
+        yield* updated(id)
+        const draft = yield* write({
+          context,
+          policy,
+          prefix: [],
+          sources: [],
+          children: parent.children.map((child) => ({ id: child.id, summary: child.fold.replacement })),
+        }).pipe(Effect.catch(() => Effect.undefined))
+        if (!draft) return
+        const text = FoldTree.summarize(parent, draft.text)
+        if (!text) return
+        const current = yield* FoldPolicy.read(config, flags)
+        if (current.depth < parent.level) return
+        // The model call is outside the transaction. Re-read the durable history,
+        // including newer plan snapshots, rather than trusting the idle context.
+        yield* db
+          .transaction(() =>
+            Effect.gen(function* () {
+              const history = yield* SessionHistory.load(db, id, context.model.ref)
+              const messages = yield* visible(id, history)
+              const plan = FoldPlan.plan(messages, yield* saved(id), current.policy)
+              const live = (yield* tree(id, messages, plan, current)).find(
+                (node) => node.fingerprint === parent.fingerprint,
+              )
+              if (live?.fold.hold !== "draft") return
+              const data = FoldTree.record(id, live, null, text, draft.cost)
+              yield* db
+                .insert(SessionFoldNodeTable)
+                .values(data)
+                .onConflictDoUpdate({
+                  target: [SessionFoldNodeTable.session_id, SessionFoldNodeTable.node_id],
+                  set: data,
+                })
+                .run()
+            }),
+          )
+          .pipe(Effect.catch((error) => Effect.logWarning("Could not save action memory draft", { id, error })))
+      }).pipe(Effect.ensuring(Effect.sync(() => preparing.delete(id)).pipe(Effect.andThen(updated(id)))))
     })
     // Staging a revert keeps the tail in storage until commit. Never let a
     // hidden plan update close a task, even when context predates staging.
@@ -79,11 +128,7 @@ const layer = Layer.effect(
         .where(eq(SessionTable.id, id))
         .get()
         .pipe(Effect.orDie)
-      const boundary = session?.revert?.messageID
-      if (!boundary) return messages
-      const at = messages.findIndex((message) => message.id === boundary)
-      // A compacted view can start after the boundary. No prefix is known safe.
-      return messages.slice(0, Math.max(0, at))
+      return FoldPlan.visible(messages, session?.revert?.messageID)
     })
     const saved = (id: SessionSchema.ID) =>
       db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, id)).all().pipe(Effect.orDie)
@@ -98,26 +143,33 @@ const layer = Layer.effect(
       const settingsNow = yield* settings(mode)
       const messages = yield* visible(id, history)
       const plan = FoldPlan.plan(messages, yield* saved(id), settingsNow.policy)
+      const parents = yield* tree(id, messages, plan, settingsNow)
+      const { index } = plan
       const now = yield* Clock.currentTimeMillis
       const decision = replay
         ? undefined
         : FoldDecision.decide({
             ...settingsNow,
             messages,
-            ranges: plan.ranges,
+            ranges: parents.length
+              ? [...plan.ranges, ...parents].sort(
+                  (a, b) => (index.get(a.fold.sourceIDs[0]!) ?? 0) - (index.get(b.fold.sourceIDs[0]!) ?? 0),
+                )
+              : plan.ranges,
             now,
             warming: warming.get(id),
             preparing: preparing.has(id),
             target,
             context: context && messages !== history ? { ...context, messages, invalidateMeasurement: true } : context,
           })
-      return { ...plan, messages, decision, now }
+      return { ...plan, parents, messages, decision, now, inactive: settingsNow.inactive }
     })
     return Service.of({
       prepareDraft: Effect.fnUntraced(function* (load) {
         const mode = yield* ActionMode.read(flags)
         if (mode === "off") return
-        const { policy } = yield* settings(mode)
+        const current = yield* settings(mode)
+        const { policy } = current
         if (!policy.precompute) return
         const context = yield* load
         const { session, model } = context
@@ -126,8 +178,12 @@ const layer = Layer.effect(
         if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
         const at = cache.at
         const stored = yield* saved(session.id)
-        const { ranges } = FoldPlan.plan(messages, stored, policy)
+        const plan = FoldPlan.plan(messages, stored, policy)
+        const { ranges } = plan
         const candidate = ranges.find(({ fold }) => fold.status === "candidate")
+        const parents = yield* tree(session.id, messages, plan, current)
+        const parent = parents.find((node) => node.fold.hold === "draft")
+        if (parent) return yield* prepareParent(context, parent, current.level(parent.level))
         if (!candidate) return
         const { fold, fingerprint, task } = candidate
         const [first] = fold.sourceIDs
@@ -139,26 +195,23 @@ const layer = Layer.effect(
           .filter((m) => ids.has(m.id))
           .flatMap((m) => FoldPlan.action(m, policy, task) ?? [])
         if (sources.length !== ids.size) return
-        const prefix = FoldPlan.replace(
-          messages.slice(0, at),
-          ranges.filter(({ fold }) => fold.status === "applied"),
-        )
+        const prefix = FoldPlan.replace(messages.slice(0, at), FoldTree.roots(ranges, parents, false))
         if (preparing.has(session.id)) return
         preparing.add(session.id)
         yield* Effect.gen(function* () {
           yield* updated(session.id)
-          const text = yield* write({ context, prefix, sources, goal: fold.goal, task, policy }).pipe(
+          const draft = yield* write({ context, prefix, sources, goal: fold.goal, task, policy }).pipe(
             Effect.catch((error) =>
               Effect.logWarning("could not prepare action fold", { sessionID: session.id, error }).pipe(
                 Effect.as(undefined),
               ),
             ),
           )
-          if (!text || (yield* ActionMode.read(flags)) !== mode) return
+          if (!draft || (yield* ActionMode.read(flags)) !== mode) return
           const outcomes = sources.flatMap((source) => source.outcomes)
           const replacement = [
             FoldPlan.heading(fold, task),
-            text,
+            draft.text,
             ...(outcomes.length ? ["Recorded outcomes:", ...outcomes] : []),
           ].join("\n")
           if (fold.originalTokens - Token.estimate(replacement) < (policy.min_saved_tokens ?? 512)) return
@@ -213,19 +266,34 @@ const layer = Layer.effect(
         const {
           messages: prefix,
           ranges,
+          parents,
           restored,
           decision,
           now,
         } = yield* evaluate(id, messages, memory, target, context, mode === "replay")
-        const used = ranges.filter(({ fold }) => decision?.apply || fold.status === "applied")
+        const apply = decision?.apply === true
+        const used = FoldTree.roots(ranges, parents, apply)
         if (!used.length) return { messages: prefix, invalidateMeasurement: restored || prefix !== messages }
-        const fresh = used.filter(({ fold }) => fold.status !== "applied")
-        if (fresh.length)
+        const fresh = apply ? ranges.filter(({ fold }) => fold.status !== "applied") : []
+        const promoted = apply ? parents.filter(({ fold }) => !fold.hold && fold.status !== "applied") : []
+        if (fresh.length || promoted.length) {
           yield* db
             .transaction((tx) =>
-              Effect.forEach(
-                fresh,
-                ({ fold, fingerprint }) => {
+              Effect.gen(function* () {
+                for (const parent of promoted) {
+                  const row = FoldTree.record(id, parent, now)
+                  yield* tx
+                    .insert(SessionFoldNodeTable)
+                    .values(row)
+                    .onConflictDoUpdate({
+                      target: [SessionFoldNodeTable.session_id, SessionFoldNodeTable.node_id],
+                      set: row,
+                    })
+                    .run()
+                }
+                for (const { fold, fingerprint } of fresh) {
+                  const first = fold.sourceIDs[0]
+                  if (!first) continue
                   const data = {
                     source_ids: fold.sourceIDs,
                     fingerprint,
@@ -234,24 +302,24 @@ const layer = Layer.effect(
                     time_applied: now,
                     preparation_key: null,
                   }
-                  return tx
+                  yield* tx
                     .insert(SessionFoldTable)
-                    .values({ session_id: id, first_id: fold.sourceIDs[0]!, ...data })
+                    .values({ session_id: id, first_id: first, ...data })
                     .onConflictDoUpdate({ target: [SessionFoldTable.session_id, SessionFoldTable.first_id], set: data })
                     .run()
-                },
-                { discard: true },
-              ),
+                }
+              }),
             )
             .pipe(Effect.orDie)
-        if (fresh.length) yield* updated(id)
+          yield* updated(id)
+        }
         // Old provider counts may describe a different prefix (including after toggling Labs). Estimate the actual projection.
         return { messages: FoldPlan.replace(prefix, used), invalidateMeasurement: true }
       }),
       inspect: Effect.fnUntraced(function* (id, history, target) {
         const mode = yield* ActionMode.read(flags)
         const enabled = mode !== "off"
-        const { messages, ranges, archived, protectedFrom, decision } = yield* evaluate(
+        const { messages, ranges, parents, archived, protectedFrom, decision, inactive } = yield* evaluate(
           id,
           history,
           mode,
@@ -262,6 +330,7 @@ const layer = Layer.effect(
         const lastMessageID = messages.at(-1)?.id
         return {
           enabled,
+          ...(inactive ? { hierarchyInactive: true } : {}),
           ...(decision ? { decision } : {}),
           preparing: preparing.has(id),
           messageCount: messages.length,
@@ -270,7 +339,7 @@ const layer = Layer.effect(
           folds: [
             // Archives can reference sources outside the visible prefix, including the reverted tail.
             ...(messages === history ? archived : []),
-            ...ranges
+            ...[...ranges, ...parents]
               .map(({ fold }) => (enabled ? fold : { ...fold, status: "archived" as const }))
               .filter((fold) => enabled || fold.appliedAt !== undefined),
           ],
