@@ -1,7 +1,8 @@
 import { Hash } from "@opencode/util/hash"
 import { Global } from "@opencode/util/global"
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { promisify } from "node:util"
 import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
@@ -134,7 +135,35 @@ export function windowsArguments(job: Launch) {
   return '-NoProfile -NonInteractive -Command "' + script + '"'
 }
 
-function registration(job: Launch, operation: "get" | "enable" | "disable") {
+const execute = promisify(execFile)
+
+// Pass only a fixed registration script and encoded job data through UAC. A different
+// administrator account must not register a task under its own profile.
+function elevatedTask(job: Launch, operation: "enable" | "disable") {
+  const data = Buffer.from(windowsArguments(job)).toString("base64")
+  const script = `
+$ErrorActionPreference = 'Stop'
+if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne '__SID__') { exit 1 }
+$env:SCODE_BOOT_NAME = '${job.name}'
+$env:SCODE_BOOT_OPERATION = '${operation}'
+$env:SCODE_BOOT_ARGUMENTS = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}'))
+${taskScript}`
+  const encoded = Buffer.from(script, "utf16le").toString("base64")
+  return `
+$ErrorActionPreference = 'Stop'
+$id = [Security.Principal.WindowsIdentity]::GetCurrent()
+if ((New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  ${taskScript}
+} else {
+  if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 1 }
+  $script = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encoded}')).Replace('__SID__', $id.User.Value)
+  $args64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+  $p = Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $args64"
+  exit $p.ExitCode
+}`
+}
+
+async function registration(job: Launch, operation: "get" | "enable" | "disable", web: boolean) {
   if (process.platform === "win32") {
     const powershell = path.join(
       process.env.SystemRoot ?? "C:\\Windows",
@@ -143,7 +172,10 @@ function registration(job: Launch, operation: "get" | "enable" | "disable") {
       "v1.0",
       "powershell.exe",
     )
-    const output = execFileSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", taskScript], {
+    const script = web && operation !== "get" ? elevatedTask(job, operation) : taskScript
+    const { stdout } = await execute(powershell, ["-NoProfile", "-NonInteractive", "-Command", script], {
+      windowsHide: true,
+      timeout: 90_000,
       encoding: "utf8",
       env: {
         ...process.env,
@@ -152,7 +184,7 @@ function registration(job: Launch, operation: "get" | "enable" | "disable") {
         SCODE_BOOT_ARGUMENTS: windowsArguments(job),
       },
     })
-    return operation === "enable" || (operation === "get" && output.trim() === "true")
+    return operation === "enable" || (operation === "get" && stdout.trim() === "true")
   }
   const mac = process.platform === "darwin"
   if (!mac && process.platform !== "linux")
@@ -164,23 +196,28 @@ function registration(job: Launch, operation: "get" | "enable" | "disable") {
   }
   if (job.uid === 0 && process.env.SUDO_USER)
     throw new Error("Run scode as the service owner; it invokes sudo for registration.")
-  function admin(command: string, args: string[]) {
+  async function admin(command: string, args: string[]) {
+    if (web) {
+      if (job.uid === 0) await execute(command, args)
+      else await execute("/usr/bin/sudo", ["-n", command, ...args])
+      return
+    }
     if (job.uid === 0) execFileSync(command, args, { stdio: "inherit" })
     else execFileSync("/usr/bin/sudo", [command, ...args], { stdio: "inherit" })
   }
   if (operation === "disable") {
     if (!existsSync(file)) return false
-    if (!mac) admin("/usr/bin/systemctl", ["disable", path.basename(file)])
-    admin("/bin/rm", ["-f", file])
+    if (!mac) await admin("/usr/bin/systemctl", ["disable", path.basename(file)])
+    await admin("/bin/rm", ["-f", file])
     return false
   }
   const directory = mkdtempSync(path.join(os.tmpdir(), "scode-boot-"))
   try {
     const source = path.join(directory, path.basename(file))
     writeFileSync(source, mac ? launchd(job) : systemd(job), { mode: 0o600 })
-    admin("/usr/bin/install", ["-o", "root", "-g", mac ? "wheel" : "root", "-m", "0644", source, file])
-    if (mac) admin("/bin/launchctl", ["enable", "system/" + job.name])
-    else admin("/usr/bin/systemctl", ["enable", path.basename(file)])
+    await admin("/usr/bin/install", ["-o", "root", "-g", mac ? "wheel" : "root", "-m", "0644", source, file])
+    if (mac) await admin("/bin/launchctl", ["enable", "system/" + job.name])
+    else await admin("/usr/bin/systemctl", ["enable", path.basename(file)])
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -190,10 +227,11 @@ function registration(job: Launch, operation: "get" | "enable" | "disable") {
 export const configure = Effect.fn("cli.service-boot.configure")(function* (
   filename: string,
   operation: "get" | "enable" | "disable",
+  source: "cli" | "web" = "cli",
 ) {
   const global = yield* Global.Service
-  return yield* Effect.try({
-    try: () => registration(launch(global.state, filename), operation),
+  return yield* Effect.tryPromise({
+    try: () => registration(launch(global.state, filename), operation, source === "web"),
     catch: (cause) =>
       new Error(
         "Could not " +

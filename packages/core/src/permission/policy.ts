@@ -46,7 +46,7 @@ export interface EvaluateOptions {
   readonly machineCaseInsensitive?: (machine: string) => boolean | undefined
 }
 
-/** macOS and Windows volumes ignore case by default, so `.OPENCODE/x` opens `.opencode/x`; rules for file paths must match it too. */
+/** macOS and Windows volumes ignore case by default, so `.SIONSCODE/x` opens `.sionscode/x`; rules for file paths must match it too. */
 export function ignoresCase(action: string, resource?: string, options?: EvaluateOptions) {
   if (!pathActions.some((item) => item === action)) return process.platform === "win32"
   if (resource !== undefined) {

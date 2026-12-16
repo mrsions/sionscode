@@ -23,19 +23,14 @@ export function requireVersion(version: string) {
   return version
 }
 
-export function discoverScript(options: { fromPath?: boolean; cache?: { directory: string; prefix: string } } = {}) {
-  return `cli=${options.fromPath ? "$(command -v opencode || true)" : '""'}
-if [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi
-${
-  options.cache
-    ? `if [ -z "$cli" ]; then
-  for binary in "$HOME"/${quote(options.cache.directory)}/${quote(options.cache.prefix)}*/opencode; do
+export function discoverScript() {
+  return `cli=$(command -v scode || true)
+if [ -z "$cli" ] && [ -x "$HOME/.sions/bin/scode" ]; then cli="$HOME/.sions/bin/scode"; fi
+if [ -z "$cli" ]; then
+  for binary in "$HOME"/.sions/desktop-ssh/[0-9]*/scode; do
     if [ -x "$binary" ]; then cli="$binary"; fi
   done
 fi
-`
-    : ""
-}if [ -n "$cli" ]; then printf '%s\\n' "$cli"; fi
 `
 }
 
@@ -76,7 +71,7 @@ export function archiveUrl(target: string, version: string) {
   if (!/^(linux|darwin)-(x64-baseline|arm64)(-musl)?$/.test(target))
     throw new Failure({ code: "platform", detail: target })
 
-  return `https://registry.npmjs.org/@opencode/cli-${target}/-/cli-${target}-${requireVersion(version)}.tgz`
+  return `https://registry.npmjs.org/sions-${target}/-/sions-${target}-${requireVersion(version)}.tgz`
 }
 
 type Source = { type: "download"; url: string } | { type: "archive" } | { type: "installer"; binary?: string }
@@ -88,20 +83,20 @@ export function installScript(input: { version: string; directory?: string; sour
   // installations use archives so their destination and shell setup stay isolated.
   if (input.source.type === "installer")
     return `set -eu
-curl -fsSL https://raw.githubusercontent.com/anomalyco/opencode/v2/install | bash -s -- ${input.source.binary ? `--binary ${input.source.binary}` : `--version ${quote(version)}`}
-${verifyScript('"$HOME/.opencode/bin/opencode"', version)}
+curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash -s -- ${input.source.binary ? `--binary ${input.source.binary}` : `--version ${quote(version)}`}
+${verifyScript('"$HOME/.sions/bin/scode"', version)}
 `
 
   return `set -eu
 umask 077
-destination="$HOME"/${quote(`${input.directory ?? ".opencode/bin"}/opencode`)}
+destination="$HOME"/${quote(`${input.directory ?? ".sions/bin"}/scode`)}
 mkdir -p "$(dirname "$destination")"
 stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 ${stageBinary(input.source)}
-chmod 755 "$stage/package/bin/opencode"
-${verifyScript('"$stage/package/bin/opencode"', version)}
-mv "$stage/package/bin/opencode" "$destination"
+chmod 755 "$stage/package/bin/scode"
+${verifyScript('"$stage/package/bin/scode"', version)}
+mv "$stage/package/bin/scode" "$destination"
 `
 }
 
@@ -121,16 +116,17 @@ function verifyScript(command: string, version: string) {
   return `test "$(${command} --version | awk '{print $NF}' | sed 's/^v//')" = ${quote(version)}`
 }
 
-const Beta = Schema.Struct({ version: Schema.String.check(Schema.isPattern(/^0\.0\.0-beta-\d+(?:\.\d+)?$/)) })
+const Release = Schema.Struct({ version: Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+$/)) })
 
-export const latestBeta = Effect.fn("RemoteCli.latestBeta")(function* () {
+export const latestRelease = Effect.fn("RemoteCli.latestRelease")(function* () {
   const http = yield* HttpClient.HttpClient
+  const url = "https://registry.npmjs.org/sionscode/latest"
 
-  const metadata = yield* http.get("https://registry.npmjs.org/@opencode%2fcli/beta").pipe(
+  const metadata = yield* http.get(url).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(Beta)),
+    Effect.flatMap(HttpClientResponse.schemaBodyJson(Release)),
     Effect.timeout("30 seconds"),
-    Effect.mapError(() => new Failure({ code: "install", detail: "https://registry.npmjs.org/@opencode%2fcli/beta" })),
+    Effect.mapError(() => new Failure({ code: "install", detail: url })),
   )
 
   return metadata.version

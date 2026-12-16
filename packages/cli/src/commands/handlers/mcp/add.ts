@@ -42,7 +42,7 @@ export default Runtime.handler(
 export async function resolveConfigPath(directory: string, global = false) {
   const candidates = global
     ? Global.configNames.map((name) => path.join(directory, name))
-    : [directory, ...Global.projectConfigDirs.map((name) => path.join(directory, name))].flatMap((dir) =>
+    : [directory, path.join(directory, Global.projectConfigDir)].flatMap((dir) =>
         Global.projectConfigNames.map((name) => path.join(dir, name)),
       )
   for (const candidate of candidates.toReversed()) {

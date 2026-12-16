@@ -13,7 +13,7 @@ Requirements:
 - Preserve meaning, intent, tone, and formatting (including Markdown/MDX structure).
 - Preserve all technical terms and artifacts exactly: product/company names, API names, identifiers, code, commands/flags, file paths, URLs, versions, error messages, config keys/values, and anything inside inline code or code blocks.
 - Also preserve every term listed in the Do-Not-Translate glossary below.
-- Also apply the matching locale file when available: `.opencode/glossary/<locale>.md` for the marketing site, `services/site/src/docs/i18n/glossary/<locale>.md` for the docs (for example, `zh-cn.md` and `zh.md`).
+- Also apply the matching locale file when available: `.sionscode/glossary/<locale>.md` for the marketing site, `services/site/src/docs/i18n/glossary/<locale>.md` for the docs (for example, `zh-cn.md` and `zh.md`).
 - Do not modify fenced code blocks.
 - Output ONLY the translation (no commentary).
 
@@ -763,7 +763,7 @@ zenobi-us/opencode-skillful
 ## Paths, filenames, globs, and URLs
 
 ```text
-./.opencode/themes/*.json
+./.sionscode/themes/*.json
 ./<project-slug>/storage/
 ./config/#custom-directory
 ./global/storage/
@@ -782,17 +782,17 @@ zenobi-us/opencode-skillful
 .NET SDK
 .npmrc
 .ocamlformat
-.opencode
-.opencode/
-.opencode/agents/
-.opencode/commands/
-.opencode/commands/test.md
-.opencode/modes/
-.opencode/plans/*.md
-.opencode/plugins/
-.opencode/skills/<name>/SKILL.md
-.opencode/skills/git-release/SKILL.md
-.opencode/tools/
+.sionscode
+.sionscode/
+.sionscode/agents/
+.sionscode/commands/
+.sionscode/commands/test.md
+.sionscode/modes/
+.sionscode/plans/*.md
+.sionscode/plugins/
+.sionscode/skills/<name>/SKILL.md
+.sionscode/skills/git-release/SKILL.md
+.sionscode/tools/
 .well-known/opencode
 { type: "raw" \| "patch", content: string }
 {file:path/to/file}
@@ -803,9 +803,9 @@ zenobi-us/opencode-skillful
 %USERPROFILE%\.config\opencode\plugins
 %USERPROFILE%\.local\share\opencode
 %USERPROFILE%\.local\share\opencode\log
-<project-root>/.opencode/themes/*.json
+<project-root>/.sionscode/themes/*.json
 <providerId>/<modelId>
-<your-project>/.opencode/plugins/
+<your-project>/.sionscode/plugins/
 ~
 ~/...
 ~/.agents/skills/*/SKILL.md

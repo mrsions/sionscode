@@ -91,16 +91,16 @@ mod tests {
     #[test]
     fn the_question_shows_a_windows_path_without_its_verbatim_prefix() {
         let artifact = |path: &str| Artifact {
-            target: r"C:\work\.opencode\plugins\p".into(),
+            target: r"C:\work\.sionscode\plugins\p".into(),
             path: path.into(),
             sha256: "ab".repeat(32),
         };
         let cases = [
-            (r"\\?\C:\work\.opencode\plugins\p", r"Module directory: C:\work\.opencode\plugins\p"),
+            (r"\\?\C:\work\.sionscode\plugins\p", r"Module directory: C:\work\.sionscode\plugins\p"),
             (r"\\?\UNC\srv\share\p", r"Module directory: \\srv\share\p"),
         ];
         for (path, shown) in cases {
-            let text = question(r"C:\work\.opencode\plugins\p", &artifact(path), None);
+            let text = question(r"C:\work\.sionscode\plugins\p", &artifact(path), None);
             assert!(text.contains(&format!("{shown}\n")) && !text.contains(r"\\?\"), "{path}: {text}");
         }
     }

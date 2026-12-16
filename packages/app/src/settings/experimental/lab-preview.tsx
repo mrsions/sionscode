@@ -351,6 +351,7 @@ const sketches = {
       )}
     </div>
   ),
+  restart_after_update: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   web_settings: (on, t) => (
     <div class="lab-menu">
       <Line icon="flask">{t("settings.tab.experimental")}</Line>

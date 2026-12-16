@@ -71,6 +71,7 @@ describe("settings search index", () => {
       labs: [{ key: "todo", description: "Use todos" }],
       fields: [
         { key: "shell", access: "existing", paths: [], aliases: ["legacy.shell"] },
+        { key: "service.startOnBoot", access: "existing", paths: [] },
         { key: "agents.title.model", access: "existing", paths: [] },
         { key: "experimental.todo", access: "flag", paths: [] },
         { key: "experimental.unknown", access: "flag", paths: [] },
@@ -83,6 +84,7 @@ describe("settings search index", () => {
 
     for (const [query, tab, target] of [
       ["legacy.shell", "servers", "settings-shell"],
+      ["startOnBoot", "servers", "settings-service-boot"],
       ["agents.title.model", "models", "settings-title-model"],
       ["experimental.todo", "experimental", "settings-lab:todo"],
       ["experimental.unknown", "configuration", "config:experimental.unknown"],

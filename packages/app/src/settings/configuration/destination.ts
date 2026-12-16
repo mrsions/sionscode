@@ -12,6 +12,8 @@ export function configurationDestination(
   if (scope !== "global") return
 
   if (field.access === "existing") {
+    if (field.key === "service.startOnBoot") return { tab: "servers", target: "settings-service-boot" } as const
+
     if (field.key === "shell" && hasShellControl) return { tab: "servers", target: "settings-shell" } as const
 
     if (field.key === "agents.title.model")

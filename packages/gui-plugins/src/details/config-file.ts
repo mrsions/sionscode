@@ -18,14 +18,14 @@ export function serviceConfigFile(entries: readonly ConfigEntry[], service: "mcp
 
 /**
  * The global configuration directory, else the location itself. The server lists a `directory` entry for each config
- * root, the global one before any project's, and a project root is a `.sionscode` or `.opencode` folder. The first root is
+ * root, the global one before any project's, and a project root is a `.sionscode` folder. The first root is
  * the global one unless it is a project's, which means global configuration is off. A project config in an ancestor of
  * the worktree is not mistaken for it.
  */
 export function globalConfigDirectory(entries: readonly ConfigEntry[], directory: string) {
   const root = entries.find((entry) => entry.type === "directory")
 
-  return root && !/[\\/]\.(?:sionscode|opencode)[\\/]?$/.test(root.path) ? root.path.replace(/[\\/]+$/, "") : directory
+  return root && !/[\\/]\.sionscode[\\/]?$/.test(root.path) ? root.path.replace(/[\\/]+$/, "") : directory
 }
 
 function configDocuments(entries: readonly ConfigEntry[]) {

@@ -3209,6 +3209,7 @@ export type ConfigEntry =
           action_memory?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean
+          restart_after_update?: boolean
           web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
@@ -5972,6 +5973,12 @@ export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data:
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
+
+export type ExperimentalSettingsBootOutput = { enabled: boolean; disabled: boolean } | null
+
+export type ExperimentalSettingsSetBootInput = { readonly enabled: boolean }
+
+export type ExperimentalSettingsSetBootOutput = { enabled: boolean; disabled: boolean }
 
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

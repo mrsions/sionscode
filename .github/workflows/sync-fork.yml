@@ -77,7 +77,7 @@ jobs:
           git restore --source=origin/base --staged --worktree -- CHANGELOG.md
           git rm -rf --ignore-unmatch -- ':(top,glob)README.*.md' CONTRIBUTING.md \
             .github/CODEOWNERS .github/ISSUE_TEMPLATE .github/pull_request_template.md \
-            .opencode/skills/pull-request \
+            .sionscode/skills/pull-request \
             script/github/close-issues.ts script/github/close-prs.ts
 
           if test -n "$(git ls-files --unmerged)"; then

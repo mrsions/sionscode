@@ -50,8 +50,8 @@ export type Sandbox = { root: string; cwd: string; env: Record<string, string> }
 // environment starts empty, so no OPENCODE_* variable of the calling session leaks in.
 //
 // The root must not lie under the user's home: the TS server discovers `.agents`, `.claude`, and
-// `.opencode` in every ancestor of the working directory and watches them, so a sandbox under
-// `~/.cache/tmp` watched `~/.agents/skills` and `~/.opencode`. PARITY_SANDBOX_DIR moves it.
+// `.sionscode` in every ancestor of the working directory and watches them, so a sandbox under
+// `~/.cache/tmp` watched `~/.agents/skills` and `~/.sionscode`. PARITY_SANDBOX_DIR moves it.
 //
 // The root is private to its run, never inside the shared `/tmp/opencode-parity` tree: that tree holds
 // the runners' test reports and the leftovers of failed runs, and a cleanup of it (or a recursive

@@ -7,6 +7,13 @@ import type { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
 
 /** The application runtime: everything the service graph reads, with or without an HTTP listener in front. */
 export const AppOptions = Schema.Struct({
+  /** Only a managed service can read or change its own OS startup registration. */
+  serviceBoot: Schema.optional(
+    Schema.declare(
+      (input): input is (enabled?: boolean) => Promise<{ enabled: boolean; disabled: boolean }> =>
+        typeof input === "function",
+    ),
+  ),
   /** Optional, metadata-only catalog for the host that launched this server. */
   hostSettings: Schema.optional(
     Schema.declare((input): input is () => Promise<readonly Settings.Field[]> => typeof input === "function"),

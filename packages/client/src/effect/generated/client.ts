@@ -407,6 +407,9 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsBootOutput,
+  ExperimentalSettingsSetBootInput,
+  ExperimentalSettingsSetBootOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2555,6 +2558,19 @@ const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: 
 
 const adaptGroupExperimentalFlag = (raw: RawClient["server.flag"]) => ({ get: EndpointExperimentalFlagGet(raw) })
 
+const EndpointExperimentalSettingsBoot = (raw: RawClient["server.settings"]) => () =>
+  preserveEffect<ExperimentalSettingsBootOutput>()(
+    raw["experimental.settings.boot"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalSettingsSetBoot =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsSetBootInput) =>
+    preserveEffect<ExperimentalSettingsSetBootOutput>()(
+      raw["experimental.settings.setBoot"]({ payload: { enabled: input["enabled"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const EndpointExperimentalSettingsLabs =
   (raw: RawClient["server.settings"]) => (input?: ExperimentalSettingsLabsInput) =>
     preserveEffect<ExperimentalSettingsLabsOutput>()(
@@ -2625,6 +2641,8 @@ const EndpointExperimentalSettingsApply =
     )
 
 const adaptGroupExperimentalSettings = (raw: RawClient["server.settings"]) => ({
+  boot: EndpointExperimentalSettingsBoot(raw),
+  setBoot: EndpointExperimentalSettingsSetBoot(raw),
   labs: EndpointExperimentalSettingsLabs(raw),
   setLab: EndpointExperimentalSettingsSetLab(raw),
   catalog: EndpointExperimentalSettingsCatalog(raw),

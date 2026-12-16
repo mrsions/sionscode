@@ -2,6 +2,10 @@ export * as ServerProcess from "./process"
 
 import { NodeHttpServer } from "@effect/platform-node"
 import { BrowserTunnelGateway } from "@opencode/core/experimental/browser-tunnel"
+import { Flag } from "@opencode/core/flag"
+import { Location } from "@opencode/core/location"
+import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { AbsolutePath } from "@opencode/schema/schema"
 import { WorkActivity } from "@opencode/core/work-activity"
 import { Bus } from "@opencode/core/bus"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
@@ -151,10 +155,16 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     yield* Ref.set(application, Option.some(Context.get(context, HttpRouter.HttpRouter).asHttpEffect()))
     yield* status.ready
     const bus = Context.get(context, Bus.Service)
+    const locations = Context.get(context, LocationServiceMap.Service)
+    const base = Location.Ref.make({ directory: AbsolutePath.make(Context.get(context, Global.Service).config) })
     return {
       address: bound.http.address,
       shutdown: shutdown.await,
       idleMillis: activity.idleMillis,
+      restartAfterUpdate: Flag.enabled("restart_after_update").pipe(
+        Effect.provide(locations.get(base)),
+        Effect.orElseSucceed(() => false),
+      ),
       /** Why managed policy turns off remote access, if it does. */
       remoteAccessDenied: yield* RemoteAccess.make.pipe(Effect.provide(context)),
       updateAvailable: (version: string) =>

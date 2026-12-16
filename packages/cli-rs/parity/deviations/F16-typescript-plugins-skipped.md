@@ -84,7 +84,7 @@ removal by spec or path too can only withdraw a vouch, so the client errs toward
 refolds them at once.
 - **Package:** it is named by an entry that is its spec exactly as written, which is the text TS's server reports as
   `source.target` (`core/src/config/plugin/source.ts` `parse`, `plugin/module.ts` `source`). The same package at
-  another version, or one named only by the project's configuration (`opencode.json`, `.opencode/opencode.json`),
+  another version, or one named only by the project's configuration (`opencode.json`, `.sionscode/opencode.json`),
   waits for approval. A managed, explicit (`OPENCODE_CONFIG`) or `OPENCODE_CONFIG_CONTENT` layer vouches for
   nothing.
 - **`cli.json`'s version of a package wins.** A server part for a package that a `cli.json` entry names, by its npm
@@ -128,7 +128,7 @@ its directory's `package.json` where there is one, else by its target, with the 
 whose TUI part TS loads and Rust, with `OPENCODE_PLUGIN_JS=0`, lists as skipped, with the notice.
 
 What runs on the JS host differs from TS as `F16-v2-compat-layer` says, and one found in a project's
-`.opencode/plugins` waits for the user's approval first (`F16-project-plugin-approval`). It is a second timing tier: a
+`.sionscode/plugins` waits for the user's approval first (`F16-project-plugin-approval`). It is a second timing tier: a
 tree, an effect and a read arrive a paint late or more; a node's layout (`getLayout()`, R1 to R3) is what the host laid
 out, a frame late (`F16-v2-compat-layer`, "Layout reads"); and a handler that throws fails the plugin with none of its
 effects (as `F16-plugin-panic-no-effects` does in process), where TS keeps them and the plugin. A key reaches a handler

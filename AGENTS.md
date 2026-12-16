@@ -13,7 +13,7 @@
 ## Development and verification
 
 - Install from the root with `bun install --frozen-lockfile` using the Bun version in the root manifest's `packageManager`. Workspaces export source; package tests do not need a dependency build.
-- Root test discovery is disabled. Run a single unit file from its package, e.g. `bun test test/web-ui.test.ts` from `packages/cli`. Before editing tests, read the matching `.opencode/skills/<name>/SKILL.md`: `unit-tests` for Bun, `tui-tests` for OpenTUI renderers, `app-e2e-tests` for browser journeys, `component-tests` for Lab fixtures.
+- Root test discovery is disabled. Run a single unit file from its package, e.g. `bun test test/web-ui.test.ts` from `packages/cli`. Before editing tests, read the matching `.sionscode/skills/<name>/SKILL.md`: `unit-tests` for Bun, `tui-tests` for OpenTUI renderers, `app-e2e-tests` for browser journeys, `component-tests` for Lab fixtures.
 - Run `bun run typecheck` in the affected package for quick feedback; root `bun run check` runs lint then local typechecks. CI uses the official compiler: reproduce discrepancies with `bun run typecheck:tsc`, not bare `tsc`.
 - For GUI changes also run `bun run lint:changed` at the root. Root `check` lets warning-level GUI diagnostics through; the pre-push hook checks committed changes and CI compares against `HEAD^1`.
 
@@ -44,7 +44,7 @@
 ## Repository-specific code conventions
 
 - Import the module's own exported namespace by name; avoid star imports, renamed imports and inline `import("...")` types. Lazy-load heavy modules inside the branch that needs them.
-- In Effect generators bind a service before calling its methods. For Effect v4 details use the `effect` reference in `.opencode/opencode.jsonc`.
+- In Effect generators bind a service before calling its methods. For Effect v4 details use the `effect` reference in `.sionscode/opencode.jsonc`.
 - In `src/config`, follow the module self-export pattern. Use snake_case Drizzle field keys so they map directly to SQL column names.
 
 - Every new user-facing feature must be switchable on and off in Settings → Labs. Register server features in `ConfigFlag.registry` (Labs lists them automatically); give browser-only features a persisted Labs switch. Verify both states, including enabling the feature when it starts disabled.

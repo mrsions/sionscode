@@ -45,6 +45,7 @@ const every = (
       "profile_import",
       "catalog_discovery",
       "web_settings",
+      "restart_after_update",
       "todo",
       "todo_memory",
       "media_blob",

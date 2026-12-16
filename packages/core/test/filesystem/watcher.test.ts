@@ -153,7 +153,7 @@ describe("Watcher lifecycle", () => {
             native.subscribe({
               type: "entries",
               target: tmp.path,
-              names: ["opencode.json", ".opencode"],
+              names: ["opencode.json", ".sionscode"],
               ignore: [],
               publish: (update) => events.push(update),
             }),
@@ -172,8 +172,8 @@ describe("Watcher lifecycle", () => {
           )
           expect(events.every((update) => update.path === path.join(tmp.path, "opencode.json"))).toBe(true)
           yield* Effect.sleep("10 millis")
-          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, ".opencode")))
-          yield* Effect.sync(() => events.some((update) => update.path === path.join(tmp.path, ".opencode"))).pipe(
+          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, ".sionscode")))
+          yield* Effect.sync(() => events.some((update) => update.path === path.join(tmp.path, ".sionscode"))).pipe(
             Effect.filterOrFail(Boolean),
             Effect.retry(Schedule.spaced("10 millis")),
             Effect.timeout("1 second"),
@@ -222,8 +222,8 @@ describe("Watcher lifecycle", () => {
         watcher
           .subscribe({ path: "/shared", type: "entries", names })
           .pipe(Effect.flatMap(Stream.runDrain), Effect.forkScoped({ startImmediately: true }))
-      const first = yield* consume(["opencode.json", ".opencode", "opencode.json"])
-      const second = yield* consume([".opencode", "opencode.json"])
+      const first = yield* consume(["opencode.json", ".sionscode", "opencode.json"])
+      const second = yield* consume([".sionscode", "opencode.json"])
       yield* Effect.yieldNow
       expect(counts.subscribes).toBe(1)
 
