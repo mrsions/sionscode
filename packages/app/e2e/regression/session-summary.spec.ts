@@ -811,7 +811,7 @@ test("Extensions lists open on hover, hold course into the open list, and follow
 
 test("Extensions lists open config files and skills in a side tab and start setup sessions", async ({ page }) => {
   const global = "C:/Users/kit/.config/opencode/opencode.jsonc"
-  const skill = `${fixture.directory}/.opencode/skills/release-notes/SKILL.md`
+  const skill = `${fixture.directory}/.sionscode/skills/release-notes/SKILL.md`
   let builtinReads = 0
 
   await mockStressTimeline(page, {
@@ -828,7 +828,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
         info: { mcp: { servers: { "atlas-search": { type: "remote", url: "https://atlas.example" } } } },
       },
       // An empty project override used to win, so the servers' own file never opened.
-      { type: "document", path: `${fixture.directory}/.opencode/opencode.jsonc`, info: { mcp: {} } },
+      { type: "document", path: `${fixture.directory}/.sionscode/opencode.jsonc`, info: { mcp: {} } },
     ],
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
   })
@@ -872,7 +872,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
   await list("Skills").getByRole("button", { name: "release-notes", exact: true }).click()
   await expect(summary).toBeHidden()
   await expect(page.getByRole("tab", { name: "SKILL.md", selected: true, exact: true })).toBeVisible()
-  await expect(page.getByText("contents:.opencode/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
+  await expect(page.getByText("contents:.sionscode/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
 
   // An empty list offers a draft session in the global configuration's directory, its prompt filled in.
   await trigger.click()
@@ -916,7 +916,7 @@ test.describe("remote configuration", () => {
       { type: "document", path: `${home}/plugins.json`, info: { plugins: [] } },
       { type: "document", path: `${home}/skills.jsonc`, info: { skills: [] } },
       { type: "document", path: `${fixture.directory}/opencode.json`, info: {} },
-      { type: "document", path: `${fixture.directory}/.opencode/agents/review.md`, info: {} },
+      { type: "document", path: `${fixture.directory}/.sionscode/agents/review.md`, info: {} },
     ]
 
     await mockOpenCodeServer(page, {

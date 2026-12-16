@@ -379,16 +379,16 @@ fn plugin_directories_follow_the_project_root_down_to_cwd() {
     let project = root.path().join("repo");
     let cwd = project.join("a/b");
     fs::create_dir_all(project.join(".git")).unwrap();
-    fs::create_dir_all(cwd.join(".opencode")).unwrap();
+    fs::create_dir_all(cwd.join(".sionscode")).unwrap();
     // Above the project root: not searched.
-    fs::create_dir_all(root.path().join(".opencode")).unwrap();
+    fs::create_dir_all(root.path().join(".sionscode")).unwrap();
     assert_eq!(
         plugin_directories(&config, &cwd),
         [
             config.join("plugins"),
-            // The project's own `.opencode` is searched even when missing; `a/.opencode` is not there.
-            project.join(".opencode/plugins"),
-            cwd.join(".opencode/plugins"),
+            // The project's own `.sionscode` is searched even when missing; `a/.sionscode` is not there.
+            project.join(".sionscode/plugins"),
+            cwd.join(".sionscode/plugins"),
         ]
     );
 }
@@ -410,7 +410,7 @@ fn discover_lists_subdirectories_by_name() {
 #[cfg(unix)]
 #[test]
 fn local_source_resolves_paths_and_urls_but_not_packages() {
-    let dir = Path::new("/home/me/.config/opencode");
+    let dir = Path::new("/home/me/.config/sionscode");
     assert_eq!(local_source("./plugins/x", dir), Some(dir.join("plugins/x")));
     assert_eq!(local_source("../x.wasm", dir), Some("/home/me/.config/x.wasm".into()));
     assert_eq!(local_source("/abs/x", dir), Some("/abs/x".into()));
@@ -471,11 +471,11 @@ fn watch_dirs_cover_a_plugins_directory_made_later() {
     let loader = Loader::new(config, cwd.clone(), Vec::new());
     let dirs = loader.watch_dirs();
     assert!(dirs.contains(&cwd) && dirs.contains(&project), "{dirs:?}");
-    fs::create_dir_all(cwd.join(".opencode")).unwrap();
-    assert!(loader.watch_dirs().contains(&cwd.join(".opencode")));
-    fs::create_dir_all(cwd.join(".opencode/plugins")).unwrap();
+    fs::create_dir_all(cwd.join(".sionscode")).unwrap();
+    assert!(loader.watch_dirs().contains(&cwd.join(".sionscode")));
+    fs::create_dir_all(cwd.join(".sionscode/plugins")).unwrap();
     let dirs = loader.watch_dirs();
-    assert!(dirs.contains(&cwd.join(".opencode/plugins")) && !dirs.contains(&cwd), "{dirs:?}");
+    assert!(dirs.contains(&cwd.join(".sionscode/plugins")) && !dirs.contains(&cwd), "{dirs:?}");
 }
 
 /// The records of level info and above logged in this process, once this was first called.
@@ -530,7 +530,7 @@ impl Project {
     /// The project's plugins directory, one component at a time: a target is the path the loader finds, so on Windows
     /// its separators are all `\`.
     fn plugins(&self) -> std::path::PathBuf {
-        self.repo().join(".opencode").join("plugins")
+        self.repo().join(".sionscode").join("plugins")
     }
 
     /// The global plugin `global`'s directory.
@@ -632,9 +632,9 @@ fn a_replaced_decision_stays_replaced() {
 fn a_verbatim_spelling_is_the_same_place() {
     let project = Project::new();
     let approvals = project.approvals();
-    let plain = std::path::Path::new(r"C:\p\.opencode\plugins\x\plugin.dll");
-    let verbatim = std::path::Path::new(r"\\?\C:\p\.opencode\plugins\x\plugin.dll");
-    let other = std::path::Path::new(r"C:\q\.opencode\plugins\x\plugin.dll");
+    let plain = std::path::Path::new(r"C:\p\.sionscode\plugins\x\plugin.dll");
+    let verbatim = std::path::Path::new(r"\\?\C:\p\.sionscode\plugins\x\plugin.dll");
+    let other = std::path::Path::new(r"C:\q\.sionscode\plugins\x\plugin.dll");
     approvals.decide(&artifact(plain, "aa"), approval::Decision::Approved).unwrap();
     assert_eq!(approvals.decision(&artifact(verbatim, "aa")), Some(approval::Decision::Approved));
     assert_eq!(approvals.decision(&artifact(other, "aa")), None);
@@ -852,7 +852,7 @@ fn a_typescript_plugin_is_staged_only_as_it_was_approved() {
 #[test]
 fn a_typescript_plugins_subdirectories_are_watched() {
     let project = Project::new();
-    let dir = project.repo().join(".opencode/plugins/js");
+    let dir = project.repo().join(".sionscode/plugins/js");
     write(&dir.join("tui.ts"), "export default {}\n");
     write(&dir.join("src/deep/a.ts"), "export const a = 1\n");
     write(&dir.join("node_modules/dep/index.js"), "\n");
@@ -868,7 +868,7 @@ fn a_typescript_plugins_subdirectories_are_watched() {
 #[test]
 fn a_project_typescript_plugin_named_through_a_link_is_listed_once() {
     let project = Project::new();
-    let dir = project.repo().join(".opencode/plugins/js");
+    let dir = project.repo().join(".sionscode/plugins/js");
     write(&dir.join("tui.ts"), "export default {}\n");
     let link = project.root.path().join("link");
     std::os::unix::fs::symlink(&dir, &link).unwrap();
@@ -1284,7 +1284,7 @@ pub(crate) mod script_loader_tests {
         let temp = opencode_util::temp::tempdir().unwrap();
         let repo = temp.path().join("repo");
         fs::create_dir_all(repo.join(".git")).unwrap();
-        let dir = repo.join(".opencode").join("plugins").join("hello");
+        let dir = repo.join(".sionscode").join("plugins").join("hello");
         install_script("hello", &dir);
         fs::write(dir.join("tui.ts"), "export default { id: 'unsandboxed', setup() {} }").unwrap();
         let target = dir.to_string_lossy().into_owned();

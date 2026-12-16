@@ -42,7 +42,8 @@ impl Paths {
         let data = root("XDG_DATA_HOME", &[".local", "share"]);
         let cache = root("XDG_CACHE_HOME", &[".cache"]);
         let state = root("XDG_STATE_HOME", &[".local", "state"]);
-        let config = set("OPENCODE_CONFIG_DIR").unwrap_or_else(|| root("XDG_CONFIG_HOME", &[".config"]));
+        let config = set("OPENCODE_CONFIG_DIR")
+            .unwrap_or_else(|| join(&set("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")), "sionscode"));
         Ok(Self {
             // `OPENCODE_TEST_HOME` overrides only the home directory.
             home: var("OPENCODE_TEST_HOME").map(PathBuf::from).unwrap_or(home),
@@ -153,7 +154,7 @@ mod tests {
         let p = paths(&[("HOME", "/h")]);
         assert_eq!(p.data, PathBuf::from("/h/.local/share/opencode"));
         assert_eq!(p.cache, PathBuf::from("/h/.cache/opencode"));
-        assert_eq!(p.config, PathBuf::from("/h/.config/opencode"));
+        assert_eq!(p.config, PathBuf::from("/h/.config/sionscode"));
         assert_eq!(p.state, PathBuf::from("/h/.local/state/opencode"));
         assert_eq!(p.bin, PathBuf::from("/h/.cache/opencode/bin"));
         assert_eq!(p.log, PathBuf::from("/h/.local/share/opencode/log"));
@@ -218,7 +219,7 @@ mod tests {
     #[test]
     fn empty_config_dir_is_unset() {
         let p = paths(&[("HOME", "/h"), ("XDG_CONFIG_HOME", "/x"), ("OPENCODE_CONFIG_DIR", "")]);
-        assert_eq!(p.config, PathBuf::from("/x/opencode"));
+        assert_eq!(p.config, PathBuf::from("/x/sionscode"));
     }
 
     #[test]
@@ -232,7 +233,7 @@ mod tests {
         ]);
         assert_eq!(p.data, PathBuf::from("/h/.local/share/opencode"));
         assert_eq!(p.cache, PathBuf::from("/h/.cache/opencode"));
-        assert_eq!(p.config, PathBuf::from("/h/.config/opencode"));
+        assert_eq!(p.config, PathBuf::from("/h/.config/sionscode"));
         assert_eq!(p.state, PathBuf::from("/h/.local/state/opencode"));
     }
 

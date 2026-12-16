@@ -101,7 +101,7 @@ contract = "2.0"
 description = "A command in the palette, and a line in the home footer that runs it"
 ```
 
-Copy the directory to `~/.config/opencode/plugins/hello/`. There is no build, and the files run on every platform.
+Copy the directory to `~/.config/sionscode/plugins/hello/`. There is no build, and the files run on every platform.
 [Script plugins](#script-plugins) has the language, modules, types and errors.
 
 ### TypeScript
@@ -142,7 +142,7 @@ export default Plugin.define({
 })
 ```
 
-Copy the file to `~/.config/opencode/plugins/hello/tui.tsx`, or publish it to npm and run
+Copy the file to `~/.config/sionscode/plugins/hello/tui.tsx`, or publish it to npm and run
 `opencode-native plugin add <name>`. It needs Bun ([TypeScript plugins](#typescript-plugins)).
 
 ### Examples
@@ -497,8 +497,8 @@ call apply, and the plugin fails.
 
 In the places the TypeScript client looks, in this order:
 
-1. Each subdirectory, or link to one, of the `plugins` directories: the global one (`~/.config/opencode/plugins`, or
-   `$OPENCODE_CONFIG_DIR/plugins`), then each `.opencode/plugins` from the project root (the nearest directory with
+1. Each subdirectory, or link to one, of the `plugins` directories: the global one (`~/.config/sionscode/plugins`, or
+   `$OPENCODE_CONFIG_DIR/plugins`), then each `.sionscode/plugins` from the project root (the nearest directory with
    `.git` or `.hg`) down to the working directory.
 2. The TUI parts of the server's active plugins (`GET /api/plugin` with `features.tui`). One whose package or path
    does not resolve is left out.
@@ -545,7 +545,7 @@ writes. [The JS host](plugin-abi.md#the-js-host) has the protocol.
 
 ### Approval of a project's plugins
 
-A plugin in a project's `.opencode/plugins` runs only once the user approves it, whatever its carrier; the TypeScript
+A plugin in a project's `.sionscode/plugins` runs only once the user approves it, whatever its carrier; the TypeScript
 client loads it at once ([`F16-project-plugin-approval.md`](../parity/deviations/F16-project-plugin-approval.md)).
 The global directory and `cli.json` need no approval, because a project cannot write them.
 

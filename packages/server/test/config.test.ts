@@ -447,7 +447,8 @@ it.live(
       expect(raw).not.toContain("Authorization")
       const document = Schema.decodeUnknownSync(Schema.fromJsonString(Settings.Inspection))(raw)
       expect(document.effective["compaction.auto"]).toBe(true)
-      expect(document.effective.snapshots).toBe(false)
+      expect(document.sources.some((source) => source.path === legacy)).toBe(false)
+      expect(document.effective.snapshots).toBeUndefined()
       expect(document.effective.warming).toEqual({ interval: "auto", duration: "15 minutes" })
       expect(document.flags?.web_settings).toEqual({ enabled: true, source: "config" })
       const declarations = document.sources.find((source) => source.path === file)?.keys

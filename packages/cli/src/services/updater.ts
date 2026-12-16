@@ -75,9 +75,7 @@ const installNames: Record<Method, string> = {
 const sionsPackage = "sionscode"
 const product = SIONS_RELEASE ? "scode" : "OpenCode"
 const wingetPackage = "Anomaly.OpenCode"
-const installerUrl = SIONS_RELEASE
-  ? "https://raw.githubusercontent.com/mrsions/sionscode/main/install"
-  : "https://opencode.ai/v2/install"
+const installerUrl = "https://raw.githubusercontent.com/mrsions/sionscode/main/install"
 const wingetArgs = [
   "--id",
   wingetPackage,
@@ -274,14 +272,8 @@ const make = Effect.gen(function* () {
   })
 
   // Windows curl installs expose the same executable through two hard links.
-  const forkName = path.basename(executable).toLowerCase() === "sions.exe" ? "sions" : "scode"
-  const curlName = SIONS_RELEASE ? forkName : "opencode"
-  const curlPath = path.resolve(
-    global.home,
-    SIONS_RELEASE ? ".sions" : ".opencode",
-    "bin",
-    process.platform === "win32" ? `${curlName}.exe` : curlName,
-  )
+  const curlName = path.basename(executable).toLowerCase() === "sions.exe" ? "sions" : "scode"
+  const curlPath = path.resolve(global.home, ".sions", "bin", process.platform === "win32" ? `${curlName}.exe` : curlName)
   const curlBinary = yield* fs.realPath(curlPath).pipe(Effect.orElseSucceed(() => curlPath))
 
   // On Windows a bare `bash` may be the WSL launcher, which cannot run the installer against Windows paths.
@@ -365,13 +357,14 @@ const make = Effect.gen(function* () {
   }
 
   const release = Effect.fnUntraced(function* (method?: Method) {
+    const sions = SIONS_RELEASE || method === "curl"
     const distribution = method === "brew" ? "homebrew" : "npm"
     // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
     const core = method === "brew" && installedFormula === "opencode"
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetch(
-          SIONS_RELEASE
+          sions
             ? `https://registry.npmjs.org/${encodeURIComponent(sionsPackage)}/latest`
             : core
               ? "https://formulae.brew.sh/api/formula/opencode.json"
@@ -412,7 +405,7 @@ const make = Effect.gen(function* () {
           ),
       })
     const version = core ? data.versions?.stable : data.version
-    const packageName = SIONS_RELEASE ? sionsPackage : core ? "opencode" : data.metadata?.package
+    const packageName = sions ? sionsPackage : core ? "opencode" : data.metadata?.package
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({

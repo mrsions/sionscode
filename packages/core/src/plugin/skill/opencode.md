@@ -34,9 +34,9 @@ Server and project configuration uses JSON or JSONC with the published schema:
 
 Global config lives at `~/.config/sionscode/globalconfig.json` (under
 `$XDG_CONFIG_HOME/sionscode` when set). Project config overrides it. Discovery
-merges direct `opencode.json(c)` files first, then config directories, walking
-from the filesystem root to the current Location on each pass. At each level,
-`.sionscode/opencode.json(c)` overrides `.opencode/opencode.json(c)`.
+merges direct `opencode.json(c)` files first, then `.sionscode/opencode.json(c)`,
+walking from the filesystem root to the current Location on each pass.
+Use only `.sionscode/` for project configuration directories.
 
 The global config directory and project directories each contribute both
 `AGENTS.md` and `SIONSCODE.md` when present. `CLAUDE.md` is a fallback only
@@ -74,7 +74,7 @@ auth, use `{env:MCP_API_KEY}` instead of inline secrets.
 
 ## [Migrating legacy configurations](https://opencode.ai/docs/migrate-v1)
 
-Legacy config files and `.opencode/` definitions remain compatible; only the
+Legacy config files and definitions in `.sionscode/` remain compatible; only the
 server API and plugin API have breaking changes. Converting to the current config format
 is optional. When asked to migrate, inspect the full config, preserve behavior
 and unrelated settings, and for plugins also follow the

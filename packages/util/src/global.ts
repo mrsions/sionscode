@@ -16,8 +16,7 @@ const app =
     ? "sions"
     : "opencode"
 export const projectConfigNames = ["opencode.json", "opencode.jsonc"] as const
-/** Project roots in merge order, lowest precedence first. */
-export const projectConfigDirs: readonly string[] = [".opencode", ".sionscode"]
+export const projectConfigDir = ".sionscode"
 export const configNames = ["globalconfig.json"] as const
 export const openCodePaths = roots("opencode")
 const { data, cache, state, tmp } = roots(app)

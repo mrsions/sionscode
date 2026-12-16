@@ -133,10 +133,10 @@ describe("project overlay config directory", () => {
       const repo = yield* tmpdirScoped()
       const other = yield* tmpdirScoped()
       const root = yield* overlay(repo.path)
-      yield* write(path.join(repo.path, ".opencode", "skills", "shared", "SKILL.md"), skill("shared", "from repo"))
-      yield* write(path.join(repo.path, ".opencode", "agents", "reviewer.md"), "---\ndescription: from repo\n---\nrepo")
+      yield* write(path.join(repo.path, ".sionscode", "skills", "shared", "SKILL.md"), skill("shared", "from repo"))
+      yield* write(path.join(repo.path, ".sionscode", "agents", "reviewer.md"), "---\ndescription: from repo\n---\nrepo")
       yield* write(
-        path.join(repo.path, ".opencode", "opencode.json"),
+        path.join(repo.path, ".sionscode", "opencode.json"),
         JSON.stringify({ agents: { helper: { description: "from repo" } } }),
       )
       yield* write(path.join(root, "skills", "shared", "SKILL.md"), skill("shared", "from overlay"))
@@ -167,7 +167,7 @@ describe("project overlay config directory", () => {
       const repo = yield* tmpdirScoped()
       const root = yield* overlay(repo.path)
       yield* write(
-        path.join(repo.path, ".opencode", "opencode.json"),
+        path.join(repo.path, ".sionscode", "opencode.json"),
         JSON.stringify({ experimental: { project_overlay: false } }),
       )
       yield* write(path.join(root, "skills", "personal", "SKILL.md"), skill("personal", "from overlay"))

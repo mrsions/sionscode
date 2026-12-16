@@ -256,7 +256,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
 })
 
 test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
-  const file = directory + "/.opencode/opencode.jsonc"
+  const file = directory + "/.sionscode/opencode.jsonc"
   const key = "compaction.auto"
   const applied: Settings.Change[] = []
 

@@ -126,7 +126,7 @@ describe("config plugin reloads", () => {
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
-          const root = path.join(tmp.path, ".opencode")
+          const root = path.join(tmp.path, ".sionscode")
           const parent = yield* Deferred.make<(update: Watcher.Update) => void>()
           const starting = yield* Deferred.make<void>()
           const release = yield* Deferred.make<void>()
@@ -167,8 +167,8 @@ describe("config plugin reloads", () => {
 
   for (const input of [
     { file: "opencode.json", empty: false },
-    { file: ".opencode/opencode.json", empty: false },
-    { file: "../.opencode/opencode.jsonc", empty: true },
+    { file: ".sionscode/opencode.json", empty: false },
+    { file: "../.sionscode/opencode.jsonc", empty: true },
   ]) {
     it.live(`loads references when ${input.file} is first created and keeps watching it`, () =>
       Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
@@ -213,7 +213,7 @@ describe("config plugin reloads", () => {
               )
 
               yield* Effect.promise(() =>
-                fs.rm(input.file.includes(".opencode/") ? path.dirname(target) : target, { recursive: true }),
+                fs.rm(input.file.includes(".sionscode/") ? path.dirname(target) : target, { recursive: true }),
               )
               yield* waitUntil(references.list().pipe(Effect.map((items) => items.length === 0)))
               yield* Effect.promise(async () => {

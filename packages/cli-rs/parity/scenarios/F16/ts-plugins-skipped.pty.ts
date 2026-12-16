@@ -46,7 +46,7 @@ export default definePty({
     ],
   },
   setup: async (root) => {
-    const config = path.join(root, "home/.config/opencode")
+    const config = path.join(root, "home/.config/sionscode")
     await mkdir(path.join(config, "energy"), { recursive: true })
     await writeFile(path.join(config, "energy/tui.ts"), plugin)
     const cli = { experimental: { "new-designs": true }, animations: false, debug: { devtools: false } }

@@ -60,9 +60,10 @@ describe("ConfigDiscovery.discover", () => {
           const root = yield* Effect.promise(() => fs.realpath(tmp.path))
           const ancestor = path.join(root, "ws", "org", "repo")
           const nested = path.join(ancestor, "packages", "feature")
+          const ignored = path.join(nested, ".opencode")
           yield* Effect.promise(async () => {
-            await fs.mkdir(path.join(ancestor, ".opencode"), { recursive: true })
-            await fs.mkdir(nested, { recursive: true })
+            await fs.mkdir(path.join(ancestor, ".sionscode"), { recursive: true })
+            await fs.mkdir(ignored, { recursive: true })
             await fs.writeFile(path.join(nested, "opencode.json"), "{}")
           })
 
@@ -81,20 +82,22 @@ describe("ConfigDiscovery.discover", () => {
 
           const ws = path.join(root, "ws")
           const fixtureResolved = resolved.filter((item) => inFixture(ws, item))
+          expect(fixtureResolved).not.toContain(ignored)
           expect(fixtureResolved).not.toContain(path.join(nested, "opencode.jsonc"))
-          expect(fixtureResolved).not.toContain(path.join(nested, ".opencode"))
+          expect(fixtureResolved).not.toContain(path.join(nested, ".sionscode"))
           expect(fixtureResolved).not.toContain(path.join(ancestor, "opencode.json"))
           expect(fixtureResolved).toContain(path.join(nested, "opencode.json"))
-          expect(fixtureResolved).toContain(path.join(ancestor, ".opencode"))
+          expect(fixtureResolved).toContain(path.join(ancestor, ".sionscode"))
 
-          expect(dirChecks.filter((item) => inFixture(ws, item))).toEqual([path.join(ancestor, ".opencode")])
+          expect(dirChecks.filter((item) => inFixture(ws, item))).toEqual([path.join(ancestor, ".sionscode")])
 
           const wsDirect = sources.direct.filter((item) => inFixture(ws, item))
           expect(wsDirect).toContain(AbsolutePath.make(path.join(nested, "opencode.jsonc")))
           expect(wsDirect).toContain(AbsolutePath.make(path.join(nested, "opencode.json")))
           const wsProject = sources.project.filter((entry) => inFixture(ws, entry.path))
-          expect(wsProject).toContainEqual({ path: AbsolutePath.make(path.join(ancestor, ".opencode")), present: true })
-          expect(wsProject).toContainEqual({ path: AbsolutePath.make(path.join(nested, ".opencode")), present: false })
+          expect(wsProject.map((entry) => entry.path)).not.toContain(AbsolutePath.make(ignored))
+          expect(wsProject).toContainEqual({ path: AbsolutePath.make(path.join(ancestor, ".sionscode")), present: true })
+          expect(wsProject).toContainEqual({ path: AbsolutePath.make(path.join(nested, ".sionscode")), present: false })
         }),
       ),
     ),
@@ -108,7 +111,7 @@ describe("ConfigDiscovery.discover", () => {
           const guarded = path.join(root, "guarded")
           const project = path.join(guarded, "project")
           yield* Effect.promise(async () => {
-            await fs.mkdir(path.join(guarded, ".opencode"), { recursive: true })
+            await fs.mkdir(path.join(guarded, ".sionscode"), { recursive: true })
             await fs.mkdir(project, { recursive: true })
           })
 
@@ -119,7 +122,7 @@ describe("ConfigDiscovery.discover", () => {
                 : base.readDirectory(target, options),
           }))
           expect(sources.project).toContainEqual({
-            path: AbsolutePath.make(path.join(guarded, ".opencode")),
+            path: AbsolutePath.make(path.join(guarded, ".sionscode")),
             present: true,
           })
         }),
@@ -133,14 +136,14 @@ describe("ConfigDiscovery.discover", () => {
         Effect.gen(function* () {
           const root = yield* Effect.promise(() => fs.realpath(tmp.path))
           const project = path.join(root, "cased")
-          yield* Effect.promise(() => fs.mkdir(path.join(project, ".opencode"), { recursive: true }))
+          yield* Effect.promise(() => fs.mkdir(path.join(project, ".sionscode"), { recursive: true }))
 
           const sources = yield* discoverWith(root, project, project, (base) => ({
             readDirectory: (target, options) =>
-              target === project ? Effect.succeed([".OPENCODE"]) : base.readDirectory(target, options),
+              target === project ? Effect.succeed([".SIONSCODE"]) : base.readDirectory(target, options),
           }))
           expect(sources.project).toContainEqual({
-            path: AbsolutePath.make(path.join(project, ".opencode")),
+            path: AbsolutePath.make(path.join(project, ".sionscode")),
             present: true,
           })
         }),

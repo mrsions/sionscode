@@ -105,7 +105,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
       : globalRoots.slice(0, configDirectories.length).includes(current)
         ? [location.directory]
         : yield* fs.up({ targets: ["."], start: location.directory }).pipe(Effect.orDie)
-  const candidates = [".claude", ".agents", ...Global.projectConfigDirs.toReversed(), ...names.toReversed()]
+  const candidates = [".claude", ".agents", Global.projectConfigDir, ...names.toReversed()]
   const discovered = yield* Effect.forEach(
     directories,
     (directory) =>
@@ -167,7 +167,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     explicit: options?.file ? AbsolutePath.make(path.resolve(options.file)) : undefined,
     direct: visible.filter((item) => names.some((name) => name === path.basename(item))).toReversed(),
     project: yield* Effect.forEach(
-      visibleEntries.filter((entry) => Global.projectConfigDirs.includes(path.basename(entry.item))).toReversed(),
+      visibleEntries.filter((entry) => path.basename(entry.item) === Global.projectConfigDir).toReversed(),
       (entry) =>
         entry.missing
           ? Effect.succeed({ path: entry.item, present: false })

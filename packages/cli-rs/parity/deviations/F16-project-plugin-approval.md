@@ -3,13 +3,13 @@
 ## TypeScript
 
 The plugin host loads every directory under the `plugins` directories: the global config directory's, then each
-`.opencode/plugins` from the project root down to the working directory (`packages/tui/src/plugin/discovery.ts`,
+`.sionscode/plugins` from the project root down to the working directory (`packages/tui/src/plugin/discovery.ts`,
 `localPluginDirectories` and `discoverPluginTargets`; `packages/tui/src/app.tsx` reads them at start). A plugin that a
-cloned repository ships in `.opencode/plugins` runs its `setup` as the TUI starts, with nothing asked.
+cloned repository ships in `.sionscode/plugins` runs its `setup` as the TUI starts, with nothing asked.
 
 ## Rust
 
-A plugin found in a project's `.opencode/plugins` does not run until the user approves it
+A plugin found in a project's `.sionscode/plugins` does not run until the user approves it
 (`crates/plugin/src/loader/approval.rs`, `Loader::reconcile`). Until then it is listed `pending` in `/plugins`, a toast
 says "Plugin needs approval: <directory>" once for each build, and it claims nothing: no command, slot, route or fence
 of it takes effect, and it does not replace a built-in of its ID. Enter on its row asks "Run project plugin?" with what

@@ -10,7 +10,7 @@ import { RetainedImage } from "../../services/retained-image"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors, prompt, requireInteractive } from "../../ui/prompt"
 import { errorMessage } from "../../util/error"
-import { CLI_NAME, SIONS_RELEASE } from "../../version"
+import { CLI_NAME } from "../../version"
 
 export default Runtime.handler(
   Commands.commands.uninstall,
@@ -28,7 +28,7 @@ export default Runtime.handler(
       ? (yield* fs.readDirectory(global.state)).filter((name) => /^service(?:-.*)?\.json$/.test(name))
       : []
     const binaries =
-      method === "curl" && SIONS_RELEASE
+      method === "curl"
         ? ["scode", "sions"].map((name) =>
             path.join(path.dirname(process.execPath), name + path.extname(process.execPath)),
           )
@@ -159,11 +159,10 @@ const shellConfigs = Effect.fnUntraced(function* (home: string, binaries: string
 })
 
 function cleanShellConfig(content: string) {
-  const installName = SIONS_RELEASE ? "sions" : "opencode"
   const lines = content.split("\n")
   const entry = (line: string) =>
-    /^(?:export PATH=|fish_add_path\s)/.test(line.trim()) && line.includes(`.${installName}/bin`)
+    /^(?:export PATH=|fish_add_path\s)/.test(line.trim()) && line.includes(".sions/bin")
   return lines
-    .filter((line, index) => !entry(line) && !(line.trim() === `# ${installName}` && entry(lines[index + 1] ?? "")))
+    .filter((line, index) => !entry(line) && !(line.trim() === "# sions" && entry(lines[index + 1] ?? "")))
     .join("\n")
 }
