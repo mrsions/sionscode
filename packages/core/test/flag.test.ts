@@ -46,6 +46,7 @@ const every = (
       "catalog_discovery",
       "web_settings",
       "todo",
+      "todo_memory",
       "media_blob",
       "artifacts",
       "machines",
