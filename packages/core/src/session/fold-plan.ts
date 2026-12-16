@@ -25,8 +25,7 @@ function observation(target: string, entry: ActionEvidence.Entry, size: number) 
 /** A tool call and its result live on the same assistant row and can only be replaced together. */
 export function action(message: SessionMessage.Info, policy: Policy, task?: TodoTimeline.Task) {
   if (message.type !== "assistant" || message.time.completed === undefined || message.error) return
-  if (!message.content.some((part) => part.type === "tool" && (!policy.todo_memory || part.name !== "todowrite")))
-    return
+  if (!message.content.some((part) => part.type === "tool")) return
   const lines: string[] = []
   const source: string[] = []
   const outcomes: string[] = []
@@ -43,7 +42,7 @@ export function action(message: SessionMessage.Info, policy: Policy, task?: Todo
     const state = part.state
     if (state.status !== "completed" && state.status !== "error") return
     if (state.content?.some((item) => item.type !== "text")) return
-    if (policy.todo_memory && part.name === "todowrite") continue
+    if (part.name === "todowrite") return
     const observations = ActionEvidence.tool(part)
     for (const { target } of observations) if (target) targets.add(target)
     if (!task && size && part.name === "execute") {
@@ -103,7 +102,10 @@ function goals(messages: Messages, policy: Policy) {
       }
     } else if (message.type === "assistant") {
       const row = timeline && timeline.plan ? timeline.rows.get(message.id) : undefined
-      if (row?.protected) protectedIDs.add(message.id)
+      // Replacements cover whole messages. Even an old request fold must
+      // leave a plan available when it shares its message with an action.
+      if (row?.protected || message.content.some((part) => part.type === "tool" && part.name === "todowrite"))
+        protectedIDs.add(message.id)
       const task = row?.task
       if (!task || task.status === "implicit") {
         if (goal) result.set(message.id, goal)

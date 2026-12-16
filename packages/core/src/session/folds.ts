@@ -72,8 +72,7 @@ const layer = Layer.effect(
     })
     // Staging a revert keeps the tail in storage until commit. Never let a
     // hidden plan update close a task, even when context predates staging.
-    const visible = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages, policy: FoldPlan.Policy) {
-      if (!policy.todo_memory) return messages
+    const visible = Effect.fnUntraced(function* (id: SessionSchema.ID, messages: Messages) {
       const session = yield* db
         .select({ revert: SessionTable.revert })
         .from(SessionTable)
@@ -104,7 +103,7 @@ const layer = Layer.effect(
       replay = false,
     ) {
       const settingsNow = yield* settings(mode)
-      const messages = yield* visible(id, history, settingsNow.policy)
+      const messages = yield* visible(id, history)
       const plan = yield* prepare(id, messages, settingsNow.policy)
       const now = yield* Clock.currentTimeMillis
       const decision = replay
@@ -129,7 +128,7 @@ const layer = Layer.effect(
         if (!policy.precompute) return
         const context = yield* load
         const { session, model } = context
-        const messages = yield* visible(session.id, context.messages, policy)
+        const messages = yield* visible(session.id, context.messages)
         const cache = FoldDecision.window(messages, { model, agent: context.agent.id }, warming.get(session.id))
         if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
         const at = cache.at
@@ -192,6 +191,8 @@ const layer = Layer.effect(
       project: Effect.fnUntraced(function* (id, messages, mode, context) {
         const memory = yield* ActionMode.read(flags)
         if (memory === "off") {
+          const prefix = yield* visible(id, messages)
+          if (prefix !== messages) return { messages: prefix, invalidateMeasurement: true }
           if (mode === "replay" || !messages.some((message) => message.type === "assistant" && message.tokens))
             return { messages }
           // An older measurement may have included a replacement. Restoring the original must count its tokens.
