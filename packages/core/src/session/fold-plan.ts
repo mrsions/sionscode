@@ -25,8 +25,7 @@ function observation(target: string, entry: ActionEvidence.Entry, size: number) 
 /** A tool call and its result live on the same assistant row and can only be replaced together. */
 export function action(message: SessionMessage.Info, policy: Policy, task?: TodoTimeline.Task) {
   if (message.type !== "assistant" || message.time.completed === undefined || message.error) return
-  if (!message.content.some((part) => part.type === "tool" && (!policy.todo_memory || part.name !== "todowrite")))
-    return
+  if (!message.content.some((part) => part.type === "tool")) return
   const lines: string[] = []
   const source: string[] = []
   const outcomes: string[] = []
@@ -43,7 +42,7 @@ export function action(message: SessionMessage.Info, policy: Policy, task?: Todo
     const state = part.state
     if (state.status !== "completed" && state.status !== "error") return
     if (state.content?.some((item) => item.type !== "text")) return
-    if (policy.todo_memory && part.name === "todowrite") continue
+    if (part.name === "todowrite") return
     const observations = ActionEvidence.tool(part)
     for (const { target } of observations) if (target) targets.add(target)
     if (!task && size && part.name === "execute") {
@@ -92,7 +91,7 @@ function goals(messages: Messages, policy: Policy) {
   const result = new Map<SessionMessage.ID, Goal>()
   const protectedIDs = new Set<SessionMessage.ID>()
   const timeline = policy.todo_memory && TodoTimeline.build(messages)
-  const tasks = new Map<string, Goal>()
+  const tasks = new Map<TodoTimeline.Key, Goal>()
   let goal: Goal | undefined
   for (const message of messages) {
     if (message.type === "user") {
@@ -103,7 +102,10 @@ function goals(messages: Messages, policy: Policy) {
       }
     } else if (message.type === "assistant") {
       const row = timeline && timeline.plan ? timeline.rows.get(message.id) : undefined
-      if (row?.protected) protectedIDs.add(message.id)
+      // Replacements cover whole messages. Even an old request fold must
+      // leave a plan available when it shares its message with an action.
+      if (row?.protected || message.content.some((part) => part.type === "tool" && part.name === "todowrite"))
+        protectedIDs.add(message.id)
       const task = row?.task
       if (!task || task.status === "implicit") {
         if (goal) result.set(message.id, goal)
@@ -219,6 +221,16 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
   // transcript order and put the note at the last source, never before a gap.
   const taskBatches = new Map<Goal, Entry[]>()
   let current: Goal | undefined
+  function append<K>(groups: Map<K, Entry[]>, key: K, item: Entry) {
+    const entries = groups.get(key) ?? []
+    entries.push(item)
+    if (entries.length < (policy.range_messages ?? 3)) {
+      groups.set(key, entries)
+      return
+    }
+    emit(entries, current)
+    groups.delete(key)
+  }
   function flush() {
     for (const entries of batches.values()) emit(entries, current)
     batches.clear()
@@ -236,21 +248,10 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
       continue
     }
     if (current?.task && policy.group_by_goal !== false) {
-      const entries = taskBatches.get(current) ?? []
-      entries.push(item)
-      if (entries.length >= (policy.range_messages ?? 3)) {
-        emit(entries, current)
-        taskBatches.delete(current)
-      } else taskBatches.set(current, entries)
-      continue
+      append(taskBatches, current, item)
+    } else {
+      append(batches, current && policy.group_by_goal !== false ? item.target : "", item)
     }
-    const key = current && policy.group_by_goal !== false ? item.target : ""
-    const entries = batches.get(key) ?? []
-    entries.push(item)
-    if (entries.length >= (policy.range_messages ?? 3)) {
-      emit(entries, current)
-      batches.delete(key)
-    } else batches.set(key, entries)
   }
   flush()
   for (const [goal, entries] of taskBatches) emit(entries, goal)

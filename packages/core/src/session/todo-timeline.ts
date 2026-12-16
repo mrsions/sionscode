@@ -14,19 +14,25 @@ export type Message =
   | { id: ID; type: "assistant"; content: readonly Part[] }
   | { id: ID; type: Exclude<SessionMessage.Info["type"], "user" | "assistant"> }
 
+/** Only the source message is a recall handle. Several tasks can start in a single part. */
+export type Key = `${ID}:${number}:${number}`
+
+export function isKey(value: string): value is Key {
+  return /^msg_\S+:\d+:\d+$/.test(value)
+}
+
 export type Task = {
-  /** A task key, never a recall handle. Multiple tasks can start in the same message. */
-  id: string
+  id: Key
   source: ID
   content: string
-  status: TodoTool.Info["status"] | "removed" | "implicit"
+  status: TodoTool.Info["status"] | "removed"
 }
+
+type Request = { id: ID; source: ID; content: string; status: "implicit" }
 
 export type Row = {
   /** Only set for a single owner across the entire message. */
-  task?: Task
-  /** Indexed by assistant content position. Plan calls and reasoning have no owner. */
-  parts: readonly (Task | undefined)[]
+  task?: Task | Request
   protected: boolean
 }
 
@@ -46,7 +52,7 @@ export function snapshot(part: Part) {
   return todos
 }
 
-function open(task: Pick<Task, "status">) {
+export function open(task: Pick<Task, "status">) {
   return task.status === "in_progress" || task.status === "pending"
 }
 
@@ -68,8 +74,12 @@ function update(previous: Task[], todos: readonly Pick<Task, "content" | "status
     if (!open(todo)) matches[i] ??= take(todo.content, "in_progress")
   }
   for (const [i, todo] of todos.entries()) matches[i] ??= take(todo.content, todo.status)
+  // A surviving open duplicate can change state without reopening a closed sibling.
+  for (const [i, todo] of todos.entries()) {
+    if (open(todo)) matches[i] ??= take(todo.content, todo.status === "in_progress" ? "pending" : "in_progress")
+  }
 
-  const items = todos.map(({ content, status }, index) => {
+  const items = todos.map(({ content, status }, index): Task => {
     const task = matches[index] ?? labels.get(content)?.shift()
     if (!task) return { id: `${source}:${part}:${index}`, source, content, status }
     task.status = status
@@ -104,8 +114,8 @@ export function build(messages: readonly Message[]) {
   const rows = new Map<ID, Row>()
   const guards = new Map<ID, Task[]>()
   let plan: Plan | undefined
-  let request: Task | undefined
-  let owner: Task | undefined
+  let request: Request | undefined
+  let owner: Row["task"]
   let candidates: Task[] = []
 
   for (const message of messages) {
@@ -123,13 +133,11 @@ export function build(messages: readonly Message[]) {
       continue
     }
 
-    const parts: (Task | undefined)[] = []
-    const owners = new Set<Task | undefined>()
+    const owners = new Set<Row["task"]>()
     const guard = new Set<Task>()
     function record() {
       owners.add(owner)
       for (const task of candidates) guard.add(task)
-      return owner
     }
 
     if (message.type === "assistant") {
@@ -142,12 +150,11 @@ export function build(messages: readonly Message[]) {
             candidates = next.candidates
             owner = next.owner ?? request
           }
-          parts.push(undefined)
-        } else parts.push(part.type === "reasoning" ? undefined : record())
+        } else if (part.type !== "reasoning") record()
       }
     } else record()
     const task = owners.size === 1 ? owners.values().next().value : undefined
-    rows.set(id, { task, parts, protected: !task })
+    rows.set(id, { task, protected: !task })
     if (guard.size) guards.set(id, [...guard])
   }
   for (const [id, row] of rows) {

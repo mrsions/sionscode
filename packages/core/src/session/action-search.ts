@@ -1,6 +1,6 @@
 export * as ActionSearch from "./action-search.js"
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 import { Effect, Option, Schema } from "effect"
 import { Project } from "@opencode/schema/project"
@@ -8,10 +8,11 @@ import { Session } from "@opencode/schema/session"
 import { ActionTrail } from "@opencode/util/action-trail"
 import type { Database } from "../database/database.js"
 import { Flag } from "../flag.js"
-import type { TodoTimeline } from "./todo-timeline.js"
 import { ActionEvidence } from "./action-evidence.js"
+import { ActionMode } from "./action-mode.js"
 import { SessionMessage } from "./message.js"
 import { SessionActionPlanTable, SessionActionTable, SessionMessageTable, SessionTable } from "./sql.js"
+import { TodoTimeline } from "./todo-timeline.js"
 
 type DB = Database.Interface["db"]
 
@@ -34,7 +35,7 @@ const Step = Schema.Struct({
   followingChange: Schema.optionalKey(Schema.Int),
   recheck: Schema.optionalKey(Schema.Int),
 })
-type Step = typeof Step.Type
+type IndexedStep = typeof Step.Type & ActionEvidence.Entry
 
 const Task = Schema.Struct({
   id: Schema.String,
@@ -50,6 +51,7 @@ export const Output = Schema.Struct({
       goalID: SessionMessage.ID,
       goal: Schema.String,
       task: Schema.optionalKey(Task),
+      requestIDs: Schema.optionalKey(Schema.Array(SessionMessage.ID)),
       steps: Schema.Array(Step),
       omitted: Schema.Int,
     }),
@@ -95,7 +97,7 @@ const states = Effect.fnUntraced(function* (db: DB, caller: Session.ID, sessions
   for (const plan of plans) {
     for (const task of plan.items) {
       if (tasks.has(task.id)) continue
-      const removed = seen.has(plan.session) && (task.status === "pending" || task.status === "in_progress")
+      const removed = seen.has(plan.session) && TodoTimeline.open(task)
       tasks.set(task.id, removed ? { ...task, status: "removed" } : task)
     }
     seen.add(plan.session)
@@ -110,8 +112,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
   input: typeof Input.Type,
 ): Effect.fn.Return<Output> {
   const flags = yield* Effect.serviceOption(Flag.Service)
-  const config = Option.getOrUndefined(flags)?.current()
-  const todo = config?.action_memory.enabled && config.todo.enabled && config.todo_memory.enabled
+  const todo = (yield* ActionMode.read(Option.getOrUndefined(flags))) === "task"
   // Use the last preceding snapshot, even if it cleared the owner. The indexed
   // range excludes previous requests and later parts of the same message.
   const plan = todo
@@ -123,37 +124,51 @@ export const search = Effect.fn("ActionSearch.search")(function* (
       )`
     : sql`${p}.rowid = null`
   const key = sql<string>`coalesce(${p.owner}, ${a.goal_id})`
-  const words = Array.from(new Set(input.query?.trim().toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 12)
-  // The request occupies the first line of new index entries. With a known
-  // owner, search its label instead: one prompt can name many unrelated tasks.
-  const terms = sql`case when ${p.owner} is null then ${a.terms}
-    else ${p.terms} || substr(${a.terms}, instr(${a.terms}, char(10))) end`
-  const score = words.length
-    ? sql<number>`${sql.join(
-        words.map((word) => sql`max(instr(${terms}, ${word}) > 0)`),
-        sql` + `,
-      )}`
-    : sql<number>`0`
+  const query = input.query?.trim()
+  const owner = todo && query && TodoTimeline.isKey(query) ? query : undefined
+  const words = owner ? [] : Array.from(new Set(query?.toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 12)
+  // A single request can name unrelated tasks. Rank its first-line excerpt
+  // separately so it only supplies hits when no task label or evidence matched.
+  const split = sql`instr(${a.terms}, char(10))`
+  const terms = todo
+    ? sql`case when ${a.boundary} is null then ${a.terms}
+        else coalesce(${p.terms}, '') || substr(${a.terms}, ${split}) end`
+    : sql`${a.terms}`
+  const score = (text: SQL) =>
+    words.length
+      ? sql<number>`${sql.join(
+          words.map((word) => sql`max(instr(${text}, ${word}) > 0)`),
+          sql` + `,
+        )}`
+      : sql<number>`0`
   const filter = and(
     project(caller),
     visible(a.seq),
+    owner ? eq(p.owner, owner) : undefined,
     input.since ? sql`${m.time_created} >= strftime('%s', ${input.since}) * 1000` : undefined,
     input.before ? sql`${m.time_created} < strftime('%s', ${input.before}) * 1000` : undefined,
   )
-  const hits = yield* db
-    .select({ id: key, owner: p.owner, session: a.session_id })
+  const ranked = yield* db
+    .select({
+      id: key,
+      owner: p.owner,
+      session: a.session_id,
+      relevance: score(terms).as("relevance"),
+      request: (todo ? score(sql`substr(${a.terms}, 1, ${split} - 1)`) : sql<number>`0`).as("request_score"),
+    })
     .from(SessionTable)
     .innerJoin(a, eq(a.session_id, SessionTable.id))
     .innerJoin(m, eq(m.id, a.message_id))
     .leftJoin(p, plan)
     .where(filter)
     .groupBy(key)
-    .having(words.length ? sql`${score} > 0` : undefined)
-    .orderBy(...(words.length ? [desc(score)] : []), desc(sql`max(${m.time_created})`), desc(key))
+    .having(words.length ? sql`relevance > 0 or request_score > 0` : undefined)
+    .orderBy(desc(sql`relevance`), desc(sql`request_score`), desc(sql`max(${m.time_created})`), desc(key))
     .limit(Math.max(1, Math.min(20, input.limit ?? 5)))
     .all()
     .pipe(Effect.orDie)
-  if (!hits.length) return { actions: [] }
+  if (!ranked.length) return { actions: [] }
+  const hits = ranked[0]?.relevance ? ranked.filter((hit) => hit.relevance > 0) : ranked
 
   const sessions = new Set(hits.flatMap((hit) => (hit.owner ? [hit.session] : [])))
   const tasks = yield* states(db, caller, [...sessions])
@@ -162,6 +177,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
       sessionID: a.session_id,
       id: key,
       goalID: a.goal_id,
+      goalType: goal.type,
       messageID: a.message_id,
       goal: sql<string | null>`substr(json_extract(${goal.data}, '$.text'), 1, 512)`,
       time: m.time_created,
@@ -187,6 +203,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
         ),
       ),
     )
+    .orderBy(a.seq)
     .all()
     .pipe(Effect.orDie)
   return {
@@ -195,6 +212,9 @@ export const search = Effect.fn("ActionSearch.search")(function* (
       const task = tasks.get(id)
       const first = group[0]
       if (!first) return []
+      const requestIDs = task
+        ? Array.from(new Set(group.filter((row) => row.goalType === "user").map((row) => row.goalID)))
+        : []
       const steps = group
         .flatMap((row) =>
           row.evidence.map((entry) => ({
@@ -215,6 +235,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
           goalID: task?.source ?? first.goalID,
           goal: ActionTrail.excerpt(task?.content ?? first.goal ?? "", 512),
           ...(task ? { task } : {}),
+          ...(requestIDs.length ? { requestIDs } : {}),
           steps: selected,
           omitted: steps.length - selected.length,
         },
@@ -225,11 +246,11 @@ export const search = Effect.fn("ActionSearch.search")(function* (
 
 // Neighbouring edits are evidence, not proof that they caused or resolved a failure. A shell
 // check has no file target, so its changes are scoped to this task or request. Other targets stay local.
-function links(steps: Step[]) {
+function links(steps: IndexedStep[]) {
   const changes = new Map<string, number>()
   const checks = new Map<string, number>()
   const failures = new Map<number, { precedingChange?: number; followingChange?: number; recheck?: number }>()
-  const remember = (step: Step, i: number) => {
+  const remember = (step: IndexedStep, i: number) => {
     if (step.status !== "completed" || !["edit", "write", "added", "modified", "deleted"].includes(step.tool)) return
     changes.set(step.target, i)
     changes.set("", i)
@@ -242,18 +263,20 @@ function links(steps: Step[]) {
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i]!
     const failure = failures.get(i)
+    const command = step.tool === "shell" ? step.commandHash : undefined
     if (failure) {
       const next = changes.get(step.target)
-      if (step.tool === "shell" && step.attempt) failure.recheck = checks.get(step.attempt)
+      if (command) failure.recheck = checks.get(command)
       if (next !== undefined && next < (failure.recheck ?? steps.length)) failure.followingChange = next
     }
-    if (step.tool === "shell" && step.attempt && step.exit !== undefined) checks.set(step.attempt, i)
+    if (command && step.exit !== undefined && (step.status === "completed" || step.status === "failed"))
+      checks.set(command, i)
     remember(step, i)
   }
   return failures
 }
 
-function selectSteps(steps: Step[], words: string[]) {
+function selectSteps(steps: IndexedStep[], words: string[]) {
   const failures = links(steps)
   const matches = steps.map((step) => {
     const text = [step.target, step.attempt, step.change, step.result, step.tool, step.status, step.exit]
@@ -281,7 +304,7 @@ function selectSteps(steps: Step[], words: string[]) {
   const selected = Array.from(keep).sort((a, b) => a - b)
   const positions = new Map(selected.map((index, i) => [index, i]))
   return selected.map((i) => {
-    const step = steps[i]!
+    const { commandHash: _, ...step } = steps[i]!
     const failure = failures.get(i)
     if (!failure) return step
     const refs: Partial<Record<keyof typeof failure, number>> = {}

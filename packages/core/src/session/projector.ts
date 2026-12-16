@@ -18,7 +18,14 @@ import { SessionInbox } from "./inbox.js"
 import { InstructionState } from "./instruction-state.js"
 import { ActionIndex } from "./action-index.js"
 import { SessionBlob } from "./blob.js"
-import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable, type SessionPartData } from "./sql.js"
+import {
+  SessionFoldTable,
+  SessionInboxTable,
+  SessionMessageTable,
+  SessionPartTable,
+  SessionTable,
+  type SessionPartData,
+} from "./sql.js"
 import { SessionStored } from "./stored.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core/query-builders/update"
@@ -1191,6 +1198,22 @@ function projectSession(
           .get()
           .pipe(Effect.orDie)
         if (!boundary) return yield* Effect.die(new Error(`Revert boundary message not found: ${event.data.to}`))
+        // Only the first source is a foreign key. Remove any fold that lost
+        // another source before the tail's durable sequence numbers disappear.
+        yield* db
+          .delete(SessionFoldTable)
+          .where(
+            and(
+              eq(SessionFoldTable.session_id, event.data.sessionID),
+              sql`exists (
+                select 1 from json_each(${SessionFoldTable.source_ids}) as source
+                join ${SessionMessageTable} as m on m.id = source.value
+                where m.session_id = ${event.data.sessionID} and m.seq >= ${boundary.seq}
+              )`,
+            ),
+          )
+          .run()
+          .pipe(Effect.orDie)
         yield* db
           .delete(SessionMessageTable)
           .where(

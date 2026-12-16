@@ -32,18 +32,13 @@ import artifactProviderMigration from "@opencode/core/database/migration/2026112
 import actionMigration from "@opencode/core/database/migration/20261215080919_action_memory"
 import actionPlansMigration from "@opencode/core/database/migration/20261216133748_action_plans"
 import { Global } from "@opencode/util/global"
+import { testEffect } from "./lib/effect"
 
-const run = <A, E>(
-  effect: Effect.Effect<A, E, SqlClient.SqlClient | Global.Service>,
-  global = Global.make({ data: path.join(process.cwd(), ".test-data") }),
-) =>
-  Effect.runPromise(
-    effect.pipe(
-      Effect.provideService(Global.Service, global),
-      Effect.provide(SqliteClient.layer({ filename: ":memory:", disableWAL: true })),
-      Effect.scoped,
-    ),
-  )
+const databaseLayer = (global = Global.make({ data: path.join(process.cwd(), ".test-data") })) =>
+  Layer.merge(SqliteClient.layer({ filename: ":memory:", disableWAL: true }), Layer.succeed(Global.Service, global))
+
+const run = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient | Global.Service>, global?: Global.Interface) =>
+  Effect.runPromise(effect.pipe(Effect.provide(databaseLayer(global)), Effect.scoped))
 
 const makeDb = EffectDrizzleSqlite.makeWithDefaults()
 
@@ -84,8 +79,9 @@ describe("DatabaseMigration", () => {
     }
   })
 
-  test("upgrades old request evidence without turning plan updates into searchable attempts", async () => {
-    await run(
+  testEffect(databaseLayer()).effect(
+    "upgrades old request evidence without turning plan updates into searchable attempts",
+    () =>
       Effect.gen(function* () {
         const db = yield* makeDb
         yield* db.run(sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY)`)
@@ -116,8 +112,7 @@ describe("DatabaseMigration", () => {
         expect(rows[0]).toMatchObject({ terms: expect.stringContaining("handle movement") })
         expect(JSON.stringify(rows)).not.toContain("unused title")
       }),
-    )
-  })
+  )
 
   test("defaults missing workspace names while preserving legacy workspace data", async () => {
     await run(
