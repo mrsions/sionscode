@@ -400,7 +400,8 @@ describe("SessionProjector", () => {
         )
         const earlier = yield* find("analog")
         expect(earlier).toHaveLength(1)
-        const previous = earlier[0]!
+        const [previous] = earlier
+        if (!previous?.task) return yield* Effect.die("Expected an explicit task for the failed check")
         expect(previous).toMatchObject({
           goalID: start,
           goal: move.content,
@@ -416,7 +417,7 @@ describe("SessionProjector", () => {
           tool("second", "shell", check, "passed"),
           { type: "text", text: "checked again" },
         )
-        const again = yield* find(previous.task!.id)
+        const again = yield* find(previous.task.id)
         expect(again).toHaveLength(1)
         expect(again[0]).toMatchObject({
           task: { status: "in_progress", source: start },
@@ -450,12 +451,41 @@ describe("SessionProjector", () => {
         expect((yield* find("tracking"))[0]?.task?.status).toBe("in_progress")
         // Replaying an old edit must repair the identity of later snapshots.
         yield* set(start)
-        expect(yield* find(previous.task!.id)).toEqual([])
+        expect(yield* find(previous.task.id)).toEqual([])
         expect((yield* find("intensity"))[0]?.goalID).toBe(request)
         expect((yield* find("tracking"))[0]?.task?.source).toBe(mixed)
       }).pipe(Effect.provide(experimental({ action_memory: true, part_rows }))),
     )
   }
+
+  it.effect("assigns evidence across two plan switches in a single message, including the final report", () =>
+    Effect.gen(function* () {
+      const { request, seed, set, plan, tool, find } = yield* actionSession
+      const id = SessionMessage.ID.create()
+      yield* seed(id)
+      const first = { content: "A", status: "in_progress" }
+      const second = { content: "B", status: "pending" }
+      const todos = [
+        { ...second, status: "in_progress" },
+        { ...first, status: "completed" },
+      ]
+      yield* set(
+        id,
+        tool("list", "list", {}, "before"),
+        plan(first, second),
+        tool("read", "read", {}, "first"),
+        tool("swap", "todowrite", { todos }, "saved"),
+        tool("edit", "edit", {}, "second"),
+        { type: "text", text: "report" },
+      )
+      const actions = yield* find()
+      expect(actions).toHaveLength(3)
+      const tools = (key: string) => actions.find((a) => (a.task?.id ?? a.goalID) === key)?.steps.map((s) => s.tool)
+      expect(tools(request)).toEqual(["list"])
+      expect(tools(`${id}:1:0`)).toEqual(["read"])
+      expect(tools(`${id}:1:1`)).toEqual(["edit", "assistant"])
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
 
   it.effect("matches one task ID exactly before limiting results, while titles still support word searches", () =>
     Effect.gen(function* () {

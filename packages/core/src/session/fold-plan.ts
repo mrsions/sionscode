@@ -92,7 +92,7 @@ function goals(messages: Messages, policy: Policy) {
   const result = new Map<SessionMessage.ID, Goal>()
   const protectedIDs = new Set<SessionMessage.ID>()
   const timeline = policy.todo_memory && TodoTimeline.build(messages)
-  const tasks = new Map<string, Goal>()
+  const tasks = new Map<TodoTimeline.Key, Goal>()
   let goal: Goal | undefined
   for (const message of messages) {
     if (message.type === "user") {
@@ -219,6 +219,16 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
   // transcript order and put the note at the last source, never before a gap.
   const taskBatches = new Map<Goal, Entry[]>()
   let current: Goal | undefined
+  function append<K>(groups: Map<K, Entry[]>, key: K, item: Entry) {
+    const entries = groups.get(key) ?? []
+    entries.push(item)
+    if (entries.length < (policy.range_messages ?? 3)) {
+      groups.set(key, entries)
+      return
+    }
+    emit(entries, current)
+    groups.delete(key)
+  }
   function flush() {
     for (const entries of batches.values()) emit(entries, current)
     batches.clear()
@@ -236,21 +246,10 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
       continue
     }
     if (current?.task && policy.group_by_goal !== false) {
-      const entries = taskBatches.get(current) ?? []
-      entries.push(item)
-      if (entries.length >= (policy.range_messages ?? 3)) {
-        emit(entries, current)
-        taskBatches.delete(current)
-      } else taskBatches.set(current, entries)
-      continue
+      append(taskBatches, current, item)
+    } else {
+      append(batches, current && policy.group_by_goal !== false ? item.target : "", item)
     }
-    const key = current && policy.group_by_goal !== false ? item.target : ""
-    const entries = batches.get(key) ?? []
-    entries.push(item)
-    if (entries.length >= (policy.range_messages ?? 3)) {
-      emit(entries, current)
-      batches.delete(key)
-    } else batches.set(key, entries)
   }
   flush()
   for (const [goal, entries] of taskBatches) emit(entries, goal)

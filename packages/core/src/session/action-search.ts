@@ -8,10 +8,11 @@ import { Session } from "@opencode/schema/session"
 import { ActionTrail } from "@opencode/util/action-trail"
 import type { Database } from "../database/database.js"
 import { Flag } from "../flag.js"
-import type { TodoTimeline } from "./todo-timeline.js"
 import { ActionEvidence } from "./action-evidence.js"
+import { ActionMode } from "./action-mode.js"
 import { SessionMessage } from "./message.js"
 import { SessionActionPlanTable, SessionActionTable, SessionMessageTable, SessionTable } from "./sql.js"
+import { TodoTimeline } from "./todo-timeline.js"
 
 type DB = Database.Interface["db"]
 
@@ -95,7 +96,7 @@ const states = Effect.fnUntraced(function* (db: DB, caller: Session.ID, sessions
   for (const plan of plans) {
     for (const task of plan.items) {
       if (tasks.has(task.id)) continue
-      const removed = seen.has(plan.session) && (task.status === "pending" || task.status === "in_progress")
+      const removed = seen.has(plan.session) && TodoTimeline.open(task)
       tasks.set(task.id, removed ? { ...task, status: "removed" } : task)
     }
     seen.add(plan.session)
@@ -110,8 +111,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
   input: typeof Input.Type,
 ): Effect.fn.Return<Output> {
   const flags = yield* Effect.serviceOption(Flag.Service)
-  const config = Option.getOrUndefined(flags)?.current()
-  const todo = config?.action_memory.enabled && config.todo.enabled && config.todo_memory.enabled
+  const todo = (yield* ActionMode.read(Option.getOrUndefined(flags))) === "task"
   // Use the last preceding snapshot, even if it cleared the owner. The indexed
   // range excludes previous requests and later parts of the same message.
   const plan = todo
@@ -124,7 +124,7 @@ export const search = Effect.fn("ActionSearch.search")(function* (
     : sql`${p}.rowid = null`
   const key = sql<string>`coalesce(${p.owner}, ${a.goal_id})`
   const query = input.query?.trim()
-  const owner = todo && query && /^msg_\S+:\d+:\d+$/.test(query) ? query : undefined
+  const owner = todo && query && TodoTimeline.isKey(query) ? query : undefined
   const words = owner ? [] : Array.from(new Set(query?.toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 12)
   // The request occupies the first line of new index entries. With a known
   // owner, search its label instead: one prompt can name many unrelated tasks.

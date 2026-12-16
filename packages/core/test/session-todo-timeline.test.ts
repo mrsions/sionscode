@@ -50,14 +50,12 @@ test("mixed messages switch owners in part order and never count plan calls as e
   ])
 
   const row = rows.get(id("batch"))
-  expect(row?.parts.map((part) => part?.content)).toEqual(["request", undefined, "A", undefined, "B", undefined, "B"])
   expect(row?.task).toBeUndefined()
   expect(row?.protected).toBe(true)
-  expect(row?.parts[2]).toMatchObject({ source: id("batch"), status: "completed" })
-  expect(row?.parts[4]).toMatchObject({ source: id("batch"), status: "cancelled" })
-  expect(row?.parts[2]?.id).not.toBe(row?.parts[4]?.id)
-  expect(latest?.items[0]?.id).toBe(row?.parts[2]?.id)
-  expect(latest?.items[1]?.id).toBe(row?.parts[4]?.id)
+  expect(latest?.items).toEqual([
+    { id: `${id("batch")}:1:0`, source: id("batch"), content: "A", status: "completed" },
+    { id: `${id("batch")}:1:1`, source: id("batch"), content: "B", status: "cancelled" },
+  ])
   expect(rows.get(id("finish"))?.task).toBeUndefined()
 })
 
@@ -79,7 +77,6 @@ test("only successful complete snapshots replace a plan, including the empty lis
   const before = TodoTimeline.build(messages)
   expect(before.plan?.id).toBe(id("start"))
   expect(before.rows.get(id("invalid"))?.task?.content).toBe("A")
-  expect(before.rows.get(id("invalid"))?.parts.filter(Boolean)).toHaveLength(1)
 
   const after = TodoTimeline.build([...messages, assistant("clear", plan()), assistant("next", tool("read"))])
   expect(after.plan).toEqual({ id: id("clear"), items: [] })

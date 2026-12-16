@@ -11,6 +11,7 @@ import { aiClient } from "../effect/app-node-platform.js"
 import { Flag } from "../flag.js"
 import { Model } from "../model.js"
 import { Token } from "../util/token.js"
+import { ActionMode } from "./action-mode.js"
 import type { SessionCompaction } from "./compaction.js"
 import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
@@ -58,11 +59,7 @@ const layer = Layer.effect(
     const preparing = new Set<SessionSchema.ID>()
     const updated = (sessionID: SessionSchema.ID) =>
       bus.publish(SessionEvent.FoldsUpdated, { sessionID }).pipe(Effect.asVoid)
-    const todoMemory = () => {
-      const current = flags.current()
-      return current.action_memory.enabled && current.todo.enabled && current.todo_memory.enabled
-    }
-    const settings = Effect.fnUntraced(function* () {
+    const settings = Effect.fnUntraced(function* (mode: ActionMode.Mode) {
       let policy: FoldPlan.Policy = {}
       let buffer: SessionCompaction.Settings["buffer"]
       for (const entry of yield* config.entries()) {
@@ -70,7 +67,7 @@ const layer = Layer.effect(
         policy = { ...policy, ...entry.info.compaction.action_memory }
         buffer = entry.info.compaction.buffer ?? buffer
       }
-      if (todoMemory()) policy = { ...policy, todo_memory: true }
+      if (mode === "task") policy = { ...policy, todo_memory: true }
       return { policy, buffer }
     })
     // Staging a revert keeps the tail in storage until commit. Never let a
@@ -101,11 +98,12 @@ const layer = Layer.effect(
     const evaluate = Effect.fnUntraced(function* (
       id: SessionSchema.ID,
       history: Messages,
+      mode: ActionMode.Mode,
       target?: FoldDecision.Target,
       context?: SessionContext.Loaded,
       replay = false,
     ) {
-      const settingsNow = yield* settings()
+      const settingsNow = yield* settings(mode)
       const messages = yield* visible(id, history, settingsNow.policy)
       const plan = yield* prepare(id, messages, settingsNow.policy)
       const now = yield* Clock.currentTimeMillis
@@ -125,8 +123,9 @@ const layer = Layer.effect(
     })
     return Service.of({
       prepareDraft: Effect.fnUntraced(function* (load) {
-        if (!flags.current().action_memory.enabled) return
-        const { policy } = yield* settings()
+        const mode = yield* ActionMode.read(flags)
+        if (mode === "off") return
+        const { policy } = yield* settings(mode)
         if (!policy.precompute) return
         const context = yield* load
         const { session, model } = context
@@ -159,7 +158,7 @@ const layer = Layer.effect(
               ),
             ),
           )
-          if (!text || !flags.current().action_memory.enabled || !!policy.todo_memory !== todoMemory()) return
+          if (!text || (yield* ActionMode.read(flags)) !== mode) return
           const outcomes = sources.flatMap((source) => source.outcomes)
           const replacement = [
             FoldPlan.heading(fold, task),
@@ -191,7 +190,8 @@ const layer = Layer.effect(
         )
       }),
       project: Effect.fnUntraced(function* (id, messages, mode, context) {
-        if (!flags.current().action_memory.enabled) {
+        const memory = yield* ActionMode.read(flags)
+        if (memory === "off") {
           if (mode === "replay" || !messages.some((message) => message.type === "assistant" && message.tokens))
             return { messages }
           // An older measurement may have included a replacement. Restoring the original must count its tokens.
@@ -211,7 +211,7 @@ const layer = Layer.effect(
           restored,
           decision,
           now,
-        } = yield* evaluate(id, messages, target, context, mode === "replay")
+        } = yield* evaluate(id, messages, memory, target, context, mode === "replay")
         const used = ranges.filter(({ fold }) => decision?.apply || fold.status === "applied")
         if (!used.length) return { messages: prefix, invalidateMeasurement: restored || prefix !== messages }
         const fresh = used.filter(({ fold }) => fold.status !== "applied")
@@ -244,10 +244,12 @@ const layer = Layer.effect(
         return { messages: FoldPlan.replace(prefix, used), invalidateMeasurement: true }
       }),
       inspect: Effect.fnUntraced(function* (id, history, target) {
-        const enabled = flags.current().action_memory.enabled
+        const mode = yield* ActionMode.read(flags)
+        const enabled = mode !== "off"
         const { messages, ranges, archived, protectedFrom, decision } = yield* evaluate(
           id,
           history,
+          mode,
           target,
           undefined,
           !enabled,

@@ -51,7 +51,6 @@ import { Agent } from "@opencode/core/agent"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
-import type { Document } from "@opencode/schema/config"
 import { Money } from "@opencode/schema/money"
 import { Skill } from "@opencode/schema/skill"
 import { Shell } from "@opencode/schema/shell"
@@ -116,7 +115,7 @@ const resolved = SessionRunnerModel.resolved(model, {
   cost,
   limit: { context: 200_000, output: 32_000 },
 })
-const buildLayer = (config?: Document) =>
+const buildLayer = (config?: ReturnType<typeof Config.testLayer>) =>
   AppNodeBuilder.build(
     LayerNode.group([
       Database.node,
@@ -133,7 +132,7 @@ const buildLayer = (config?: Document) =>
       Bus.node.replace(Bus.configured({ persist: true })),
       aiClient.replace(client),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
-      ...(config ? [Config.node.replace(Config.testLayer([config]))] : []),
+      ...(config ? [Config.node.replace(config)] : []),
     ],
   )
 const layer = buildLayer()
@@ -215,6 +214,12 @@ function checkAction(exit: number) {
   )
 }
 
+function cachedTurn(created = 0) {
+  const end = measured("Completed turn", 2500, created)
+  if (!end.tokens) throw new Error("Expected usage on the measured turn")
+  return { ...end, tokens: { ...end.tokens, cache: { read: 24_000, write: 100 } } }
+}
+
 test("a resumed task folds its attempts across requests in order, leaving other tasks and the latest plan intact", () => {
   const start = todoSnapshot(["Movement", "in_progress"], ["Camera", "pending"])
   const first = checkAction(1)
@@ -233,7 +238,7 @@ test("a resumed task folds its attempts across requests in order, leaving other 
   const { ranges } = FoldPlan.plan(messages, [], policy)
   expect(ranges.map(({ fold }) => fold.sourceIDs)).toEqual([[first.id, last.id], [other.id]])
   expect(ranges[0]?.fold).toMatchObject({ goalID: start.id, goal: "Movement" })
-  const note = ranges[0]!.fold.replacement
+  const note = ranges[0]?.fold.replacement
   expect(note).toContain("plan status: completed, not evidence of success")
   expect(note).toContain("bun test movement → failed (exit 1): Assertion failed")
   expect(note).toContain("Attempt 2: read PlayerMove.cs")
@@ -401,17 +406,50 @@ test("warm memory compares one cache rewrite to forecast reuse, with explicit ov
   })
 })
 
-const draftLayer = buildLayer(
+const draftSettings = (experimental: { action_memory?: boolean; todo_memory?: boolean } = {}) =>
   Option.getOrThrow(
     Config.parseInline(
       JSON.stringify({
+        experimental: { action_memory: true, todo: true, todo_memory: true, ...experimental },
         compaction: {
           action_memory: { precompute: true, max_output_tokens: 96, instruction: "Describe the movement fix." },
         },
       }),
     ),
-  ),
-).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory")))
+  )
+const draftConfig = Config.testLayer([draftSettings()])
+const draftLayer = Layer.merge(draftConfig, buildLayer(draftConfig)).pipe(
+  Layer.provide(Layer.succeed(Flag.Overrides, "")),
+)
+
+testEffect(draftLayer).effect("discards a draft if grouping changes before its response arrives", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const config = yield* Config.Test
+    const messages = [
+      textUser("Repair"),
+      todoSnapshot(["Movement", "in_progress"]),
+      checkAction(1),
+      todoSnapshot(["Movement", "completed"]),
+      textUser("one"),
+      textUser("two"),
+      textUser("three"),
+      cachedTurn(),
+    ]
+    yield* storeMessages(session.id, messages)
+    // The persisted setting can change before the flag-change notification is delivered.
+    beforeResponse = config.setEntries([draftSettings({ todo_memory: false })])
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, messages)))
+    expect(requests).toHaveLength(1)
+    expect((yield* folds.inspect(session.id, messages)).folds[0]?.goal).toBe("Repair")
+    yield* config.setEntries([draftSettings()])
+    expect((yield* folds.inspect(session.id, messages)).folds).toMatchObject([
+      { status: "candidate", goal: "Movement" },
+    ])
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
+)
 
 testEffect(draftLayer).effect(
   "reverting a Todo closure hides archived request results even when the boundary is missing",
@@ -440,14 +478,15 @@ testEffect(draftLayer).effect(
       yield* folds.project(sessionID, messages, "primary")
       const applied = (yield* folds.inspect(sessionID, messages)).folds
       expect(applied).toMatchObject([{ status: "applied" }, { status: "applied", sourceIDs: [hidden.id] }])
-      expect(applied[1]!.replacement).toContain("HIDDEN REQUEST RESULT")
+      const replacement = applied[1]?.replacement
+      expect(replacement).toContain("HIDDEN REQUEST RESULT")
       const compacted = [completedSummary("Later checkpoint")]
       yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
       expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
       expect((yield* folds.inspect(sessionID, compacted)).folds).toEqual([])
       yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
       expect((yield* folds.inspect(sessionID, compacted)).folds).toMatchObject([
-        { status: "archived", sourceIDs: [hidden.id], replacement: applied[1]!.replacement },
+        { status: "archived", sourceIDs: [hidden.id], replacement },
       ])
     }),
 )
@@ -463,12 +502,13 @@ testEffect(draftLayer).effect(
       const store = yield* SessionStore.Service
       const bus = yield* Bus.Service
       const finish = todoSnapshot(["Movement", "completed"])
-      const end = measured("Completed turn", 2500)
+      const boundary = measured("Still working", 50)
       const before = [
         textUser("Repair"),
         todoSnapshot(["Movement", "in_progress"]),
         checkAction(1),
-        ...[1, 2, 3, 4].map(() => measured("Still working", 50)),
+        ...[1, 2, 3].map(() => measured("Still working", 50)),
+        boundary,
       ]
       yield* storeMessages(sessionID, [
         ...before,
@@ -476,7 +516,7 @@ testEffect(draftLayer).effect(
         textUser("one"),
         textUser("two"),
         textUser("three"),
-        { ...end, tokens: { ...end.tokens!, cache: { read: 24_000, write: 100 } } },
+        cachedTurn(),
       ])
       const messages = yield* store.context(sessionID)
       const context = loaded(session, messages)
@@ -504,9 +544,9 @@ testEffect(draftLayer).effect(
       expect(replay.messages).toEqual(messages.slice(0, before.length))
       expect(replay.invalidateMeasurement).toBe(true)
       // A compacted view can omit the boundary while still containing the hidden closure.
-      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: before.at(-1)!.id } })
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: boundary.id } })
       expect((yield* folds.project(sessionID, staged, "replay")).messages).toEqual(staged.slice(0, before.length - 1))
-      const missing = staged.filter((m) => m.id !== before.at(-1)!.id)
+      const missing = staged.filter((m) => m.id !== boundary.id)
       expect((yield* folds.inspect(sessionID, missing)).folds).toEqual([])
       expect((yield* folds.project(sessionID, missing, "replay")).messages).toEqual([])
       yield* clear
@@ -531,7 +571,6 @@ testEffect(draftLayer).effect(
       const finish = todoSnapshot(["Movement", "completed"])
       const fail = checkAction(1)
       const pass = checkAction(0)
-      const end = measured("Completed turn", 2500)
       const warm = [
         textUser("Repair"),
         start,
@@ -541,7 +580,7 @@ testEffect(draftLayer).effect(
         textUser("one"),
         textUser("two"),
         textUser("three"),
-        { ...end, tokens: { ...end.tokens!, cache: { read: 24_000, write: 100 } } },
+        cachedTurn(),
       ]
       yield* storeMessages(session.id, warm)
       const context = loaded(session, warm)
@@ -552,7 +591,8 @@ testEffect(draftLayer).effect(
       expect(prompt).toContain("not evidence")
       expect(prompt).toContain("failed (exit 1)")
       expect(prompt).toContain("completed (exit 0)")
-      const prepared = (yield* folds.inspect(session.id, warm)).folds[0]!
+      const [prepared] = (yield* folds.inspect(session.id, warm)).folds
+      if (!prepared) return yield* Effect.die("Expected a prepared task fold")
       expect(prepared).toMatchObject({ status: "prepared", goal: "Movement", sourceIDs: [fail.id, pass.id] })
       expect(prepared.replacement).toContain("manual summary")
       expect(prepared.replacement).toContain("not evidence of success")

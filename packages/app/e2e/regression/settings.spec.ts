@@ -1082,12 +1082,17 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
 
   await expect(memory.getByText(ko["settings.experimental.detail.todo_memory"], { exact: true })).toBeVisible()
   await expect(grouping).not.toBeChecked()
-  await expect(preview).toContainText([ko["settings.experimental.preview.todo_memory.off"]])
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.off"], { exact: true })).toBeVisible()
   await testInfo.attach("todo-memory-off-ko", { body: await memory.screenshot(), contentType: "image/png" })
   await grouping.press("Space")
   await expect(grouping).toBeChecked()
-  await expect(preview).toContainText([ko["settings.experimental.preview.todo_memory.on"]])
-  expect(updates.at(-1)).toEqual({ key: "todo_memory", enabled: true, revision: "updated" })
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.on"], { exact: true })).toBeVisible()
+  expect(updates).toEqual([
+    { key: "machines", enabled: true, revision: "mock" },
+    { key: "todo_memory", enabled: true, revision: "updated" },
+  ])
   await testInfo.attach("todo-memory-on-ko", { body: await memory.screenshot(), contentType: "image/png" })
 
   await settings.locator('[data-action="settings-server-select"]:visible').click()
