@@ -414,6 +414,45 @@ const draftLayer = buildLayer(
 ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory")))
 
 testEffect(draftLayer).effect(
+  "reverting a Todo closure hides archived request results even when the boundary is missing",
+  () =>
+    Effect.gen(function* () {
+      const { id: sessionID } = yield* insertSession(Session.ID.create())
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const finish = todoSnapshot(["Movement", "completed"])
+      const hidden = toolAction(
+        "shell",
+        { command: "bun test camera" },
+        "HIDDEN REQUEST RESULT\n" + "log\n".repeat(2000),
+      )
+      yield* storeMessages(sessionID, [
+        textUser("Repair"),
+        todoSnapshot(["Movement", "in_progress"]),
+        checkAction(1),
+        finish,
+        textUser("Check the camera"),
+        hidden,
+        ...[1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`)),
+      ])
+      const messages = yield* store.context(sessionID)
+      yield* folds.project(sessionID, messages, "primary")
+      const applied = (yield* folds.inspect(sessionID, messages)).folds
+      expect(applied).toMatchObject([{ status: "applied" }, { status: "applied", sourceIDs: [hidden.id] }])
+      expect(applied[1]!.replacement).toContain("HIDDEN REQUEST RESULT")
+      const compacted = [completedSummary("Later checkpoint")]
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+      expect((yield* folds.inspect(sessionID, compacted)).folds).toEqual([])
+      yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      expect((yield* folds.inspect(sessionID, compacted)).folds).toMatchObject([
+        { status: "archived", sourceIDs: [hidden.id], replacement: applied[1]!.replacement },
+      ])
+    }),
+)
+
+testEffect(draftLayer).effect(
   "staged reverts hide the task closure from candidates, drafts and replay until cleared or committed",
   () =>
     Effect.gen(function* () {

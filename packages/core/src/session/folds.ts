@@ -261,7 +261,8 @@ const layer = Layer.effect(
           ...(lastMessageID ? { lastMessageID } : {}),
           ...(protectedFrom ? { protectedFrom } : {}),
           folds: [
-            ...archived,
+            // Archives can reference sources outside the visible prefix, including the reverted tail.
+            ...(messages === history ? archived : []),
             ...ranges
               .map(({ fold }) => (enabled ? fold : { ...fold, status: "archived" as const }))
               .filter((fold) => enabled || fold.appliedAt !== undefined),
