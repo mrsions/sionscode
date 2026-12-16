@@ -298,7 +298,7 @@ export const dict = {
   "settings.configuration.detail.compaction.summary.max_output_tokens": "모델의 컨텍스트 한도 내에서 요약의 최대 출력 토큰 수를 제한합니다.",
   "settings.configuration.detail.compaction.action_memory.instruction": "모델이 행동을 묶고 우선순위를 정해 설명하는 방법입니다. scode와 Gemini에 모두 적용됩니다.",
   "settings.configuration.detail.compaction.action_memory.group_by_goal":
-    "같은 사용자 요청과 작업 대상을 기준으로 완료된 도구 단계를 묶습니다. 사이에 있는 다른 메시지는 유지합니다(기본값: 켬).",
+    "완료된 도구 단계를 할 일별로 묶습니다. 해당하는 할 일을 알 수 없으면 요청과 작업 대상별로 묶습니다. 사이에 있는 다른 메시지는 유지합니다(기본값: 켬).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
     "economic은 재사용 절감액과 캐시 재작성 비용을 비교하고, cold는 만료까지 기다리며, immediate는 즉시 적용합니다. 문맥 한도에 도달하면 우선 적용합니다.",
   "settings.configuration.detail.compaction.action_memory.reuse_requests":

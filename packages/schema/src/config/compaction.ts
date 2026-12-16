@@ -38,7 +38,7 @@ export class Summary extends Schema.Class<Summary>("Config.Compaction.Summary")(
 export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.ActionMemory")({
   group_by_goal: Schema.Boolean.pipe(optional).annotate({
     description:
-      "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+      "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",
   }),
   apply_when: Schema.Literals(["economic", "cold", "immediate"]).pipe(optional).annotate({
     description:

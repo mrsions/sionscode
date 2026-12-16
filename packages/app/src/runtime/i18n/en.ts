@@ -147,7 +147,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.summary.max_output_tokens": "Cap the summary output in tokens, subject to the model window.",
   "settings.configuration.detail.compaction.action_memory.instruction": "How the model groups, prioritizes and describes actions. Used by both Sionscode and Gemini.",
   "settings.configuration.detail.compaction.action_memory.group_by_goal":
-    "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+    "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
     "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
