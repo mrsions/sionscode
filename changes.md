@@ -133,6 +133,8 @@
 
 - Microsoft Entra 기반 MCP 서버에 로그인할 때 같은 출처의 발급자 주소에서 테넌트 자리만 `{tenantid}`로 표시한 경우를 지원합니다.
 
+- Windows에서 서비스 포트를 열 수 없으면 점유한 프로세스 또는 Windows가 예약한 포트 범위를 표시합니다. 다른 포트는 `scode service set port <port>`로 지정할 수 있습니다.
+
 ## 2026-12-18
 
 - Windows에서 폴더를 열거나 파일이 있는 폴더를 표시할 때 PowerShell 창이 잠깐 나타나던 문제를 수정했습니다.

@@ -256,7 +256,7 @@ test("saved service environment cannot move the registration's state directory",
   }
 })
 
-test.skipIf(process.platform === "win32" || !Bun.which("lsof"))("port owner names the listening process", async () => {
+test.skipIf(process.platform !== "win32" && !Bun.which("lsof"))("port owner names the listening process", async () => {
   using listener = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() })
   using wildcard = Bun.serve({ hostname: "0.0.0.0", port: 0, fetch: () => new Response() })
   const describe = (port: number | undefined, hostname?: string) =>
@@ -286,7 +286,78 @@ test.skipIf(process.platform === "win32")("port owner gives up on a lookup that 
   }
 })
 
-test.skipIf(process.platform === "win32")("port owner is unknown for a free port", async () => {
+test.skipIf(process.platform !== "win32")(
+  "port owner reads localized Windows reservations for the selected address family",
+  async () => {
+    const run = Effect.gen(function* () {
+      const process = yield* AppProcess.Service
+      const lookup = (port: number, hostname: string, family: string) =>
+        PortOwner.reserved(port, hostname).pipe(
+          Effect.provideService(
+            AppProcess.Service,
+            AppProcess.Service.of({
+              ...process,
+              run: (command) => {
+                expect(command).toMatchObject({
+                  command: "netsh",
+                  args: ["interface", family, "show", "excludedportrange", "protocol=tcp"],
+                })
+                return Effect.succeed({
+                  command: "netsh",
+                  exitCode: 0,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdout: Buffer.from("시작 포트  끝 포트\r\n 19405  19504  *\r\n 20123  20123\r\n"),
+                  stderr: Buffer.alloc(0),
+                })
+              },
+            }),
+          ),
+        )
+
+      expect(yield* lookup(19504, "127.0.0.1", "ipv4")).toBe("19405-19504")
+      expect(yield* lookup(20123, "[::1]", "ipv6")).toBe("20123")
+      expect(yield* lookup(19505, "127.0.0.1", "ipv4")).toBeUndefined()
+    })
+    await Effect.runPromise(run.pipe(Effect.provide(LayerNode.compile(AppProcess.node))))
+  },
+)
+
+test.skipIf(process.platform !== "win32")(
+  "port conflict identifies the holder and keeps the fork's recovery command",
+  () => {
+    const message = (owner?: string, locale = "en") =>
+      PortOwner.conflictMessage({ port: 28894, hostname: "127.0.0.1", owner }, locale)
+    for (const image of ["scode.exe", "opencode-cli.exe"]) {
+      expect(message(`PID 20788 (${image})`)).toContain("If this service stopped responding")
+      expect(message(`PID 20788 (${image})`)).toContain("taskkill /PID 20788 /F")
+    }
+    for (const owner of ["PID 20788 (bun.exe)", "PID 20788"]) {
+      expect(message(owner)).toContain("If you confirm this PID")
+      expect(message(owner)).toContain("taskkill /PID 20788 /F")
+    }
+    expect(message()).toContain("scode.exe")
+    expect(message("PID 4 (System)")).not.toContain("taskkill")
+    expect(message("PID 20788 (scode.exe)", "ko-KR")).toContain("작업 관리자")
+    expect(message("PID 4 (System)")).toContain("scode service set port <port>")
+  },
+)
+
+test("reserved port messages give the range and the local CLI command in either language", () => {
+  const input = { port: 19405, hostname: "::1", range: "19405-19504" }
+  for (const [locale, expected] of [
+    ["en", "Windows reserves"],
+    ["ko-KR", "Windows 예약 범위"],
+  ]) {
+    const message = PortOwner.conflictMessage(input, locale)
+    expect(message).toContain(expected)
+    expect(message).toContain("19405-19504")
+    expect(message).toContain("scode service set port <port>")
+    expect(message).not.toContain("taskkill")
+  }
+})
+
+test("port owner is unknown for a free port", async () => {
   const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() })
   const port = free.port ?? 0
   free.stop(true)

@@ -5,7 +5,6 @@ import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import {
-  CLI_NAME,
   OPENCODE_ARTIFACT,
   OPENCODE_CHANNEL,
   OPENCODE_VERSION,
@@ -223,10 +222,11 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               if (server !== undefined) return server
             }
             const owner = port === undefined ? undefined : yield* PortOwner.describe(port, hostname)
+            const range =
+              port === undefined || owner !== undefined ? undefined : yield* PortOwner.reserved(port, hostname)
             return yield* Effect.fail(
               new Error(
-                `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  `Configure another port with \`${CLI_NAME} service set port <port>\` and start the service again.`,
+                PortOwner.conflictMessage({ port, hostname, owner, range }),
                 { cause: error },
               ),
             )

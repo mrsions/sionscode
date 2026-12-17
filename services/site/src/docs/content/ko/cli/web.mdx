@@ -37,8 +37,9 @@ $ ssh -L 49374:127.0.0.1:49374 my-server
 | macOS, Linux, WSL     | 49374     |
 | Windows               | 28894     |
 
-Windows는 49152 이상의 포트를 예약하고, WSL 미러 네트워킹은 그보다 낮은 별도의 포트 범위를 예약합니다. 현재 주소는
-`opencode service status`로 출력합니다.
+Windows는 49152 이상의 포트를 예약하고, WSL 미러 네트워킹은 그보다 낮은 별도의 포트 범위를 예약합니다.
+Hyper-V 등 다른 소프트웨어가 예약한 범위도 `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인할 수 있습니다.
+현재 주소는 `opencode service status`로 확인합니다.
 
 ```bash
 $ opencode service status
