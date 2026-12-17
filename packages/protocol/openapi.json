@@ -23421,6 +23421,9 @@
               "execution_proxy": {
                 "type": "boolean"
               },
+              "shell_noninteractive": {
+                "type": "boolean"
+              },
               "restart_after_update": {
                 "type": "boolean"
               },

@@ -466,6 +466,10 @@ export const dict = {
   "settings.configuration.key.experimental.close_worktree": "워크트리 닫기 명령",
   "settings.experimental.preview.close_worktree.off": "명령 숨김",
   "settings.experimental.preview.close_worktree.on": "/close-worktree 사용",
+  "settings.experimental.detail.shell_noninteractive":
+    "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다.",
+  "settings.configuration.detail.experimental.shell_noninteractive":
+    "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다. 로컬·개발 빌드는 기본으로 켜고 릴리스는 끕니다.",
   "settings.experimental.detail.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다.",
   "settings.configuration.detail.experimental.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다. 기본값은 켜짐입니다.",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
@@ -637,6 +641,7 @@ export const dict = {
   "settings.configuration.key.cli.highlights": "업데이트 주요 변경 사항",
   "settings.configuration.key.cli.mouse": "터미널 마우스 입력",
   "settings.configuration.key.cli.cursor": "터미널 커서",
+  "settings.configuration.key.experimental.shell_noninteractive": "자동 셸 입력 대기 방지",
   "settings.configuration.key.experimental.restart_after_update": "자동 업데이트 후 서비스 다시 시작",
   "settings.configuration.key.service.updateSchedule": "서비스 업데이트 일정",
   "settings.configuration.key.service.disabled": "서비스 비활성화",
@@ -968,6 +973,8 @@ export const dict = {
   "settings.experimental.preview.action_memory.on": "행동별로 압축하고 원본 메시지 연결",
   "settings.experimental.preview.profile_import.off": "기존 앱에서만 프로필 사용",
   "settings.experimental.preview.profile_import.on": "CLI로 기존 프로필을 복사해 가져오기",
+  "settings.experimental.preview.shell_noninteractive.off": "명령이 입력을 기다릴 수 있음",
+  "settings.experimental.preview.shell_noninteractive.on": "입력 없이 실행하고 결과 출력",
   "settings.experimental.preview.restart_after_update.off": "다음 시작 때 새 버전 적용",
   "settings.experimental.preview.restart_after_update.on": "유휴 상태에서 다시 시작해 적용",
   "settings.experimental.preview.web_settings.off": "실험 기능에서 스위치만 조정",

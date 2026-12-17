@@ -10,6 +10,7 @@ pub const FLAGS: &[&str] = &[
     "action_memory",
     "catalog_discovery",
     "execution_proxy",
+    "shell_noninteractive",
     "restart_after_update",
     "web_settings",
     "todo",

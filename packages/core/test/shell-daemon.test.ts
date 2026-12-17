@@ -4,6 +4,7 @@ import { appendFile, mkdir, rm, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
+import { App } from "@opencode/core/app"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { Config } from "@opencode/core/config"
@@ -642,7 +643,7 @@ describe("Shell on a real process daemon", () => {
           expect(yield* shell.result(info)).toMatchObject({
             info: { status: "exited", exit: 0 },
             capture: {
-              output: `unset|xterm-256color|${realpathSync(directory)}\ntail`,
+              output: `unset|dumb|${realpathSync(directory)}\ntail`,
             },
           })
         }).pipe(
@@ -655,6 +656,7 @@ describe("Shell on a real process daemon", () => {
                   Location.Service.of(location(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
                 ),
               ),
+              App.node.replace(App.layer({ channel: "dev" })),
               Global.node.replace(global),
               Config.node.replace(Config.testLayer()),
               Environment.node.replace(hostEnvironmentLayer),

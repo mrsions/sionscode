@@ -3212,6 +3212,7 @@ export type ConfigEntry =
           action_memory?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean
+          shell_noninteractive?: boolean
           restart_after_update?: boolean
           web_settings?: boolean
           todo?: boolean

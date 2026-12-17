@@ -66,6 +66,24 @@ export const StopGrace = Context.Reference<Duration.Input>("@opencode/Shell/Stop
 // Bounds the reads a result needs when the daemon did not report the line count, so stopping a call stays quick.
 const COUNT_NEWLINES_LIMIT = 16 * 1024 * 1024
 
+// Non-interactive defaults for pipe-backed shell commands so pagers, prompts, ANSI styling, and progress bars
+// do not hang or pollute captured output. Interactive PTYs keep their own terminal settings in `pty.ts`.
+const NON_INTERACTIVE_ENV = {
+  TERM: "dumb",
+  NO_COLOR: "1",
+  COLORTERM: "",
+  PAGER: "cat",
+  GIT_PAGER: "cat",
+  GH_PAGER: "cat",
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_EDITOR: "false",
+  GIT_SEQUENCE_EDITOR: "false",
+  DEBIAN_FRONTEND: "noninteractive",
+  CARGO_TERM_PROGRESS_WHEN: "never",
+  PIP_NO_INPUT: "1",
+  PIP_PROGRESS_BAR: "off",
+} as const
+
 type Info = Shell.Info
 export type StopReason = "timeout" | "killed"
 /** The tool call that started a command, so a server that took over can settle it. */
@@ -969,12 +987,14 @@ const layer = () =>
           ? ((Schema.is(SessionSchema.ID)(sessionID) ? yield* environments.get(sessionID) : undefined) ?? process.env)
           : undefined
         const cwdBase = workingDirectory.environment.id === target.id ? workingDirectory.absolute : location.directory
+        const nonInteractive = yield* flags.enabled("shell_noninteractive")
+        const defaults = nonInteractive ? NON_INTERACTIVE_ENV : { TERM: "xterm-256color" }
         const invocation: ShellCreateBefore = {
           command: input.command,
           cwd: input.cwd ?? cwdBase,
           timeout: input.timeout ?? 0,
           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
-          env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
+          env: { ...baseEnv, ...defaults, OPENCODE_TERMINAL: "1" },
         }
         if (target.local && Schema.is(SessionSchema.ID)(sessionID)) {
           const tmp = yield* SessionTemp.prepare(global.tmp, sessionID)

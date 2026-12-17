@@ -304,6 +304,10 @@ export const configurationDescriptions = {
   "settings.configuration.key.experimental.close_worktree": "Close worktree command",
   "settings.experimental.preview.close_worktree.off": "Command hidden",
   "settings.experimental.preview.close_worktree.on": "/close-worktree available",
+  "settings.experimental.detail.shell_noninteractive":
+    "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
+  "settings.configuration.detail.experimental.shell_noninteractive":
+    "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings. Defaults to on in local and dev builds and off in releases.",
   "settings.experimental.detail.restart_after_update": "Restart the background service after an automatic update when the service is idle.",
   "settings.configuration.detail.experimental.restart_after_update": "Restart the background service after an automatic update when the service is idle. Enabled by default.",
   "settings.experimental.detail.web_settings":
@@ -515,6 +519,7 @@ export const dict = {
   "settings.configuration.key.cli.highlights": "Release highlights",
   "settings.configuration.key.cli.mouse": "Terminal mouse input",
   "settings.configuration.key.cli.cursor": "Terminal cursor",
+  "settings.configuration.key.experimental.shell_noninteractive": "Prevent prompts in automated shell commands",
   "settings.configuration.key.experimental.restart_after_update": "Restart service after automatic updates",
   "settings.configuration.key.service.updateSchedule": "Service update schedule",
   "settings.configuration.key.service.disabled": "Disable service",
@@ -1949,6 +1954,8 @@ export const dict = {
   "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
   "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
   "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",
+  "settings.experimental.preview.shell_noninteractive.off": "Commands can wait for input",
+  "settings.experimental.preview.shell_noninteractive.on": "Run without prompts or pagers",
   "settings.experimental.preview.restart_after_update.off": "Apply on next start",
   "settings.experimental.preview.restart_after_update.on": "Restart when idle to apply",
   "settings.experimental.preview.web_settings.off": "Feature switches in Experimental",

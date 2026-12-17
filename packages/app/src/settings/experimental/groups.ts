@@ -29,6 +29,7 @@ const serverGroups = {
   todo: "tools",
   console_watches: "tools",
   mcp_apps: "tools",
+  shell_noninteractive: "tools",
   catalog_discovery: "tools",
   artifacts: "media",
   media_blob: "media",
