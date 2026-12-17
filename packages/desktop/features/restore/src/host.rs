@@ -184,6 +184,10 @@ pub trait RestoreHost: opencode_kernel::AppEnv {
     ) -> Option<(opencode_runtime::SavedDraft, Vec<ContextFile>, Mode)> {
         None
     }
+    /// Whether any cross-server queue drafts are currently parked outside `Restore`.
+    fn has_parked_queue_drafts(&self) -> bool { false }
+    /// Appends `(server, session, text, mode, parked)` for each parked cross-server queue draft.
+    fn parked_queue_drafts(&self, _out: &mut Vec<(ServerKey, String, String, Mode, crate::Parked)>) {}
     /// Resets composer suggestion popovers and prompt recall when switching drafts (`suggest_drop`).
     fn suggest_drop(&mut self) {}
 
@@ -212,19 +216,8 @@ pub trait RestoreHost: opencode_kernel::AppEnv {
     /// Applies restored organized-sidebar state.
     fn apply_organize(&mut self, _state: OrganizeState) {}
 
-    /// Restores Customize sidebar preferences (`sidebar.view`).
-    fn restore_sidebar_view(&mut self, _value: &Value) {}
-    /// Serializes Customize sidebar preferences (`sidebar.view`).
-    fn sidebar_view_json(&self) -> Value { Value::Null }
-    /// Hash/stamp of Customize sidebar preferences.
-    fn sidebar_view_stamp(&self) -> u64 { 0 }
-
-    /// Restores Recent sidebar pins and limits (`sidebar.recent`).
-    fn restore_sidebar_recent(&mut self, _value: &Value) {}
-    /// Serializes Recent sidebar pins and limits (`sidebar.recent`).
-    fn sidebar_recent_json(&self) -> Value { Value::Null }
-    /// Hash/stamp of Recent sidebar pins.
-    fn sidebar_recent_pins_stamp(&self) -> u64 { 0 }
+    /// Whether session `id` is pinned in the navigation (its side panel is kept among the saved ones).
+    fn session_pinned(&self, _id: &str) -> bool { false }
 
     /// Whether the Settings overlay/page is currently open.
     fn settings_open(&self) -> bool { false }

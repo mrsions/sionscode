@@ -109,7 +109,7 @@ fn urgent_persist_ver(s: &App) -> UrgentPersistVer {
         route: rune::Tracked::version(&s.route), tabs: rune::Tracked::version(&s.tabs), checkout: s.checkout.version(),
         composer: rune::Tracked::version(&s.composer).wrapping_add(sl.version(&crate::queue::QUEUE_OPS)),
         attach: rune::Tracked::version(s.composer_ext.attach.queue_tracked()), quote: sl.version(&crate::quote::QUOTE),
-        add_menu: sl.version(&crate::add_menu::ADD_MENU), parked_drafts: sl.untracked(&RESTORE).parked_drafts_version(),
+        add_menu: sl.version(&crate::add_menu::ADD_MENU), parked_drafts: sl.untracked(&RESTORE).parked_drafts_version().wrapping_add(sl.try_untracked(&crate::queue::QUEUE_OPS).map_or(0, |q| q.parked_drafts_rev())),
     }
 }
 
@@ -220,6 +220,8 @@ impl RestoreHost for App {
         fn resume_queue_edit(&mut self, session: &str);
         fn leave_queue_edits(&mut self);
         fn active_queue_edit_stash(&self, session: &str) -> Option<(opencode_runtime::SavedDraft, Vec<ContextFile>, Mode)>;
+        fn has_parked_queue_drafts(&self) -> bool;
+        fn parked_queue_drafts(&self, out: &mut Vec<(ServerKey, String, String, Mode, Parked)>);
         fn suggest_drop(&mut self);
         fn read_toward_place(&mut self, id: &str, tx: &mut Tx) -> bool;
         fn restore_browser_tabs(&mut self, value: &Value) -> bool;
@@ -271,7 +273,7 @@ impl RestoreHost for App {
             side: slots.version(&crate::panels::SIDE),
             browser: rune::Tracked::version(&self.workspace_panes.browser),
             restore: slots.version(&RESTORE),
-            parked_drafts: slots.untracked(&RESTORE).parked_drafts_version(),
+            parked_drafts: slots.untracked(&RESTORE).parked_drafts_version().wrapping_add(slots.try_untracked(&crate::queue::QUEUE_OPS).map_or(0, |q| q.parked_drafts_rev())),
             add_menu: slots.version(&crate::add_menu::ADD_MENU),
             quote: slots.version(&crate::quote::QUOTE),
             home_state: slots.version(&crate::projects::HOME_STATE),
@@ -371,17 +373,12 @@ impl RestoreHost for App {
     fn organize_expanded(&self) -> Option<&HashSet<String>> { Some(&self.project_state.organize_expanded) }
     fn organize_order(&self) -> Option<&BTreeMap<String, Vec<String>>> { Some(&self.project_state.organize_order) }
 
+    fn session_pinned(&self, id: &str) -> bool { crate::tabs::pins::state(self).doc.refs().any(|r| r.session_id == id) }
     fn apply_organize(&mut self, state: OrganizeState) {
         let st = &mut *self.project_state;
         (st.organize_collapsed, st.organize_expanded, st.organize_order) = (state.collapsed, state.expanded, state.order);
     }
 
-    fn restore_sidebar_view(&mut self, value: &Value) { self.project_state.customize.restore(value); }
-    fn sidebar_view_json(&self) -> Value { self.project_state.customize.to_json() }
-    fn sidebar_view_stamp(&self) -> u64 { self.project_state.state_version() }
-    fn restore_sidebar_recent(&mut self, value: &Value) { self.project_state.recent.restore(value); }
-    fn sidebar_recent_json(&self) -> Value { self.project_state.recent.to_json() }
-    fn sidebar_recent_pins_stamp(&self) -> u64 { self.project_state.state_version() }
     fn settings_page_id(&self) -> &str { self.kernel.slots.get(&crate::settings::SETTINGS_PAGES).page.id() }
 
     fn open_restored_settings(&mut self, tab: &str) {
@@ -612,9 +609,7 @@ impl App {
                 }
             }
         }
-        let pinned: HashSet<&str> = self.project_state.recent.pins.iter()
-            .filter_map(|p| p.split_once('\0').and_then(|(_, id)| (!id.is_empty()).then_some(id)))
-            .collect();
+        let pinned: HashSet<&str> = crate::tabs::pins::state(self).doc.refs().map(|r| r.session_id.as_str()).collect();
         let routed_child = self.routed_child().map(|(_, sid)| sid);
         let r = self.kernel.slots.untracked(&RESTORE);
         let transcripts = rune::Tracked::untracked(&self.transcripts);
