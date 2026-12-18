@@ -518,6 +518,50 @@ test("inline session search distinguishes waiting, failure and no matches withou
   await expect(row(page, "Meeting notes")).toBeVisible()
 })
 
+test("inline Home search enters results only after IME composition and returns to editing with Escape", async ({ page }) => {
+  const sessions = Array.from({ length: 24 }, (_, index) => ({
+    id: `ses_arrow_${index}`,
+    title: `디자인 검토 ${String(index + 1).padStart(2, "0")}`,
+    time: { created: T0 - 100, updated: T0 - index },
+  }))
+
+  await mockWorkspace(page, {
+    name: "Work",
+    sessions,
+    seed: { tabs: [], settings: { navigation: { enabled: true, seeded: true, mode: "sessions" } } },
+  })
+  await page.goto("/")
+  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  const first = row(page, "디자인 검토 01")
+  const last = row(page, "디자인 검토 24")
+  await expect(last).toBeVisible()
+  await search.fill("디자인")
+
+  for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+    for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+      await search.dispatchEvent("keydown", { key, ...composition, bubbles: true, cancelable: true })
+    }
+  }
+
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("디자인")
+  await page.keyboard.press("ArrowUp")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("디자인")
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(row(page, "디자인 검토 02")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[1].id))
+})
+
 for (const mode of ["inline", "panel"]) {
   test(`editing Home's ${mode} search shows the first new match that Enter opens`, async ({ page }) => {
     const inline = mode === "inline"

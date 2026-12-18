@@ -35,7 +35,7 @@ import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
-import { homeRowNavigation } from "../row-navigation"
+import { focusHomeRow, homeRowNavigation } from "../row-navigation"
 import { shouldOpenSessionInBackground } from "./open"
 import { createAltHold } from "./alt-hold"
 import "./view.css"
@@ -58,6 +58,8 @@ import {
   type HomeSessionRowEvent,
   type HomeSessionRowState,
 } from "./row-machine"
+
+const SESSION_BUTTON = '[data-component="home-session-row"]:enabled'
 
 const HOME_SECTION_LABEL = "text-v2-text-text-muted [font-weight:440]"
 
@@ -157,6 +159,39 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     (props.listView.status === "loading" && props.listView.skeleton) ||
     (props.listView.status === "ready" && props.listView.revealing)
 
+  // Inline matches are real session buttons. Enter the rendered list at either edge
+  // and let the same keyboard navigation as the unfiltered list take over.
+  const navigateSearch: JSX.EventHandler<HTMLElement, KeyboardEvent> = (event) => {
+    if (!props.searchInline || !props.searchValue.trim() || event.defaultPrevented) return
+
+    if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return
+
+    const target = event.target
+
+    if (event.key === "Escape" && target instanceof HTMLButtonElement && target.matches(SESSION_BUTTON)) {
+      if (target.getAttribute("aria-expanded") === "true") return
+      event.preventDefault()
+      event.stopPropagation()
+      props.onSearchFocus()
+      // Enter in the field opens the first result, even when returning from the last.
+      event.currentTarget.querySelector<HTMLButtonElement>(SESSION_BUTTON)?.scrollIntoView({ block: "nearest" })
+
+      return
+    }
+
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+
+    if (!(target instanceof HTMLInputElement) || !target.closest('[data-slot="home-session-search-field"]')) return
+    const rows = event.currentTarget.querySelectorAll<HTMLButtonElement>(SESSION_BUTTON)
+    const row = rows[event.key === "ArrowDown" ? 0 : rows.length - 1]
+
+    if (!row) return
+    event.preventDefault()
+    event.stopPropagation()
+    focusHomeRow(row)
+  }
+
   const dispatchRow = (event: HomeSessionRowEvent) =>
     untrack(() => {
       const previous = rowState()
@@ -248,6 +283,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   return (
     <section
       ref={props.onSetHoverTarget}
+      onKeyDown={navigateSearch}
       class="min-h-0 min-w-0 flex-1 flex flex-col"
       aria-label={props.language.t("sidebar.project.recentSessions")}
     >
@@ -287,7 +323,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div
         data-slot="home-sessions-list"
         data-focus-scope
-        onKeyDown={homeRowNavigation('[data-component="home-session-row"]:enabled')}
+        onKeyDown={homeRowNavigation(SESSION_BUTTON)}
         data-suppress-link-tooltip={restoringFocus() || undefined}
         data-reveal={skeleton() || undefined}
         class="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-96px)]"

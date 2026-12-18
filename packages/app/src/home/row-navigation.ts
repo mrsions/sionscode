@@ -29,6 +29,14 @@ function pageTarget(rows: HTMLButtonElement[], index: number, direction: number)
   return target
 }
 
+export function focusHomeRow(target: HTMLButtonElement) {
+  // Don't cover the next title with the address preview while stepping through rows.
+  target.dataset.suppressLinkTooltip = ""
+  target.focus({ preventScroll: true })
+  delete target.dataset.suppressLinkTooltip
+  target.scrollIntoView({ block: "nearest", inline: "nearest" })
+}
+
 export function homeRowNavigation(selector: string): JSX.EventHandler<HTMLDivElement, KeyboardEvent> {
   return (event) => {
     // Space activates the button. Leave inputs, menus and modified shortcuts alone.
@@ -59,10 +67,6 @@ export function homeRowNavigation(selector: string): JSX.EventHandler<HTMLDivEle
       return pageTarget(rows, index, key === "page-up" ? -1 : 1)
     })()
 
-    // Don't cover the next title with the address preview while stepping through rows.
-    target.dataset.suppressLinkTooltip = ""
-    target.focus({ preventScroll: true })
-    delete target.dataset.suppressLinkTooltip
-    target.scrollIntoView({ block: "nearest", inline: "nearest" })
+    focusHomeRow(target)
   }
 }
