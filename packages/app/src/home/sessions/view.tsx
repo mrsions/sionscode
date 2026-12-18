@@ -1001,6 +1001,9 @@ function HomeSessionRow(
             <Menu.Separator />
             <Menu.Item
               disabled={props.isRegeneratingSessionTitle(props.server, props.record.session)}
+              // Selecting on pointerup removes this item before touchend bubbles to the document.
+              // Cancel the tap's synthetic mouse events here so they can't focus or open the row underneath.
+              on:touchend={(event: TouchEvent) => event.preventDefault()}
               onSelect={() => props.onRowEvent({ type: "rename.start", sessionID: sessionID(), title: title() })}
             >
               {props.language.t("common.rename")}

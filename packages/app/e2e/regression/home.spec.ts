@@ -222,6 +222,30 @@ test("a long session name leaves the deletion prompt and both actions in view", 
 test.describe("Home session touch menu", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
 
+  test("tapping Rename in a keyboard-opened menu edits the intended session, not the row underneath", async ({ page }) => {
+    const target = { id: "ses_rename_target", title: "Rename this session" }
+
+    // Other rows underneath the menu make a second click from the tap observable as navigation.
+    const others = [1, 2, 3].map((index) => ({
+      id: `ses_other_${index}`,
+      title: `Other session ${index}`,
+      time: { created: T0 - index, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, { name: "TouchRename", sessions: [target, ...others], seed: { tabs: [] } })
+    await page.goto("/")
+    await row(page, target.title).press("Shift+F10")
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).tap()
+    const input = page.getByRole("textbox", { name: "Rename" })
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(target.title)
+    await page.keyboard.type("Edited title")
+    await expect(input).toHaveValue("Edited title")
+    await input.press("Enter")
+    await expect(row(page, "Edited title")).toBeVisible()
+    await expect(row(page, target.title)).toHaveCount(0)
+  })
+
   test("a pending session rename shows its progress and can be cancelled by touch", async ({ page }) => {
     const target = { id: "ses_touch_rename", title: "Original title" }
     await mockWorkspace(page, { name: "TouchRename", sessions: [target] })
