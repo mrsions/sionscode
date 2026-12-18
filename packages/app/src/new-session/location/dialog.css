@@ -114,9 +114,36 @@
   color: var(--v2-text-text-faint);
 }
 
-.new-session-location-workspace .command-palette-row-text > .command-palette-title {
+.new-session-location-worktree-title {
+  display: flex;
+  min-width: 0;
   max-width: 60%;
   flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.new-session-location-worktree-title:has(.new-session-location-hint) > .command-palette-title {
+  max-width: max(50%, 6em);
+  flex-shrink: 0;
+}
+
+.new-session-location-hint {
+  min-width: 0;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.new-session-location .palette-menu-row[data-size="compact"]:has(.new-session-location-hint) {
+  height: auto;
+  min-height: 32px;
+  padding-block: 4px;
 }
 
 .new-session-location .new-session-location-option .command-palette-title {
@@ -209,7 +236,25 @@
     min-height: 40px;
   }
 
-  .new-session-location-name {
+  .new-session-location-name,
+  .new-session-location-worktree-title {
     max-width: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .new-session-location .palette-menu-row:is([data-active], :focus-visible) {
+    /* Keep the system highlight pair together, without a Canvas backplate behind the text. */
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .new-session-location .palette-menu-row:is([data-active], :focus-visible) * {
+    color: inherit;
+  }
+
+  .new-session-location-hint {
+    background: transparent;
   }
 }

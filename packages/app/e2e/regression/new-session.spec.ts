@@ -39,9 +39,9 @@ test.describe("mobile draft", () => {
   test("the draft shows which worktree will receive the prompt when branch labels match", async ({ page }) => {
     const root = "C:/OpenCode/Studio"
 
-    const alpha = "C:/OpenCode/Alpha/review"
+    const alpha = "C:/Users/developer/Documents/Worktrees/Alpha/shared/review"
 
-    const beta = "C:/OpenCode/Beta/review"
+    const beta = "C:/Users/developer/Documents/Worktrees/Beta/shared/review"
 
     const created: unknown[] = []
 
@@ -59,11 +59,21 @@ test.describe("mobile draft", () => {
     const trigger = newSessionWorktree(page)
     await view.editor.fill("Review the latest changes")
 
-    for (const directory of [alpha, beta]) {
+    for (const [directory, parent] of [
+      [alpha, "Alpha/shared"],
+      [beta, "Beta/shared"],
+    ]) {
       await trigger.tap()
-      await page.getByRole("option").filter({ hasText: directory }).tap()
+      const option = page.getByRole("option", { name: `review ${directory}`, exact: true })
+      const hint = option.getByText(parent, { exact: true })
+      await expect(hint).toBeInViewport({ ratio: 1 })
+      await page.getByRole("combobox").fill(parent)
+      await expect(page.getByRole("option")).toHaveCount(1)
+      await expect(hint).toBeInViewport({ ratio: 1 })
+      await option.tap()
       await expect(trigger).toHaveText("No branch")
-      await expect(page.getByText(directory, { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-slot="new-session-location-path"]')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByText(directory, { exact: true })).toBeInViewport()
       await expect(trigger).toHaveAccessibleDescription(`Choose worktree: ${directory}`)
     }
 

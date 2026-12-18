@@ -27,6 +27,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useCommand } from "@/shell/commands/command"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { workspaceSelectionDirectories } from "@/workspaces/paths"
 import "@/shell/commands/dialog.css"
 import "@/shell/palette-menu.css"
@@ -213,16 +214,24 @@ function NewSessionLocationDialog(props: {
       .map((server) => ({ id: `server:${server.key}`, type: "server" as const, server })),
   )
 
+  const worktreeDirectories = createMemo(() => {
+    const project = drilled()
+
+    return project ? workspaceSelectionDirectories(project, listedItems(project)) : []
+  })
+
+  // Filtering down to one result must not remove the very parent the user searched for.
+  const worktreeHints = createMemo(() => directoryHints(worktreeDirectories(), getFilename, (path) => path))
+
   const workspaceEntries = createMemo<LocationEntry[]>(() => {
     const project = drilled()
 
     if (!project) return []
-    const directories = workspaceSelectionDirectories(project, listedItems(project))
 
     return [
       { id: "main", type: "workspace" as const, project, value: "main", directory: project.worktree },
       { id: "create", type: "workspace" as const, project, value: "create", directory: project.worktree },
-      ...directories.map((directory) => ({
+      ...worktreeDirectories().map((directory) => ({
         id: `worktree:${directory}`,
         type: "workspace" as const,
         project,
@@ -575,6 +584,7 @@ function NewSessionLocationDialog(props: {
                                   <WorkspaceRow
                                     title={workspaceTitle(item().project, item().value)}
                                     value={item().value}
+                                    hint={worktreeHints().get(item().value)}
                                     description={
                                       item().value === "create"
                                         ? language.t("session.new.workspace.new.tooltip")
@@ -715,13 +725,22 @@ function workspaceIcon(value: string) {
   return "outline-worktree"
 }
 
-function WorkspaceRow(props: { title: string; value: string; description: string }) {
+function WorkspaceRow(props: { title: string; value: string; description: string; hint?: string }) {
   return (
     <>
       <div class="command-palette-row-main">
         <Icon name={workspaceIcon(props.value)} class="command-palette-row-icon" />
         <div class="command-palette-row-text">
-          <span class="command-palette-title palette-menu-title">{props.title}</span>
+          <span class="new-session-location-worktree-title">
+            <span class="command-palette-title palette-menu-title">{props.title}</span>
+            <Show when={props.hint}>
+              {(hint) => (
+                <bdi class="new-session-location-hint" dir="ltr" aria-hidden="true">
+                  {hint()}
+                </bdi>
+              )}
+            </Show>
+          </span>
           <span class="command-palette-description" dir="ltr">
             {props.description}
           </span>

@@ -10,7 +10,7 @@ import {
   getProjectAvatarVariant,
   ProjectAvatar,
 } from "@opencode/ui/project-avatar"
-import { getDirectory, getFilename } from "@opencode/util/path"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Button } from "@opencode/ui/button"
@@ -90,31 +90,8 @@ export type HomeProjectsViewProps = {
   serverScope?: boolean
 }
 
-// Only names that collide on the same server need a second line. Keep enough of the path to tell
-// sibling checkouts apart, including when their immediate parent directories also have the same name.
 function projectHints(projects: LocalProject[]) {
-  const hints = new Map<string, string>()
-
-  for (const [name, group] of Map.groupBy(projects, displayName)) {
-    if (group.length < 2) continue
-    const omitName = group.every((item) => getFilename(item.worktree) === name)
-
-    const paths = group.map(({ worktree }) => {
-      const path = omitName ? getDirectory(worktree) : worktree
-
-      return path.replaceAll("\\", "/").replace(/\/+$/, "").split("/")
-    })
-
-    for (let depth = 1; ; depth++) {
-      const labels = paths.map((parts) => parts.slice(-depth).join("/") || "/")
-
-      if (new Set(labels).size < group.length && paths.some((parts) => parts.length > depth)) continue
-      group.forEach((item, index) => hints.set(item.worktree, labels[index]))
-      break
-    }
-  }
-
-  return hints
+  return directoryHints(projects, displayName, (project) => project.worktree)
 }
 
 export function HomeProjectsView(props: HomeProjectsViewProps) {
