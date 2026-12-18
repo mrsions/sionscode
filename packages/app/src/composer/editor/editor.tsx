@@ -895,6 +895,31 @@ function parseComposerEditor(editor: HTMLDivElement) {
   return [{ type: "text" as const, content: "", start: 0, end: 0 }]
 }
 
+function commentDescription(comment: ComposerComment) {
+  if (comment.type === "file") return comment.path
+
+  if (comment.type === "note") return comment.label
+
+  return quoteTooltip(comment)
+}
+
+function AttachmentRemoveButton(props: { label: string; description: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      data-slot="composer-attachment-remove"
+      aria-label={props.label}
+      aria-description={props.description}
+      onClick={() => props.onRemove()}
+      class="absolute -top-1 -end-1 flex size-4 items-center justify-center rounded-full hover-reveal group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none"
+    >
+      <span class="flex size-4 items-center justify-center rounded-full border border-v2-icon-icon-contrast bg-v2-icon-icon-muted">
+        <Icon name="close" class="text-v2-icon-icon-contrast" />
+      </span>
+    </button>
+  )
+}
+
 function ComposerAttachments(props: {
   attachments: ComposerAttachment[]
   uploads?: Upload[]
@@ -953,6 +978,7 @@ function ComposerAttachments(props: {
       <div data-component="composer-attachments" data-slot="composer-attachments" data-focus-scope class="relative">
         <div
           data-slot="composer-attachments-scroll"
+          data-scrollable
           class="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar px-2 pt-2 pb-1"
         >
           <For each={props.comments ?? []}>
@@ -983,14 +1009,11 @@ function ComposerAttachments(props: {
                     }}
                   />
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onCommentRemove?.(comment)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={commentDescription(comment)}
+                  onRemove={() => props.onCommentRemove?.(comment)}
+                />
               </div>
             )}
           </For>
@@ -1010,14 +1033,11 @@ function ComposerAttachments(props: {
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onSecretRemove?.(secret.name)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={secret.name}
+                  onRemove={() => props.onSecretRemove?.(secret.name)}
+                />
               </div>
             )}
           </For>
@@ -1039,14 +1059,11 @@ function ComposerAttachments(props: {
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onFileRemove?.(file)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={file.name ?? file.path}
+                  onRemove={() => props.onFileRemove?.(file)}
+                />
               </div>
             )}
           </For>
@@ -1132,14 +1149,11 @@ function ComposerAttachments(props: {
                       />
                     </Show>
                   </Tooltip>
-                  <button
-                    type="button"
-                    onClick={() => props.onAttachmentRemove(attachment)}
-                    class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                    aria-label={props.removeLabel}
-                  >
-                    <Icon name="close" class="text-v2-icon-icon-contrast" />
-                  </button>
+                  <AttachmentRemoveButton
+                    label={props.removeLabel}
+                    description={attachment.filename}
+                    onRemove={() => props.onAttachmentRemove(attachment)}
+                  />
                 </div>
               )
             }}
@@ -1155,14 +1169,11 @@ function ComposerAttachments(props: {
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onUploadCancel?.(upload)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={i18n.t("ui.promptInput.cancelUpload")}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={i18n.t("ui.promptInput.cancelUpload")}
+                  description={upload.filename}
+                  onRemove={() => props.onUploadCancel?.(upload)}
+                />
               </div>
             )}
           </For>

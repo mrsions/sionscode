@@ -99,6 +99,29 @@
 [data-component="composer-attachments"] {
   timeline-scope: --composer-attachments-scroll;
 
+  [data-slot="composer-attachment-remove"] {
+    scroll-margin-inline: 24px;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    [data-slot="composer-attachment-remove"] {
+      width: 28px;
+      height: 28px;
+      top: -6px;
+      inset-inline-end: -2px;
+      opacity: 1;
+
+      > span {
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    [data-slot="attachment-card-title"] {
+      padding-inline-end: 16px;
+    }
+  }
+
   [data-slot^="composer-attachments-fade-"] {
     visibility: hidden;
   }

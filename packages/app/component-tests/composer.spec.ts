@@ -680,6 +680,24 @@ for (const draft of ["empty-draft", "multiline-draft", "mixed-attachments"]) {
   })
 }
 
+test("keyboard focus reveals the attachment being removed before Enter", async ({ mount, page }) => {
+  const component = await mount("opencode-composer-flow--mixed-attachments")
+  const editor = component.getByRole("textbox", { name: "Prompt", exact: true })
+  const remove = component.getByRole("button", { name: "Remove attachment", exact: true })
+
+  await editor.press("Shift+Tab")
+  const selected = remove.and(page.locator(":focus-visible"))
+  await expect(selected).toHaveCSS("opacity", "1")
+  await expect(selected).toHaveAccessibleDescription("screenshot.png")
+  await page.keyboard.press("Shift+Tab")
+  await expect(component.getByAltText("layout.png")).toBeVisible()
+  await expect(selected).toHaveAccessibleDescription("layout.png")
+  await expect(selected).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Enter")
+  await expect(component.getByAltText("layout.png")).toHaveCount(0)
+  await expect(component.getByAltText("screenshot.png")).toBeVisible()
+})
+
 test.describe("touch attachments", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -703,7 +721,12 @@ test.describe("touch attachments", () => {
     const remove = component.getByRole("button", { name: "Remove attachment", exact: true })
     await expect(remove).not.toHaveCount(0)
 
-    for (const button of await remove.all()) await expect(button).toHaveCSS("opacity", "1")
+    for (const button of await remove.all()) {
+      await expect(button).toHaveCSS("opacity", "1")
+      const box = await button.boundingBox()
+      expect(box?.width).toBeGreaterThanOrEqual(24)
+      expect(box?.height).toBeGreaterThanOrEqual(24)
+    }
 
     const count = await remove.count()
     await remove.first().tap()
