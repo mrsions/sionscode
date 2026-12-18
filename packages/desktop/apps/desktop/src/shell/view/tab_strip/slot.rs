@@ -236,9 +236,53 @@ fn attach_tab_label(
     slot
 }
 
+fn label_close_button(slot: &mut El) {
+    let has_close = slot
+        .children
+        .iter()
+        .find(|c| c.key.as_deref() == Some("pill"))
+        .and_then(|p| {
+            p.children
+                .iter()
+                .find(|c| c.key.as_deref() == Some("status"))
+        })
+        .and_then(|s| {
+            s.children
+                .iter()
+                .find(|c| c.key.as_deref() == Some("close"))
+        })
+        .is_some_and(|c| !c.children.is_empty());
+    if !has_close {
+        return;
+    }
+    let Some(title) = slot
+        .label_ref()
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    if let Some(pill) = slot
+        .children
+        .iter_mut()
+        .find(|c| c.key.as_deref() == Some("pill"))
+        && let Some(status) = pill
+            .children
+            .iter_mut()
+            .find(|c| c.key.as_deref() == Some("status"))
+        && let Some(close) = status
+            .children
+            .iter_mut()
+            .find(|c| c.key.as_deref() == Some("close"))
+        && let Some(button) = close.children.first_mut()
+    {
+        button.set_label(format!("{} {title}", opencode_i18n::t!("common.closeTab")));
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn decorate_slot(
-    slot: El,
+    mut slot: El,
     density: TabDensity,
     vertical: bool,
     hover_none: bool,
@@ -259,6 +303,7 @@ fn decorate_slot(
     sel_key: String,
     target: Target,
 ) -> El {
+    label_close_button(&mut slot);
     let slot = if muted || has_draft {
         if !vertical {
             let s = if muted && density != TabDensity::IconOnly {
@@ -373,6 +418,7 @@ pub(super) fn item<'a>(
     let muted = meta.muted;
     let display_mark = if muted { None } else { mark };
     let is_active = ctx.active_index == Some(index);
+    let panel_controls = is_active && !ctx.vertical && !s.settings_open() && !s.narrow();
     let prev_is_active = !ctx.vertical && index > 0 && ctx.active_index == Some(index - 1);
     let is_adjacent_to_active = !ctx.vertical
         && ctx.active_index.is_some_and(|a| index == a + 1 || a == index + 1);
@@ -410,9 +456,41 @@ pub(super) fn item<'a>(
     let slot_ver = can_memo_slot.then(|| {
         let mut h = DefaultHasher::new();
         (
-            (uid.as_str(), t.server.as_str(), is_active, is_adjacent_to_active, prev_is_active, mark, display_mark, muted, has_draft, unread),
-            (face.title.as_ref(), drag_active, ctx.drag_pressed, marked, active, flight.as_deref(), heard),
-            (strip_key, ctx.vertical, index, tab_index, ctx.count, ctx.viewport_bits, ctx.width_lock_bits, ctx.nav_ids_ver, ctx.order_ver, prev_id, slot_breaks),
+            (
+                uid.as_str(),
+                t.server.as_str(),
+                is_active,
+                panel_controls,
+                is_adjacent_to_active,
+                prev_is_active,
+                mark,
+                display_mark,
+                muted,
+                has_draft,
+                unread,
+            ),
+            (
+                face.title.as_ref(),
+                drag_active,
+                ctx.drag_pressed,
+                marked,
+                active,
+                flight.as_deref(),
+                heard,
+            ),
+            (
+                strip_key,
+                ctx.vertical,
+                index,
+                tab_index,
+                ctx.count,
+                ctx.viewport_bits,
+                ctx.width_lock_bits,
+                ctx.nav_ids_ver,
+                ctx.order_ver,
+                prev_id,
+                slot_breaks,
+            ),
             (ctx.pal_key, ctx.icons_ver, ctx.scale_bits, ctx.locale_id),
             (draft, hide_avatar, shortcut, show_hints, project_key, fallback_name),
             (switching, spring.map(|sp| (sp.duration.to_bits(), sp.bounce.to_bits()))),
@@ -497,6 +575,7 @@ pub(super) fn item<'a>(
                 .focusable(true)
                 .focus_selected(is_active)
                 .role("tab")
+                .controls(if panel_controls { "panel-body" } else { "" })
             })
         } else {
             decorate_slot(
@@ -521,6 +600,7 @@ pub(super) fn item<'a>(
                 sel_key,
                 target,
             )
+            .controls(if panel_controls { "panel-body" } else { "" })
         }
     })
 }

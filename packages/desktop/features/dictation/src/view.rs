@@ -123,6 +123,7 @@ pub fn overlay<H: DictationHost + 'static>(host: &H, p: &Pal) -> Vec<El> {
                 let content_w = text_w.min(inner_w).max(fix_w).min(inner_w);
                 let message = text(problem.says.clone())
                     .key("dictation-error-text")
+                    .role("alert")
                     .font(UI_SMALL)
                     .color(p.danger)
                     .wrap_anywhere()
@@ -133,9 +134,10 @@ pub fn overlay<H: DictationHost + 'static>(host: &H, p: &Pal) -> Vec<El> {
                 let card = notice_stack(p, "dictation-error", max_w)
                     .role("dialog")
                     .label(problem.says.clone())
+                    .focus_return(anchor)
                     .on_press(|_: &mut H| {})
                     // A press outside the card hides it without consuming the click; presses
-                    // inside reach the fix button normally.
+                    // inside reach the fix button normally. Escape is handled by `escape_error`.
                     .on_any_press(|s: &mut H, _, ev, _| {
                         if ev.x < 0.0 || ev.y < 0.0 || ev.x > ev.w || ev.y > ev.h {
                             dismiss_notice(s);
