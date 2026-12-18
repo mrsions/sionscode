@@ -727,6 +727,30 @@ test("a long press archives a session from the mobile tab drawer", async ({ page
   await expect(tab).toHaveCount(0)
 })
 
+test("mobile drawer keeps branch icons clear of activity times", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await openSession(page, {
+    name: "Tabs",
+    vcs: { current: "feature", default: "main" },
+    sessions: [{ ...a, created: T0 }, b],
+    seed: { locale: "ko" },
+  })
+  await page.locator('[data-slot="mobile-tabs-trigger"]').click()
+  const drawer = page.locator('[data-slot="mobile-tabs-drawer"]')
+  const row = drawer.locator("[data-titlebar-tab]").filter({ hasText: a.title })
+  const branch = row.getByRole("img", { name: /feature/ })
+  const time = row.locator('[data-slot="tab-details"]')
+  await expect(branch).toBeVisible()
+  await expect(time).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [icon, stamp] = await Promise.all([branch.boundingBox(), time.boundingBox()])
+
+      return icon && stamp && icon.x + icon.width < stamp.x
+    })
+    .toBe(true)
+})
+
 test("mobile drawer keeps tabs sorted by activity until manual ordering is restored", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 })
 

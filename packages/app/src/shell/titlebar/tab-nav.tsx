@@ -621,53 +621,55 @@ export function TabNavItem(
             <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
           </Show>
         </span>
-        <Show when={props.session}>
-          {(session) => <SessionKindIndicators server={props.server} session={session()} />}
-        </Show>
-        <span
-          ref={(el) => {
-            titleEl = el
-            titleEl.textContent = title() ?? ""
-          }}
-          data-slot="tab-title"
-          data-titlebar-tab-title
-          dir="auto"
-          class="min-w-0 flex-1 outline-none leading-4"
-          classList={{
-            "overflow-hidden text-clip whitespace-nowrap": !editing(),
-            "select-text": editing(),
-          }}
-          contenteditable={editing() ? "plaintext-only" : undefined}
-          onDblClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            startRename("pointer")
-          }}
-          onKeyDown={(event) => {
-            event.stopPropagation()
-
-            if (event.key === "Enter") {
+        <span data-slot="tab-heading" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          <Show when={props.session}>
+            {(session) => <SessionKindIndicators server={props.server} session={session()} />}
+          </Show>
+          <span
+            ref={(el) => {
+              titleEl = el
+              titleEl.textContent = title() ?? ""
+            }}
+            data-slot="tab-title"
+            data-titlebar-tab-title
+            dir="auto"
+            class="min-w-0 flex-1 outline-none leading-4"
+            classList={{
+              "overflow-hidden text-clip whitespace-nowrap": !editing(),
+              "select-text": editing(),
+            }}
+            contenteditable={editing() ? "plaintext-only" : undefined}
+            onDblClick={(event) => {
               event.preventDefault()
-              endRename("edit.submit")
+              event.stopPropagation()
+              startRename("pointer")
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation()
 
-              return
-            }
+              if (event.key === "Enter") {
+                event.preventDefault()
+                endRename("edit.submit")
 
-            if (event.key !== "Escape") return
-            event.preventDefault()
-            dispatchRename({ type: "edit.cancel" })
-          }}
-          onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
-          onBlur={() => endRename("edit.blur")}
-          onPointerDown={(event) => {
-            if (!editing()) return
-            event.stopPropagation()
-          }}
-          onClick={(event) => {
-            if (!editing()) return
-            event.preventDefault()
-          }}
-        />
+                return
+              }
+
+              if (event.key !== "Escape") return
+              event.preventDefault()
+              dispatchRename({ type: "edit.cancel" })
+            }}
+            onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
+            onBlur={() => endRename("edit.blur")}
+            onPointerDown={(event) => {
+              if (!editing()) return
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              if (!editing()) return
+              event.preventDefault()
+            }}
+          />
+        </span>
       </Menu.Context.Trigger>
       <Show when={props.activity || props.label}>
         <span
