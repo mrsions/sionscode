@@ -626,6 +626,7 @@ async function homeProjects(page: Page, projects: unknown[], sessions: ReturnTyp
 test("Home keeps each project's session list position across menu dismissal and project switches", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 670 })
   const projects = [entry("Studio", 3), entry("Billing", 2), entry("Docs", 1)]
+  const others = Array.from({ length: 16 }, (_, i) => entry(`Other ${i}`, -i))
 
   const sessions = projects.flatMap((project) =>
     Array.from({ length: project.name === "Docs" ? 1 : 24 }, (_, index) =>
@@ -639,8 +640,9 @@ test("Home keeps each project's session list position across menu dismissal and 
     ),
   )
 
-  await homeProjects(page, projects, sessions)
-  await seed(page, { usedProjects: { local: projects.map((project) => project.id) } })
+  const list = [...projects, ...others]
+  await homeProjects(page, list, sessions)
+  await seed(page, { usedProjects: { local: list.map((project) => project.id) } })
   await page.goto("/")
   const pick = (name: string) => page.locator('[data-component="home-project-row"]').filter({ hasText: name })
   const studio = pick("Studio")
@@ -654,6 +656,14 @@ test("Home keeps each project's session list position across menu dismissal and 
   await expect(meeting).toBeFocused()
   await expect(meeting).toBeInViewport()
   const position = (await meeting.boundingBox())!.y
+
+  // Moving focus in the sticky project column must not scroll the session list behind it.
+  await studio.press("End")
+  await expect(pick("Other 15")).toBeFocused()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
+  await page.keyboard.press("Home")
+  await expect(studio).toBeFocused()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
 
   // A long list would inherit Studio's offset; a short one would then erase it.
   await pick("Billing").press("Enter")
@@ -690,6 +700,22 @@ test("reopening the Home project picker focuses the selected project in a long l
   await page.keyboard.press("Enter")
   await expect(project).toBeFocused()
   await expect(project).toBeInViewport({ ratio: 1 })
+
+  await page.keyboard.press("Home")
+  const all = dialog.getByRole("button", { name: "All projects", exact: true })
+  await expect(all).toBeFocused()
+  await expect(all).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(dialog.getByRole("button", { name: "Project 1", exact: true })).toBeFocused()
+  await page.keyboard.press("End")
+  const last = dialog.getByRole("button", { name: "Project 24", exact: true })
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(project).toHaveAttribute("aria-current", "page")
+  await page.keyboard.press("ArrowUp")
+  await page.keyboard.press("Enter")
+  await expect(picker).toContainText("Project 23")
+  await expect(picker).toBeFocused()
 })
 
 test("Home distinguishes projects with the same name during and after a switch", async ({ page }) => {

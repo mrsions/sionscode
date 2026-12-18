@@ -270,6 +270,38 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
   let frame = 0
   const [contextMenu, setContextMenu] = createStore<{ open: string | undefined }>({ open: undefined })
 
+  const navigate: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return
+
+    if (!(event.target instanceof HTMLButtonElement)) return
+
+    // Follow the rendered order, skipping disabled scopes and leaving row actions to Tab.
+    const selector = '[data-slot="home-project-nav-button"]:enabled:not([data-action])'
+    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(selector))
+
+    const index = rows.indexOf(event.target)
+
+    if (index < 0) return
+    event.preventDefault()
+    // At the list boundary, the enclosing ScrollView would also scroll the sessions.
+    event.stopPropagation()
+
+    const next = (() => {
+      if (event.key === "Home") return 0
+
+      if (event.key === "End") return rows.length - 1
+
+      if (event.key === "ArrowUp") return Math.max(0, index - 1)
+
+      return Math.min(rows.length - 1, index + 1)
+    })()
+
+    rows[next].focus({ preventScroll: true })
+    rows[next].scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
+
   const updateFades = (element: HTMLDivElement) => {
     element.toggleAttribute("data-fade-top", element.scrollTop > 0)
     element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 1)
@@ -331,7 +363,8 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
           data-slot="home-projects-viewport"
           data-focus-scope
           data-scrollable
-          class="min-h-0 flex-1 overflow-y-auto"
+          class="min-h-0 flex-1 scroll-py-4 overflow-y-auto"
+          onKeyDown={navigate}
           ref={(element) => {
             createResizeObserver(element, () => updateFades(element))
             observer = new MutationObserver(() => updateFades(element))
