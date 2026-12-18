@@ -1,8 +1,8 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
-import { useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
-import { useLayout } from "@/shell/state/layout"
+import { useLocation, useNavigate } from "@solidjs/router"
+import { createMemo, onMount, Show, untrack } from "solid-js"
+import { useLayout, type HomeSessionPosition } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
@@ -13,7 +13,7 @@ import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"
 import { HomeUtilityNav } from "./projects/view"
 import { HomeProjects } from "./projects/region"
-import { createHomeScrollController } from "./scroll"
+import { createHomeScrollController, type HomeSessionHistory } from "./scroll"
 import { createHomeSessionSearchController } from "./sessions/search"
 import { createHomeSessionsController } from "./sessions/controller"
 import { HomeSessions } from "./sessions/region"
@@ -34,6 +34,8 @@ export function Home() {
 
 function HomeOverview() {
   const layout = useLayout()
+  const location = useLocation<{ homeSession?: HomeSessionPosition }>()
+  const restore = untrack(() => location.state?.homeSession)
   const settings = useSettings()
   const home = createHomeController()
   const navigate = useNavigate()
@@ -47,13 +49,14 @@ function HomeOverview() {
 
   onMount(() => {
     // Without a search dialog, Home's search field starts focused.
-    if (layout.home.searchFocus.take() || settings.appearance.homeSearch()) search.query.focus()
+    if (layout.home.searchFocus.take() || (!restore && settings.appearance.homeSearch())) search.query.focus()
   })
 
   return (
     <HomeView
       projects={projects}
       sessions={sessions}
+      sessionHistory={{ restore, save: layout.home.rememberSession }}
       search={search}
       searchInline={settings.appearance.homeSearch()}
       // The sidebar already lists sessions in side tabs, List and Sessions, so Home drops its project column and picks
@@ -72,6 +75,7 @@ export function HomeView(props: {
   projectScope?: boolean
   /** Search filters the list in place rather than opening a results panel. */
   searchInline?: boolean
+  sessionHistory?: HomeSessionHistory
   providerTip?: boolean
 }) {
   const mobile = createMediaQuery("(max-width: 767px)")
@@ -88,7 +92,7 @@ export function HomeView(props: {
     return `${server ?? ""}\0${directory ?? ""}`
   })
 
-  const scroll = createHomeScrollController(props.search.result.groups, scrollScope)
+  const scroll = createHomeScrollController(props.search.result.groups, scrollScope, props.sessionHistory)
 
   return (
     <div

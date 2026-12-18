@@ -59,6 +59,13 @@ export type LocalProject = Partial<Project> & { worktree: string }
 
 export type HomeProjectSelection = typeof layoutSchema.Type.home.selection
 
+export type HomeSessionPosition = {
+  scope: string
+  sessionID: string
+  offset: number
+  keyboard: boolean
+}
+
 export type TabRegions = {
   sideOpened: Accessor<boolean>
   setSideOpened(opened: boolean): void
@@ -282,6 +289,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
     })
 
     const route = useCurrentRoute()
+    const [sessionPosition, setSessionPosition] = createSignal<HomeSessionPosition>()
 
     // One-shot work a shortcut or a pane's "+" menu leaves for the screen or tab it opens.
     const [intentState, setIntentState] = createSignal(createLayoutIntentState())
@@ -532,6 +540,13 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       route,
       ready,
       home: {
+        sessionPosition,
+        rememberSession(position: HomeSessionPosition) {
+          // Replace the current Home entry, never the session we are about to open.
+          if (platform.platform === "web") history.replaceState({ ...history.state, homeSession: position }, "")
+
+          setSessionPosition(position)
+        },
         selection: createMemo(() => store.home.selection),
         setSelection(selection: HomeProjectSelection) {
           setStore("home", "selection", reconcile(selection))

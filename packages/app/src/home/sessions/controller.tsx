@@ -61,7 +61,7 @@ export type HomeSessionGroup = {
   sessions: HomeSessionRecord[]
 }
 
-export type OpenSessionOptions = { background?: boolean }
+export type OpenSessionOptions = { background?: boolean; keyboard?: boolean }
 
 export function createHomeSessionsController(home: HomeController) {
   const tabs = useTabs()

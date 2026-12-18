@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
+import type { HomeSessionPosition } from "@/shell/state/layout"
 import type { HomeSessionGroup } from "./sessions/controller"
 
 const HOME_SESSION_HEADER_STICKY_TOP = 12
@@ -8,7 +9,16 @@ const HOME_SESSION_HEADER_TEXT_HEIGHT = 16
 
 const HOME_SESSION_HEADER_FADE_DISTANCE = 16
 
-export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>, scrollScope: Accessor<string | undefined>) {
+export type HomeSessionHistory = {
+  restore?: HomeSessionPosition
+  save: (position: HomeSessionPosition) => void
+}
+
+export function createHomeScrollController(
+  groups: Accessor<HomeSessionGroup[]>,
+  scrollScope: Accessor<string | undefined>,
+  sessionHistory?: HomeSessionHistory,
+) {
   const [thumbTrack, setThumbTrack] = createSignal<HTMLDivElement>()
   const [hoverTarget, setHoverTarget] = createSignal<HTMLElement>()
 
@@ -33,6 +43,46 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>,
 
     if (viewport) viewport.scrollTop = scope ? (positions.get(scope) ?? 0) : 0
   })
+
+  const rowFor = (id: string) =>
+    viewport?.querySelector<HTMLButtonElement>(
+      `[data-component="home-session-row-container"][data-session-id="${CSS.escape(id)}"] [data-component="home-session-row"]`,
+    )
+
+  function rememberSession(sessionID: string, keyboard = !!document.activeElement?.matches(":focus-visible")) {
+    const scope = scrollScope()
+    const row = rowFor(sessionID)
+
+    if (!sessionHistory || !viewport || !scope || !row) return
+    sessionHistory.save({
+      scope,
+      sessionID,
+      offset: row.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+      keyboard,
+    })
+  }
+
+  // Anchor to the opened session, not a list index: recent activity may have reordered the rows.
+  let pending = sessionHistory?.restore
+
+  function restoreSession() {
+    if (!pending || !viewport?.isConnected) return
+    const scope = scrollScope()
+
+    if (!scope) return
+    const point = pending
+    pending = undefined
+
+    if (point.scope !== scope || document.activeElement !== document.body) return
+    const row = rowFor(point.sessionID)
+
+    if (!row) return
+    viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - point.offset
+    row.dataset.suppressLinkTooltip = ""
+    row.focus({ preventScroll: true, focusVisible: point.keyboard })
+    delete row.dataset.suppressLinkTooltip
+    row.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
 
   createEffect(() => {
     const items = groups()
@@ -73,6 +123,7 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>,
 
   function updatePositionCache() {
     if (!viewport) return
+    restoreSession()
 
     const header = groups()
       .map((group) => headerRefs.get(group.id))
@@ -156,6 +207,7 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>,
 
   return {
     viewport: {
+      rememberSession,
       thumbTrack,
       hoverTarget,
       setThumbTrack,

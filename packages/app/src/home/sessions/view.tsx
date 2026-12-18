@@ -943,7 +943,7 @@ function HomeSessionRow(
               return
             }
 
-            props.onOpenSession(props.record.session, { background: isBackgroundOpen(event) })
+            props.onOpenSession(props.record.session, { background: isBackgroundOpen(event), keyboard: event.detail === 0 })
           }}
           onAuxClick={(event) => {
             if (!isBackgroundOpen(event)) return

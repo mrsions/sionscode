@@ -143,9 +143,27 @@ test("Home opens the visible session after keyboard navigation through a long li
   await page.keyboard.press("Escape")
   await expect(last).toBeFocused()
   await page.keyboard.press("ArrowUp")
-  await expect(row(page, "Review 29")).toBeFocused()
+  const previous = row(page, "Review 29")
+  await expect(previous).toBeFocused()
+  const position = (await previous.boundingBox())!.y
   await page.keyboard.press("Enter")
   await expectPath(page, sessionHref(sessions[28].id))
+  const composer = page.locator('[data-component="composer-editor"]')
+  await expect(composer).toBeEditable()
+
+  await page.goBack()
+  await expect(previous).toBeFocused()
+  await expect.poll(async () => (await previous.boundingBox())?.y).toBe(position)
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+
+  // The app's Back command has a separate history from the browser.
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[29].id))
+  await expect(composer).toBeEditable()
+  await page.keyboard.press("Control+[")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
 })
 
 test("Home keeps the session list in every interface mode", async ({ page }) => {

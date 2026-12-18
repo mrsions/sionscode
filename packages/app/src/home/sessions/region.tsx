@@ -36,7 +36,10 @@ export function HomeSessions(props: {
           titleOpacity={props.scroll.header.titleOpacity}
           isOpenTab={props.sessions.tab.isOpen}
           onCreateSession={props.sessions.session.create}
-          onOpenSession={props.sessions.session.open}
+          onOpenSession={(session, options) => {
+            if (!options?.background) props.scroll.viewport.rememberSession(session.id, options?.keyboard)
+            props.sessions.session.open(session, options)
+          }}
           onRenameSession={props.sessions.session.rename}
           onRegenerateSessionTitle={props.sessions.session.regenerateTitle}
           isRegeneratingSessionTitle={props.sessions.session.regeneratingTitle}
