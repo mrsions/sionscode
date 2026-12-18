@@ -44,7 +44,7 @@ type PromptRequest = SessionPrompt.Input & {
  * Build once in the host Scope: `const sessions = yield* Session.make()`.
  * Use `sessions.forSession(id)` for handles that share host services and reload current state.
  */
-export const make = Effect.fn("Session.make")(function* () {
+export const make = Effect.fn("Session.make")(function* (onArchive?: (id: SessionSchema.ID) => Effect.Effect<void>) {
   const bus = yield* Bus.Service
   const database = yield* Database.Service
   const repl = yield* CodeModeRepl.Service
@@ -88,6 +88,7 @@ export const make = Effect.fn("Session.make")(function* () {
     const session = yield* get(sessionID)
     if (session.time.archived) return
     yield* bus.publish(SessionEvent.Archived, { sessionID })
+    if (onArchive) yield* onArchive(sessionID)
   })
   const unarchive = Effect.fn("Session.unarchive")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)

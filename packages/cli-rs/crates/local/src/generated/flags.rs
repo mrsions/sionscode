@@ -2,6 +2,16 @@
 
 /// Every feature flag, in registry order.
 pub const FLAGS: &[&str] = &[
+    "session_temp_cleanup",
+    "archive_temp_compaction",
+    "close_worktree",
+    "profile_import",
+    "native_paths",
+    "action_memory",
+    "catalog_discovery",
+    "execution_proxy",
+    "restart_after_update",
+    "web_settings",
     "todo",
     "media_blob",
     "artifacts",
@@ -29,9 +39,11 @@ pub const FLAGS: &[&str] = &[
 
 /// Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.
 pub const OPT_IN_ONLY: &[&str] = &[
-    "todo",
+    "archive_temp_compaction",
     "env_secrets",
     "model_speeds",
+    "action_memory",
+    "execution_proxy",
 ];
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.

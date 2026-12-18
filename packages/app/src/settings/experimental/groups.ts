@@ -17,6 +17,8 @@ export const labGroups = [
 export type LabGroup = (typeof labGroups)[number]
 
 const serverGroups = {
+  session_temp_cleanup: "files",
+  archive_temp_compaction: "files",
   close_worktree: "files",
   machines: "files",
   browser_stream_tunnel: "files",

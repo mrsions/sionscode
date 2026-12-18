@@ -14,6 +14,8 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.mcp_apps", "settings.configuration.key.experimental.mcp_apps"],
   ["experimental.sidebar_multi_select", "settings.configuration.key.experimental.sidebar_multi_select"],
   ["experimental.env_secrets", "settings.configuration.key.experimental.env_secrets"],
+  ["experimental.session_temp_cleanup", "settings.configuration.key.experimental.session_temp_cleanup"],
+  ["experimental.archive_temp_compaction", "settings.configuration.key.experimental.archive_temp_compaction"],
   ["experimental.close_worktree", "settings.configuration.key.experimental.close_worktree"],
   ["experimental.restart_after_update", "settings.configuration.key.experimental.restart_after_update"],
   ["experimental.web_settings", "settings.configuration.title"],

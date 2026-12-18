@@ -1021,6 +1021,51 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
+test("Labs enables immediate archive compaction independently of automatic expiry", async ({ page }, testInfo) => {
+  const switches = (["session_temp_cleanup", "archive_temp_compaction"] as const).map((key) => ({
+    key,
+    description: ConfigFlag.registry[key],
+    enabled: key === "session_temp_cleanup",
+    writable: true,
+  }))
+
+  const { settings } = await open(page, {
+    labs: {
+      switches,
+      setLab: (input) => {
+        const item = switches.find((item) => item.key === input.key)
+
+        if (item) item.enabled = input.enabled
+
+        return new Settings.Labs({ revision: "updated", switches })
+      },
+    },
+  })
+
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+
+  const cleanup = settings.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.session_temp_cleanup"],
+    exact: true,
+  })
+
+  const compact = settings.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.archive_temp_compaction"],
+    exact: true,
+  })
+
+  await expect(cleanup).toBeChecked()
+  await expect(compact).not.toBeChecked()
+  await compact.press("Space")
+  await expect(compact).toBeChecked()
+  await expect(cleanup).toBeChecked()
+  await testInfo.attach("session-cleanup-ko", { body: await page.screenshot(), contentType: "image/png" })
+  await cleanup.press("Space")
+  await expect(cleanup).not.toBeChecked()
+})
+
 test("Labs groups server switches and omits graduated native paths", async ({ page }, testInfo) => {
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 

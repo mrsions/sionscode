@@ -23397,6 +23397,12 @@
               "all_flags": {
                 "type": "boolean"
               },
+              "session_temp_cleanup": {
+                "type": "boolean"
+              },
+              "archive_temp_compaction": {
+                "type": "boolean"
+              },
               "close_worktree": {
                 "type": "boolean"
               },

@@ -30,7 +30,7 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
     info: new Info(experimental === undefined ? {} : { experimental: new ConfigExperimental.Info(experimental) }),
   })
 
-const optIn = ["env_secrets", "model_speeds", "action_memory", "execution_proxy"] as const
+const optIn = ["archive_temp_compaction", "env_secrets", "model_speeds", "action_memory", "execution_proxy"] as const
 
 // Opt-in-only flags stay off for build defaults and both wildcards.
 const every = (
@@ -42,6 +42,7 @@ const every = (
   ...Object.fromEntries(
     [
       "native_paths",
+      "session_temp_cleanup",
       "close_worktree",
       "profile_import",
       "catalog_discovery",

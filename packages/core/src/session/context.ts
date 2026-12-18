@@ -257,7 +257,7 @@ const layer = Layer.effect(
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
         {
-          builtins: builtins.load({ cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
+          builtins: builtins.load({ sessionID: session.id, cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
           cwd: cwdInstructions.load(cwd, session.id),
           secrets: envSecretInstructions.load(),
           discovery: discovery.load(),

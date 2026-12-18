@@ -41,6 +41,7 @@ import { SessionEnvironment } from "./session/environment.js"
 import { SessionSchema } from "./session/schema.js"
 import { EnvSecret } from "./env-secret.js"
 import { Flag } from "./flag.js"
+import { SessionTemp } from "./session/temporary.js"
 import { ShellCapture } from "./shell/capture.js"
 import { ShellResult } from "./shell/result.js"
 import { ShellSelect } from "./shell/select.js"
@@ -974,6 +975,10 @@ const layer = () =>
           timeout: input.timeout ?? 0,
           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
           env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
+        }
+        if (target.local && Schema.is(SessionSchema.ID)(sessionID)) {
+          const tmp = yield* SessionTemp.prepare(global.tmp, sessionID)
+          if (tmp) Object.assign(invocation.env, { TEMP: tmp, TMP: tmp, TMPDIR: tmp })
         }
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)

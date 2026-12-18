@@ -2,7 +2,10 @@ export * as Session from "./session.js"
 export * from "./session/schema.js"
 
 import { AI } from "@opencode/ai/effect"
-import { DateTime, Effect, Layer, Context, Option, Stream } from "effect"
+import { Clock, DateTime, Effect, Layer, Context, Option, Stream, Scope } from "effect"
+import { Global } from "@opencode/util/global"
+import { Flag } from "./flag.js"
+import { SessionTemp } from "./session/temporary.js"
 import { ListAnchor, ListCursor, ListFilter } from "@opencode/schema/session"
 import { and, desc, eq } from "drizzle-orm"
 import { Project } from "./project.js"
@@ -302,7 +305,69 @@ const layer = Layer.effect(
     const repl = yield* CodeModeRepl.Service
     const environments = yield* SessionEnvironment.Service
     const locations = yield* LocationServiceMap.Service
-    const sessions = yield* Session.make()
+    const global = yield* Global.Service
+    const scope = yield* Scope.Scope
+    const cleaning = new Map<SessionSchema.ID, AbortController>()
+    const cleanup = Effect.fnUntraced(
+      function* (session: SessionSchema.Info, mode: "delete" | "compact" | "expire") {
+        const id = session.id
+        const roots = yield* Effect.tryPromise(() => SessionTemp.roots(global.tmp, id))
+        if (!roots.length) return
+        const enabled = yield* Effect.gen(function* () {
+          if (!(yield* Flag.enabled("session_temp_cleanup"))) return false
+          return mode !== "compact" || (yield* Flag.enabled("archive_temp_compaction"))
+        }).pipe(instances.provide(session))
+        if (!enabled) return
+        const now = yield* Clock.currentTimeMillis
+        if (mode !== "delete") {
+          if (cleaning.has(id) || (yield* execution.isActive(id))) return
+          if (
+            (yield* jobs.runningBackground).some((job) =>
+              job.kind === "subagent" ? job.parentSessionID === id || job.childSessionID === id : job.sessionID === id,
+            )
+          )
+            return
+          const current = yield* store.get(id)
+          if (!current?.time.archived) return
+          if (mode === "expire" && now - DateTime.toEpochMillis(current.time.archived) < SessionTemp.retention) return
+        }
+        const controller = new AbortController()
+        cleaning.get(id)?.abort()
+        cleaning.set(id, controller)
+        yield* Effect.forEach(
+          roots,
+          (root) =>
+            Effect.tryPromise(() => SessionTemp.clean(root, mode, now, controller.signal)).pipe(
+              Effect.catch((error) => Effect.logWarning("session temp cleanup failed", { id, mode, error })),
+            ),
+          { discard: true },
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              controller.abort()
+              if (cleaning.get(id) === controller) cleaning.delete(id)
+            }),
+          ),
+        )
+      },
+      Effect.catchCause((cause) => Effect.logWarning("session temp cleanup skipped", { cause })),
+    )
+    const sweep = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      for (const name of yield* Effect.tryPromise(() => SessionTemp.owners(global.tmp))) {
+        const session = yield* store.get(SessionSchema.ID.make(name))
+        if (session?.time.archived && now - DateTime.toEpochMillis(session.time.archived) >= SessionTemp.retention)
+          yield* cleanup(session, "expire")
+      }
+    }).pipe(Effect.catchCause((cause) => Effect.logWarning("session temp sweep failed", { cause })))
+    yield* sweep.pipe(Effect.andThen(Effect.sleep("1 hour")), Effect.forever, Effect.forkScoped)
+    const sessions = yield* Session.make((id) =>
+      store.get(id).pipe(
+        Effect.flatMap((session) => (session ? cleanup(session, "compact") : Effect.void)),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      ),
+    )
     const mediaBlob = (session: SessionSchema.Info) => SessionBlob.enabledFor(instances, session)
     const isDurableSessionEvent = (item: Bus.LogItem): item is SessionEvent.DurableEvent =>
       Object.hasOwn(SessionEvent.Durable.cases, item.type)
@@ -424,7 +489,7 @@ const layer = Layer.effect(
       }),
       view: (input) => sessions.operations.view(input.sessionID, input),
       remove: Effect.fn("Session.remove")(function* (sessionID) {
-        yield* result.get(sessionID)
+        const session = yield* result.get(sessionID)
         yield* execution.interrupt(sessionID)
         yield* execution.awaitIdle(sessionID)
         yield* jobs.cancelSession(sessionID)
@@ -436,6 +501,7 @@ const layer = Layer.effect(
         yield* environments.clear(sessionID)
         yield* bus.publish(SessionEvent.Deleted, { sessionID })
         yield* bus.remove(sessionID)
+        yield* cleanup(session, "delete")
         yield* Effect.forEach(children, (child) => result.remove(child.id), { concurrency: 1, discard: true })
       }),
       list: Effect.fn("Session.list")(function* (input = {}) {
@@ -539,7 +605,11 @@ const layer = Layer.effect(
       switchModel: (input) => sessions.operations.switchModel(input.sessionID, input),
       rename: (input) => sessions.operations.rename(input.sessionID, input),
       archive: sessions.operations.archive,
-      unarchive: sessions.operations.unarchive,
+      unarchive: (id) =>
+        Effect.suspend(() => {
+          cleaning.get(id)?.abort()
+          return sessions.operations.unarchive(id)
+        }),
       setMetadata: (input) => sessions.operations.setMetadata(input.sessionID, input),
       setPermissions: (input) => sessions.operations.setPermissions(input.sessionID, input),
       cwd: Effect.fn("Session.cwd")(function* (sessionID) {
@@ -621,6 +691,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     SessionModelTransport.node,
     aiClient,
     SessionStore.node,
+    Global.node,
     WarmingState.node,
     Instance.node,
     SessionInbox.node,
