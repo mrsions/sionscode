@@ -157,7 +157,7 @@ function BlueReview(props: ReviewArgs & { section: Section }) {
       <Show when={show("focus")}>
         <section style={section}>
           <h2 style={heading}>Focus border components</h2>
-          <p style={{ ...label, margin: "0" }}>Click or tab through each production control to inspect blue-500.</p>
+          <p style={{ ...label, margin: "0" }}>Tab through each production control to inspect the focus ring.</p>
           <div
             style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}
           >

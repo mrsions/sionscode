@@ -144,7 +144,7 @@ function generateV2NeutralScale(neutral: HexColor, ink: HexColor, isDark: boolea
 
 /**
  * 12-step contrast-calibrated OKLCH hue ramp (100 = lightest, 1200 = darkest).
- * Guarantees WCAG 2.2 contrast on interactive accent fills (600), focus rings (500/400),
+ * Guarantees WCAG 2.2 contrast on interactive accent fills (600),
  * accent text (600/400), and semantic state badges (100/800 light, 1200/500 dark).
  */
 function generateV2HueScale(seed: HexColor, isDark: boolean, anchors: HueScaleAnchors): HexColor[] {
@@ -315,6 +315,10 @@ function themeDynamicSemantics(primitives: ResolvedV2Theme, isDark: boolean): Re
   const transparent = (key: string) => `${hex(key).slice(0, 7)}00`
 
   return {
+    // Layer 04 is the least contrasting neutral surface. Adjust only the ring, not the shared blue ramp.
+    "v2-border-border-focus": isDark
+      ? ensureContrast(hex("v2-blue-400"), hex("v2-grey-700"), 3.05, "lighter")
+      : ensureContrast(hex("v2-blue-500"), hex("v2-grey-400"), 3.05, "darker"),
     "v2-overlay-simple-tab-active-scrim": transparent(isDark ? "v2-grey-1000" : "v2-grey-100"),
     "v2-overlay-simple-tab-hover-scrim": transparent(isDark ? "v2-grey-800" : "v2-grey-300"),
     "v2-overlay-simple-tab-scrim": transparent(isDark ? "v2-grey-1200" : "v2-grey-100"),

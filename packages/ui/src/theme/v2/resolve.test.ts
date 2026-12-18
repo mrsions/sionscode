@@ -22,14 +22,9 @@ describe("icon emphasis", () => {
 })
 
 describe("focus ring colour", () => {
-  test.each([
-    { mode: "light", expected: "var(--v2-blue-500)" },
-    { mode: "dark", expected: "var(--v2-blue-400)" },
-  ] as const)("$mode uses the same focus token for OpenCode and custom-theme fallbacks", ({ mode, expected }) => {
-    expect(resolveThemeV2(theme)[mode]["v2-border-border-focus"]).toBe(expected)
-    expect(
-      resolveThemeVariantV2({ ...theme[mode], v2Overrides: undefined }, mode === "dark")["v2-border-border-focus"],
-    ).toBe(expected)
+  test.each(["light", "dark"] as const)("OC-2 %s and custom-theme fallbacks keep focus visible", (mode) => {
+    expectFocusContrast(resolveThemeV2(theme)[mode])
+    expectFocusContrast(resolveThemeVariantV2({ ...theme[mode], v2Overrides: undefined }, mode === "dark"))
   })
 
   test("a custom theme can override the focus ring colour", () => {
@@ -182,10 +177,7 @@ describe("bundled non-default themes accessibility and hierarchy", () => {
         contrastRatio(color("v2-icon-icon-inverse"), bgIconContrast),
         `${file} (${mode}) icon-on-contrast-btn`,
       ).toBeGreaterThanOrEqual(4.5)
-      expect(
-        contrastRatio(color("v2-border-border-focus"), bgBase),
-        `${file} (${mode}) border-focus`,
-      ).toBeGreaterThanOrEqual(3)
+      expectFocusContrast(tokens)
 
       for (const state of ["success", "warning", "danger", "info"] as const) {
         expect(
@@ -206,6 +198,15 @@ function resolveHex(tokens: ResolvedV2Theme, key: string): HexColor {
   }
 
   return resolve(tokens[key])
+}
+
+function expectFocusContrast(tokens: ResolvedV2Theme) {
+  const ring = resolveHex(tokens, "v2-border-border-focus")
+
+  for (const surface of ["base", "layer-01", "layer-02", "layer-03", "layer-04"]) {
+    const background = resolveHex(tokens, `v2-background-bg-${surface}`)
+    expect(contrastRatio(ring, background), `focus ${ring} on ${surface} ${background}`).toBeGreaterThanOrEqual(3)
+  }
 }
 
 function expectIconEmphasis(tokens: ResolvedV2Theme) {

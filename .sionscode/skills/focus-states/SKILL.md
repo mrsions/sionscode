@@ -52,8 +52,8 @@ Chromium matches `:focus-visible` on every focused text field, and on anything t
 
 ## Colour and contrast
 
-- Use `--v2-border-border-focus`, never a raw colour or a per-component override. It is Blue 500 in light and Blue 400 in dark; custom themes can override it.
-- Light mode has a known contrast gap: Blue 500 is about 2.7:1 on white, below the 3:1 target. It was kept as a documented decision because Blue 600 read too heavy. It is not a pass, and 2.7:1 is not a new threshold.
+- Use `--v2-border-border-focus`, never a raw colour or a per-component override. Custom themes can override the token.
+- Keep at least 3:1 contrast on the base and layers 01–04 in both schemes. Run `bun test src/theme/v2/resolve.test.ts` from `packages/ui` when changing theme colours.
 - Measure against the actual adjacent colours in both schemes: the surrounding surface for an outset ring and the control’s fill for an inset ring. If contrast is low, first try a placement that improves it without clipping. If placement can’t fix it, flag the shortfall and revisit the token. Never change the colour per component.
 
 ## Order and movement
