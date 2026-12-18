@@ -36,6 +36,41 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 test.describe("mobile draft", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
 
+  test("the draft shows which worktree will receive the prompt when branch labels match", async ({ page }) => {
+    const root = "C:/OpenCode/Studio"
+
+    const alpha = "C:/OpenCode/Alpha/review"
+
+    const beta = "C:/OpenCode/Beta/review"
+
+    const created: unknown[] = []
+
+    const view = await openDraft(page, {
+      name: "Studio",
+      vcs: (directory) => ({ current: directory === root ? "dev" : undefined, default: "main" }),
+      worktrees: () => [
+        { directory: root },
+        { directory: alpha, strategy: "git" },
+        { directory: beta, strategy: "git" },
+      ],
+      onSessionCreate: (body) => void created.push(body.location),
+    })
+
+    const trigger = newSessionWorktree(page)
+    await view.editor.fill("Review the latest changes")
+
+    for (const directory of [alpha, beta]) {
+      await trigger.tap()
+      await page.getByRole("option").filter({ hasText: directory }).tap()
+      await expect(trigger).toHaveText("No branch")
+      await expect(page.getByText(directory, { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(trigger).toHaveAccessibleDescription(`Choose worktree: ${directory}`)
+    }
+
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ directory: beta }])
+  })
+
   test("typing with the keyboard open keeps the project and worktree reachable", async ({ page }) => {
     await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
     const input = editor(page)

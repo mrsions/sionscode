@@ -205,7 +205,7 @@ function NewSessionLocation(props: {
 }) {
   const language = useLanguage()
   const command = useCommand()
-  const [layout, setLayout] = createStore({ width: 0, font: "" })
+  const [layout, setLayout] = createStore({ width: 0, font: "", narrow: false })
 
   command.register("new-session-worktree", () => [
     {
@@ -268,10 +268,32 @@ function NewSessionLocation(props: {
     return checkout && (checkout.branch || language.t("session.location.noBranch"))
   }
 
-  const fitted = createMemo(() => fitPath(path() ?? "", layout.width, layout.font))
+  const worktree = () => (props.workspace.selection.workspace() ? path() : undefined)
+  const stacked = () => layout.narrow && !!worktree()
+
+  const worktreeDescription = () => {
+    const action = language.t("session.location.worktree")
+    const directory = worktree()
+
+    return directory ? `${action}: ${directory}` : action
+  }
+
+  const fitted = createMemo(() => {
+    const directory = path() ?? ""
+
+    // Keep the full path scrollable on narrow panels, with the final segments in view.
+    if (stacked()) return { text: directory, minimum: 0 }
+
+    return fitPath(directory, layout.width, layout.font)
+  })
 
   return (
-    <div class="relative flex min-h-9 min-w-0 items-center gap-3 ps-2 pe-1.5 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]">
+    <div
+      ref={(row) => createResizeObserver(row, () => setLayout("narrow", row.clientWidth < 512))}
+      data-slot="new-session-location"
+      data-stacked={stacked() ? "" : undefined}
+      class="relative flex min-h-9 min-w-0 items-center gap-3 ps-2 pe-1.5 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]"
+    >
       <div class="flex min-w-0 max-w-full flex-wrap items-center gap-x-0 gap-y-1 py-1.5">
         <div class="flex min-w-0 max-w-full items-center">
           <Tooltip
@@ -347,7 +369,7 @@ function NewSessionLocation(props: {
                     aria-haspopup="dialog"
                     aria-label={label() ?? language.t("session.location.worktree")}
                     aria-busy={selectCheckoutSkeleton(checkoutLabel())}
-                    aria-description={language.t("session.location.worktree")}
+                    aria-description={worktreeDescription()}
                     class={`${TRIGGER} min-w-0`}
                     onClick={onWorktree()}
                   >
@@ -382,13 +404,14 @@ function NewSessionLocation(props: {
       <Show when={path()} keyed>
         {(directory) => (
           <div
-            class="flex min-w-0 flex-1 justify-end pe-1.5 @max-[560px]:hidden"
+            class="flex min-w-0 flex-1 justify-end pe-1.5"
+            classList={{ hidden: layout.narrow && !stacked(), "ps-1.5": stacked() }}
             style={{ "min-width": `min(50%, ${Math.ceil(fitted().minimum) + 6}px)` }}
           >
             <Tooltip
               placement="top"
               value={directory}
-              disabled={fitted().text === directory && fitted().minimum <= layout.width}
+              disabled={stacked() || (fitted().text === directory && fitted().minimum <= layout.width)}
               class="flex min-w-0 flex-1"
               contentClass="max-w-[calc(100vw-32px)] break-all"
             >
@@ -401,7 +424,8 @@ function NewSessionLocation(props: {
                     }),
                   )
                 }
-                class="flex min-w-0 flex-1 items-center justify-end"
+                class="flex min-w-0 flex-1 items-center"
+                classList={{ "justify-end": !stacked() }}
                 dir="ltr"
               >
                 <span

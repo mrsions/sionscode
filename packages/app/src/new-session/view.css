@@ -9,6 +9,26 @@
   container: draft / size;
 }
 
+/* Give an existing worktree its own line when the branch and path cannot
+   share one. A branch name alone may identify more than one checkout. */
+[data-slot="new-session-location"][data-stacked] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-block: 4px;
+
+  > :first-child {
+    padding-block: 0;
+  }
+
+  [data-slot="new-session-location-path"] {
+    overflow-x: auto;
+    scrollbar-width: none;
+    color: var(--v2-text-text-muted);
+    line-height: 16px;
+  }
+}
+
 /* Use the space left after shell chrome and the touch bar, not device height. */
 @container draft (height < 600px) {
   [data-slot="new-session-content"] {
@@ -43,6 +63,25 @@
   /* Leave room for the composer controls, location row and focus rings.
      Long prompts scroll inside the editor rather than pushing the project out. */
   [data-slot="composer-content"]:not([data-history-preview]) [data-component="composer-scroll"] {
-    max-height: clamp(44px, 100cqh - 100px, 180px);
+    max-height: clamp(44px, 100cqh - var(--draft-controls-height, 100px), 180px);
+  }
+
+  [data-slot="new-session-composer"]:has([data-stacked]) {
+    --draft-controls-height: 112px;
+  }
+}
+
+/* A landscape keyboard can leave just one editor line above the controls. */
+@container draft (height < 156px) {
+  [data-slot="new-session-content"]:has([data-stacked]) {
+    padding-block: 1px;
+  }
+
+  [data-slot="new-session-composer"]:has([data-stacked]) {
+    gap: 1px;
+  }
+
+  [data-slot="new-session-location"][data-stacked] {
+    padding-block: 0;
   }
 }
