@@ -593,6 +593,8 @@ export const dict = {
   "settings.configuration.on": "켜짐",
   "settings.configuration.off": "꺼짐",
   "settings.configuration.chooseModel": "모델 및 변형 선택",
+  "settings.configuration.unsaved": "저장 전 · 미리 보기 후 저장",
+  "settings.configuration.help": "{{name}} 설명 보기",
   "settings.configuration.preview": "변경 사항 미리 보기",
   "settings.configuration.before": "변경 전",
   "settings.configuration.after": "변경 후",

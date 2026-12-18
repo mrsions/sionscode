@@ -470,6 +470,8 @@ export const dict = {
   "settings.configuration.on": "On",
   "settings.configuration.off": "Off",
   "settings.configuration.chooseModel": "Choose a model and variant",
+  "settings.configuration.unsaved": "Not saved · Preview to save",
+  "settings.configuration.help": "Help for {{name}}",
   "settings.configuration.preview": "Preview change",
   "settings.configuration.before": "Before",
   "settings.configuration.after": "After",
