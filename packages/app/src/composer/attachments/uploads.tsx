@@ -231,25 +231,23 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
   const rows = createMemo(() => view.items.slice())
   const [press, setPress] = createSignal<{ items: Upload[]; errors: string[]; item: Upload; button: HTMLButtonElement }>()
 
-  function release(event: TouchEvent) {
-    const start = press()
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined
 
-    if (!start || event.currentTarget !== start.button) return
-
-    // A touch click is hit-tested again after touchend. When the list changed,
-    // consume it before a different file can move under the finger.
-    if (start.items !== rows() && event.cancelable) {
-      event.preventDefault()
-      const point = event.changedTouches[0]
-
-      if (point && !event.touches.length && rows().includes(start.item)) {
-        const target = document.elementFromPoint(point.clientX, point.clientY)
-
-        if (start.button.contains(target)) start.item.cancel()
-      }
-    }
-
+  function release() {
+    clearTimeout(releaseTimer)
     setPress(undefined)
+  }
+
+  onCleanup(() => clearTimeout(releaseTimer))
+
+  function endTouch(event: TouchEvent) {
+    if (event.currentTarget !== press()?.button) return
+
+    // Only a native click confirms a tap. A touch that brakes momentum also
+    // fires touchend, but no click. Keep the hit target stable through the
+    // browser's delayed click window; the fallback only unfreezes the list.
+    clearTimeout(releaseTimer)
+    releaseTimer = setTimeout(release, 350)
   }
 
   // Measure before For removes a row. Native scroll anchoring can pick the first
@@ -341,13 +339,24 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                   aria-label={props.language.t("prompt.toast.uploading.cancelFile", { filename: item.filename })}
                   onPointerDown={(event) => {
                     if (event.pointerType === "touch" && event.isPrimary) {
-                      setPress({ items: rows(), errors: failures(), item, button: event.currentTarget })
+                      clearTimeout(releaseTimer)
+                      // A quick second tap can arrive before the previous touch's
+                      // fallback. Keep the rows actually under this finger.
+                      const { items, errors } = display()
+                      setPress({ items, errors, item, button: event.currentTarget })
                     }
                   }}
-                  onPointerCancel={() => setPress(undefined)}
+                  onPointerCancel={release}
                   onMouseDown={(event) => event.preventDefault()}
-                  on:touchend={release}
-                  onClick={() => item.cancel()}
+                  on:touchend={endTouch}
+                  onClick={(event) => {
+                    const start = press()
+                    release()
+
+                    if (event.detail && start && start.item !== item) return
+
+                    if (rows().includes(item)) item.cancel()
+                  }}
                 >
                   <Icon name="close" />
                 </button>

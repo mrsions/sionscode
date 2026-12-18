@@ -1472,6 +1472,54 @@ test.describe("touch keyboard", () => {
     }
   })
 
+  test("a touch without a click cannot cancel an upload as another one finishes", async ({ page }) => {
+    await openDraft(page, { name: "ComposerScrollStop", onFileWrite: () => undefined })
+    const route = "**/api/experimental/fs/write?*"
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const finishing = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles(file("done.txt"))
+      await finishing.arrived
+      await page.unroute(route)
+      const held = await holdRoute(page, route, { method: "POST" })
+
+      try {
+        await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
+        const list = page.locator('[data-component="upload-list"]')
+        const last = list.getByRole("button", { name: "Cancel upload of cancel.txt" })
+        await expect(list.getByRole("progressbar")).toHaveCount(3)
+        await last.tap({ trial: true })
+
+        // Braking momentum produces touchend without a click. Suppress the compatibility
+        // click for one gesture so the test doesn't depend on Chromium's fling velocity.
+        await last.evaluate((button) => {
+          button.addEventListener("touchend", (event) => event.preventDefault(), { once: true, passive: false })
+        })
+        const touch = await page.context().newCDPSession(page)
+        const target = (await last.boundingBox())!
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2 }],
+        })
+        finishing.release()
+        await expect(page.locator('[data-slot="composer-attachment"]')).toContainText("done.txt")
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+
+        await expect(list.getByRole("progressbar", { name: "done.txt" })).toHaveCount(0)
+        await expect(list.getByRole("progressbar")).toHaveCount(2)
+        await last.tap()
+        await expect(last).toHaveCount(0)
+        await expect(list.getByRole("progressbar", { name: "keep.txt" })).toBeVisible()
+      } finally {
+        held.release()
+      }
+    } finally {
+      finishing.release()
+    }
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')
