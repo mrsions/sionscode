@@ -576,17 +576,27 @@ for (const mode of ["inline", "panel"]) {
 }
 
 test("tabbing out of session search closes its results, and tabbing back reopens them", async ({ page }) => {
-  const earlier = { id: "ses_home_search_tab", title: "Finished earlier" }
-  await mockWorkspace(page, { name: "HomeSearch", sessions: [earlier] })
+  const sessions = Array.from({ length: 24 }, (_, i) => ({
+    id: `ses_home_search_tab_${i}`,
+    title: `Finished task ${i + 1}`,
+    time: { created: T0 - 100, updated: T0 - i },
+  }))
+
+  await mockWorkspace(page, { name: "HomeSearch", sessions, seed: { tabs: [] } })
   await page.goto("/")
   const search = page.getByRole("textbox", { name: /Search sessions/ })
   const panel = page.locator('[data-component="home-session-search-panel"]')
-  await expect(row(page, earlier.title)).toBeVisible()
+  const selected = panel.getByRole("option").filter({ hasText: "Finished task 23" })
+  await expect(row(page, "Finished task 23")).toBeVisible()
 
   await search.click()
   await page.keyboard.type("Finished")
-  await expect(panel.getByRole("option")).toHaveCount(1)
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(panel.getByRole("option")).toHaveCount(sessions.length)
+  await search.press("ArrowUp")
+  await search.press("ArrowUp")
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  const top = await selected.evaluate((element) => element.getBoundingClientRect().top)
 
   await search.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })
   await expect(search).toHaveValue("Finished")
@@ -603,7 +613,10 @@ test("tabbing out of session search closes its results, and tabbing back reopens
   await page.keyboard.press("Shift+Tab")
   await page.keyboard.press("Shift+Tab")
   await expect(search).toBeFocused()
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+
+  await expect.poll(async () => (await selected.boundingBox())?.y).toBe(top)
 
   // The results are active descendants, not independent Tab stops before the search input.
   await search.press("Shift+Tab")
@@ -613,7 +626,10 @@ test("tabbing out of session search closes its results, and tabbing back reopens
 
   await page.keyboard.press(`${modifier}+f`)
   await expect(search).toBeFocused()
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await search.press("Enter")
+  await expectPath(page, sessionHref(sessions[22].id))
 })
 
 test("picking a project from the picker in session search clears the search", async ({ page }) => {
