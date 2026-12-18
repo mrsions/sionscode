@@ -1260,6 +1260,41 @@ test("Enter that confirms an IME candidate never sends, even after Safari's earl
 test.describe("touch keyboard", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  test("mobile picker shortcuts stay off the draft and Escape returns to each button", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPickerFocus" })
+    await editor.tap()
+    await editor.fill("Summarize the meeting notes")
+
+    const agent = page.getByRole("button", { name: "Choose agent", exact: true })
+    const model = page.locator('[data-action="composer-model"]')
+    const drawer = page.locator('[data-slot="model-selector-drawer"]')
+
+    for (const [button, picker] of [
+      [agent, page.getByRole("menu")],
+      [model, drawer],
+    ]) {
+      await page.keyboard.press("Tab")
+      await expect(button).toBeFocused()
+      await expect(page.getByRole("tooltip")).toBeHidden()
+      await page.keyboard.press("Enter")
+      await expect(picker).toBeVisible()
+      await expect(button).not.toBeFocused()
+      await page.keyboard.press("Escape")
+      await expect(picker).toBeHidden()
+      await expect(button).toBeFocused()
+      await expect(button).toHaveCSS("outline-style", "solid")
+    }
+
+    await model.tap()
+    await expect(drawer).toBeVisible()
+    await expect(drawer).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(drawer).toBeHidden()
+    await expect(model).toBeFocused()
+    await expect(model).toHaveCSS("outline-style", "none")
+    await expect(editor).toHaveText("Summarize the meeting notes")
+  })
+
   test("Return only adds a line, even over suggestions; the touch bar and Cmd+Return send", async ({ page }) => {
     const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
 

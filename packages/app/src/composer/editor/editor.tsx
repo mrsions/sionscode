@@ -1444,7 +1444,7 @@ function ComposerEditorSelect(props: {
 
   return (
     <Tooltip
-      inactive={props.mobileDrawer && mobile()}
+      inactive={mobile()}
       placement="top"
       value={
         <>
