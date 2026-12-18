@@ -1258,6 +1258,52 @@ test("Enter that confirms an IME candidate never sends, even after Safari's earl
   await expect.poll(() => prompts.map((body) => body.text)).toEqual(["にほん"])
 })
 
+test("composer shortcuts stay clear of the draft on hover and keyboard focus", async ({ page }) => {
+  const { editor } = await openSession(page, {
+    name: "ComposerShortcuts",
+    seed: { settings: { general: { modelPresets: "group" } } },
+    provider: provider({ id: "paid", name: "Paid", cost: { input: 1, output: 1 } }),
+  })
+
+  const agent = page.getByRole("button", { name: "Choose agent", exact: true })
+  const model = page.locator('[data-action="composer-model"]')
+  const tip = page.getByRole("tooltip")
+  const draft = "Check the meeting notes and summarize the action items for next week."
+  const more = " Include the owner and deadline for each item.".repeat(5)
+
+  const checkShortcut = async (title: string) => {
+    await expect(tip).toContainText(title)
+    await expect(tip.locator('[data-component="keybind-v2"]')).toBeVisible()
+    await expect.poll(async () => {
+      const hint = await tip.boundingBox()
+      const text = await editor.boundingBox()
+
+      return !!hint && !!text && hint.y + hint.height <= text.y
+    }).toBe(true)
+  }
+
+  await expect(model).toHaveAttribute("data-control-type", "presets")
+  await editor.fill(draft)
+  await agent.hover()
+  await checkShortcut("Choose agent")
+
+  // The dock grows upward without moving the hovered control.
+  await editor.press("End")
+  await page.keyboard.insertText(more)
+  await expect(editor).toHaveText(draft + more)
+  await checkShortcut("Choose agent")
+
+  await page.mouse.move(0, 0)
+  await expect(tip).toBeHidden()
+  await agent.press("Tab")
+  await expect(model).toBeFocused()
+  await checkShortcut("Choose model")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+  await expect(model).toBeFocused()
+  await expect(editor).toHaveText(draft + more)
+})
+
 test.describe("touch keyboard", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

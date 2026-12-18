@@ -30,6 +30,7 @@ import { Keybind } from "@opencode/ui/keybind"
 import { Menu } from "@opencode/ui/menu"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { Tooltip } from "@opencode/ui/tooltip"
+import { ComposerShortcutTooltip } from "../shortcut-tooltip"
 import { AttachmentCard } from "@opencode/session-ui/attachment-card"
 import { useMarkdown } from "@opencode/session-ui/context/markdown"
 import { ProgressCircle } from "@opencode/ui/progress-circle"
@@ -1317,15 +1318,7 @@ function ComposerEditorAddMenu(props: {
   const focus = pointerFocusReturn()
 
   return (
-    <Tooltip
-      placement="top"
-      value={
-        <>
-          {props.title}
-          <Keybind keys={props.keybind ?? []} variant="neutral" />
-        </>
-      }
-    >
+    <ComposerShortcutTooltip title={props.title} keybind={props.keybind}>
       <Menu gutter={6} modal={false} placement="top-start">
         <Menu.Trigger
           {...focus.trigger}
@@ -1365,7 +1358,7 @@ function ComposerEditorAddMenu(props: {
           </Menu.Content>
         </Menu.Portal>
       </Menu>
-    </Tooltip>
+    </ComposerShortcutTooltip>
   )
 }
 
@@ -1470,16 +1463,7 @@ function ComposerEditorSelect(props: {
   )
 
   return (
-    <Tooltip
-      inactive={mobile()}
-      placement="top"
-      value={
-        <>
-          {props.title}
-          <Keybind keys={props.keybind ?? []} variant="neutral" />
-        </>
-      }
-    >
+    <ComposerShortcutTooltip title={props.title} keybind={props.keybind} inactive={mobile()}>
       <Show
         when={props.mobileDrawer && mobile()}
         fallback={
@@ -1565,7 +1549,7 @@ function ComposerEditorSelect(props: {
           </Suspense>
         </Show>
       </Show>
-    </Tooltip>
+    </ComposerShortcutTooltip>
   )
 }
 

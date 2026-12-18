@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { fixture, installStressSessionTabs } from "../utils/session-fixture"
-import { sessionHref } from "../utils/app"
+import { seed, sessionHref } from "../utils/app"
 import { openWithDirection } from "../utils/direction"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import { expectAppVisible } from "../utils/waits"
@@ -368,6 +368,7 @@ test.describe("touch composer pickers", () => {
 
 async function openDesktopPicker(page: Page, direction: "ltr" | "rtl") {
   await page.setViewportSize({ width: 1280, height: 900 })
+  await seed(page, { settings: { general: { modelPresets: "off" } } })
   await openPickerSession(page, direction, true)
   const composer = page.locator('[data-component="composer"]')
 

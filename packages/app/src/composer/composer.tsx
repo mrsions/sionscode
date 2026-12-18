@@ -5,9 +5,8 @@ import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
 import { Slash } from "@opencode/ui/slash"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { ComposerShortcutTooltip } from "./shortcut-tooltip"
 import { ComposerEditor } from "./editor/editor"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
@@ -285,16 +284,7 @@ function ComposerModelControl(props: {
 
   function chipControl() {
     return (
-      <Tooltip
-        inactive={mobile()}
-        placement="top"
-        value={
-          <>
-            {props.title}
-            <Keybind keys={props.keybind} variant="neutral" />
-          </>
-        }
-      >
+      <ComposerShortcutTooltip title={props.title} keybind={props.keybind} inactive={mobile()}>
         {/* While loading, the drawer would open on a catalog that isn't there yet, so the inert chip stands in. */}
         <Show
           when={mobile() && !props.loading}
@@ -343,7 +333,7 @@ function ComposerModelControl(props: {
             onClose={props.onClose}
           />
         </Show>
-      </Tooltip>
+      </ComposerShortcutTooltip>
     )
   }
 }

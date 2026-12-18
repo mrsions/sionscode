@@ -1,6 +1,12 @@
+import type { Page } from "@playwright/test"
 import { expect, test } from "../../lab/playwright/test"
 
+// The preset menu combines the model and variant. These cases exercise the separate controls.
+const separateModelControls = (page: Page) =>
+  page.addInitScript(() => localStorage.setItem("settings.v3", JSON.stringify({ general: { modelPresets: "off" } })))
+
 test("outsets the Send ring without changing the scrolling toolbar rings", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
 
   const send = component.locator('[data-action="composer-submit"]')
@@ -350,6 +356,8 @@ test("pins history search above the scrolling prompts", async ({ mount }) => {
 for (const direction of ["ltr", "rtl"]) {
   for (const alternate of ["none", "queue", "steer"]) {
     test(`scrolls overflowing controls beside fixed ${alternate} actions in ${direction}`, async ({ mount, page }) => {
+      await separateModelControls(page)
+
       const component = await mount("opencode-composer-flow--toolbar-overflow", {
         args: { alternate },
         globals: { direction },
@@ -487,6 +495,7 @@ test("does not mask or pad controls when they fit", async ({ mount }) => {
 })
 
 test("keeps toolbar focus rings whole and keyboard-only", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
   const controls = component.locator('[data-slot="composer-controls"]')
   const agent = controls.getByRole("button", { name: "Choose agent" })
@@ -735,6 +744,7 @@ test.describe("touch attachments", () => {
 })
 
 test("renders a draft once and supports editing, caret restoration, and failure recovery", async ({ mount, page }) => {
+  await separateModelControls(page)
   await page.addInitScript(() => {
     const replace = Element.prototype.replaceChildren
     Element.prototype.replaceChildren = function (this: Element, ...nodes) {
@@ -770,6 +780,7 @@ test("renders a draft once and supports editing, caret restoration, and failure 
 })
 
 test("shows thinking on composer hover or when a non-default variant is selected", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--model-and-variant")
   const composer = component.locator('[data-component="composer"]')
   const input = composer.getByRole("textbox", { name: "Prompt", exact: true })
@@ -815,6 +826,7 @@ test("shows thinking on composer hover or when a non-default variant is selected
 })
 
 test("keeps default thinking accessible by keyboard without composer hover", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--model-and-variant")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const control = component.getByRole("button", { name: "Choose model variant" })
