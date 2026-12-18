@@ -109,7 +109,7 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
 })
 
 test("the Home provider tip leaves the session list usable and gives back its space on dismissal", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 670 })
+  await page.setViewportSize({ width: 320, height: 670 })
   await page.emulateMedia({ forcedColors: "active" })
   await mockWorkspace(page, {
     name: "ProviderFooter",
@@ -123,7 +123,7 @@ test("the Home provider tip leaves the session list usable and gives back its sp
   })
   await page.goto("/")
   const viewport = page.getByRole("main").getByRole("region", { name: "scrollable content", exact: true })
-  const connect = page.getByRole("button", { name: /Connect to 75\+ providers/ })
+  const connect = page.getByRole("button", { name: "Connect to 75+ providers", exact: true })
   const last = row(page, "Review 24")
   await expect(last).toBeVisible()
   await expect(connect).toBeInViewport({ ratio: 1 })

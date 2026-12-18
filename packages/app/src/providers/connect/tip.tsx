@@ -73,7 +73,7 @@ export function ProviderTip(props: {
   return (
     <Show when={presence.present()}>
       <div
-        class="pointer-events-none flex justify-center px-10"
+        class="@container pointer-events-none flex justify-center px-10"
         classList={{
           "shrink-0 border-t border-v2-border-border-muted py-2.5": props.footer,
           "absolute inset-x-0 bottom-4": !props.footer,
@@ -95,7 +95,8 @@ export function ProviderTip(props: {
             class="flex h-full min-w-0 items-center rounded-[4px] pl-1.5 text-[13px] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint transition-[background-color,color] duration-150 ease-in-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-muted"
             onClick={open}
           >
-            <span class="truncate">{language.t("home.providerTip")}</span>
+            <span class="truncate @max-[35rem]:hidden">{language.t("home.providerTip")}</span>
+            <span class="truncate @min-[35rem]:hidden">{language.t("home.providerTip.compact")}</span>
             <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
               <Icon name="chevron-down" class="-rotate-90" />
             </span>

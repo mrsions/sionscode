@@ -1535,6 +1535,7 @@ export const dict = {
   "home.sessions.group.yesterday": "어제",
   "home.sessions.group.older": "이전",
   "home.providerTip": "75개 이상의 프로바이더에 연결하여 Claude, GPT, Gemini 등의 다른 모델을 사용하세요",
+  "home.providerTip.compact": "75개 이상의 프로바이더 연결",
 
   "session.tab.unknown": "알 수 없는 세션",
   "session.error.notFound": "이 세션을 찾을 수 없습니다",
