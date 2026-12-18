@@ -1,4 +1,5 @@
 import { Badge } from "@opencode/ui/badge"
+import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
@@ -179,19 +180,19 @@ function NewSessionLocationDialog(props: {
     const others = step().type === "others"
     const query = step().query.trim()
 
-    return [
-      ...projects()
-        .filter((project) => (others ? !project.used : project.used || !!query))
-        // Remote projects also match their server's name, which their tag shows.
-        .filter((project) => matches(displayName(project), project.worktree, tagged(project.server)?.name))
-        .map((project) => ({ id: projectEntryID(project), type: "project" as const, project })),
-      ...(!others
-        ? [
-            ...(!query && otherCount() ? [{ id: "other", type: "other" as const }] : []),
-            { id: "add", type: "add" as const },
-          ]
-        : []),
-    ]
+    const results: LocationEntry[] = projects()
+      .filter((project) => (others ? !project.used : project.used || !!query))
+      // Remote projects also match their server's name, which their tag shows.
+      .filter((project) => matches(displayName(project), project.worktree, tagged(project.server)?.name))
+      .map((project) => ({ id: projectEntryID(project), type: "project", project }))
+
+    // Never make Add project the default Enter action for an unmatched query.
+    if (others || (query && !results.length)) return results
+
+    if (!query && otherCount()) results.push({ id: "other", type: "other" })
+    results.push({ id: "add", type: "add" })
+
+    return results
   })
 
   const firstOther = createMemo(
@@ -447,7 +448,7 @@ function NewSessionLocationDialog(props: {
                 fallback={
                   // The worktree list may still be loading; hold the row's height without flashing a label.
                   <div class="command-palette-state" classList={{ invisible: !!drilled() && listed.loading }}>
-                    {language.t("palette.empty")}
+                    <span role="status">{language.t("palette.empty")}</span>
                   </div>
                 }
               >
@@ -585,6 +586,16 @@ function NewSessionLocationDialog(props: {
               </Show>
             </div>
           </div>
+          <Show when={step().type === "projects" && !projectEntries().length}>
+            <div class="flex justify-center px-2 pb-4">
+              <Button variant="neutral" icon="plus" onClick={() => choose({ id: "add", type: "add" })}>
+                {language.t("session.new.project.add")}
+                <Show when={command.keybindParts("project.open").length}>
+                  <Keybind keys={command.keybindParts("project.open")} variant="neutral" />
+                </Show>
+              </Button>
+            </div>
+          </Show>
         </MenuScroll>
       </DialogBody>
     </Dialog>

@@ -54,6 +54,10 @@
   transform: scaleY(0.5);
 }
 
+.new-session-location .command-palette-state {
+  min-height: 48px;
+}
+
 .new-session-location .command-palette-results {
   gap: 4px;
   padding: 0 6px 6px;

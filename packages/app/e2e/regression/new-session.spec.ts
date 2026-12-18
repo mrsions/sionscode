@@ -1630,6 +1630,32 @@ test("the location dialog separates added projects from server projects and tags
   await expect.poll(() => files.length).toBeGreaterThan(0)
 })
 
+test("an unmatched project search keeps Enter in the search and offers Add project separately", async ({ page }) => {
+  await openDraft(page, { name: "Studio", fileList: () => [] })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox", { name: "Search projects" })
+  const empty = dialog.getByText("No results found", { exact: true })
+  await search.fill("missing")
+  await search.press("Enter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("missing")
+  await expect(empty).toBeVisible()
+  await expect(dialog.getByRole("option")).toHaveCount(0)
+  await expect(search).not.toHaveAttribute("aria-activedescendant")
+
+  await search.fill("Stud")
+  await expect(empty).toHaveCount(0)
+  await expect(dialog.getByRole("option", { selected: true })).toContainText("Studio")
+  await search.fill("missing")
+  await expect(empty).toBeVisible()
+  await search.press("Tab")
+  const add = dialog.getByRole("button", { name: /^Add project/ })
+  await expect(add).toBeFocused()
+  await add.press("Enter")
+  await expect(page.getByRole("button", { name: "Select folder", exact: true })).toBeEnabled()
+})
+
 for (const binding of ["mod+alt+p", "none"]) {
   test(`the location dialog honors the Open project shortcut override: ${binding}`, async ({ page }) => {
     await openDraft(page, {
