@@ -22,6 +22,7 @@ import { createSessionExporter } from "@/session/commands/export-session"
 import { createSessionRenamer } from "@/session/commands/rename-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { notifySessionTabsRemoved } from "./session-events"
@@ -278,6 +279,7 @@ export function ProjectSessionRow(props: {
                   {language.t("common.regenerateTitle")}
                 </Menu.Item>
                 <SessionArchiveMenuItem server={props.server} session={props.session} />
+                <SessionMoveMenu server={props.server} session={props.session} />
                 <SessionReadMenuItem server={props.server} session={props.session} />
                 <Menu.Separator />
                 <SessionCopyMenu server={props.server} session={props.session} />

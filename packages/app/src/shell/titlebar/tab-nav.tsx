@@ -18,6 +18,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
@@ -779,6 +780,7 @@ export function TabNavItem(
               </Menu.Item>
               <Show when={props.contextMenuExtra}>{(extra) => extra()()}</Show>
               <SessionArchiveMenuItem server={props.server} session={props.session} />
+              <SessionMoveMenu server={props.server} session={props.session} />
               <SessionReadMenuItem server={props.server} session={props.session} />
               <Menu.Separator />
               <SessionCopyMenu server={props.server} session={props.session} />

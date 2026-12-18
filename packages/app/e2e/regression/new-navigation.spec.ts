@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { OpenCodeEvent } from "@opencode/client/promise"
-import { expectPath, sessionHref, tabKey } from "../utils/app"
+import { expectPath, project, sessionHref, tabKey } from "../utils/app"
 import { mockWorkspace } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
@@ -45,6 +45,79 @@ async function setNewNavigation(page: Page, on: boolean) {
   await settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(settings).toBeHidden()
 }
+
+test("moves the selected session to another project with its history after enabling the menu", async ({ page }) => {
+  const source = { id: "proj_planning", name: "Planning", directory: "E:/Main/Planning" }
+  const target = { id: "proj_delivery", name: "Delivery", directory: "E:/Main/Delivery" }
+  const moving = { id: "ses_move_notes", title: "Release notes" }
+  const staying = { id: "ses_move_plan", title: "Planning agenda" }
+  const existing = { id: "ses_move_delivery", title: "Delivery schedule" }
+  const note = "Keep the notes from the planning meeting."
+  await mockWorkspace(page, {
+    name: source.name,
+    directory: source.directory,
+    project: source,
+    projects: [project(source), project(target)],
+    sessions: [moving, staying, { ...existing, directory: target.directory, projectID: target.id }],
+    fileList: () => [],
+    pageMessages: (sessionID) => ({
+      items: sessionID === moving.id ? [{ id: "msg_notes", type: "user", text: note, time: { created: 1 } }] : [],
+    }),
+    seed: {
+      tabs: [staying.id],
+      settings: { ...sessionsMode({ groupBy: "project" }).settings, general: { sessionMove: false } },
+    },
+  })
+  await page.goto(sessionHref(staying.id))
+  await expectPath(page, sessionHref(staying.id))
+  const groups = page.locator('[data-component="navigation-list"] [data-section^="project:"]')
+  const from = groups.filter({ hasText: staying.title })
+  const to = groups.filter({ hasText: existing.title })
+  const notes = from.getByText(moving.title, { exact: true })
+  await notes.click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
+  const move = page.getByRole("menuitem", { name: "Move to another project", exact: true })
+  await expect(move).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Settings", exact: true }).click()
+  const settings = page.getByTestId("settings-screen")
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Move sessions between projects", exact: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+  await settings.getByRole("button", { name: "Back to app", exact: true }).click()
+
+  await notes.click({ button: "right" })
+  await move.press("ArrowRight")
+  const destination = page.getByRole("menuitem", { name: `${target.name} ${target.directory}`, exact: true })
+  await expect(destination).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: `${source.name} ${source.directory}`, exact: true })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Choose directory…", exact: true })).toBeVisible()
+  await destination.click()
+
+  const moved = to.getByText(moving.title, { exact: true })
+  await expect(moved).toBeVisible()
+  await expect(notes).toHaveCount(0)
+  await expectPath(page, sessionHref(staying.id))
+  await moved.click()
+  await expectPath(page, sessionHref(moving.id))
+  await expect(page.getByText(note, { exact: true })).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
+
+  // An open session can also move through its header without leaving the conversation.
+  await page.locator("[data-session-title]").getByRole("button", { name: "More options", exact: true }).click()
+  await move.press("ArrowRight")
+  await page.getByRole("menuitem", { name: "Choose directory…", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "Move to another project", exact: true })
+  await picker.getByRole("button", { name: /^Planning \(/ }).click()
+  await picker.getByRole("button", { name: "Select folder", exact: true }).click()
+  await expect(picker).toBeHidden()
+  await expect(notes).toBeVisible()
+  await expect(moved).toHaveCount(0)
+  await expectPath(page, sessionHref(moving.id))
+  await expect(page.getByText(note, { exact: true })).toBeVisible()
+})
 
 test("enabling New navigation seeds the sessions list from Customize, and disabling restores it", async ({ page }) => {
   await mockWorkspace(page, {

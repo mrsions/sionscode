@@ -12,6 +12,7 @@ import { createSessionDragSource } from "@/session/drag-link"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { useWebInteractions } from "@/settings/web-interactions"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -205,6 +206,7 @@ export function NavigationSessionRow(props: { ctx: NavigationRowContext; row: Se
         <SessionCopyMenu server={session().server} session={info()} />
       </Show>
       <Menu.Separator />
+      <SessionMoveMenu server={session().server} session={info()} />
       <SessionReadMenuItem server={session().server} session={info()} />
       <Show when={props.ctx.actions.rowMenu}>{(extra) => extra()(props.row, "hideUntilReply")}</Show>
       <Menu.Item onSelect={() => props.ctx.actions.onPin(key(), !props.row.pinned)}>

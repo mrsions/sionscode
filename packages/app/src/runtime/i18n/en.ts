@@ -810,6 +810,9 @@ export const dict = {
   "session.rewind.toast.undo": "Undo",
   "session.location.moving": "Moving session…",
   "session.location.moveFailed": "Failed to move session",
+  "session.move.project": "Move to another project",
+  "session.move.complete": "Session moved",
+  "session.move.requested": "Session move requested",
   "server.action.authenticate": "Authenticate",
   "server.status.connecting": "Connecting over SSH…",
   "server.thisComputer": "This computer",
@@ -1882,6 +1885,8 @@ export const dict = {
   "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
   "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
+  "settings.experimental.preview.sessionMove.off": "No move action in the session menu",
+  "settings.experimental.preview.sessionMove.on": "Move a session with its history to another project",
   "settings.experimental.preview.webAppIcons.off": "Classic icon on every tab",
   "settings.experimental.preview.webAppIcons.on": "Pick a different icon in Preferences",
   "settings.experimental.preview.sidebar_multi_select.off": "Act on one session at a time",
@@ -1957,6 +1962,8 @@ export const dict = {
   "webInteraction.mediaGallery.title": "Media gallery controls",
   "webInteraction.mediaGallery.description":
     "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",
+  "webInteraction.sessionMove.title": "Move sessions between projects",
+  "webInteraction.sessionMove.description": "Choose another project on the same server from a session’s menu.",
   "webInteraction.sessionDrag.title": "Drag session links",
   "webInteraction.sessionDrag.description":
     "Drop a session from the list or its tab icon into a conversation to reference it.",

@@ -173,6 +173,7 @@ const generalSchema = Persistence.struct({
   linkMenu: Persistence.optional(Schema.Boolean),
   mediaGallery: Persistence.optional(Schema.Boolean),
   sessionDrag: Persistence.optional(Schema.Boolean),
+  sessionMove: Persistence.optional(Schema.Boolean),
   // The redesigned session timeline, off until it ships.
   newTimeline: Persistence.optional(Schema.Boolean),
   // Flatten Code Mode scripts into native rows in the New timeline, off until it ships.

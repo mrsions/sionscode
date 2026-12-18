@@ -37,6 +37,7 @@ import { sessionLabel, sessionTitle } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { createSessionDragSource } from "@/session/drag-link"
 import { sessionArchiveAction } from "@/session/commands/archive-session"
 import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
@@ -966,6 +967,7 @@ export function InboxSessionMenuItems(props: {
       <Menu.Item onSelect={props.onTogglePin}>
         {language.t(props.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
       </Menu.Item>
+      <SessionMoveMenu server={props.server} session={props.session} />
       <SessionReadMenuItem server={props.server} session={props.session} />
       <Menu.Separator />
       <SessionCopyMenu server={props.server} session={props.session} />

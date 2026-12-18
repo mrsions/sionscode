@@ -244,6 +244,17 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
             ),
             conversation: !props.recommended ? (
               <>
+                <Show when={platform.platform === "web"}>
+                  <LabSwitch
+                    origin="sionscode"
+                    title={language.t("webInteraction.sessionMove.title")}
+                    description={language.t("webInteraction.sessionMove.description")}
+                    example="sessionMove"
+                    action="settings-web-sessionMove"
+                    checked={settings.general.webInteraction("sessionMove")}
+                    onChange={(value) => settings.general.setWebInteraction("sessionMove", value)}
+                  />
+                </Show>
                 <LabSwitch
                   origin="opencode"
                   title={language.t("settings.experimental.row.newTimeline.title")}

@@ -6,6 +6,7 @@ import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { Key } from "@solid-primitives/keyed"
 import { createSessionArchiver, sessionArchiveAction } from "@/session/commands/archive-session"
 import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { Button } from "@opencode/ui/button"
 import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -1352,6 +1353,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
       >
         <Menu.Item onSelect={props.onUnpin}>{language.t("sidebar.recent.unpin")}</Menu.Item>
       </Show>
+      <SessionMoveMenu server={server()} session={item().session} />
       <SessionReadMenuItem server={server()} session={item().session} />
       <Menu.Item onSelect={() => global.sessionPreferences.update("muted", server(), item().session.id, !muted())}>
         {language.t(muted() ? "sidebar.recent.unmute" : "sidebar.recent.mute")}

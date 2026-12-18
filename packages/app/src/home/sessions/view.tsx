@@ -32,6 +32,7 @@ import { createSessionActivityLabel } from "@/shell/time"
 import { sessionLabel } from "@/session/title"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { shouldOpenSessionInBackground } from "./open"
@@ -962,6 +963,7 @@ function HomeSessionRow(
               {props.language.t("common.regenerateTitle")}
             </Menu.Item>
             <SessionArchiveMenuItem server={props.server} session={props.record.session} />
+            <SessionMoveMenu server={props.server} session={props.record.session} />
             <SessionReadMenuItem server={props.server} session={props.record.session} />
             <Menu.Separator />
             <SessionCopyMenu server={props.server} session={props.record.session} />

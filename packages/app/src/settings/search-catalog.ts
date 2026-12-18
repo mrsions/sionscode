@@ -92,6 +92,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "profile sync browser overrides 동기화 브라우저",
     available: "web",
   },
+  {
+    tab: "experimental",
+    label: "webInteraction.sessionMove.title",
+    description: "webInteraction.sessionMove.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-sessionMove",
+    keywords: "move to another project 다른 프로젝트로 이동 프로젝트간 세션 이동",
+    available: "web",
+  },
   ...webInteractions.map(
     (key): Entry<SettingsRootTab> => ({
       tab: "features",

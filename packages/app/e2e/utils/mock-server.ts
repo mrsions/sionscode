@@ -5,6 +5,7 @@ import { Permission } from "@opencode/schema/permission"
 import { Settings } from "@opencode/schema/settings"
 import type { Machine } from "@opencode/schema/machine"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
+import { sameDirectory } from "@opencode/util/path"
 import { Model } from "@opencode/schema/model"
 import { Worktree } from "@opencode/schema/worktree"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
@@ -1515,6 +1516,33 @@ function mockHandlers(
           }),
         sessionRemove: () => noContent,
         sessionShell: () => noContent,
+        sessionMove: (ctx) =>
+          Effect.gen(function* () {
+            const session = config.sessions.find((item) => item.id === ctx.params.sessionID)
+
+            if (!session) return yield* new MockNotFound({ message: "Session not found" })
+            // The directory picker returns native separators; use the spelling in the server's inventory.
+            const directory = [...ownedDirectories(config)].find((path) => sameDirectory(path, ctx.payload.directory))
+            const projectID = directory && location(config, directory).project.id
+
+            if (!directory || !projectID)
+              return yield* new MockBadRequest({ message: `Unknown destination: ${ctx.payload.directory}` })
+            session.directory = directory
+            session.location = { directory }
+            session.projectID = projectID
+            const created = Date.now()
+            state.emit([
+              {
+                id: `evt_moved_${session.id}_${created}`,
+                created,
+                type: "session.moved",
+                durable: { aggregateID: session.id, seq: 1, version: 1 },
+                data: { sessionID: session.id, location: { directory }, projectID },
+              },
+            ])
+
+            return HttpApiSchema.NoContent.make()
+          }),
         sessionView: (ctx) =>
           Effect.sync(() => {
             const session = config.sessions.find((item) => item.id === ctx.params.sessionID)

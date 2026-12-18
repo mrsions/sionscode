@@ -520,6 +520,14 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(
+    HttpApiEndpoint.post("sessionMove", "/api/session/:sessionID/move", {
+      params: SessionParams,
+      payload: Schema.Struct({ directory: Schema.String }),
+      success: NoContent,
+      error: [MockNotFound.pipe(HttpApiSchema.status(404)), MockBadRequest.pipe(HttpApiSchema.status(400))],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("sessionView", "/api/session/:sessionID/view", {
       params: SessionParams,
       payload: Schema.Struct({ idle: Schema.Number }),

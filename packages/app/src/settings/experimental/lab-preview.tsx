@@ -287,6 +287,17 @@ const sketches = {
       </div>
     </div>
   ),
+  sessionMove: (on, t) => (
+    <div class="lab-menu">
+      <Line icon="prompt">{t("settings.experimental.preview.login")}</Line>
+      {on && (
+        <Line icon="folder" accent>
+          {t("session.move.project")}
+        </Line>
+      )}
+      <Line>{t("common.archive")}</Line>
+    </div>
+  ),
   webAppIcons: (on) => (
     <div class="lab-icons">
       <For each={on ? WEB_APP_ICONS : WEB_APP_ICONS.slice(0, 1)}>
