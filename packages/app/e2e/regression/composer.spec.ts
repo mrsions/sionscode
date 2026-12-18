@@ -1289,6 +1289,10 @@ test.describe("touch keyboard", () => {
     await expect.poll(() => view.editor.innerText()).toBe("first line\nsecond line")
     expect(prompts).toEqual([])
 
+    // Dismissing the keyboard with a draft must leave both actions within reach.
+    await view.editor.blur()
+    await expect(view.editor).not.toBeFocused()
+    await expect(bar.getByRole("button", { name: "Add images and files", exact: true })).toBeInViewport({ ratio: 1 })
     await bar.getByRole("button", { name: "Send", exact: true }).tap()
     await expect.poll(() => prompts.map((body) => body.text)).toEqual(["first line\nsecond line"])
     await expect(view.editor).toBeEmpty()

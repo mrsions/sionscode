@@ -185,6 +185,14 @@ export function createComposerEditor(input: {
   // The draft holds the only copy of the mode, so hydration, queue edits and sends change it without the editor.
   const mode = () => selectComposerMode(draft.state)
 
+  const hasDraft = createMemo(() => {
+    const { prompt, context } = draft.state
+
+    if (mode() === "normal" && (prompt.some(isAttachment) || context.items.some(isCommentItem))) return true
+
+    return prompt.some((part) => "content" in part && !!part.content.trim())
+  })
+
   createEffect(on(mode, (next) => dispatch({ type: "mode.synced", mode: next }), { defer: true }))
   // Another draft replaces this one, so neither recalled history nor its saved draft applies to it.
   createEffect(
@@ -652,6 +660,7 @@ export function createComposerEditor(input: {
     view: input.view,
     composing,
     setComposing,
+    hasDraft,
     suggestions,
     dispatch,
     onKeyDown,
@@ -742,17 +751,8 @@ export function createComposerEditor(input: {
       if (input.view.draftOnly) return false
 
       if (attachments?.pending().length) return false
-      const persisted = draft.state
 
-      if (selectComposerMode(persisted) === "shell") {
-        return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
-      }
-
-      if (persisted.prompt.some(isAttachment)) return true
-
-      if (persisted.context.items.some(isCommentItem)) return true
-
-      return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
+      return hasDraft()
     },
     setEditor(element: HTMLElement) {
       editor = element

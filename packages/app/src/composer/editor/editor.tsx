@@ -154,10 +154,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const touch = platform.platform === "desktop" ? () => false : createMediaQuery("(hover: none) and (pointer: coarse)")
   // The shell's slot at the bottom of the screen; without one (a page), the touch bar stays under the composer.
   const [dock, setDock] = createSignal<HTMLElement>()
-  // The touch bar shows while the user is composing and hides when focus leaves the composer, so reading a reply with
-  // the keyboard down gets the screen back. Stop stays reachable either way, since the bar is the only place a touch
-  // device can stop a run.
-  const touchBar = () => touch() && (props.controller.composing() || view.submit.stopping())
+
+  // The bar is the only way to attach, send or stop on touch. Dismissing the keyboard hides it only for an idle,
+  // empty composer. A draft still needs its actions even when sending is temporarily disabled.
+  const touchBar = () =>
+    touch() && (props.controller.composing() || props.controller.hasDraft() || view.submit.stopping())
 
   onMount(() => {
     const leave = (event: FocusEvent) => {
