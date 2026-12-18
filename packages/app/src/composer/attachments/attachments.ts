@@ -42,7 +42,7 @@ export type ComposerAttachmentConfig = {
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed upload is opaque; the host formats it
-  onUploadError: (error: unknown) => void
+  onUploadError: (error: unknown, filename: string) => void
   readClipboardImage?: () => Promise<File | null>
   getPathForFile?: (file: File) => string
   onDragCancel?: (callback: () => void) => () => void
@@ -273,16 +273,11 @@ export function createComposerAttachments(
     hint?: string,
     id = uuid(),
   ) =>
-    uploads
-      .track(
-        { id, scope: scopeOf(prompt), filename: hint ?? file.name, mime, size: file.size },
-        (report, signal) => destination.upload(file, report, signal),
-      )
-      .catch((error) => {
-        input.onUploadError(error)
-
-        return undefined
-      })
+    uploads.track(
+      { id, scope: scopeOf(prompt), filename: hint ?? file.name, mime, size: file.size },
+      (report, signal) => destination.upload(file, report, signal),
+      input.onUploadError,
+    )
 
   const stage = async (
     file: File,

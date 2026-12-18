@@ -1246,6 +1246,8 @@ export const dict = {
   "prompt.toast.reattach.mention": "For {{hint}}, select the original file {{filename}} again. Choose one file at a time.",
   "prompt.toast.reattach.title": "Reattach file",
   "prompt.toast.reattach.description": "Select {{filename}} again without removing it to keep your mentions.",
+  "prompt.toast.uploadFailed.dismiss": "Dismiss upload errors",
+  "prompt.toast.uploadFailed.status": "Server response: HTTP {{status}}",
   "prompt.toast.uploadFailed.title": "Upload failed",
   "prompt.toast.modelAgentRequired.title": "Select an agent and model",
   "prompt.toast.modelAgentRequired.description": "Choose an agent and model before sending a prompt.",

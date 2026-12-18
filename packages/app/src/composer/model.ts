@@ -1,6 +1,7 @@
 import { showImagePreview } from "@opencode/session-ui/image-preview"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { ClientError } from "@opencode/client"
 import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
 import type { Links, MountedSession } from "@opencode/plugin/gui"
 import { createComponent, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
@@ -21,6 +22,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { readLocalImage } from "@/runtime/server/image"
 import { showToast } from "@/shell/notifications/toast"
 import { toaster } from "@opencode/ui/toast"
+import { errorStatus } from "@/shell/errors/description"
 import { formatServerError } from "@/runtime/server/errors"
 import { Skill } from "@opencode/schema/skill"
 import { Session } from "@opencode/schema/session"
@@ -40,6 +42,7 @@ import { createComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { isComposerPopoverOpen } from "./suggestions/machine"
 import { attachmentSource } from "./attachments/attachments"
+import { reportUploadFailure } from "./attachments/uploads"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
 import { composerSecrets, secretScopeKey } from "@/secrets/composer-secret-state"
@@ -622,12 +625,15 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
         return () => toaster.dismiss(id)
       },
-      onUploadError: (error) =>
-        showToast({
-          variant: "error",
-          title: language.t("prompt.toast.uploadFailed.title"),
-          description: composerErrorMessage(language, error),
-        }),
+      onUploadError: (error, filename) => {
+        const status = error instanceof ClientError && error.reason === "UnexpectedStatus" && errorStatus(error)
+
+        const reason = status
+          ? language.t("prompt.toast.uploadFailed.status", { status })
+          : composerErrorMessage(language, error)
+
+        reportUploadFailure(filename, reason)
+      },
       onError: (error) =>
         showToast({
           variant: "error",

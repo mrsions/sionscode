@@ -1444,6 +1444,34 @@ test.describe("touch keyboard", () => {
     }
   })
 
+  test("a failed upload names the file without covering other cancel buttons", async ({ page }) => {
+    await openDraft(page, { name: "ComposerPartialFailure" })
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const route = "**/api/experimental/fs/write?*"
+    const held = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
+      await expect.poll(() => held.requests.length).toBe(2)
+      await page.unroute(route)
+      // The mock server rejects writes without onFileWrite. Only this file reaches it.
+      await input.setInputFiles(file("failed.txt"))
+      const error = page.getByRole("alert").filter({ hasText: "Upload failed" })
+      await expect(error).toContainText("failed.txt")
+      await expect(error).toContainText("HTTP 501")
+      const cancel = page.getByRole("button", { name: "Cancel upload of cancel.txt" })
+      await cancel.tap()
+      await expect(cancel).toHaveCount(0)
+      await expect(error).toBeVisible()
+      await error.getByRole("button", { name: "Dismiss upload errors" }).tap()
+      await expect(error).toHaveCount(0)
+      await expect(page.getByRole("progressbar", { name: "keep.txt" })).toBeInViewport({ ratio: 1 })
+    } finally {
+      held.release()
+    }
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')
