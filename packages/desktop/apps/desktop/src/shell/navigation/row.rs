@@ -21,7 +21,7 @@ mod design;
 mod items;
 mod nesting;
 
-pub(super) use design::{Design, Shown};
+pub(crate) use design::{Design, LINE_GAP, Shown, TWO_LINE_H};
 use items::{SUB_META, session_project, status_mark};
 use nesting::{Nesting, guides, nesting_of, row_start, stem};
 
@@ -95,9 +95,18 @@ pub(super) fn render_section_rows(
             Row::Session(sr) => Some(sr.depth),
             Row::Draft(_) => None,
         });
-        list = list.child(render_row(s, p, r, next_depth, idx + 1, size, shown, servers, under_project, under_server, actions, !relocated.contains(r.uid())));
+        let row_el = render_row(s, p, r, next_depth, idx + 1, size, shown, servers, under_project, under_server, actions, !relocated.contains(r.uid()));
+        list = list.child(slot(el().key(["nav-slot-", r.uid()].concat()).w_full().child(row_el)));
     }
     list
+}
+
+/// A row's place in a growth stack (the list's virtual rows, the Running shelf). The row inside
+/// keeps its full height, so a row flying in arrives whole rather than cropped to a place that is
+/// still opening. The place folds open and shut on the flight's spring with no hold, so the place
+/// a flying row leaves closes as the one it heads for opens, and rows below stay still.
+pub(super) fn slot(wrap: El) -> El {
+    wrap.fold_glide(GrowthSpec::default().spring)
 }
 
 fn render_draft_row(s: &App, p: &Pal, d: &DraftRow, pos: usize, size: usize) -> El {
@@ -305,7 +314,7 @@ fn render_session_row(
         );
         let uid_menu = sr.uid().to_owned();
         let act_menu = info.activity;
-        let act_count = visible_action_count(sr, actions);
+        let act_count = visible_action_count(&super::row_actions::ActionRow::of(sr), actions);
         // The actions take the status column's place, ending on it, and cover the time column
         // beside it; the title only gives way to whatever reaches past those.
         let trail = 16.0 + if has_draft { 22.0 } else { 0.0 };
@@ -495,7 +504,7 @@ fn pinned_drag(row_el: El, uid: &str, offset: f32, lifted: bool) -> El {
 const PIN_GLIDE: rune::Spring = rune::Spring::new(0.26, 0.0);
 
 /// A row's age with no "ago": "now", then "5m", "2h", "3d", "2w", "4mo", "1y".
-fn short_age(now: i64, then: i64) -> String {
+pub(crate) fn short_age(now: i64, then: i64) -> String {
     let s = (now - then).div_euclid(1000);
     let (m, h, d) = (s.div_euclid(60), s.div_euclid(3600), s.div_euclid(86_400));
     match () {
