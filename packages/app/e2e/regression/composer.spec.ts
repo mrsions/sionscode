@@ -1404,6 +1404,46 @@ test.describe("touch keyboard", () => {
     }
   })
 
+  test("a file finishing during a tap cannot redirect cancellation to another upload", async ({ page }) => {
+    await openDraft(page, { name: "ComposerUploadTap", onFileWrite: () => undefined })
+    const route = "**/api/experimental/fs/write?*"
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const held = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
+      await expect.poll(() => held.requests.length).toBe(2)
+      await page.unroute(route)
+      const finishing = await holdRoute(page, route, { method: "POST" })
+
+      try {
+        await input.setInputFiles(file("done.txt"))
+        await finishing.arrived
+        const cancel = page.getByRole("button", { name: "Cancel upload of cancel.txt" })
+        await cancel.tap({ trial: true })
+        const box = (await cancel.boundingBox())!
+        const touch = await page.context().newCDPSession(page)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+        })
+
+        // As the bottom-aligned list shrinks, keep.txt would move under the finger.
+        finishing.release()
+        await expect(page.locator('[data-slot="composer-attachment"]')).toContainText("done.txt")
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        await expect(page.locator('[data-slot="composer-upload"]')).toHaveCount(1)
+        await expect(page.getByRole("progressbar", { name: "keep.txt" })).toBeVisible()
+        await expect(cancel).toHaveCount(0)
+      } finally {
+        finishing.release()
+      }
+    } finally {
+      held.release()
+    }
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')

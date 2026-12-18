@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, For, on, onCleanup, untrack } from "solid-js"
+import { createEffect, createMemo, createRoot, createSignal, For, on, onCleanup, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { Icon } from "@opencode/ui/icon"
 import { Toast, toaster } from "@opencode/ui/toast"
@@ -188,18 +188,64 @@ export function UploadToastHost() {
 }
 
 function UploadToast(props: { toastId: number; language: ReturnType<typeof useLanguage> }) {
+  let list: HTMLDivElement | undefined
+  // Freeze membership during a tap, not progress or the underlying uploads.
+  const rows = createMemo(() => view.items.slice())
+  const [press, setPress] = createSignal<{ items: Upload[]; item: Upload; button: HTMLButtonElement }>()
+
+  function release(event: TouchEvent) {
+    const start = press()
+
+    if (!start || event.currentTarget !== start.button) return
+
+    // A touch click is hit-tested again after touchend. When the list changed,
+    // consume it before a different file can move under the finger.
+    if (start.items !== rows() && event.cancelable) {
+      event.preventDefault()
+      const point = event.changedTouches[0]
+
+      if (point && !event.touches.length && rows().includes(start.item)) {
+        const target = document.elementFromPoint(point.clientX, point.clientY)
+
+        if (start.button.contains(target)) start.item.cancel()
+      }
+    }
+
+    setPress(undefined)
+  }
+
+  // Measure before For removes a row. Native scroll anchoring can pick the first
+  // visible row instead of the keyboard user's focused cancel button.
+  const display = createMemo(() => {
+    const items = press()?.items ?? rows()
+    const focus = document.activeElement
+
+    if (!list?.scrollTop || !focus || !list.contains(focus)) return { items }
+
+    return { items, focus, top: focus.getBoundingClientRect().top }
+  })
+
+  createEffect(() => {
+    const { focus, top } = display()
+
+    if (!focus || !list?.contains(focus)) return
+
+    list.scrollTop += focus.getBoundingClientRect().top - top
+  })
+
   return (
     <Toast toastId={props.toastId}>
       <Toast.Content
+        ref={list}
         data-component="upload-list"
         onPointerDown={(event) => {
           // Sonner captures the pointer for swipe-to-dismiss. Leave scrolling to the list.
-          const list = event.currentTarget
+          const content = event.currentTarget
 
-          if (list.scrollHeight > list.clientHeight) event.stopPropagation()
+          if (content.scrollHeight > content.clientHeight) event.stopPropagation()
         }}
       >
-        <For each={view.items}>
+        <For each={display().items}>
           {(item) => (
             <div data-component="upload-row">
               <div data-slot="upload-row-label">
@@ -227,6 +273,13 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                   type="button"
                   data-slot="upload-row-cancel"
                   aria-label={props.language.t("prompt.toast.uploading.cancelFile", { filename: item.filename })}
+                  onPointerDown={(event) => {
+                    if (event.pointerType === "touch" && event.isPrimary) {
+                      setPress({ items: rows(), item, button: event.currentTarget })
+                    }
+                  }}
+                  onPointerCancel={() => setPress(undefined)}
+                  on:touchend={release}
                   onClick={() => item.cancel()}
                 >
                   <Icon name="close" />
