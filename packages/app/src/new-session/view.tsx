@@ -119,6 +119,7 @@ export function NewSessionView(props: {
                   {(project) => (
                     <NewSessionLocation
                       project={project()}
+                      hint={props.project.projectHint(project())}
                       workspace={props.workspace}
                       onDone={props.composer.restoreFocus}
                       onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
@@ -169,8 +170,8 @@ function NewSessionTips(props: { selection: ComposerModel["model"]["selection"];
   return <ProviderTip tip={tip} selection={props.selection} onDone={props.onDone} />
 }
 
-// Keeps as many leading segments as fit, then "…/", then the last two segments. The cut always lands on a slash.
-function fitPath(value: string, width: number, font: string) {
+// Keep at least two trailing segments, including the parent that distinguishes same-named projects.
+function fitPath(value: string, width: number, font: string, hint?: string) {
   const separator = value.includes("/") ? "/" : "\\"
   const parts = value.split(separator)
   const context = document.createElement("canvas").getContext("2d")
@@ -180,9 +181,22 @@ function fitPath(value: string, width: number, font: string) {
   const fits = (text: string) => context.measureText(text).width <= width
   const first = parts[0] === "" ? 2 : 1
 
-  const candidates = Array.from({ length: Math.max(0, parts.length - 2 - first) }, (_, index) =>
-    [...parts.slice(0, parts.length - 3 - index), "…", ...parts.slice(-2)].join(separator),
+  const tail = hint ? hint.split("/").length + 1 : 2
+
+  const candidates = Array.from({ length: Math.max(0, parts.length - tail - first) }, (_, index) =>
+    [...parts.slice(0, parts.length - tail - 1 - index), "…", ...parts.slice(-tail)].join(separator),
   )
+
+  // A long shared suffix can itself fill the panel. Trim its middle only after
+  // dropping the leading directories, retaining the distinguishing parent and leaf.
+  if (hint && parts.length > tail) {
+    const suffix = parts.slice(-tail)
+    candidates.push(["…", ...suffix].join(separator))
+
+    for (let count = tail - 2; count > 0; count--) {
+      candidates.push(["…", ...suffix.slice(0, count), "…", suffix.at(-1)].join(separator))
+    }
+  }
 
   const minimum = candidates.at(-1) ?? value
 
@@ -197,6 +211,7 @@ const TRIGGER =
 
 function NewSessionLocation(props: {
   project: PromptProject
+  hint?: string
   workspace: NewSessionWorkspaceController
   onDone: () => void
   onboarding: boolean
@@ -269,7 +284,14 @@ function NewSessionLocation(props: {
   }
 
   const worktree = () => (props.workspace.selection.workspace() ? path() : undefined)
-  const stacked = () => layout.narrow && !!worktree()
+  const hint = () => (props.workspace.selection.value() === "main" ? props.hint : undefined)
+  const stacked = () => layout.narrow && !!(worktree() || hint())
+
+  const projectDescription = () => {
+    const action = language.t("session.new.project.trigger.tooltip")
+
+    return props.hint ? `${action}: ${props.project.worktree}` : action
+  }
 
   const worktreeDescription = () => {
     const action = language.t("session.location.worktree")
@@ -281,10 +303,10 @@ function NewSessionLocation(props: {
   const fitted = createMemo(() => {
     const directory = path() ?? ""
 
-    // Keep the full path scrollable on narrow panels, with the final segments in view.
-    if (stacked()) return { text: directory, minimum: 0 }
+    // A worktree can scroll to reveal its full path. For a project, keep the distinguishing folder in view.
+    if (stacked() && !hint()) return { text: directory, minimum: 0 }
 
-    return fitPath(directory, layout.width, layout.font)
+    return fitPath(directory, layout.width, layout.font, hint())
   })
 
   return (
@@ -313,7 +335,7 @@ function NewSessionLocation(props: {
               type="button"
               data-action="prompt-project"
               aria-haspopup="dialog"
-              aria-description={language.t("session.new.project.trigger.tooltip")}
+              aria-description={projectDescription()}
               class={`${TRIGGER} min-w-0`}
               onClick={props.onProjects}
             >
@@ -411,7 +433,7 @@ function NewSessionLocation(props: {
             <Tooltip
               placement="top"
               value={directory}
-              disabled={stacked() || (fitted().text === directory && fitted().minimum <= layout.width)}
+              disabled={fitted().text === directory && (stacked() || fitted().minimum <= layout.width)}
               class="flex min-w-0 flex-1"
               contentClass="max-w-[calc(100vw-32px)] break-all"
             >
