@@ -212,8 +212,22 @@ const layer = Layer.effect(
       const selected = yield* getStrategy(settings.selected, settings.strategies)
       const directory = input.directory ?? settings.directory
       const sourceDirectory = yield* source(input.projectID, input.from ?? row.worktree)
-      yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.orDie)
       const name = input.name ?? Slug.create()
+      const localRoot = directory === path.join(row.worktree, ".worktrees")
+      if (localRoot && (!name || name === "." || name === ".." || /[\\/]/.test(name)))
+        return yield* new InvalidDirectoryError({ directory })
+      const initialize = localRoot && !(yield* fs.existsSafe(directory))
+      yield* fs.makeDirectory(directory, { recursive: true }).pipe(
+        Effect.mapError(() => new DirectoryUnavailableError({ directory })),
+      )
+      if (localRoot && (yield* canonical(fs, directory)) !== directory)
+        return yield* new InvalidDirectoryError({ directory })
+      // Ignore new checkouts locally without changing the project's tracked .gitignore.
+      if (initialize)
+        yield* fs.writeFileString(path.join(directory, ".gitignore"), "*\n", { flag: "wx" }).pipe(
+          Effect.catchIf((error) => error.reason._tag === "AlreadyExists", () => Effect.void),
+          Effect.mapError(() => new DirectoryUnavailableError({ directory })),
+        )
       let suffix = 1
       let worktreeDirectory = AbsolutePath.make(path.join(directory, name))
       while (yield* fs.existsSafe(worktreeDirectory)) {

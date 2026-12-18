@@ -24,6 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | ba
 
 설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 기존 플러그인 API를 지원합니다.
 
+- 새 Git 워크트리는 프로젝트 기본 체크아웃의 `.worktrees/<이름>`에 생성합니다. 다른 위치를 쓰려면 `worktree.directory`를 지정하세요. 기존 워크트리는 원래 위치에서 계속 사용할 수 있습니다.
 - 전역 설정 파일은 `~/.config/sionscode/globalconfig.json`입니다. `XDG_CONFIG_HOME`을 지정하면 그 아래의 `sionscode` 폴더를 사용합니다.
 - 데이터는 `~/.local/share/sionscode`, 상태는 `~/.local/state/sionscode`, 캐시는 `~/.cache/sionscode`에 저장합니다. XDG 환경 변수를 지정하면 해당 경로 아래에 `sionscode`를 사용합니다. 실제 경로는 `scode debug paths`로 확인합니다.
 - 시스템 설정 폴더는 Windows에서 시스템 드라이브의 `\ProgramData\sionscode`, macOS에서 `/Library/Application Support/sionscode`, Linux에서 `/etc/sionscode`입니다.
