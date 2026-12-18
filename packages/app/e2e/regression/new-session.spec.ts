@@ -37,18 +37,26 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 test.describe("mobile draft", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
 
-  test("the draft identifies the receiving server when project paths match", async ({ page }) => {
+  async function openServerDraft(page: Page) {
     const directory = "C:/OpenCode/Atlas"
 
     const remote = "http://apollo.test:4096"
 
     const created: unknown[] = []
+    const uploads: { path: string; body: string }[] = []
+    const prompts: unknown[] = []
 
     await mockRemoteServer(page, {
       name: "apollo",
       server: remote,
       directory,
-      provider: provider(),
+      provider: provider({
+        id: "test",
+        name: "Test",
+        capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+      }),
+      onFileWrite: (write) => void uploads.push(write),
+      onPrompt: ({ body }) => void prompts.push(body),
       project: project({ id: "proj_atlas", directory }),
       onSessionCreate: (body) => void created.push({ server: remote, location: body.location }),
     })
@@ -56,20 +64,105 @@ test.describe("mobile draft", () => {
     const view = await openDraft(page, {
       name: "Atlas",
       hostname: "studio",
+      onFileWrite: () => undefined,
       seed: { usedProjects: { local: ["proj_atlas"], [remote]: ["proj_atlas"] } },
       onSessionCreate: (body) => void created.push({ server: "studio", location: body.location }),
     })
 
     const trigger = newSessionLocation(page)
     await expect(trigger.getByText("studio", { exact: true })).toBeInViewport({ ratio: 1 })
-    await trigger.tap()
-    await page.getByRole("option").filter({ hasText: "apollo" }).filter({ hasText: directory }).tap()
-    await expect(page.getByRole("dialog")).toHaveCount(0)
-    await expect(trigger.getByText("apollo", { exact: true })).toBeInViewport({ ratio: 1 })
-    await expect(trigger).toHaveAccessibleName(/Atlas.*apollo/)
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Deployment notes"),
+    })
+
+    const attachment = page.locator('[data-component="composer-attachments"]').getByText("notes.txt", { exact: true })
+    await expect(attachment).toBeVisible()
+    await expect(page.locator('[data-component="upload-progress"]')).toHaveCount(0)
+
+    const switchServer = async () => {
+      await trigger.tap()
+      await page.getByRole("option").filter({ hasText: "apollo" }).filter({ hasText: directory }).tap()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      await expect(trigger.getByText("apollo", { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(trigger).toHaveAccessibleName(/Atlas.*apollo/)
+    }
+
+    return { view, trigger, attachment, switchServer, created, uploads, prompts, remote, directory }
+  }
+
+  test("the draft identifies the receiving server when project paths match", async ({ page }) => {
+    const { view, switchServer, created, uploads, prompts, remote, directory } = await openServerDraft(page)
+    await switchServer()
     await view.editor.fill("Check the deployment target")
+    expect(uploads).toHaveLength(0)
     await submit(page).tap()
     await expect.poll(() => created).toEqual([{ server: remote, location: { directory } }])
+    await expect.poll(() => prompts.length).toBe(1)
+    expect(uploads).toMatchObject([{ body: "Deployment notes", directory }])
+    expect(prompts[0]).toMatchObject({
+      metadata: { attachments: [{ name: "notes.txt", path: uploads[0]!.path }] },
+    })
+  })
+
+  test("switching servers preserves the draft selection and attachment for the return trip", async ({ page }) => {
+    const { view, trigger, attachment, switchServer, created, uploads, directory } = await openServerDraft(page)
+    await view.editor.fill("Deploy Alpha")
+    await view.editor.press("End")
+
+    for (const _ of "Alpha") await view.editor.press("Shift+ArrowLeft")
+
+    const selection = () => view.editor.evaluate((editor) => {
+      const range = window.getSelection()
+
+      return editor.contains(range?.anchorNode ?? null) ? range?.toString() : ""
+    })
+
+    await expect.poll(selection).toBe("Alpha")
+    await switchServer()
+    await expect(view.editor).toBeFocused()
+    await expect.poll(selection).toBe("Alpha")
+    await expect(attachment).toBeVisible()
+    await trigger.tap()
+    await page.getByRole("option").filter({ hasText: directory, hasNotText: "apollo" }).tap()
+    await expect(trigger).toContainText("studio")
+    await expect(view.editor).toBeFocused()
+    await expect(attachment).toBeVisible()
+    await page.keyboard.insertText("Beta")
+    await expect(view.editor).toHaveText("Deploy Beta")
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ server: "studio", location: { directory } }])
+    expect(uploads).toHaveLength(0)
+  })
+
+  test("the last draft edit survives an immediate reload after switching servers", async ({ page }) => {
+    const { view, switchServer, trigger, attachment } = await openServerDraft(page)
+    await view.editor.fill("Deploy Alpha")
+    await switchServer()
+    await expect(view.editor).toBeFocused()
+    await expect(view.editor).toHaveText("Deploy Alpha")
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    })
+
+    const preview = page.getByRole("img", { name: "diagram.png" })
+    await expect(preview).toBeVisible()
+    await view.editor.fill("Deploy Beta")
+    await page.reload()
+    await expect(trigger).toContainText("apollo")
+    await expect(attachment).toBeVisible()
+    await expect(preview).toBeVisible()
+    await expect(view.editor).toHaveText("Deploy Beta")
+    await submit(page).tap()
+    await expect(page.getByText("Reattach file")).toBeInViewport()
+    await expect(page.getByText(/notes.txt.*again/)).toBeVisible()
+    await expect(view.editor).toHaveText("Deploy Beta")
   })
 
   test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {

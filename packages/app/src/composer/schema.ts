@@ -131,6 +131,7 @@ export const PathAttachmentPart = Persistence.struct({
   filename: Schema.String,
   mime: Schema.String,
   path: Schema.String,
+  server: Persistence.optional(Schema.String),
 })
 
 export type PathAttachmentPart = typeof PathAttachmentPart.Type

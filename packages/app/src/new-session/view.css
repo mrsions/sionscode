@@ -5,6 +5,13 @@
   margin-block-start: var(--keyboard-viewport-top, 0px);
 }
 
+/* Keep upload errors and reattachment instructions above the only touch Send control. */
+body:has([data-component="new-session"]):has([data-slot="composer-touch-bar-mount"] [data-slot="composer-touch-bar"])
+  .toast-v2-region[data-y-position="bottom"] {
+  --draft-obscured: max(0px, 100dvh - var(--keyboard-viewport-height, 100dvh) - var(--keyboard-viewport-top, 0px));
+  bottom: calc(var(--draft-obscured) + 4rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
 [data-component="new-session"] {
   container: draft / size;
 }

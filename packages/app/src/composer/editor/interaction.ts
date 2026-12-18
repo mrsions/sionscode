@@ -27,10 +27,10 @@ import {
   type ComposerInteractionState,
   type ComposerSavedDraft,
 } from "../suggestions/machine"
-import { getCursorPosition, setCursorPosition, setSelectionRange } from "./dom"
+import { getCursorPosition, getEditorSelection, setCursorPosition, setSelectionRange } from "./dom"
 import { clonePrompt, insertAttachmentMention, isAttachment, promptLength } from "../prompt-parts"
 import type { ComposerDelivery, ComposerQueue } from "../adapter"
-import { isCommentItem } from "../state"
+import { isCommentItem, type PathAttachmentPart } from "../state"
 import { createQuoteCommentController, type QuoteCommentController } from "../quote-comment-machine"
 import {
   INITIAL_MENTION_SEARCH_STATE,
@@ -109,7 +109,7 @@ export function createComposerEditor(input: {
   requestSessionSearch?: (word: string, signal: AbortSignal) => Promise<void>
   openAttachment?: (attachment: ComposerAttachment, origin?: HTMLElement) => void
   /** An object URL for the image file at this path, which a path attachment references without its bytes. */
-  readImage?: (path: string) => Promise<string | undefined>
+  readImage?: (part: PathAttachmentPart) => Promise<string | undefined>
   openContext?: (key: string) => void
   onContextRemove?: (item: ComposerComment) => void
   onQuoteComment?: (item: Extract<ComposerComment, { type: "quote" }>, comment: string) => void
@@ -147,7 +147,7 @@ export function createComposerEditor(input: {
 
     if (request.composing) setComposing(true)
 
-    if (request.selectionEnd !== undefined && request.selectionEnd > request.cursor) {
+    if (request.selectionEnd !== undefined && request.selectionEnd !== request.cursor) {
       setSelectionRange(editor, request.cursor, request.selectionEnd)
 
       return
@@ -737,7 +737,7 @@ export function createComposerEditor(input: {
 
       if (attachment.type === "image") return resolveBlobUrl(attachment.blob)
 
-      return input.readImage?.(attachment.path) ?? Promise.resolve(undefined)
+      return input.readImage?.(attachment) ?? Promise.resolve(undefined)
     },
     removeAttachment(id: string) {
       draft.removeAttachment(id)
@@ -757,6 +757,9 @@ export function createComposerEditor(input: {
     setEditor(element: HTMLElement) {
       editor = element
       input.onEditor?.(element)
+    },
+    editorSelection() {
+      return editor && getEditorSelection(editor)
     },
     restoreCaret() {
       if (editor) setCursorPosition(editor, draft.state.cursor ?? promptLength(draft.state.prompt))
@@ -789,7 +792,10 @@ export function createComposerEditor(input: {
       if (input.view.draftOnly) return
 
       if (attachments?.pending().length) return
-      input.view.submit.onSubmit(options)
+      const submit = () => input.view.submit.onSubmit(options)
+
+      if (attachments) void attachments.send(submit)
+      else submit()
       dispatch({ type: "popover.close" })
     },
     stop() {

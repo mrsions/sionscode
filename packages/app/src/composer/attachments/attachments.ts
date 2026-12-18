@@ -1,4 +1,5 @@
 import { onCleanup, onMount } from "solid-js"
+import { unwrap } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { dragOutText, draggingOut } from "@/runtime/platform/drag-out"
@@ -10,6 +11,14 @@ import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
 import { insertAttachmentMention, isAttachment } from "../prompt-parts"
 import type { AttachmentDestination } from "./destination"
 import { uploads } from "./uploads"
+
+// Keep the browser's File only while its path part is alive. A picker remount can
+// reuse it, but persisted drafts and prompt payloads must never contain the bytes.
+const sources = new WeakMap<PathAttachmentPart, File>()
+
+export function attachmentSource(part: PathAttachmentPart) {
+  return sources.get(unwrap(part))
+}
 
 type PromptTarget = {
   /** The draft the prompt belongs to, which owns uploads started for it across composer remounts. */
@@ -29,6 +38,7 @@ export type ComposerAttachmentConfig = {
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
   duplicate: () => void
+  onMissingSource?: (filename: string) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed upload is opaque; the host formats it
@@ -95,7 +105,7 @@ export function createComposerAttachments(
     const sourcePath = input.getPathForFile?.(file) || undefined
 
     if (destination.local && sourcePath)
-      return addPath(target, { filename: file.name, mime, path: sourcePath }, options)
+      return addPath(target, file, mime, sourcePath, destination.server, options)
 
     const snapshot = options?.paste
       ? { text: inlineText(target.prompt.current()), cursor: target.prompt.cursor() ?? target.cursor }
@@ -168,12 +178,15 @@ export function createComposerAttachments(
 
   const addPath = (
     target: NonNullable<ReturnType<typeof capture>>,
-    attachment: Pick<PathAttachmentPart, "filename" | "mime" | "path">,
+    file: File,
+    mime: string,
+    path: string,
+    server: string | undefined,
     options?: AddOptions,
   ) => {
     const existing = target.prompt
       .current()
-      .find((part): part is PathAttachmentPart => part.type === "path" && part.path === attachment.path)
+      .find((part): part is PathAttachmentPart => part.type === "path" && part.path === path && part.server === server)
 
     if (existing) {
       if (canMentionPaste(target, existing.mime, options)) {
@@ -189,21 +202,17 @@ export function createComposerAttachments(
       return true
     }
 
-    commitAttachment(target, { type: "path", id: uuid(), ...attachment }, options)
+    const part: PathAttachmentPart = { type: "path", id: uuid(), filename: file.name, mime, path, server }
+    sources.set(part, file)
+    commitAttachment(target, part, options)
 
     return true
   }
 
-  const stage = async (
-    file: File,
-    mime: string,
-    target: NonNullable<ReturnType<typeof capture>>,
-    destination: AttachmentDestination,
-    options?: AddOptions,
-  ) => {
-    const path = await uploads
+  const upload = (file: File, mime: string, prompt: PromptTarget, destination: AttachmentDestination) =>
+    uploads
       .track(
-        { id: uuid(), scope: scopeOf(target.prompt), filename: file.name, mime, size: file.size },
+        { id: uuid(), scope: scopeOf(prompt), filename: file.name, mime, size: file.size },
         (report, signal) => destination.upload(file, report, signal),
       )
       .catch((error) => {
@@ -212,7 +221,56 @@ export function createComposerAttachments(
         return undefined
       })
 
-    if (path) addPath(target, { filename: file.name, mime, path }, options)
+  const stage = async (
+    file: File,
+    mime: string,
+    target: NonNullable<ReturnType<typeof capture>>,
+    destination: AttachmentDestination,
+    options?: AddOptions,
+  ) => {
+    const path = await upload(file, mime, target.prompt, destination)
+
+    if (path) addPath(target, file, mime, path, destination.server, options)
+  }
+
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
+
+  // Switching servers alone must not transfer files. On Send, stage foreign
+  // paths first and never submit a different draft if the user edits or leaves.
+  const send = async (submit: () => void) => {
+    const target = input.capture()
+    const prompt = target.current()
+    const destination = input.destination()
+    const replacements = new Map<string, PathAttachmentPart>()
+
+    for (const part of prompt) {
+      if (part.type !== "path" || !part.server || part.server === destination.server) continue
+      const file = attachmentSource(part)
+
+      if (!file) {
+        input.onMissingSource?.(part.filename)
+
+        return
+      }
+
+      const path = await upload(file, part.mime, target, destination)
+
+      if (!path || disposed || target.current() !== prompt || input.destination().server !== destination.server) return
+      const next = { ...part, path, server: destination.server }
+      sources.set(next, file)
+      replacements.set(part.id, next)
+    }
+
+    if (replacements.size) {
+      if (uploads.forScope(scopeOf(target)).length) return
+      const next = prompt.map((part) => (part.type === "path" ? (replacements.get(part.id) ?? part) : part))
+      target.set(next, target.cursor())
+    }
+
+    submit()
   }
 
   // Callers start this without awaiting it, so a failure (for example a blob write on a full disk)
@@ -359,6 +417,7 @@ export function createComposerAttachments(
 
   return {
     addAttachments,
+    send,
     handlePaste,
     handleDrop,
     /** Uploads still in flight for this composer; sending waits for them. */

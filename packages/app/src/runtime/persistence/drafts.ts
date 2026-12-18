@@ -1,5 +1,6 @@
 import type { AsyncStorage } from "@solid-primitives/storage"
 import { Option, Schema } from "effect"
+import { isPageHiding } from "./persist"
 import { mediaHashFromUri } from "@/runtime/server/media"
 import {
   createDraftRetentionState,
@@ -596,6 +597,8 @@ export function createBrowserDraftStore(): DraftStore {
 
       const publish = () => {
         if (!strict || missing.length === 0) transaction.objectStore("documents").put(value, key)
+        // Start committing before navigation can discard the document and its callbacks.
+        transaction.commit?.()
       }
 
       let remaining = ids.length
@@ -603,6 +606,17 @@ export function createBrowserDraftStore(): DraftStore {
       if (remaining === 0) publish()
 
       for (const id of ids) {
+        // During unload a lookup's success callback may never run. Queue retained
+        // image bytes in the same transaction so the draft cannot outlive them.
+        const blob = isPageHiding() ? selectRetainedBlob(retention, id)?.blob : undefined
+
+        if (blob) {
+          transaction.objectStore("blobs").put(blob, id)
+
+          if (--remaining === 0) publish()
+          continue
+        }
+
         const lookup = transaction.objectStore("blobs").getKey(id)
         lookup.addEventListener("success", () => {
           if (lookup.result === undefined) missing.push(id)

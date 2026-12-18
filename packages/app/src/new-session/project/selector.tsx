@@ -43,7 +43,7 @@ export type PromptProjectControls = {
   add: (title: string, server?: string) => void
 }
 
-export function createPromptProjectController(input: { controls: Accessor<PromptProjectControls> }) {
+export function createPromptProjectController(input: { controls: Accessor<PromptProjectControls>; onSwitch?: () => void }) {
   const language = useLanguage()
 
   const current = () => {
@@ -103,6 +103,7 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
     },
     select(project: PromptProject, workspace?: string) {
       if (matches(project, current())) return
+      input.onSwitch?.()
       input.controls().select(project.worktree, project.server?.key, workspace)
     },
   }

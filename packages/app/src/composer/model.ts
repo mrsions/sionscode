@@ -38,6 +38,7 @@ import { createComposerHistory } from "./history/store"
 import { createComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { isComposerPopoverOpen } from "./suggestions/machine"
+import { attachmentSource } from "./attachments/attachments"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
 import { composerSecrets, secretScopeKey } from "@/secrets/composer-secret-state"
@@ -114,7 +115,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   let editor: HTMLDivElement | undefined
   // The element `prompt.stop` binds its keys to.
   const [editorElement, setEditorElement] = createSignal<HTMLDivElement>()
-  // A path attachment's image is read through the server, which can see both local and uploaded paths.
+  // A path belongs to its server. A different server must never be asked to preview it.
   const pathImages = new Map<string, Promise<string | undefined>>()
   const pathImageReads = new AbortController()
   onCleanup(() => {
@@ -540,18 +541,26 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
         if (src) dialog.show(() => createComponent(ImagePreview, { src, alt: attachment.filename, origin }))
       })
     },
-    readImage(path) {
-      const existing = pathImages.get(path)
+    readImage(part) {
+      const existing = pathImages.get(part.id)
 
       if (existing) return existing
 
-      const url = readLocalImage(serverSDK.api, sdk().directory, path, pathImageReads.signal)
+      const file = attachmentSource(part)
+
+      if (!file && part.server && part.server !== server.key) return Promise.resolve(undefined)
+
+      const bytes = file
+        ? Promise.resolve(file)
+        : readLocalImage(serverSDK.api, sdk().directory, part.path, pathImageReads.signal)
+
+      const url = bytes
         .then((blob) => blob && URL.createObjectURL(blob))
         .catch(() => undefined)
 
-      pathImages.set(path, url)
+      pathImages.set(part.id, url)
       // A failed read retries the next time the attachment shows.
-      void url.then((value) => value || pathImages.delete(path))
+      void url.then((value) => value || pathImages.delete(part.id))
 
       return url
     },
@@ -601,6 +610,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
+      onMissingSource: (filename) =>
+        showToast({
+          variant: "error",
+          title: language.t("prompt.toast.reattach.title"),
+          description: language.t("prompt.toast.reattach.description", { filename }),
+        }),
       onUploadError: (error) =>
         showToast({
           variant: "error",

@@ -181,7 +181,26 @@ export function getCursorPosition(parent: HTMLElement) {
   const anchor = selection?.anchorNode
 
   if (!selection?.isCollapsed || !anchor || !parent.contains(anchor)) return
-  const offset = selection.anchorOffset
+
+  return editorOffset(parent, anchor, selection.anchorOffset)
+}
+
+// The picker takes the document selection. Keep offsets, not DOM nodes from an editor
+// that may be replaced, and preserve the direction for the next Shift+Arrow.
+export function getEditorSelection(parent: HTMLElement) {
+  const selection = window.getSelection()
+  const anchor = selection?.anchorNode
+  const focus = selection?.focusNode
+
+  if (!selection || !anchor || !focus || !parent.contains(anchor) || !parent.contains(focus)) return
+
+  return {
+    anchor: editorOffset(parent, anchor, selection.anchorOffset),
+    focus: editorOffset(parent, focus, selection.focusOffset),
+  }
+}
+
+function editorOffset(parent: HTMLElement, anchor: Node, offset: number) {
   let position = 0
   let index = 0
 
@@ -405,11 +424,18 @@ function setRangeBoundary(range: Range, parent: HTMLElement, position: number, e
 }
 
 export function setSelectionRange(parent: HTMLElement, start: number, end: number) {
-  if (end <= start) return setCursorPosition(parent, start)
+  if (start === end) return setCursorPosition(parent, start)
   const range = document.createRange()
-  setRangeBoundary(range, parent, start, "start")
-  setRangeBoundary(range, parent, end, "end")
+  setRangeBoundary(range, parent, Math.min(start, end), "start")
+  setRangeBoundary(range, parent, Math.max(start, end), "end")
   const selection = window.getSelection()
+
+  if (start > end) {
+    selection?.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset)
+
+    return
+  }
+
   selection?.removeAllRanges()
   selection?.addRange(range)
 }

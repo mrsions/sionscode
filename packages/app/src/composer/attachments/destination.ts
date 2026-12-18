@@ -8,6 +8,7 @@ import type { ComposerControls } from "../adapter"
 
 // Where a prompt is headed: the model that reads it and the server that runs its tools.
 export type AttachmentDestination = {
+  server?: string
   /** Input modalities the selected model reads natively. */
   input: { image: boolean; pdf: boolean }
   /** The server shares the client's filesystem, so an attachment's source path resolves as-is. */
@@ -23,6 +24,7 @@ export function useAttachmentDestination(controls: Accessor<ComposerControls>) {
 
   return (): AttachmentDestination => ({
     input: controls().model.selection.current()?.capabilities.input ?? { image: false, pdf: false },
+    server: server.key,
     local: server.isLocal,
     upload: async (file, report, signal) => {
       const info = await sdk.api.server.info({ signal })
