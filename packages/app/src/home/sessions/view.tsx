@@ -764,6 +764,7 @@ function HomeSessionRow(
   const sessionID = () => props.record.session.id
   const menu = () => selectRowMenu(props.rowState, sessionID())
   const editor = () => selectRowEditor(props.rowState, sessionID())
+  const saving = () => editor()?.status === "renaming"
 
   const openMenu = (element: HTMLElement, clientX: number, clientY: number) => {
     const bounds = element.getBoundingClientRect()
@@ -799,8 +800,8 @@ function HomeSessionRow(
                 dir="auto"
                 value={editor()?.draft ?? ""}
                 // Read-only rather than disabled keeps focus here while saving, so Escape can cancel the save.
-                readOnly={editor()?.status === "renaming"}
-                aria-busy={editor()?.status === "renaming" || undefined}
+                readOnly={saving()}
+                aria-busy={saving() || undefined}
                 class={`
                 block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-base
                 [font-weight:530] field-sizing-content outline-none focus:outline-none focus-visible:outline-none
@@ -838,10 +839,36 @@ function HomeSessionRow(
                 }}
                 onBlur={() => props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "blur" })}
               />
-              <Show when={showProjectName()}>
-                <HomeSessionProjectName name={props.record.projectName} />
-              </Show>
+              <div class={showProjectName() ? "flex min-w-0 items-center gap-1.5 md:contents" : "contents"}>
+                <Show when={showProjectName()}>
+                  <HomeSessionProjectName name={props.record.projectName} />
+                </Show>
+                <Show when={saving()}>
+                  <span
+                    role="status"
+                    class="ms-auto flex max-w-[50%] shrink-0 items-center gap-1.5 text-12-regular text-v2-text-text-muted"
+                  >
+                    <Loader class="size-3.5 shrink-0" />
+                    <span class="truncate">{props.language.t("common.saving")}</span>
+                  </span>
+                </Show>
+              </div>
             </div>
+            <Show when={saving()}>
+              <Button
+                size="large"
+                class="shrink-0"
+                onClick={() => props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "button" })}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key !== "Escape") return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "escape" })
+                }}
+              >
+                {props.language.t("common.cancel")}
+              </Button>
+            </Show>
           </div>
         }
       >

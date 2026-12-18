@@ -222,6 +222,31 @@ test("a long session name leaves the deletion prompt and both actions in view", 
 test.describe("Home session touch menu", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
 
+  test("a pending session rename shows its progress and can be cancelled by touch", async ({ page }) => {
+    const target = { id: "ses_touch_rename", title: "Original title" }
+    await mockWorkspace(page, { name: "TouchRename", sessions: [target] })
+    const save = await holdRoute(page, (url) => url.pathname === `/api/session/${target.id}`, { method: "PATCH" })
+    await page.goto("/")
+    const session = row(page, target.title)
+    await session.press("Shift+F10")
+    await page.getByRole("menuitem", { name: "Rename" }).press("Enter")
+    const title = page.getByRole("textbox", { name: "Rename" })
+    await expect(title).toBeFocused()
+    await title.fill("Pending change")
+    await title.press("Enter")
+    const request = await save.arrived
+    const status = page.getByRole("status").filter({ hasText: "Saving" })
+    await expect(status).toBeVisible()
+    await expect(title).toHaveValue("Pending change")
+    const aborted = page.waitForEvent("requestfailed", (event) => event === request)
+    await page.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await aborted
+    await expect(status).toHaveCount(0)
+    await expect(session).toBeFocused()
+    await expect(session).toContainText(target.title)
+    save.release()
+  })
+
   test("lifting a long press leaves the session menu ready for the next tap", async ({ page }) => {
     const target = { id: "ses_home_touch", title: "Touch session" }
     await mockWorkspace(page, { name: "TouchHome", sessions: [target] })
