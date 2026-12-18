@@ -260,9 +260,11 @@ export function createComposerEditor(input: {
       restoreFocus(selection?.anchor, selection?.focus)
     }
 
-    attachments.pick(() => {
+    attachments.pick((multiple) => {
+      if (!fileInput) return
       afterPick = restore
-      fileInput?.click()
+      fileInput.multiple = multiple
+      fileInput.click()
     }, restore)
   }
 

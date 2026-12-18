@@ -611,11 +611,13 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
-      onMissingSource: (filename) => {
+      onMissingSource: (filename, hint) => {
         const id = showToast({
           variant: "error",
           title: language.t("prompt.toast.reattach.title"),
-          description: language.t("prompt.toast.reattach.description", { filename }),
+          description: hint
+            ? language.t("prompt.toast.reattach.mention", { filename, hint })
+            : language.t("prompt.toast.reattach.description", { filename }),
         })
 
         return () => toaster.dismiss(id)

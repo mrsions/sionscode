@@ -8,7 +8,7 @@ import { droppedSession, sessionDragType } from "@/session/drag-link"
 import { uuid } from "@opencode/util/uuid"
 import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
-import { insertAttachmentMention, isAttachment } from "../prompt-parts"
+import { attachmentHints, insertAttachmentMention, isAttachment } from "../prompt-parts"
 import type { AttachmentDestination } from "./destination"
 import { uploads } from "./uploads"
 
@@ -38,7 +38,7 @@ export type ComposerAttachmentConfig = {
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
   duplicate: () => void
-  onMissingSource?: (filename: string) => () => void
+  onMissingSource?: (filename: string, hint?: string) => () => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed upload is opaque; the host formats it
@@ -78,7 +78,7 @@ export function createComposerAttachments(
 
   // Only a file explicitly requested on Send can repair a missing upload. A
   // paste, drop or ordinary same-name attachment must not retarget a mention.
-  let missing: { part: PathAttachmentPart; dismiss: () => void } | undefined
+  let missing: { part: PathAttachmentPart; dismiss: () => void; uploadID: string } | undefined
 
   const clearMissing = () => {
     missing?.dismiss()
@@ -265,10 +265,17 @@ export function createComposerAttachments(
     return true
   }
 
-  const upload = (file: File, mime: string, prompt: PromptTarget, destination: AttachmentDestination) =>
+  const upload = (
+    file: File,
+    mime: string,
+    prompt: PromptTarget,
+    destination: AttachmentDestination,
+    hint?: string,
+    id = uuid(),
+  ) =>
     uploads
       .track(
-        { id: uuid(), scope: scopeOf(prompt), filename: file.name, mime, size: file.size },
+        { id, scope: scopeOf(prompt), filename: hint ?? file.name, mime, size: file.size },
         (report, signal) => destination.upload(file, report, signal),
       )
       .catch((error) => {
@@ -284,7 +291,11 @@ export function createComposerAttachments(
     destination: AttachmentDestination,
     options?: AddOptions,
   ) => {
-    const path = await upload(file, mime, target.prompt, destination)
+    const hint = options?.replace && attachmentHints(target.prompt.current()).get(options.replace.id)
+    // A second picker can open before the first upload settles. The upload
+    // machine admits one attempt per ID and releases the ID on cancellation.
+    const id = options?.replace && missing?.part === options.replace ? missing.uploadID : undefined
+    const path = await upload(file, mime, target.prompt, destination, hint, id)
 
     if (path) addPath(target, file, mime, path, destination.server, options)
   }
@@ -301,20 +312,21 @@ export function createComposerAttachments(
     const prompt = target.current()
     const destination = input.destination()
     const replacements = new Map<string, PathAttachmentPart>()
+    const hints = attachmentHints(prompt)
 
     for (const part of prompt) {
       if (part.type !== "path" || !part.server || part.server === destination.server) continue
       const file = attachmentSource(part)
 
       if (!file) {
-        const dismiss = input.onMissingSource?.(part.filename)
+        const dismiss = input.onMissingSource?.(part.filename, hints.get(part.id))
 
-        if (dismiss) missing = { part, dismiss }
+        if (dismiss) missing = { part, dismiss, uploadID: uuid() }
 
         return
       }
 
-      const path = await upload(file, part.mime, target, destination)
+      const path = await upload(file, part.mime, target, destination, hints.get(part.id))
 
       if (!path || disposed || target.current() !== prompt || input.destination().server !== destination.server) return
       const next = { ...part, path, server: destination.server }
@@ -484,15 +496,21 @@ export function createComposerAttachments(
     /** Uploads still in flight for this composer; sending waits for them. */
     pending: () => uploads.forScope(scopeOf()),
     cancel: (id: string) => uploads.cancel(id),
-    pick(fallback: () => void, done: () => void) {
+    pick(fallback: (multiple: boolean) => void, done: () => void) {
+      // A single recovery request owns one mention. Never race two same-name
+      // picker results for that slot, or guess which file goes with which pill.
+      const part = missing?.part
+      const current = input.capture().current()
+      const multiple = !part || !current.includes(part) || !attachmentHints(current).has(part.id)
+
       if (!input.picker) {
-        fallback()
+        fallback(multiple)
 
         return
       }
 
       void input
-        .picker({ defaultPath: input.directory(), multiple: true }, (file) => add(file, capture(), { picked: true }))
+        .picker({ defaultPath: input.directory(), multiple }, (file) => add(file, capture(), { picked: true }))
         .then(done)
         .catch(input.onError)
     },

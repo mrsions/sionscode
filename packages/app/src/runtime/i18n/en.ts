@@ -1243,6 +1243,7 @@ export const dict = {
   "prompt.toast.attachmentDuplicate.title": "This file has already been uploaded",
   "prompt.toast.uploading.percent": "{{percent}}%",
   "prompt.toast.uploading.cancelFile": "Cancel upload of {{filename}}",
+  "prompt.toast.reattach.mention": "For {{hint}}, select the original file {{filename}} again. Choose one file at a time.",
   "prompt.toast.reattach.title": "Reattach file",
   "prompt.toast.reattach.description": "Select {{filename}} again without removing it to keep your mentions.",
   "prompt.toast.uploadFailed.title": "Upload failed",

@@ -227,6 +227,78 @@ test.describe("mobile draft", () => {
     })
   })
 
+  test("same-name files keep separate mentions when a reattachment is cancelled and retried", async ({ page }) => {
+    const { view, switchServer, attachment, uploads, prompts, remote } = await openServerDraft(page)
+    const file = (text: string) => ({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(text) })
+    await page.locator('input[type="file"]').setInputFiles(file("Second file"))
+    await expect(attachment).toHaveCount(2)
+    await view.editor.fill("Compare")
+    await view.editor.press("End")
+
+    for (const alias of ["notes-2.txt", "notes.txt"]) {
+      await page.keyboard.insertText(" @notes")
+      await page.locator('[data-suggestion-id^="attachment:"]').getByText(alias, { exact: true }).tap()
+      await expect(view.editor).toContainText("@" + alias)
+    }
+
+    await switchServer()
+    await page.reload()
+    await expect(newSessionLocation(page)).toContainText("apollo")
+
+    const cards = page.locator('[data-slot="composer-attachment"]')
+    await expect(cards).toContainText(["1/2 · @notes.txt", "2/2 · @notes-2.txt"])
+    await expect(cards.last().getByRole("button")).toHaveAccessibleDescription(/@notes-2\.txt/)
+
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Reattach file" })
+
+    const choose = async (body: string) => {
+      const picker = page.waitForEvent("filechooser")
+      await page.locator('[data-slot="composer-touch-bar"] [data-action="composer-attach-file"]').tap()
+      const dialog = await picker
+      expect(dialog.isMultiple()).toBe(false)
+      await dialog.setFiles(file(body))
+    }
+
+    await submit(page).tap()
+    await expect(notice).toContainText("1/2 · @notes.txt")
+    await choose("First update")
+    await expect(notice).toHaveCount(0)
+    await submit(page).tap()
+    await expect(notice).toContainText("2/2 · @notes-2.txt")
+
+    const gate = await holdRoute(page, remote + "/api/experimental/fs/write?*", { method: "POST" })
+    const pending = page.locator('[data-slot="composer-upload"]')
+
+    try {
+      await choose("Cancelled")
+      await gate.arrived
+      await expect(pending.getByRole("button")).toHaveAccessibleDescription(/@notes-2\.txt/)
+      await choose("Duplicate attempt")
+      await pending.getByRole("button").tap()
+      expect(gate.requests).toHaveLength(1)
+      await expect(pending).toHaveCount(0)
+    } finally {
+      gate.release()
+    }
+
+    await choose("Second update")
+    await expect(notice).toHaveCount(0)
+    await expect(attachment).toHaveCount(2)
+    await expect(view.editor.locator('[data-mention="attachment"]')).toHaveText(["@notes-2.txt", "@notes.txt"])
+    await submit(page).tap()
+    await expect.poll(() => prompts.length).toBe(1)
+    const first = uploads.find((entry) => entry.body === "First update")
+    const second = uploads.find((entry) => entry.body === "Second update")
+    expect(prompts[0]).toMatchObject({
+      metadata: {
+        attachments: [
+          { name: "notes.txt", path: first!.path, mentions: [{ text: "@notes.txt" }] },
+          { name: "notes.txt", path: second!.path, mentions: [{ text: "@notes-2.txt" }] },
+        ],
+      },
+    })
+  })
+
   test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {
     const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })
 

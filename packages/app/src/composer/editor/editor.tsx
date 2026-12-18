@@ -50,7 +50,7 @@ import type {
   ComposerSuggestion,
 } from "../types"
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
-import { isAttachment, promptLength } from "../prompt-parts"
+import { attachmentHints, isAttachment, promptLength } from "../prompt-parts"
 import {
   activeSuggestionOptionID,
   deleteInlineBlockBackward,
@@ -133,6 +133,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const state = props.controller.state
   const view = props.controller.view
   const suggestionsID = createUniqueId()
+  const hints = createMemo(() => attachmentHints(props.controller.parts()))
 
   // Command and mention suggestions keep focus in the editor, which points at the active row; history has its own input.
   const suggestionsOpen = () =>
@@ -353,6 +354,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             </Show>
             <ComposerAttachments
               attachments={props.controller.attachments()}
+              hints={hints()}
               uploads={props.controller.uploads()}
               comments={props.controller.comments()}
               files={props.controller.files()}
@@ -922,6 +924,7 @@ function AttachmentRemoveButton(props: { label: string; description: string; onR
 
 function ComposerAttachments(props: {
   attachments: ComposerAttachment[]
+  hints: ReadonlyMap<string, string>
   uploads?: Upload[]
   comments?: ComposerComment[]
   // Files attached without a mention, such as one restored from a prompt another client sent.
@@ -1069,6 +1072,8 @@ function ComposerAttachments(props: {
           </For>
           <For each={props.attachments}>
             {(attachment) => {
+              const hint = () => props.hints.get(attachment.id)
+              const description = () => (hint() ? `${attachment.filename} · ${hint()}` : attachment.filename)
               const image = attachment.mime.startsWith("image/")
               // Restored drafts and history carry image ids only, and path attachments carry no bytes; both load when shown.
               const [url] = createResource(() => image && attachment, props.preview)
@@ -1113,7 +1118,9 @@ function ComposerAttachments(props: {
                           }}
                         >
                           <AttachmentCard title={attachment.filename} active={active()}>
-                            {typeLabel(attachment.filename, attachment.mime, i18n.t("ui.common.file"))}
+                            <span data-slot="attachment-card-label" dir="auto">
+                              {hint() ?? typeLabel(attachment.filename, attachment.mime, i18n.t("ui.common.file"))}
+                            </span>
                           </AttachmentCard>
                         </div>
                       }
@@ -1123,8 +1130,9 @@ function ComposerAttachments(props: {
                           <img
                             src={value()}
                             data-image-preview-item
-                            alt={attachment.filename}
-                            class="w-[78px] h-[52px] rounded-[6px] object-cover"
+                            alt={description()}
+                            class="h-[52px] rounded-[6px] object-cover"
+                            classList={{ "w-[78px]": !hint(), "w-[140px]": !!hint() }}
                             onMouseDown={(event) => {
                               if (event.altKey) event.preventDefault()
                             }}
@@ -1149,9 +1157,14 @@ function ComposerAttachments(props: {
                       />
                     </Show>
                   </Tooltip>
+                  <Show when={image && !missing() && hint()}>
+                    <span class="block max-w-[140px] truncate text-11-regular text-v2-text-text-muted" dir="auto">
+                      {hint()}
+                    </span>
+                  </Show>
                   <AttachmentRemoveButton
                     label={props.removeLabel}
-                    description={attachment.filename}
+                    description={description()}
                     onRemove={() => props.onAttachmentRemove(attachment)}
                   />
                 </div>

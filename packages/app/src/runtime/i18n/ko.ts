@@ -1210,6 +1210,7 @@ export const dict = {
   "prompt.toast.attachmentDuplicate.title": "이 파일은 이미 업로드되었습니다",
   "prompt.toast.uploading.percent": "{{percent}}%",
   "prompt.toast.uploading.cancelFile": "{{filename}} 업로드 취소",
+  "prompt.toast.reattach.mention": "{{hint}}에 연결할 원본 파일을 다시 선택하세요. 한 번에 하나씩 첨부하세요: {{filename}}",
   "prompt.toast.reattach.title": "파일을 다시 첨부하세요",
   "prompt.toast.reattach.description": "멘션을 유지하려면 기존 첨부를 지우지 말고 같은 파일을 다시 선택하세요: {{filename}}",
   "prompt.toast.uploadFailed.title": "업로드 실패",
