@@ -64,6 +64,53 @@ test.describe("mobile draft", () => {
     await expect(tip).toBeInViewport({ ratio: 1 })
   })
 
+  test("project search keeps Back and the active result visible when the keyboard opens", async ({ page }) => {
+    const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })
+
+    const designs = Array.from({ length: 24 }, (_, index) =>
+      project({
+        id: "proj_design_" + index,
+        directory: "C:/OpenCode/Design-" + String(index + 1).padStart(2, "0"),
+        time: { created: T0, updated: T0, active: T0 - index },
+      }),
+    )
+
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER, projects: () => [studio, ...designs] })
+    await newSessionLocation(page).tap()
+    const dialog = page.getByRole("dialog")
+    const search = dialog.getByRole("combobox")
+    const other = dialog.getByRole("option", { name: /Other projects/ })
+    const back = dialog.getByRole("button", { name: "Back to projects" })
+    await other.tap()
+    await expect(search).toBeFocused()
+    await search.fill("Design")
+    await search.press("ArrowUp")
+    const last = dialog.getByRole("option", { name: /Design-24/, selected: true })
+    await expect(last).toBeInViewport({ ratio: 1 })
+
+    // The keyboard can pan the visual viewport after a result is already selected.
+    const top = 90
+    const height = 340
+    await page.evaluate(
+      ({ top, height }) => {
+        const viewport = window.visualViewport!
+        Object.defineProperty(viewport, "height", { configurable: true, value: height })
+        viewport.dispatchEvent(new Event("resize"))
+        Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+        viewport.dispatchEvent(new Event("scroll"))
+      },
+      { top, height },
+    )
+
+    await expect.poll(() => back.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+    await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await back.tap()
+    await expect(other).toBeVisible()
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("")
+  })
+
   test("a visual-only keyboard resize keeps the send button and project tap above the keyboard", async ({ page }) => {
     await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
     const input = editor(page)

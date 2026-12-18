@@ -165,12 +165,12 @@
 
     [data-slot="dialog-container"] {
       max-height: var(--dialog-height);
-      margin-top: calc((100vh - var(--dialog-height)) / 2);
+      margin-top: calc(var(--dialog-viewport-top, 0px) + (var(--dialog-viewport-height, 100vh) - var(--dialog-height)) / 2);
     }
   }
 
   &:is([data-size="tall"], [data-size="large"], [data-size="x-large"]) [data-slot="dialog-container"] {
-    --dialog-height: min(calc(100vh - 96px), 600px);
+    --dialog-height: min(calc(var(--dialog-viewport-height, 100vh) - 96px), 600px);
     width: min(calc(100vw - 32px), 680px);
     background: var(--v2-background-bg-base);
   }
@@ -180,7 +180,7 @@
   }
 
   &[data-size="x-large"] [data-slot="dialog-container"] {
-    --dialog-height: min(calc(100vh - 96px), 680px);
+    --dialog-height: min(calc(var(--dialog-viewport-height, 100vh) - 96px), 680px);
     width: min(calc(100vw - 32px), 880px);
   }
 

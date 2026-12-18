@@ -15,6 +15,7 @@ import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { createTypeahead } from "@opencode/ui/typeahead"
 import { createEventListener } from "@solid-primitives/event-listener"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { getFilename, sameDirectory } from "@opencode/util/path"
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
@@ -283,12 +284,19 @@ function NewSessionLocationDialog(props: {
   let resultsRef: HTMLDivElement | undefined
   let inputRef: HTMLInputElement | undefined
 
+  const revealActive = () => resultsRef?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" })
+
+  // The keyboard can shrink the list without changing the active project.
+  let previousHeight = 0
+  createResizeObserver(() => resultsRef, ({ height }) => {
+    if (height < previousHeight) revealActive()
+    previousHeight = height
+  })
+
   createEffect(() => {
     if (!activeEntry()) return
 
-    const frame = requestAnimationFrame(() =>
-      resultsRef?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }),
-    )
+    const frame = requestAnimationFrame(revealActive)
 
     onCleanup(() => cancelAnimationFrame(frame))
   })
@@ -368,7 +376,12 @@ function NewSessionLocationDialog(props: {
   }
 
   return (
-    <Dialog class="command-palette new-session-location" size="large" fit>
+    <Dialog
+      class="command-palette new-session-location"
+      containerClass="new-session-location-container"
+      size="large"
+      fit
+    >
       <DialogBody class="command-palette-body">
         <div class="palette-menu-search">
           <TextInput

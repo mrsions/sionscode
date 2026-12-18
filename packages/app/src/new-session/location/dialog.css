@@ -1,3 +1,10 @@
+/* The picker is portalled outside the draft, so it needs the same visible
+   viewport even when the keyboard leaves the layout viewport unchanged. */
+.new-session-location-container {
+  --dialog-viewport-height: var(--keyboard-viewport-height, 100vh);
+  --dialog-viewport-top: var(--keyboard-viewport-top, 0px);
+}
+
 .new-session-location .palette-menu-search {
   padding: 6px 6px 0;
 }
