@@ -1502,6 +1502,59 @@ test("shows the dropzone and attaches a dropped file", async ({ page }) => {
   await expect(page.locator('[data-component="composer-attachments"]')).toContainText("dropzone.txt")
 })
 
+test("same-name files keep their selection order when the second upload finishes first", async ({ page }) => {
+  const writes: { path: string; body: string }[] = []
+  const prompts: unknown[] = []
+
+  const { editor } = await openDraft(page, {
+    name: "ComposerUploadOrder",
+    onFileWrite: (write) => void writes.push(write),
+    onPrompt: ({ body }) => void prompts.push(body),
+  })
+
+  const route = "**/api/experimental/fs/write?*"
+  const first = await holdRoute(page, route, { method: "POST" })
+  const file = (body: string) => ({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(body) })
+  await editor.fill("Compare")
+
+  try {
+    const input = page.locator('input[type="file"]')
+    await input.setInputFiles(file("First"))
+    await first.arrived
+    // Keep the first request in flight but let subsequent uploads through.
+    await page.unroute(route)
+    await input.setInputFiles(file("Second"))
+    await expect.poll(() => writes.map((write) => write.body)).toEqual(["Second"])
+    const pending = page.locator('[data-slot="composer-upload"]')
+    await expect(pending).toContainText(["1/2 · notes.txt", "2/2 · notes.txt"])
+    await expect(pending.last()).toContainText("Waiting for earlier file")
+    await expect(pending.first().getByRole("button")).toHaveAccessibleDescription("1/2 · notes.txt")
+  } finally {
+    first.release()
+  }
+
+  await expect(page.locator('[data-slot="composer-attachment"]')).toHaveCount(2)
+  await editor.press("End")
+
+  for (const alias of ["notes-2.txt", "notes.txt"]) {
+    await page.keyboard.insertText(" @notes")
+    await page.locator('[data-suggestion-id^="attachment:"]').getByText(alias, { exact: true }).click()
+    await expect(editor).toContainText("@" + alias)
+  }
+
+  await editor.press("Enter")
+  await expect.poll(() => prompts.length).toBe(1)
+  expect(writes.map((write) => write.body)).toEqual(["Second", "First"])
+  expect(prompts[0]).toMatchObject({
+    metadata: {
+      attachments: [
+        { name: "notes.txt", path: writes[1]!.path, mentions: [{ text: "@notes.txt" }] },
+        { name: "notes.txt", path: writes[0]!.path, mentions: [{ text: "@notes-2.txt" }] },
+      ],
+    },
+  })
+})
+
 test("an attachment pasted mid-sentence leaves the text and the caret where they were", async ({ page }) => {
   const { editor } = await openDraft(page, {
     name: "ComposerDraft",

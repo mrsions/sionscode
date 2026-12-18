@@ -260,6 +260,7 @@ const source = {
   "ui.promptInput.dropFiles.imagePdf": "Drop images, PDFs, or files to add",
   "ui.promptInput.removeAttachment": "Remove attachment",
   "ui.promptInput.cancelUpload": "Cancel upload",
+  "ui.promptInput.uploadWaiting": "Waiting for earlier file",
   "ui.promptInput.uploading": "{{percent}}%",
   "ui.promptInput.label": "Prompt",
   "ui.promptInput.placeholder.shell": "Enter shell command…",

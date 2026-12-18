@@ -96,6 +96,7 @@ export const dict = {
   "ui.promptInput.dropFiles": "첨부할 파일을 놓으세요",
   "ui.promptInput.removeAttachment": "첨부 파일 제거",
   "ui.promptInput.cancelUpload": "업로드 취소",
+  "ui.promptInput.uploadWaiting": "앞 파일 완료 대기 중",
   "ui.promptInput.uploading": "{{percent}}%",
   "ui.promptInput.label": "프롬프트",
   "ui.promptInput.placeholder.shell": "Shell 명령어 입력…",

@@ -15,8 +15,8 @@ const scopeA = {}
 
 const scopeB = {}
 
-function start(id: string, scope: UploadScope): UploadMachineEvent {
-  return { type: "upload.started", id, scope, filename: `${id}.bin`, mime: "application/octet-stream", size: 1024 }
+function start(id: string, scope: UploadScope, filename = `${id}.bin`): UploadMachineEvent {
+  return { type: "upload.started", id, scope, filename, mime: "application/octet-stream", size: 1024 }
 }
 
 function replay(events: UploadMachineEvent[], state: UploadMachineState = INITIAL_UPLOAD_MACHINE_STATE) {
@@ -68,6 +68,26 @@ describe("transitionUploads", () => {
       state: { status: "idle", issued: 1 },
       effects: [{ type: "upload.resolve", attempt: 1, path: "/tmp/u1.bin" }],
     })
+  })
+
+  test("a draft with out-of-order writes neither blocks another draft nor publishes files after close", () => {
+    const held = replay([
+      start("first", scopeA, "notes.txt"),
+      start("second", scopeA, "notes.txt"),
+      start("other", scopeB, "notes.txt"),
+      { type: "upload.succeeded", attempt: 2, path: "/second" },
+    ])
+
+    const other = transitionUploads(held.state, { type: "upload.succeeded", attempt: 3, path: "/other" })
+    expect(other.effects).toEqual([{ type: "upload.resolve", attempt: 3, path: "/other" }])
+
+    const closed = transitionUploads(other.state, { type: "scope.cancelled", scope: scopeA })
+    expect(closed.state.status).toBe("idle")
+    expect(closed.effects.filter((effect) => effect.type === "upload.resolve")).toEqual([
+      { type: "upload.resolve", attempt: 1, path: undefined },
+      { type: "upload.resolve", attempt: 2, path: undefined },
+    ])
+    expect(transitionUploads(closed.state, { type: "upload.succeeded", attempt: 1, path: "/first" }).effects).toEqual([])
   })
 
   test("closing a draft cancels only that draft's uploads", () => {

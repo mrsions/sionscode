@@ -6,6 +6,7 @@ import { abort } from "@opencode/util/abort"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   INITIAL_UPLOAD_MACHINE_STATE,
+  isWaiting,
   selectUploadEntries,
   transitionUploads,
   uploadPercent,
@@ -21,6 +22,7 @@ export type Upload = {
   mime: string
   size: number
   loaded: number
+  waiting: boolean
   cancel: () => void
 }
 
@@ -60,7 +62,8 @@ function dispatch(event: UploadMachineEvent) {
 function row(entry: UploadEntry): Upload {
   return {
     id: entry.id,
-    filename: entry.filename,
+    filename: entry.order ? `${entry.order.position}/${entry.order.total} · ${entry.filename}` : entry.filename,
+    waiting: isWaiting(entry),
     mime: entry.mime,
     size: entry.size,
     loaded: entry.loaded,
@@ -196,7 +199,9 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                   {item.filename}
                 </span>
                 <span data-slot="upload-row-percent">
-                  {props.language.t("prompt.toast.uploading.percent", { percent: uploadPercent(item) })}
+                  {item.waiting
+                    ? props.language.t("ui.promptInput.uploadWaiting")
+                    : props.language.t("prompt.toast.uploading.percent", { percent: uploadPercent(item) })}
                 </span>
               </div>
               <div data-slot="upload-row-track">

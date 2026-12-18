@@ -1178,7 +1178,9 @@ function ComposerAttachments(props: {
                   <AttachmentCard title={upload.filename}>
                     <span class="inline-flex items-center gap-1">
                       <ProgressCircle percentage={percent(upload)} />
-                      {i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
+                      {upload.waiting
+                        ? i18n.t("ui.promptInput.uploadWaiting")
+                        : i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
                     </span>
                   </AttachmentCard>
                 </Tooltip>
