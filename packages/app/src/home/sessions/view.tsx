@@ -143,6 +143,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   // Session store updates and date-group moves recreate row components, so the menu, long press and rename live here,
   // keyed by session ID.
   const [rowState, setRowState] = createSignal(INITIAL_HOME_SESSION_ROW_STATE)
+  const [restoringFocus, setRestoringFocus] = createSignal(false)
   const [hover, setHover] = createStore<{ sessionID: string | undefined }>({ sessionID: undefined })
   const activityLabel = createSessionActivityLabel(props.language.t, props.language.intl)
   const showLocations = createAltHold(props.desktop, props.onRevealLocations)
@@ -215,9 +216,14 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     const active = document.activeElement
 
     if (effect.ifOwned && active !== document.body && !document.querySelector(row)?.contains(active)) return
+
+    // Focus rescue may reach the remounted row before our animation frame does.
+    if (effect.type === "focus.row") setRestoringFocus(true)
+
     requestAnimationFrame(() => {
       if (effect.type === "focus.row") {
         document.querySelector<HTMLButtonElement>(`${row} [data-component="home-session-row"]`)?.focus()
+        setRestoringFocus(false)
 
         return
       }
@@ -277,6 +283,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div
         data-slot="home-sessions-list"
         data-focus-scope
+        data-suppress-link-tooltip={restoringFocus() || undefined}
         data-reveal={skeleton() || undefined}
         class="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-96px)]"
         aria-busy={

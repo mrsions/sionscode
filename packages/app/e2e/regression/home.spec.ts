@@ -242,8 +242,9 @@ test.describe("Home session touch menu", () => {
     await page.keyboard.type("Edited title")
     await expect(input).toHaveValue("Edited title")
     await input.press("Enter")
-    await expect(row(page, "Edited title")).toBeVisible()
+    await expect(row(page, "Edited title")).toBeFocused()
     await expect(row(page, target.title)).toHaveCount(0)
+    await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
   })
 
   test("a pending session rename shows its progress and can be cancelled by touch", async ({ page }) => {
@@ -268,6 +269,7 @@ test.describe("Home session touch menu", () => {
     await expect(status).toHaveCount(0)
     await expect(session).toBeFocused()
     await expect(session).toContainText(target.title)
+    await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
     save.release()
   })
 
@@ -522,6 +524,29 @@ test("picking a project from the picker in session search clears the search", as
   await expect(search).toHaveValue("")
   await expect(search).toHaveAttribute("placeholder", "Search sessions in HomeScope")
   await expect(row(page, earlier.title)).toBeVisible()
+})
+
+test("restoring focus after rename leaves the next session clear until a user visits a link", async ({ page }) => {
+  const target = { id: "ses_rename", title: "Team meeting" }
+  const next = { id: "ses_next", title: "Design review", time: { created: T0 - 1, updated: T0 - 1 } }
+  await mockWorkspace(page, { name: "Rename", sessions: [target, next] })
+  await page.goto("/")
+  const session = row(page, target.title)
+  const tooltip = page.locator('[data-component="web-link-tooltip"]')
+  await session.press("Shift+F10")
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter")
+  const input = page.getByRole("textbox", { name: "Rename" })
+  await input.hover()
+  await input.press("Escape")
+  await expect(session).toBeFocused()
+  await expect(tooltip).toHaveCount(0)
+
+  await page.keyboard.press("Tab")
+  await expect(row(page, next.title)).toBeFocused()
+  await expect(tooltip).toContainText(sessionHref(next.id))
+  await page.keyboard.press("Shift+Tab")
+  await expect(session).toBeFocused()
+  await expect(tooltip).toContainText(sessionHref(target.id))
 })
 
 test("Escape cancels an inline rename whose save does not answer", async ({ page }) => {
