@@ -17,7 +17,7 @@ export type HomeSessionHistory = {
 export function createHomeScrollController(
   groups: Accessor<HomeSessionGroup[]>,
   scrollScope: Accessor<string | undefined>,
-  filter: Accessor<string>,
+  readFilter: Accessor<string>,
   sessionHistory?: HomeSessionHistory,
 ) {
   const [thumbTrack, setThumbTrack] = createSignal<HTMLDivElement>()
@@ -38,8 +38,9 @@ export function createHomeScrollController(
   // Record scroll events while the old list is still on screen. By the time the project
   // changes, a shorter list may already have clamped the viewport's scrollTop to zero.
   const positions = new Map<string, number>()
-  // Search updates (including late server results) must not reset the restored scroll offset.
-  const listScope = createMemo(() => (filter().trim() ? undefined : scrollScope()))
+  // Reset for each edit, not for focus changes or late server results on the same query.
+  const filter = createMemo(readFilter)
+  const listScope = () => (filter().trim() ? undefined : scrollScope())
 
   createEffect(() => {
     const scope = listScope()

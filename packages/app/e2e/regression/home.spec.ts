@@ -519,6 +519,45 @@ test("inline session search distinguishes waiting, failure and no matches withou
 })
 
 for (const mode of ["inline", "panel"]) {
+  test(`editing Home's ${mode} search shows the first new match that Enter opens`, async ({ page }) => {
+    const inline = mode === "inline"
+
+    const sessions = Array.from({ length: 36 }, (_, index) => ({
+      id: `ses_filter_${index}`,
+      title: `Meeting ${index % 2 ? "notes" : "plan"} ${String(index + 1).padStart(2, "0")}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, {
+      name: "Work",
+      sessions,
+      seed: { tabs: [], settings: { navigation: { enabled: inline, seeded: true, mode: "sessions" } } },
+    })
+    await page.goto("/")
+    const search = page.getByRole("textbox", { name: /Search sessions/ })
+    const results = inline ? page.locator('[data-component="home-session-row"]') : page.getByRole("option")
+    await expect(row(page, "Meeting plan 01")).toBeVisible()
+    await search.fill("Meeting")
+    await expect(results).toHaveCount(sessions.length)
+
+    if (inline) {
+      await row(page, "Meeting plan 01").press("End")
+      await search.focus()
+    } else await search.press("ArrowUp")
+
+    const first = results.filter({ hasText: "Meeting notes 02" })
+    await expect(results.filter({ hasText: "Meeting notes 36" })).toBeInViewport({ ratio: 1 })
+    await expect(first).not.toBeInViewport()
+    await search.fill("Meeting notes")
+    await expect(results).toHaveCount(18)
+    await expect(search).toBeFocused()
+    await expect(first).toBeInViewport({ ratio: 1 })
+
+    if (!inline) await expect(first).toHaveAttribute("aria-selected", "true")
+    await search.press("Enter")
+    await expectPath(page, sessionHref(sessions[1].id))
+  })
+
   test(`Back restores the query and selected result in Home's ${mode} search`, async ({ page }) => {
     const inline = mode === "inline"
 

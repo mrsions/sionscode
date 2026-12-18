@@ -319,7 +319,13 @@ export function createHomeSessionSearchController(
       open,
       focus,
       blur,
-      input: (value: string) => dispatch({ type: "input.changed", value }),
+      input: (value: string) => {
+        if (value === selectSearchValue(searchState())) return
+        dispatch({ type: "input.changed", value })
+
+        // Editing resets the active option to the first match, even if the panel stays mounted.
+        if (list?.isConnected) list.scrollTop = 0
+      },
       close,
     },
     result: {
