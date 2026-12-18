@@ -183,6 +183,20 @@ function NewSessionLocationDialog(props: {
 
   const projects = () => props.project?.projects() ?? []
 
+  // Server tags distinguish projects on different servers. Compute each server's
+  // folder labels before filtering so a lone search result keeps its context.
+  const projectHints = createMemo(() => {
+    const hints = new Map<string | undefined, Map<string, string>>()
+
+    for (const [server, group] of Map.groupBy(projects(), (project) => project.server?.key)) {
+      hints.set(server, directoryHints(group, displayName, (project) => project.worktree))
+    }
+
+    return hints
+  })
+
+  const projectHint = (project: PromptProject) => projectHints().get(project.server?.key)?.get(project.worktree)
+
   const otherCount = createMemo(() => projects().filter((project) => !project.used).length)
 
   const projectEntries = createMemo<LocationEntry[]>(() => {
@@ -526,6 +540,7 @@ function NewSessionLocationDialog(props: {
                               <ProjectRow
                                 project={item().project}
                                 path={item().project.worktree}
+                                hint={projectHint(item().project)}
                                 onDrill={drillable(item().project) ? () => drill(item().project) : undefined}
                                 drillLabel={language.t("session.new.location.worktrees")}
                               />
@@ -597,6 +612,7 @@ function NewSessionLocationDialog(props: {
                                   project={item().project}
                                   branch={checkout(item().project)}
                                   path={item().directory}
+                                  hint={projectHint(item().project)}
                                   drillLabel={language.t("session.new.location.worktrees")}
                                 />
                               </Show>
@@ -647,8 +663,21 @@ function NewSessionLocationDialog(props: {
   )
 }
 
+function DirectoryHint(props: { value?: string }) {
+  return (
+    <Show when={props.value}>
+      {(hint) => (
+        <bdi class="new-session-location-hint" dir="ltr" aria-hidden="true">
+          {hint()}
+        </bdi>
+      )}
+    </Show>
+  )
+}
+
 function ProjectRow(props: {
   project: PromptProject
+  hint?: string
   branch?: string
   path: string
   onDrill?: () => void
@@ -667,6 +696,7 @@ function ProjectRow(props: {
         <div class="command-palette-row-text">
           <span class="new-session-location-name">
             <span class="command-palette-title palette-menu-title">{displayName(props.project)}</span>
+            <DirectoryHint value={props.hint} />
             <ServerTag server={props.project.server} />
             <Show when={props.branch}>
               {(branch) => (
@@ -733,13 +763,7 @@ function WorkspaceRow(props: { title: string; value: string; description: string
         <div class="command-palette-row-text">
           <span class="new-session-location-worktree-title">
             <span class="command-palette-title palette-menu-title">{props.title}</span>
-            <Show when={props.hint}>
-              {(hint) => (
-                <bdi class="new-session-location-hint" dir="ltr" aria-hidden="true">
-                  {hint()}
-                </bdi>
-              )}
-            </Show>
+            <DirectoryHint value={props.hint} />
           </span>
           <span class="command-palette-description" dir="ltr">
             {props.description}

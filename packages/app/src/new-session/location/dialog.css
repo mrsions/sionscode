@@ -123,7 +123,13 @@
   gap: 6px;
 }
 
-.new-session-location-worktree-title:has(.new-session-location-hint) > .command-palette-title {
+.new-session-location-name:has(.new-session-location-hint) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+:is(.new-session-location-name, .new-session-location-worktree-title):has(.new-session-location-hint)
+  > .command-palette-title {
   max-width: max(50%, 6em);
   flex-shrink: 0;
 }

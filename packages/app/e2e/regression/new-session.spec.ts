@@ -36,6 +36,41 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 test.describe("mobile draft", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
 
+  test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {
+    const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })
+
+    const alpha = project({ id: "proj_alpha", directory: "C:/Users/developer/Documents/Alpha/shared/review" })
+
+    const beta = project({ id: "proj_beta", directory: "C:/Users/developer/Documents/Beta/shared/review" })
+
+    const created: unknown[] = []
+
+    const view = await openDraft(page, {
+      name: "Studio",
+      projects: () => [studio, alpha, beta],
+      seed: { usedProjects: { local: [studio.id, alpha.id, beta.id] } },
+      onSessionCreate: (body) => void created.push(body.location),
+    })
+
+    await newSessionLocation(page).tap()
+    const dialog = page.getByRole("dialog")
+    const search = dialog.getByRole("combobox")
+    const alphaRow = dialog.getByRole("option").filter({ hasText: alpha.worktree })
+    const betaRow = dialog.getByRole("option").filter({ hasText: beta.worktree })
+    await expect(alphaRow.getByText("Alpha/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await search.fill("review")
+    await expect(alphaRow.getByText("Alpha/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(betaRow.getByText("Beta/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await search.fill("Beta")
+    await expect(alphaRow).toHaveCount(0)
+    await expect(betaRow.getByText("Beta/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await betaRow.tap()
+    await expect(newSessionLocation(page)).toContainText("review")
+    await view.editor.fill("Check the selected project")
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ directory: beta.worktree }])
+  })
+
   test("the draft shows which worktree will receive the prompt when branch labels match", async ({ page }) => {
     const root = "C:/OpenCode/Studio"
 
