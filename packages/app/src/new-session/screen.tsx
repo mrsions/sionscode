@@ -52,7 +52,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   })
 
   const model = createComposerModel(composer.adapter)
-  useComposerCommands({ model: composer.model })
+  useComposerCommands({ controls: composer.adapter.controls, model: composer.model })
 
   // A project switch remounts the editor. Only that switch hands the selection
   // to the next mount; cancelling the picker restores it in the current editor.

@@ -479,7 +479,7 @@ for (const action of ["tray", "picker"] as const) {
 
     if (action === "picker") {
       await modelButton.click()
-      const picker = page.getByRole("dialog", { name: "Select model", exact: true })
+      const picker = page.getByRole("dialog", { name: "Favorite models", exact: true })
       await picker.getByRole("combobox", { name: "Search models", exact: true }).fill("Big Pickle")
       await picker.getByRole("option", { name: /Big Pickle/ }).click()
     }
@@ -1086,6 +1086,7 @@ test("a managed composer label follows direct connections, not picker filtering 
     }),
     onPrompt: (input) => void prompts.push(input.body),
     seed: {
+      settings: { general: { modelPresets: "off" } },
       storage: {
         "opencode.global.dat:model": {
           user: [
@@ -1638,6 +1639,7 @@ test("lists OpenCode's free models in the model picker however old they are", as
   const year = { released: T0 - 365 * 24 * 60 * 60 * 1000 }
   await openSession(page, {
     name: "ComposerFreeModels",
+    seed: { settings: { general: { modelPresets: "off" } } },
     provider: provider(
       { id: "new-paid", name: "New Paid", cost: { input: 1, output: 1 }, time: { released: T0 } },
       { id: "old-paid", name: "Old Paid", cost: { input: 1, output: 1 }, time: year },
@@ -1966,6 +1968,7 @@ test("lists each Console provider as its own section under the name the server s
       default: { providerID: "opencode", modelID: "console-model" },
     },
     seed: {
+      settings: { general: { modelPresets: "off" } },
       storage: {
         "opencode.global.dat:model": {
           user: [
