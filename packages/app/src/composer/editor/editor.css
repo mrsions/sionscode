@@ -67,6 +67,48 @@
   }
 }
 
+/* Desktop shortcuts need 32px between the session header and the draft.
+   Keep the header, toolbar and attachments fixed while the text scrolls. */
+@media (hover: hover) and (min-width: 768px) {
+  [data-slot="session-chat-panel"] {
+    container: desktop-chat / size;
+  }
+
+  @container desktop-chat (height < 400px) {
+    [data-slot="composer-content"]:not([data-history-preview]) {
+      display: flex;
+      flex-direction: column;
+      /* 48px header, 32px shortcut, 44px controls and 12px dock padding. */
+      max-height: max(44px, 100cqh - 136px);
+    }
+  }
+
+  @container desktop-chat (height < 200px) {
+    [data-component="session-composer-dock"] {
+      padding-bottom: 2px;
+    }
+  }
+
+  /* When a 64px attachment strip and one line won't stack, put them side by side. */
+  @container (height < 244px) {
+    [data-slot="composer-content"]:not([data-history-preview]):has(> [data-slot="composer-attachments"]) {
+      flex-direction: row;
+      min-height: 64px;
+
+      > [data-slot="composer-attachments"] {
+        min-width: 0;
+        max-width: 40%;
+        flex-shrink: 0;
+      }
+
+      > [data-component="composer-scroll"] {
+        min-width: 0;
+        flex: 1;
+      }
+    }
+  }
+}
+
 /* History scrolls text and attachments together, so only the outer viewport applies the mask. */
 [data-slot="composer-content"][data-history-preview] [data-component="composer-scroll"] {
   mask-image: none;

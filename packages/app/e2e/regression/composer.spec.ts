@@ -1258,6 +1258,59 @@ test("Enter that confirms an IME candidate never sends, even after Safari's earl
   await expect.poll(() => prompts.map((body) => body.text)).toEqual(["にほん"])
 })
 
+for (const view of ["draft", "session"]) {
+  test(`desktop shortcuts leave the ${view} header and caret visible when the window shrinks`, async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 640 })
+    const open = view === "draft" ? openDraft : openSession
+    const { editor } = await open(page, { name: "ShortWindow", onFileWrite: () => undefined })
+    const model = page.locator('[data-action="composer-model"]')
+    const header = page.locator(view === "draft" ? '[data-slot="titlebar-v2"]' : ".session-header-layout")
+    const composer = page.locator('[data-component="composer"]')
+    const tip = page.getByRole("tooltip")
+    const draft = "Confirm each item with the owner. ".repeat(24)
+
+    const caretVisible = () =>
+      editor.evaluate((el) => {
+        const cursor = window.getSelection()?.getRangeAt(0).getBoundingClientRect()
+        const port = el.closest('[data-component="composer-scroll"]')!.getBoundingClientRect()
+
+        return !!cursor && cursor.height > 0 && cursor.top >= port.top && cursor.bottom <= port.bottom
+      })
+
+    await editor.fill(draft)
+    await editor.press("Control+End")
+    await expect.poll(caretVisible).toBe(true)
+    await page.setViewportSize({ width: 768, height: 320 })
+    await model.hover()
+    await expect(tip).toContainText("Choose model")
+    await expect.poll(async () => {
+      const hint = await tip.boundingBox()
+      const bar = await header.boundingBox()
+      const form = await composer.boundingBox()
+
+      return !!hint && !!bar && !!form && hint.y >= bar.y + bar.height && hint.y + hint.height <= form.y
+    }).toBe(true)
+    await expect(editor).toBeFocused()
+    await expect.poll(caretVisible).toBe(true)
+
+    // A narrower text column beside the file can wrap the last line below the viewport.
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Meeting notes"),
+    })
+    const file = page.locator('[data-slot="composer-attachment"]')
+    await expect(file).toContainText("notes.txt")
+    await editor.press("Control+End")
+    await page.keyboard.insertText("Done.")
+    await expect.poll(caretVisible).toBe(true)
+    await page.setViewportSize({ width: 768, height: 280 })
+    await expect(file).toBeInViewport({ ratio: 1 })
+    await expect.poll(caretVisible).toBe(true)
+    await expect(editor).toHaveText(draft + "Done.")
+  })
+}
+
 test("composer shortcuts stay clear of the draft on hover and keyboard focus", async ({ page }) => {
   const { editor } = await openSession(page, {
     name: "ComposerShortcuts",

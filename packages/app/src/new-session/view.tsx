@@ -102,7 +102,7 @@ export function NewSessionView(props: {
           session={props.composer.state.drag === "session"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div data-slot="new-session-content" class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
+        <div data-slot="new-session-content" class="absolute inset-x-0 flex justify-center px-6">
           <div class={NEW_SESSION_CONTENT_WIDTH}>
             <NewSessionWordmark
               ref={setLogo}

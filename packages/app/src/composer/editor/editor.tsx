@@ -242,15 +242,17 @@ export function ComposerEditor(props: ComposerEditorProps) {
     observer.observe(controlsViewport)
     observer.observe(controlsContent)
     updateOverflow()
-    // A keyboard can shrink the scrollport without changing the height of its text.
-    let height = 0
+    // A narrower viewport can wrap the active line out of view even as its height grows.
+    let previous: DOMRectReadOnly | undefined
 
     const scrollObserver = new ResizeObserver((entries) => {
-      const size = entries.find((entry) => entry.target === viewport)?.contentRect.height
+      const size = entries.find((entry) => entry.target === viewport)?.contentRect
 
-      if (size !== undefined) {
-        if (size < height && editor === document.activeElement && historyHeight() === undefined) revealCaret()
-        height = size
+      if (size) {
+        const shrank = previous && (size.height < previous.height || size.width < previous.width)
+        previous = size
+
+        if (shrank && editor === document.activeElement && historyHeight() === undefined) revealCaret()
       }
 
       updateScroll()
@@ -258,7 +260,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
     if (editor) scrollObserver.observe(editor)
 
-    if (viewport && touch()) scrollObserver.observe(viewport)
+    if (viewport) scrollObserver.observe(viewport)
 
     onCleanup(() => {
       observer.disconnect()
