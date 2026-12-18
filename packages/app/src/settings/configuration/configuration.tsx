@@ -35,6 +35,7 @@ import {
 import { configurationDescription, configurationLabel } from "./labels"
 import { configurationCatalog, useServerLabKeys } from "./catalog"
 import { configurationDestination, configurationSection } from "./destination"
+import { pageLabels } from "../pages"
 import { OtherTabSettings } from "./other-tab-settings"
 import { CatalogSelection } from "./catalog-selection"
 import { McpNotes, McpPins } from "./mcp-tools"
@@ -154,8 +155,17 @@ function ConfigurationSource(props: {
     scope === "global" && view().data?.fields.some((field) => field.access === "flag") ? sdk : undefined,
   )
 
-  const destination = (field: SettingsField) =>
-    configurationDestination(scope, field, switches(), surface.hasShellControl(), settings.general.modelRoles())
+  const destination = (field: SettingsField) => {
+    const link = configurationDestination(
+      scope,
+      field,
+      switches(),
+      surface.hasShellControl(),
+      settings.general.modelRoles(),
+    )
+
+    return link?.tab === props.section ? undefined : link
+  }
 
   const drafts = new Map<string, Extract<ConfigurationEvent, { type: "input" }>>()
   const inputs = new Map<string, HTMLButtonElement>()
@@ -520,7 +530,7 @@ function ConfigurationSource(props: {
                             {language.t(`settings.configuration.access.${field.access}`)}
                           </span>
                         </Show>
-                        <Show when={row().editable}>
+                        <Show when={!destination(field) && row().editable}>
                           <div class="configuration-controls">
                             <Show when={opened() && view().saving}>
                               <Loader />
@@ -660,7 +670,7 @@ function ConfigurationSource(props: {
                                 </code>
                               </div>
                             </Show>
-                            <Show when={row().editable}>
+                            <Show when={!destination(field) && row().editable}>
                               <div>
                                 {language.t("settings.configuration.current")}
                                 <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
@@ -732,7 +742,7 @@ function ConfigurationSource(props: {
                             </p>
                           )}
                         </Show>
-                        <Show when={field.access !== "edit" && destination(field)}>
+                        <Show when={destination(field)}>
                           {(link) => (
                             <div>
                               <Show when={field.access === "existing"}>
@@ -749,7 +759,8 @@ function ConfigurationSource(props: {
                                 size="small"
                                 onClick={() => surface.search.reveal({ type: "root", server: server.key, ...link() })}
                               >
-                                {language.t("settings.configuration.openSetting")}
+                                {language.t("settings.configuration.openSetting")} ·{" "}
+                                {language.t(pageLabels[link().tab])}
                               </Button>
                             </div>
                           )}
@@ -769,7 +780,7 @@ function ConfigurationSource(props: {
                         <Show when={target()?.hidden.includes(field.key)}>
                           <p>{language.t("settings.configuration.protected")}</p>
                         </Show>
-                        <Show when={row().editable}>
+                        <Show when={!destination(field) && row().editable}>
                           <Show when={field.key === "worktree.directory"}>
                             <p>{language.t("settings.configuration.newWorktrees")}</p>
                           </Show>

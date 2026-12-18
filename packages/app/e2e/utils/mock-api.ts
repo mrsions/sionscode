@@ -255,6 +255,7 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
+  .add(HttpApiEndpoint.get("settingsBoot", "/api/experimental/settings/boot", { success: Schema.Null }))
   .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
   .add(
     HttpApiEndpoint.post("spaceSync", "/api/experimental/space/sync", {

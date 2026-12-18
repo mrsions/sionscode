@@ -203,7 +203,8 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
     testInfo.attach(name, { body: await page.screenshot(), contentType: "image/png" })
 
   await tab(ko["settings.features.title"])
-  const mode = settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch").first()
+  const mode = settings.getByRole("switch", { name: ko["settings.configuration.key.experimental.full_codemode"], exact: true })
+  await expect(settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })).toHaveCount(0)
   await expect(mode).not.toBeChecked()
   await mode.press("Space")
   await expect(mode).toBeChecked()
@@ -212,7 +213,13 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await capture("codemode-ko")
   await mode.press("Space")
   await expect(mode).not.toBeChecked()
-  await tab(ko["settings.compaction.title"])
+  await tab(ko["settings.configuration.title"])
+  const links = settings.getByRole("switch", { name: ko["settings.configuration.showOtherTabs"] })
+  await expect(links).not.toBeChecked()
+  await links.press("Space")
+  const auto = settings.getByRole("listitem", { name: ko["settings.configuration.key.compaction.auto"], exact: true })
+  await expect(auto.getByRole("switch")).toHaveCount(0)
+  await auto.getByRole("button", { name: /이 설정 열기/ }).click()
 
   const field = (id: "compaction.auto" | typeof model | typeof key) =>
     settings.getByRole("listitem", { name: ko[`settings.configuration.key.${id}`], exact: true })
@@ -553,7 +560,7 @@ test("web settings profiles share saved changes and preserve each browser’s ov
     })
 
     const region = settings.getByRole("region", { name: "Web settings profiles" })
-    const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+    const labs = settings.getByRole("tab", { name: "Feature preferences", exact: true })
     const toggle = settings.getByRole("switch", { name: "Web settings profiles" })
     const preferences = settings.getByRole("tab", { name: "Preferences", exact: true })
     await expect(region).toBeVisible()
@@ -633,7 +640,7 @@ test("web app icon changes the tab and install icons and survives refresh", asyn
   await page.reload()
   await expect(picker).toHaveText("Blue Orbit")
   await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
   const toggle = settings.getByRole("switch", { name: "Custom web app icons" })
   await toggle.press("Space")
   await expect(favicon).toHaveAttribute("href", "/favicon.ico?v=sions")
@@ -643,7 +650,7 @@ test("web app icon changes the tab and install icons and survives refresh", asyn
   await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
   await expect(picker).toBeDisabled()
   await expect(picker).toHaveText("Classic S")
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
   await toggle.press("Space")
   await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
 })
@@ -1105,6 +1112,14 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
   await expect(page.locator("html")).toHaveAttribute("lang", "ko")
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
+  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
+  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
+  await expect(settings.getByRole("region", { name: "Code Mode", exact: true })).toHaveCount(0)
+  await testInfo.attach("experimental-only-ko", { body: await page.screenshot(), contentType: "image/png" })
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+  await expect(other).toHaveCount(0)
+  await expect(settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })).toBeVisible()
   const files = settings.getByRole("region", { name: ko["settings.experimental.group.files"], exact: true })
   const server = files.getByRole("group", { name: ko["settings.experimental.scope.server"], exact: true })
 
@@ -1120,9 +1135,6 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await expect(remote).not.toBeChecked()
   await expect(current).toContainText([ko["settings.experimental.preview.machines.off"]])
   await expect(settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch")).toHaveCount(2)
-  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
-  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
-  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
   await remote.press("Space")
   await expect(remote).toBeChecked()
   await expect(current).toContainText([ko["settings.experimental.preview.machines.on"]])
@@ -1135,7 +1147,7 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await testInfo.attach("labs-grouped-desktop-ko", { body: await page.screenshot(), contentType: "image/png" })
   await page.setViewportSize({ width: 390, height: 844 })
   await settings
-    .getByRole("tabpanel", { name: ko["settings.tab.experimental"], exact: true })
+    .getByRole("tabpanel", { name: ko["settings.features.title"], exact: true })
     .evaluate((panel) => panel.scrollTo({ top: 0, behavior: "instant" }))
   await expect(remote).toBeVisible()
   expect(await files.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -4060,12 +4072,16 @@ test("Experimental previews follow the gallery switch and sidebar layout without
   await toggle.press("Space")
   await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
 
+  await search.clear()
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await expect(gallery).toHaveCount(0)
   const sidebar = settings.getByRole("group", { name: "Organize vertical sidebar OpenCode", exact: true })
   const layout = sidebar.getByRole("listitem").filter({ hasText: "Current" })
   await expect(layout).toContainText("One list")
   await sidebar.locator('[data-action="settings-sidebar-organize"]').click()
   await page.getByRole("option", { name: "Customize", exact: true }).click()
   await expect(layout).toContainText("Customize")
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
 
   await page.reload()
   await expect(compare).toBeChecked()
@@ -4098,11 +4114,10 @@ test("Experimental shows the original project of each feature and remembers hidi
   await expect(origins).toBeChecked()
   await expect(lab("Task list tool OpenCode")).toBeVisible()
   await expect(lab("Import profiles and conversations Sionscode")).toBeVisible()
-  await expect(lab("newer_feature Unknown origin").getByRole("switch")).toBeDisabled()
+  await expect(lab("newer_feature Unknown origin")).toHaveCount(0)
   await expect(lab("Link address tooltips Sionscode")).toBeVisible()
   await expect(lab("Web settings profiles Sionscode")).toBeVisible()
   await expect(lab("Close all side panel tabs Sionscode")).toBeVisible()
-  await expect(lab("Show settings from other tabs Sionscode")).toBeVisible()
   await expect(lab("Media in the timeline OpenCode")).toBeVisible()
 
   await origins.press("Space")
@@ -4116,7 +4131,7 @@ test("Experimental shows the original project of each feature and remembers hidi
   await expect(lab("Link address tooltips Sionscode")).toBeVisible()
 })
 
-test("enables all four web interactions from Experimental and keeps them on reload", async ({ page }) => {
+test("enables all four web interactions from Feature preferences and keeps them on reload", async ({ page }) => {
   const { session } = await openSession(page, {
     name: "WebPreferences",
     fileContent: () =>
@@ -4157,7 +4172,7 @@ test("enables all four web interactions from Experimental and keeps them on relo
   await preview.getByRole("button", { name: "Close", exact: true }).click()
   await page.goto("/settings")
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Experimental" }).click()
+  await settings.getByRole("tab", { name: "Feature preferences" }).click()
 
   for (const name of ["Link address tooltips", "Link context menu", "Media gallery controls", "Drag session links"]) {
     const toggle = settings.getByRole("switch", { name, exact: true })

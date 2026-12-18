@@ -7,12 +7,7 @@ import { SettingsList } from "@/settings/list"
 import { LabSwitch } from "./lab-row"
 import { configurationLabel, configurationDescription } from "@/settings/configuration/labels"
 import { SettingsServerSwitcher } from "@/settings/servers/switcher"
-import { labGroups, labTarget, serverLabGroup, type LabGroup } from "./groups"
-
-function knownFlag(key: string): key is ConfigFlag.Key {
-  // A connected server may advertise flags this browser build has never seen.
-  return Object.hasOwn(ConfigFlag.registry, key)
-}
+import { knownFlag, labGroups, labTarget, serverLabGroup, serverLabTab, type LabGroup } from "./groups"
 
 function serverLab(key: string) {
   if (!knownFlag(key) || key === "native_paths") return { origin: "unknown", example: undefined } as const
@@ -45,11 +40,7 @@ export function LabGroups(props: {
     query.isSuccess
       ? query.data.switches.filter(
           (item) =>
-            item.key !== "native_paths" &&
-            (!props.recommended ||
-              serverLabGroup(item.key) === "codemode" ||
-              item.key === "action_memory" ||
-              (knownFlag(item.key) && ConfigFlag.defaultOn.has(item.key))),
+            item.key !== "native_paths" && serverLabTab(item.key) === (props.recommended ? "features" : "experimental"),
         )
       : [],
   )

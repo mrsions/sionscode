@@ -323,7 +323,7 @@ function RootSettings() {
       </SettingsPanel>
       <PluginSettingsPages />
       <SettingsPanel value="features">
-        <SettingsExperimental sdk={context()?.sdk} recommended />
+        <SettingsExperimental sdk={context()?.sdk} recommended configuration={configuration()} />
       </SettingsPanel>
       <SettingsPanel value="experimental">
         <SettingsExperimental sdk={context()?.sdk} />

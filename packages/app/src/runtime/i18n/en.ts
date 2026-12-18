@@ -413,9 +413,9 @@ export const dict = {
   "settings.configuration.title": "Configuration",
   "settings.configuration.description": "Selections save automatically. Use Save for values you type.",
   "settings.configuration.search": "Search configuration names or JSON paths",
-  "settings.configuration.showOtherTabs": "Show settings from other tabs",
+  "settings.configuration.showOtherTabs": "Show links to settings on other tabs",
   "settings.configuration.showOtherTabs.description":
-    "Include server defaults in Configuration even when another tab has a control for them.",
+    "Include shortcuts to server defaults managed on other tabs in Configuration.",
   "settings.configuration.scope": "Save changes to",
   "settings.configuration.checkRule": "Check an example",
   "settings.configuration.policyScope":
@@ -1852,8 +1852,6 @@ export const dict = {
   "settings.experimental.preview.model": "Model A",
   "settings.experimental.preview.fastModel": "Model A Fast",
   "settings.experimental.preview.limit": "Usage limit reached",
-  "settings.experimental.preview.showOtherTabs.off": "Title model only on its own tab",
-  "settings.experimental.preview.showOtherTabs.on": "Title model also in Configuration",
   "settings.experimental.preview.newNavigation.off": "Separate sidebar experiments",
   "settings.experimental.preview.newNavigation.on": "Choose tabs or sessions in Preferences",
   "settings.experimental.preview.tabGroups.off": "Each session has its own tab",
@@ -1950,7 +1948,7 @@ export const dict = {
   "settings.experimental.origin.label": "Feature origin: {{name}}",
   "settings.experimental.serverLabsUnavailable": "This server could not provide its feature switches.",
   "settings.experimental.description":
-    "Related features are grouped together. Browser/app settings apply here; server settings apply to the selected server.",
+    "Try experimental options here. Manage recommended features and Code Mode in Feature preferences.",
   "webInteraction.linkTooltips.title": "Link address tooltips",
   "webInteraction.linkTooltips.description": "Show the full destination when hovering over or focusing a link.",
   "webInteraction.linkMenu.title": "Link context menu",

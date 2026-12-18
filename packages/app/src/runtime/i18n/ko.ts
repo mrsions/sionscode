@@ -537,9 +537,9 @@ export const dict = {
   "settings.configuration.title": "구성",
   "settings.configuration.description": "선택한 값은 바로 저장됩니다. 직접 입력한 값은 저장을 눌러 적용하세요.",
   "settings.configuration.search": "구성 항목 이름 또는 JSON 경로 검색",
-  "settings.configuration.showOtherTabs": "다른 탭의 설정도 보기",
+  "settings.configuration.showOtherTabs": "다른 탭 설정으로 가는 링크 표시",
   "settings.configuration.showOtherTabs.description":
-    "다른 탭에서 변경할 수 있는 서버 기본값도 구성 목록에 표시합니다.",
+    "다른 탭에서 관리하는 서버 기본값은 구성 목록에 바로가기로 표시합니다.",
   "settings.configuration.scope": "변경 사항을 저장할 위치",
   "settings.configuration.checkRule": "예시로 규칙 확인",
   "settings.configuration.policyScope":
@@ -884,8 +884,6 @@ export const dict = {
   "settings.experimental.preview.model": "모델 A",
   "settings.experimental.preview.fastModel": "모델 A Fast",
   "settings.experimental.preview.limit": "사용 한도 도달",
-  "settings.experimental.preview.showOtherTabs.off": "담당 탭에서만 제목 생성 모델 표시",
-  "settings.experimental.preview.showOtherTabs.on": "구성 목록에도 제목 생성 모델 표시",
   "settings.experimental.preview.newNavigation.off": "사이드바 기능을 따로 설정",
   "settings.experimental.preview.newNavigation.on": "환경 설정에서 탭과 세션 목록 중 선택",
   "settings.experimental.preview.tabGroups.off": "세션 탭을 하나씩 표시",
@@ -1745,7 +1743,7 @@ export const dict = {
   "titlebar.tabs": "탭",
   "settings.tab.experimental": "실험 기능",
   "settings.experimental.description":
-    "관련 기능을 한곳에 모았습니다. 브라우저·앱 설정은 현재 앱에, 서버 설정은 선택한 서버에 적용됩니다.",
+    "시험 중인 기능을 설정합니다. 추천 기능과 Code Mode는 기능 환경 설정에서 관리합니다.",
   "settings.tab.about": "정보",
   "settings.about.version": "버전 {{version}}",
   "settings.about.devVersion": "개발",

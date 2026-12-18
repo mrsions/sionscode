@@ -2,7 +2,7 @@ import { Switch } from "@opencode/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "../model"
 
-export function OtherTabSettings(props: { hideLabel?: boolean }) {
+export function OtherTabSettings() {
   const language = useLanguage()
   const settings = useSettings()
 
@@ -10,7 +10,7 @@ export function OtherTabSettings(props: { hideLabel?: boolean }) {
     <Switch
       checked={settings.general.showOtherTabSettings()}
       onChange={settings.general.setShowOtherTabSettings}
-      hideLabel={props.hideLabel}
+      data-action="settings-show-other-tabs"
     >
       {language.t("settings.configuration.showOtherTabs")}
     </Switch>

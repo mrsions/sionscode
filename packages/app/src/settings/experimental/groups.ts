@@ -1,4 +1,4 @@
-import type { ConfigFlag } from "@opencode/schema/config/flag"
+import { ConfigFlag } from "@opencode/schema/config/flag"
 
 export const labGroups = [
   "files",
@@ -56,6 +56,21 @@ const groups = new Map<string, LabGroup>(Object.entries(serverGroups))
 // A newer server can advertise a flag this client does not know yet.
 export function serverLabGroup(key: string): LabGroup {
   return groups.get(key) ?? "other"
+}
+
+export function serverLabTab(key: string) {
+  if (serverLabGroup(key) === "codemode" || key === "action_memory") return "features"
+
+  // Keep cleanup and its opt-in archive policy together.
+  if (key === "session_temp_cleanup") return "experimental"
+
+  if (knownFlag(key) && ConfigFlag.defaultOn.has(key)) return "features"
+
+  return "experimental"
+}
+
+export function knownFlag(key: string): key is ConfigFlag.Key {
+  return Object.hasOwn(ConfigFlag.registry, key)
 }
 
 export function labTarget(key: string) {

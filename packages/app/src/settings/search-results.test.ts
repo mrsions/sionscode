@@ -74,6 +74,9 @@ describe("settings search index", () => {
         { key: "service.startOnBoot", access: "existing", paths: [] },
         { key: "agents.title.model", access: "existing", paths: [] },
         { key: "experimental.todo", access: "flag", paths: [] },
+        { key: "agents.explore.model", access: "edit", paths: [] },
+        { key: "agents.summary.system", access: "edit", paths: [] },
+        { key: "compaction.summary.model", access: "edit", paths: [] },
         { key: "experimental.unknown", access: "flag", paths: [] },
         { key: "experimental.subagent_depth", access: "edit", paths: [] },
         { key: "mcp.timeout.execution", access: "edit", paths: [], aliases: ["experimental.mcp_timeout"] },
@@ -86,7 +89,10 @@ describe("settings search index", () => {
       ["legacy.shell", "servers", "settings-shell"],
       ["startOnBoot", "servers", "settings-service-boot"],
       ["agents.title.model", "models", "settings-title-model"],
-      ["experimental.todo", "experimental", "settings-lab:todo"],
+      ["experimental.todo", "features", "settings-lab:todo"],
+      ["agents.explore.model", "prompts", "config:agents.explore.model"],
+      ["agents.summary.system", "prompts", "config:agents.summary.system"],
+      ["compaction.summary.model", "compaction", "config:compaction.summary.model"],
       ["experimental.unknown", "configuration", "config:experimental.unknown"],
       ["experimental.subagent_depth", "configuration", "config:experimental.subagent_depth"],
       ["experimental.mcp_timeout", "configuration", "config:mcp.timeout.execution"],
@@ -97,6 +103,9 @@ describe("settings search index", () => {
     }
 
     const roles = index({ selected: "remote", servers: [servers[0], server], modelRoles: true })
+    expect(rankSettings("agents.explore.model", roles).map((item) => item.view.target)).toEqual([
+      "settings-subagent-model-explore",
+    ])
     expect(rankSettings("agents.title.model", roles).map((item) => item.view.tab)).toEqual(["roles"])
 
     const customRow = index({ selected: "remote", servers: [servers[0], { ...server, hasShellControl: false }] })

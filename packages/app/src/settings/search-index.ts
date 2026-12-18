@@ -6,7 +6,7 @@ import { clientSettings, projectSettings, serverSettings } from "./search-catalo
 import { configurationDescription, configurationLabel } from "./configuration/labels"
 import { configurationDestination } from "./configuration/destination"
 import type { SettingsField } from "./configuration/machine"
-import { labTarget, serverLabGroup } from "./experimental/groups"
+import { labTarget, serverLabGroup, serverLabTab } from "./experimental/groups"
 import { pageIcons, pageLabels } from "./pages"
 import type { SettingsSearchResult } from "./search-results"
 import type { SettingsPluginTab, SettingsHostView, SettingsServerTab, SettingsView } from "./surface"
@@ -111,6 +111,7 @@ export function settingsSearchIndex(input: {
     })
 
   const nativePaths = input.nativePaths ?? !input.mobile
+  const selected = input.servers.find((server) => server.key === input.selected)
   clientSettings.forEach((entry) => {
     if (entry.target === "settings-native-paths" && !nativePaths) return
 
@@ -125,7 +126,8 @@ export function settingsSearchIndex(input: {
     if (entry.available === "mobile" && !input.mobile) return
 
     if (entry.available === "classic-questions" && !input.classicQuestions) return
-    add(entry, { type: "root", tab: entry.tab, target: entry.target }, "")
+    const tab = entry.target === "settings-interactive-compaction" && selected?.configuration ? "compaction" : entry.tab
+    add(entry, { type: "root", tab, target: entry.target }, "")
   })
   plugins.forEach((item) => {
     const setting = item.value
@@ -158,7 +160,7 @@ export function settingsSearchIndex(input: {
   input.servers.forEach((server) => {
     // With several servers, a result names the server its page shows.
     const view = (
-      tab: SettingsServerTab | "servers" | "experimental",
+      tab: SettingsServerTab | "servers" | "features" | "experimental",
       target?: string,
       subtab?: SettingsView["subtab"],
     ) => ({ type: "root", tab, server: multiple ? server.key : undefined, target, subtab }) satisfies SettingsHostView
@@ -220,16 +222,17 @@ export function settingsSearchIndex(input: {
       const key = `experimental.${item.key}`
       const group = input.translate(`settings.experimental.group.${serverLabGroup(item.key)}`)
       const target = labTarget(item.key)
+      const tab = serverLabTab(item.key)
 
       const result: SettingsSearchResult = {
-        id: JSON.stringify([server.key, "experimental", item.key]),
+        id: JSON.stringify([server.key, tab, item.key]),
         title: configurationLabel(input.translate, key, item.key),
         description: configurationDescription(input.translate, item.description),
         keywords: key,
         owner: server.name,
-        page: `${group} / ${input.translate("settings.experimental.scope.server")}`,
+        page: `${input.translate(pageLabels[tab])} / ${group}`,
         server: server.key,
-        view: view("experimental", target),
+        view: view(tab, target),
       }
 
       items.push(result)
@@ -264,6 +267,8 @@ export function settingsSearchIndex(input: {
         server.key,
       )
 
+      let hasLinks = false
+
       for (const field of server.fields ?? []) {
         if (!nativePaths && field.key === "experimental.native_paths") continue
 
@@ -285,6 +290,7 @@ export function settingsSearchIndex(input: {
           ...Object.values(field.pathDescriptions ?? {}).map((text) => configurationDescription(input.translate, text)),
         ].join(" ")
 
+        if (destination) hasLinks = true
         const control = destination && controls.get(destination.target)
 
         if (control) {
@@ -303,6 +309,19 @@ export function settingsSearchIndex(input: {
           server: server.key,
           view: view(tab, destination?.target ?? `config:${field.key}`),
         })
+      }
+
+      if (hasLinks) {
+        add(
+          {
+            tab: "configuration",
+            label: "settings.configuration.showOtherTabs",
+            description: "settings.configuration.showOtherTabs.description",
+          },
+          view("configuration", "settings-show-other-tabs"),
+          server.name,
+          server.key,
+        )
       }
     }
 

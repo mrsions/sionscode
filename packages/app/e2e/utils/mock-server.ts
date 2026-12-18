@@ -1077,6 +1077,7 @@ function mockHandlers(
             spaces: Array.from(touched, ([space, revision]) => ({ space, revision, cursor: String(revision) })),
           })
         },
+        settingsBoot: () => Effect.succeed(null),
         settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),

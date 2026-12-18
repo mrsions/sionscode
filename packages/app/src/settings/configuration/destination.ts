@@ -1,4 +1,4 @@
-import { labTarget } from "../experimental/groups"
+import { labTarget, serverLabTab } from "../experimental/groups"
 import type { SettingsField, SettingsInspection } from "./machine"
 
 const roleKeys = [
@@ -34,10 +34,13 @@ export function configurationDestination(
     if (field.key === "service.startOnBoot") return { tab: "servers", target: "settings-service-boot" } as const
 
     if (field.key === "shell" && hasShellControl) return { tab: "servers", target: "settings-shell" } as const
-
-    if (field.key === "agents.title.model")
-      return { tab: modelRoles ? "roles" : "models", target: "settings-title-model" } as const
   }
+
+  if (field.key === "agents.title.model")
+    return { tab: modelRoles ? "roles" : "models", target: "settings-title-model" } as const
+
+  if (field.key === "agents.explore.model" && modelRoles)
+    return { tab: "roles", target: "settings-subagent-model-explore" } as const
 
   const tab = configurationSection(field.key)
 
@@ -48,5 +51,5 @@ export function configurationDestination(
 
   if (key === "native_paths") return { tab: "servers", target: "settings-native-server" } as const
 
-  if (switches?.has(key)) return { tab: "experimental", target: labTarget(key) } as const
+  if (switches?.has(key)) return { tab: serverLabTab(key), target: labTarget(key) } as const
 }

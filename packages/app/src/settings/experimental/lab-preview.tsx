@@ -77,19 +77,6 @@ function flow(off: Step[], on: Step[]): Sketch {
 
 // These are inert illustrations. Neither side reads real sessions or starts the feature it depicts.
 const sketches = {
-  showOtherTabs: (on, t) => (
-    <div class="lab-menu">
-      <Line icon="settings-gear">{t("settings.configuration.title")}</Line>
-      <Line icon="code">
-        <code dir="ltr">model</code>
-      </Line>
-      {on && (
-        <Line icon="models" accent>
-          {t("settings.models.titleModel.title")}
-        </Line>
-      )}
-    </div>
-  ),
   newNavigation: (on, t) => (
     <div class="lab-menu">
       <Line icon="sidebar">{t(on ? "navigation.page.title" : "settings.tab.experimental")}</Line>
