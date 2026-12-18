@@ -6,8 +6,9 @@ import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
+import { Switch } from "@opencode/ui/switch"
 import { TextField } from "@opencode/ui/text-field"
-import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useModels } from "@/providers/models/models"
@@ -33,7 +34,7 @@ import {
 } from "./machine"
 import { configurationDescription, configurationLabel } from "./labels"
 import { configurationCatalog, useServerLabKeys } from "./catalog"
-import { configurationDestination } from "./destination"
+import { configurationDestination, configurationSection } from "./destination"
 import { OtherTabSettings } from "./other-tab-settings"
 import { CatalogSelection } from "./catalog-selection"
 import { McpNotes, McpPins } from "./mcp-tools"
@@ -43,26 +44,22 @@ import { WarmingInputs } from "./warming"
 
 type Section = "compaction" | "prompts"
 
-const roleKeys = [
-  "compaction.summary.model",
-  "compaction.summary.prompt",
-  "compaction.summary.update_prompt",
-  "compaction.summary.retry_prompt",
-  "agents.compaction.model",
-  "agents.compaction.system",
-  "agents.summary.model",
-  "agents.summary.system",
-  "agents.title.model",
-  "agents.title.system",
-  "agents.explore.model",
-  "agents.explore.system",
-  "catalog.summary_model",
-  "catalog.summary_prompt",
-  "compaction.action_memory.model",
-  "compaction.action_memory.instruction",
-  "compaction.gemini.model",
-  "compaction.gemini.prompt",
-]
+function grouped(key: string) {
+  return (
+    (key.startsWith("catalog.") && !configurationSection(key)) ||
+    key === "references" ||
+    key === "permissions" ||
+    key === "policies"
+  )
+}
+
+function choices(key: string) {
+  if (key === "compaction.action_memory.apply_when") return ["economic", "cold", "immediate"] as const
+
+  if (key === "compaction.summary.fallback") return ["agent", "session"] as const
+
+  if (key === "compaction.action_memory.sampling") return ["uniform", "recent", "earliest"] as const
+}
 
 type Scope = SettingsInspection["scope"]
 
@@ -98,10 +95,7 @@ export function SettingsConfiguration(props: { section?: Section; directory?: st
         <Show when={props.section === "compaction" && !options.query}>
           <InteractiveCompaction />
         </Show>
-        <Show
-          when={props.directory}
-          fallback={<h3 class="settings-section-title">{language.t("settings.configuration.scope.global")}</h3>}
-        >
+        <Show when={props.directory}>
           <label class="configuration-scope">
             {language.t("settings.configuration.scope")}
             <select
@@ -179,7 +173,7 @@ function ConfigurationSource(props: {
 
   const selection = createAgentModelSelection(models, {
     current: () => view().text,
-    select: (value) => dispatch({ type: "input", value }),
+    select: (choice) => dispatch({ type: "save", choice }),
   })
 
   function dispatch(event: ConfigurationEvent) {
@@ -203,7 +197,11 @@ function ConfigurationSource(props: {
       return
     }
 
-    if (next.status === "ready" && "field" in previous) {
+    if (
+      next.status === "ready" &&
+      "field" in previous &&
+      (document.activeElement === document.body || grouped(previous.field.key))
+    ) {
       const key =
         previous.field.control === "reference" && !inputs.has(previous.field.key) ? "references" : previous.field.key
 
@@ -231,7 +229,7 @@ function ConfigurationSource(props: {
       return
     }
 
-    if (next.status !== "previewing" && next.status !== "saving") return
+    if (next.status !== "saving") return
     const change = next.change
     const input = { location, payload: change }
 
@@ -239,14 +237,13 @@ function ConfigurationSource(props: {
       if (isConflictError(error)) return dispatch({ type: "failed", change, problem: "conflict" })
 
       if (isInvalidRequestError(error)) return dispatch({ type: "failed", change, problem: "invalid" })
-      dispatch({ type: "failed", change, problem: next.status === "saving" ? "unknownSave" : "requestFailed" })
+      dispatch({ type: "failed", change, problem: "unknownSave" })
     }
 
-    if (next.status === "previewing")
-      void api.preview(input, options()).then((preview) => dispatch({ type: "previewed", change, preview }), failure)
-
-    if (next.status === "saving")
-      void api.apply(input, options()).then((saved) => dispatch({ type: "saved", saved, change }), failure)
+    // Navigating away may cancel reads, but must not cancel an accepted choice.
+    void api
+      .apply(input, { signal: AbortSignal.timeout(15_000) })
+      .then((saved) => dispatch({ type: "saved", saved, change }), failure)
   }
 
   onMount(() => dispatch({ type: "load" }))
@@ -261,9 +258,7 @@ function ConfigurationSource(props: {
 
     if (!data) return []
 
-    if (props.section === "compaction") return data.fields.filter((field) => field.key.startsWith("compaction."))
-
-    if (props.section === "prompts") return roleKeys.flatMap((key) => data.fields.filter((field) => field.key === key))
+    if (props.section) return data.fields.filter((field) => configurationSection(field.key) === props.section)
 
     const names = new Set(data.inspection.referenceNames)
     const selected = form()?.field
@@ -362,9 +357,13 @@ function ConfigurationSource(props: {
         <Show when={!props.section && fields().some(destination)}>
           <OtherTabSettings />
         </Show>
-        <div class="configuration-file">
+        <div class="configuration-file" classList={{ "configuration-section": !!props.section }}>
           <div class="configuration-actions">
-            <strong>{language.t("settings.configuration.destination")}</strong>
+            <h3 class="settings-section-title" title={target()?.path}>
+              {language.t(
+                scope === "global" ? "settings.configuration.scope.global" : "settings.configuration.destination",
+              )}
+            </h3>
             <Button
               variant="ghost-muted"
               size="small"
@@ -377,7 +376,11 @@ function ConfigurationSource(props: {
           <Show when={target()} fallback={<p>{language.t("settings.configuration.noTarget")}</p>}>
             {(file) => (
               <>
-                <code dir="ltr">{file().path}</code>
+                <Show when={!props.section || file().status !== "ready"}>
+                  <code dir="ltr" title={file().path}>
+                    {file().path}
+                  </code>
+                </Show>
                 <Show when={file().status !== "ready"}>
                   <p role="status">
                     {file().status === "linked"
@@ -400,7 +403,7 @@ function ConfigurationSource(props: {
           </Show>
         </div>
         <Show when={filtered().length} fallback={<SettingsSearchEmpty query={props.query} />}>
-          <ul class="configuration-fields">
+          <ul class="configuration-fields" data-component="settings-list" data-variant="catalog" data-focus-scope>
             <For each={filtered()}>
               {(field) => {
                 const opened = () => form()?.field.key === field.key
@@ -417,11 +420,7 @@ function ConfigurationSource(props: {
 
                 const [help, setHelp] = createSignal(false)
 
-                const complex =
-                  field.key.startsWith("catalog.") ||
-                  field.key === "references" ||
-                  field.key === "permissions" ||
-                  field.key === "policies"
+                const complex = grouped(field.key)
 
                 const row = createMemo(() => {
                   const current = view()
@@ -440,6 +439,18 @@ function ConfigurationSource(props: {
                   )
                 })
 
+                const options = choices(field.key)
+                const immediate = field.control === "boolean" || field.control === "model" || !!options
+
+                const compact =
+                  field.control === "text" ||
+                  field.control === "number" ||
+                  field.control === "buffer" ||
+                  field.control === "websearch"
+
+                const dirty = () => !!row().form && drafts.has(field.key)
+                const disabled = () => view().busy || row().needsRead
+
                 function activate() {
                   if (opened()) return
                   dispatch({ type: "select", field })
@@ -449,6 +460,8 @@ function ConfigurationSource(props: {
                 }
 
                 function edit(event: ConfigurationEvent) {
+                  if (view().busy) return
+
                   activate()
                   dispatch(event)
                 }
@@ -485,26 +498,119 @@ function ConfigurationSource(props: {
                       }
                     >
                       <div class="configuration-heading">
-                        <strong>{title(field)}</strong>
+                        <div class="configuration-name">
+                          <strong>{title(field)}</strong>
+                          <button
+                            type="button"
+                            class="configuration-help"
+                            data-action={`config:${field.key}`}
+                            ref={(button) => {
+                              inputs.set(field.key, button)
+                              onCleanup(() => inputs.delete(field.key))
+                            }}
+                            aria-expanded={help()}
+                            aria-label={language.t("settings.configuration.help", { name: title(field) })}
+                            onClick={() => setHelp(!help())}
+                          >
+                            <Icon name="help" size="small" />
+                          </button>
+                        </div>
                         <Show when={field.access !== "edit"}>
                           <span class="configuration-access">
                             {language.t(`settings.configuration.access.${field.access}`)}
                           </span>
                         </Show>
-                        <button
-                          type="button"
-                          class="configuration-help"
-                          data-action={`config:${field.key}`}
-                          ref={(button) => {
-                            inputs.set(field.key, button)
-                            onCleanup(() => inputs.delete(field.key))
-                          }}
-                          aria-expanded={help()}
-                          aria-label={language.t("settings.configuration.help", { name: title(field) })}
-                          onClick={() => setHelp(!help())}
-                        >
-                          ?
-                        </button>
+                        <Show when={row().editable}>
+                          <div class="configuration-controls">
+                            <Show when={opened() && view().saving}>
+                              <Loader />
+                            </Show>
+                            <Show when={target()?.values[field.key] !== undefined}>
+                              <button
+                                type="button"
+                                class="configuration-help"
+                                title={language.t("settings.configuration.inherit")}
+                                aria-label={language.t("settings.configuration.inherit")}
+                                disabled={disabled()}
+                                onClick={() => edit({ type: "save", inherit: true })}
+                              >
+                                <Icon name="reset" size="small" />
+                              </button>
+                            </Show>
+                            <Show when={field.control === "boolean"}>
+                              <Switch
+                                hideLabel
+                                checked={row().text === "true"}
+                                readOnly={disabled()}
+                                onChange={(value) => edit({ type: "save", choice: String(value) })}
+                              >
+                                {title(field)}
+                              </Switch>
+                            </Show>
+                            <Show when={field.control === "model"}>
+                              <Button
+                                variant="neutral"
+                                size="small"
+                                class="configuration-model"
+                                aria-label={
+                                  language.t("settings.configuration.chooseModel") +
+                                  ": " +
+                                  (row().text || language.t("common.default"))
+                                }
+                                title={row().text || language.t("settings.configuration.chooseModel")}
+                                disabled={disabled()}
+                                onClick={() => {
+                                  activate()
+                                  chooseModel()
+                                }}
+                              >
+                                <bdi dir="auto">{row().text || language.t("common.default")}</bdi>
+                                <Icon name="chevron-down" size="small" />
+                              </Button>
+                            </Show>
+                            <Show when={options}>
+                              {(items) => (
+                                <select
+                                  aria-label={title(field)}
+                                  value={row().text}
+                                  disabled={disabled()}
+                                  onChange={(event) => edit({ type: "save", choice: event.currentTarget.value })}
+                                >
+                                  <For each={items()}>
+                                    {(value) => (
+                                      <option value={value}>
+                                        {language.t(`settings.configuration.fold.${value}`)}
+                                      </option>
+                                    )}
+                                  </For>
+                                </select>
+                              )}
+                            </Show>
+                            <Show when={compact && !immediate}>
+                              <TextField
+                                hideLabel
+                                label={title(field)}
+                                value={row().text}
+                                disabled={view().busy}
+                                onChange={(value) => edit({ type: "input", value })}
+                                onKeyDown={(event: KeyboardEvent) => {
+                                  if (event.key === "Enter" && !event.isComposing && dirty() && !disabled())
+                                    edit({ type: "save" })
+                                }}
+                              />
+                            </Show>
+                            <Show when={dirty()}>
+                              <Button
+                                size="small"
+                                variant="contrast"
+                                disabled={disabled()}
+                                onClick={() => edit({ type: "save" })}
+                              >
+                                {language.t("common.save")}
+                              </Button>
+                            </Show>
+                          </div>
+                        </Show>
                       </div>
                     </Show>
                     <Show when={!complex || opened()}>
@@ -512,6 +618,10 @@ function ConfigurationSource(props: {
                         <Show when={complex || help()}>
                           <div class="configuration-info">
                             <code dir="ltr">{field.key}</code>
+                            <Show when={props.section && target()?.path}>
+                              {(path) => <code dir="ltr">{path()}</code>}
+                            </Show>
+                            <Show when={compact && hint(field.control)}>{(note) => <p>{note()}</p>}</Show>
                             <Show when={field.description}>
                               {(description) => <p>{configurationDescription(language.t, description())}</p>}
                             </Show>
@@ -622,7 +732,7 @@ function ConfigurationSource(props: {
                             </p>
                           )}
                         </Show>
-                        <Show when={destination(field)}>
+                        <Show when={field.access !== "edit" && destination(field)}>
                           {(link) => (
                             <div>
                               <Show when={field.access === "existing"}>
@@ -660,147 +770,78 @@ function ConfigurationSource(props: {
                           <p>{language.t("settings.configuration.protected")}</p>
                         </Show>
                         <Show when={row().editable}>
-                          <Show
-                            when={!row().preview}
-                            fallback={
-                              <div class="configuration-preview" aria-live="polite">
-                                <strong>{language.t("settings.configuration.preview")}</strong>
-                                <code dir="ltr">{row().preview?.path}</code>
-                                <div>
-                                  {language.t("settings.configuration.before")}
-                                  <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
-                                    {text(row().preview?.before)}
-                                  </code>
-                                </div>
-                                <div>
-                                  {language.t("settings.configuration.after")}
-                                  <code dir="auto" class="whitespace-pre-wrap max-h-40 overflow-auto">
-                                    {text(row().preview?.after)}
-                                  </code>
-                                </div>
-                                <Show when={field.key === "worktree.directory"}>
-                                  <p>{language.t("settings.configuration.newWorktrees")}</p>
-                                </Show>
-                                <Show when={field.key === "timezone"}>
-                                  <p>{language.t("settings.configuration.newSchedules")}</p>
-                                </Show>
-                                <Show when={field.key === "automations" && row().preview?.after === true}>
-                                  <p>{language.t("settings.configuration.resumeAutomations")}</p>
-                                </Show>
-                                <Show when={!row().preview?.changed}>
-                                  <p>{language.t("settings.configuration.noChange")}</p>
-                                </Show>
-                                <div class="configuration-actions">
-                                  <Button
-                                    variant="contrast"
-                                    disabled={view().busy || !row().preview?.changed}
-                                    onClick={() => edit({ type: "save" })}
-                                  >
-                                    {language.t("common.save")}
-                                  </Button>
-                                  <Button
-                                    variant="neutral"
-                                    disabled={view().busy}
-                                    onClick={() => edit({ type: "input", value: form()?.draft ?? "" })}
-                                  >
-                                    {language.t("common.edit")}
-                                  </Button>
-                                </div>
-                              </div>
-                            }
-                          >
-                            <Switch
-                              fallback={
-                                <Show
-                                  when={field.control === "boolean"}
-                                  fallback={
-                                    <TextField
-                                      hideLabel={!complex}
-                                      label={complex ? language.t("settings.configuration.value") : title(field)}
-                                      value={row().text}
-                                      multiline={field.control === "list" || field.control === "multiline"}
-                                      disabled={view().busy}
-                                      description={hint(field.control)}
-                                      onChange={(value) => edit({ type: "input", value })}
-                                    />
-                                  }
-                                >
-                                  <label class="configuration-scope">
-                                    <span classList={{ "sr-only": !complex }}>
-                                      {complex ? language.t("settings.configuration.value") : title(field)}
-                                    </span>
-                                    <select
-                                      value={row().text}
-                                      disabled={view().busy}
-                                      onChange={(event) => edit({ type: "input", value: event.currentTarget.value })}
-                                    >
-                                      <option value="" disabled>
-                                        {language.t("settings.configuration.choose")}
-                                      </option>
-                                      <option value="true">{language.t("settings.configuration.on")}</option>
-                                      <option value="false">{language.t("settings.configuration.off")}</option>
-                                    </select>
-                                  </label>
-                                </Show>
+                          <Show when={field.key === "worktree.directory"}>
+                            <p>{language.t("settings.configuration.newWorktrees")}</p>
+                          </Show>
+                          <Show when={field.key === "timezone"}>
+                            <p>{language.t("settings.configuration.newSchedules")}</p>
+                          </Show>
+                          <Show when={field.key === "automations" && row().text !== "true"}>
+                            <p>{language.t("settings.configuration.resumeAutomations")}</p>
+                          </Show>
+                          <Show when={field.control === "model" && help()}>
+                            <TextField
+                              label={language.t("settings.configuration.value")}
+                              value={row().text}
+                              disabled={view().busy}
+                              onChange={(value) => edit({ type: "input", value })}
+                            />
+                          </Show>
+                          <Show when={!immediate && !compact}>
+                            <Show
+                              when={
+                                !row().reference &&
+                                !row().warming &&
+                                !row().mcpNotes &&
+                                field.key !== "catalog.pinned_tools"
                               }
                             >
-                              <Match when={row().reference}>
-                                {(draft) => (
-                                  <ReferenceInputs
-                                    value={draft()}
-                                    disabled={view().busy}
-                                    onChange={(value) => edit({ type: "input", value })}
-                                  />
-                                )}
-                              </Match>
-                              <Match when={field.key === "catalog.pinned_tools"}>
-                                <McpPins
-                                  directory={props.directory}
-                                  value={row().text}
+                              <TextField
+                                hideLabel={!complex}
+                                label={complex ? language.t("settings.configuration.value") : title(field)}
+                                value={row().text}
+                                multiline={field.control === "list" || field.control === "multiline"}
+                                disabled={view().busy}
+                                description={hint(field.control)}
+                                onChange={(value) => edit({ type: "input", value })}
+                              />
+                            </Show>
+                            <Show when={row().reference}>
+                              {(draft) => (
+                                <ReferenceInputs
+                                  value={draft()}
                                   disabled={view().busy}
                                   onChange={(value) => edit({ type: "input", value })}
                                 />
-                              </Match>
-                              <Match when={row().mcpNotes}>
-                                {(draft) => (
-                                  <McpNotes
-                                    directory={props.directory}
-                                    value={draft()}
-                                    disabled={view().busy}
-                                    onChange={(value) => edit({ type: "input", value })}
-                                  />
-                                )}
-                              </Match>
-                              <Match when={field.key === "compaction.action_memory.apply_when"}>
-                                <label class="configuration-scope">
-                                  <span classList={{ "sr-only": !complex }}>
-                                    {complex ? language.t("settings.configuration.value") : title(field)}
-                                  </span>
-                                  <select
-                                    value={row().text}
-                                    disabled={view().busy}
-                                    onChange={(event) => edit({ type: "input", value: event.currentTarget.value })}
-                                  >
-                                    <option value="economic">
-                                      {language.t("settings.configuration.fold.economic")}
-                                    </option>
-                                    <option value="cold">{language.t("settings.configuration.fold.cold")}</option>
-                                    <option value="immediate">
-                                      {language.t("settings.configuration.fold.immediate")}
-                                    </option>
-                                  </select>
-                                </label>
-                              </Match>
-                              <Match when={row().warming}>
-                                {(draft) => (
-                                  <WarmingInputs
-                                    value={draft()}
-                                    disabled={view().busy}
-                                    onChange={(value) => edit({ type: "input", value })}
-                                  />
-                                )}
-                              </Match>
-                            </Switch>
+                              )}
+                            </Show>
+                            <Show when={field.key === "catalog.pinned_tools"}>
+                              <McpPins
+                                directory={props.directory}
+                                value={row().text}
+                                disabled={view().busy}
+                                onChange={(value) => edit({ type: "input", value })}
+                              />
+                            </Show>
+                            <Show when={row().mcpNotes}>
+                              {(draft) => (
+                                <McpNotes
+                                  directory={props.directory}
+                                  value={draft()}
+                                  disabled={view().busy}
+                                  onChange={(value) => edit({ type: "input", value })}
+                                />
+                              )}
+                            </Show>
+                            <Show when={row().warming}>
+                              {(draft) => (
+                                <WarmingInputs
+                                  value={draft()}
+                                  disabled={view().busy}
+                                  onChange={(value) => edit({ type: "input", value })}
+                                />
+                              )}
+                            </Show>
                             <Show when={field.key === "catalog.full_mcp" || field.key === "catalog.full_skills"}>
                               <CatalogSelection
                                 directory={props.directory}
@@ -810,41 +851,30 @@ function ConfigurationSource(props: {
                                 onChange={(value) => edit({ type: "input", value })}
                               />
                             </Show>
-                            <div class="configuration-actions">
-                              <Show when={field.control === "model"}>
-                                <Button
-                                  variant="neutral"
-                                  disabled={view().busy}
-                                  onClick={() => {
-                                    activate()
-                                    chooseModel()
-                                  }}
-                                >
-                                  {language.t("settings.configuration.chooseModel")}
-                                </Button>
-                              </Show>
-                              <Show when={row().form && drafts.has(field.key)}>
-                                <span class="text-12-regular text-v2-text-text-muted">
-                                  {language.t("settings.configuration.unsaved")}
-                                </span>
-                              </Show>
-                              <Button
-                                variant="neutral"
-                                disabled={view().busy || row().needsRead}
-                                onClick={() => edit({ type: "preview", inherit: false })}
-                              >
-                                {language.t("settings.configuration.preview")}
-                              </Button>
-                              <Show when={target()?.values[field.key] !== undefined}>
-                                <Button
-                                  variant="ghost-muted"
-                                  disabled={view().busy || row().needsRead}
-                                  onClick={() => edit({ type: "preview", inherit: true })}
-                                >
-                                  {language.t("settings.configuration.inherit")}
-                                </Button>
-                              </Show>
-                            </div>
+                            <Show when={complex}>
+                              <div class="configuration-actions">
+                                <Show when={dirty()}>
+                                  <Button
+                                    size="small"
+                                    variant="contrast"
+                                    disabled={disabled()}
+                                    onClick={() => edit({ type: "save" })}
+                                  >
+                                    {language.t("common.save")}
+                                  </Button>
+                                </Show>
+                                <Show when={target()?.values[field.key] !== undefined}>
+                                  <Button
+                                    size="small"
+                                    variant="ghost-muted"
+                                    disabled={disabled()}
+                                    onClick={() => edit({ type: "save", inherit: true })}
+                                  >
+                                    {language.t("settings.configuration.inherit")}
+                                  </Button>
+                                </Show>
+                              </div>
+                            </Show>
                           </Show>
                           <Show when={row().problem}>
                             {(problem) => <p role="alert">{language.t(`settings.configuration.${problem()}`)}</p>}

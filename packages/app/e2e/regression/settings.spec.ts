@@ -135,6 +135,11 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
     })
 
   const { settings } = await open(page, {
+    provider: {
+      all: [{ id: "test", name: "Test", models: { summary: { id: "summary", name: "Summary Model" } } }],
+      connected: ["test"],
+      default: { providerID: "test", modelID: "summary" },
+    },
     labs: {
       switches,
       setLab: ({ key, enabled }) => {
@@ -221,40 +226,46 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(interactive).not.toBeChecked()
   await interactive.press("Space")
   await expect(interactive).toBeChecked()
-  await capture("compaction-ko")
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await capture("direct-compaction-ko")
   await tab(ko["settings.prompts.title"])
   await expect(field("compaction.auto")).toHaveCount(0)
   const value = field(key).getByRole("textbox")
 
-  const save = async (id: typeof model | typeof key, remove = false) => {
-    await field(id)
-      .getByRole("button", {
-        name: ko[remove ? "settings.configuration.inherit" : "settings.configuration.preview"],
-        exact: true,
-      })
+  const save = async (remove = false) => {
+    await field(key)
+      .getByRole("button", { name: ko[remove ? "settings.configuration.inherit" : "common.save"], exact: true })
       .click()
-    await settings.getByRole("button", { name: ko["common.save"], exact: true }).click()
     await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
   }
 
-  const input = field(model).getByRole("textbox")
-  await input.fill("test/summary")
+  await expect(
+    settings.getByText(ko["settings.configuration.key.compaction.summary.model"], { exact: true }),
+  ).toHaveCount(0)
+  const picker = field(model).getByRole("button", { name: /모델 및 변형 선택/ })
+  await picker.click()
+  await page.getByRole("dialog").getByText("Summary Model", { exact: true }).click()
+  await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  await expect(picker).toContainText("test/summary")
+  await tab(ko["settings.compaction.title"])
+  await tab(ko["settings.prompts.title"])
+  await expect(picker).toContainText("test/summary")
+  await capture("direct-role-ko")
   const help = field(model).getByRole("button", { name: /설명 보기/ })
-  await capture("inline-ko")
   await help.click()
   await expect(field(model).getByText(model, { exact: true })).toBeVisible()
-  await capture("help-ko")
   await help.click()
-  await expect(input).toHaveValue("test/summary")
-  await save(model)
   await expect(value).toHaveValue(prompt)
   const custom = "한국어로 요약합니다.\n진행 중인 작업과 다음 단계를 포함합니다."
   await value.fill(custom)
-  await save(key)
+  await save()
   await expect(value).toHaveValue(custom)
-  await capture("prompts-ko")
-  await save(key, true)
+  await capture("direct-prompts-ko")
+  await save(true)
   await expect(value).toHaveValue(prompt)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(picker).toBeVisible()
+  await capture("direct-mobile-ko")
   expect(changes.map(({ key, value }) => [key, value])).toEqual([
     [model, "test/summary"],
     [key, custom],
@@ -262,7 +273,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   ])
 })
 
-test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
+test("project configuration saves switch and timing choices immediately to the shared file", async ({ page }) => {
   const file = directory + "/.sionscode/opencode.jsonc"
   const key = "compaction.auto"
   const applied: Settings.Change[] = []
@@ -280,7 +291,7 @@ test("project configuration previews an explicit off value before saving it to t
         revision: String(applied.length),
         status: "ready",
         hidden: [],
-        values: applied.length ? { [key]: false } : {},
+        values: Object.fromEntries(applied.map(({ key, value }) => [key, value])),
       }),
     })
 
@@ -310,24 +321,26 @@ test("project configuration previews an explicit off value before saving it to t
   await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
   await expect(settings.getByText(file, { exact: true })).toBeVisible()
   const auto = settings.getByRole("listitem", { name: "Automatically compact conversations" })
-  const field = auto.getByRole("button", { name: /Help for/ })
-  await auto.getByRole("combobox").selectOption({ label: "Off" })
-  await auto.getByRole("button", { name: "Preview change" }).click()
-  await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
-  await expect(settings.getByText("false", { exact: true })).toBeVisible()
-  expect(applied).toEqual([])
-  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  const toggle = auto.getByRole("switch")
+  await expect(toggle).toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).not.toBeChecked()
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
-  await expect(field).toBeFocused()
+  await expect(toggle).toBeFocused()
 
   const timing = settings.getByRole("listitem", { name: "When to apply action summaries" })
   const policy = timing.getByRole("combobox")
   await expect(policy).toHaveValue("economic")
   await policy.selectOption({ label: "Wait for cache expiry (cold)" })
-  await timing.getByRole("button", { name: "Preview change" }).click()
-  await expect(settings.getByText('"cold"', { exact: true })).toBeVisible()
-  expect(applied).toHaveLength(1)
+  await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
+  await expect(policy).toHaveValue("cold")
+  await expect
+    .poll(() => applied.map(({ key, revision, value }) => [key, revision, value]))
+    .toEqual([
+      [key, "0", false],
+      ["compaction.action_memory.apply_when", "1", "cold"],
+    ])
 })
 
 test("catalog settings pin individual tools from usage, keep offline IDs, and add usage notes", async ({ page }) => {
@@ -397,7 +410,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
     await checkbox.press("Space")
     await expect(checkbox).toBeChecked()
     await expect(settings.getByRole("textbox", { name: "New value" })).toHaveValue(expected.join("\n"))
-    await settings.getByRole("button", { name: "Preview change" }).click()
     await settings.getByRole("button", { name: "Save", exact: true }).click()
     await expect(field).toBeFocused()
   }
@@ -411,7 +423,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   await expect(pin).not.toBeChecked()
   await pin.press("Space")
   await settings.getByRole("checkbox", { name: "notes/archive", exact: true }).press("Space")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(pins).toBeFocused()
 
@@ -423,7 +434,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   await settings.getByRole("textbox", { name: "Usage note", exact: true }).fill("Search by book title.")
   await target.fill("offline/read")
   await expect(settings.getByRole("textbox", { name: "Usage note", exact: true })).toHaveValue("Keep this note")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(notes).toBeFocused()
 
@@ -435,7 +445,7 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   ])
 })
 
-test("a new local reference keeps its dotted alias and explicit visibility through preview and save", async ({
+test("a new local reference keeps its dotted alias and explicit visibility on save", async ({
   page,
 }) => {
   const name = "design.docs"
@@ -482,7 +492,6 @@ test("a new local reference keeps its dotted alias and explicit visibility throu
   await settings.getByRole("textbox", { name: "Directory on the server" }).fill("./docs")
   await settings.getByRole("textbox", { name: "Description (optional)" }).fill("Design notes")
   await settings.getByRole("combobox", { name: "Hide from suggestions" }).selectOption("false")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await expect(settings.getByText(file, { exact: true }).last()).toBeVisible()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()

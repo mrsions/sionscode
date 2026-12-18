@@ -3,7 +3,6 @@ import type {
   ExperimentalSettingsApplyOutput,
   ExperimentalSettingsCatalogOutput,
   ExperimentalSettingsInspectOutput,
-  ExperimentalSettingsPreviewOutput,
   JsonValue,
 } from "@opencode/client/promise"
 import { isRecord } from "@opencode/util/record"
@@ -12,8 +11,6 @@ import { Equal, Schema } from "effect"
 export type SettingsField = ExperimentalSettingsCatalogOutput[number]
 
 export type SettingsInspection = ExperimentalSettingsInspectOutput
-
-type SettingsPreview = ExperimentalSettingsPreviewOutput
 
 type SettingsSaved = ExperimentalSettingsApplyOutput
 
@@ -51,18 +48,22 @@ export type ConfigurationState =
     }
   | ({ status: "refreshing" } & Form)
   | ({ status: "editing"; problem?: Problem } & Form)
-  | ({ status: "previewing"; change: Change } & Form)
-  | ({ status: "review" | "saving"; change: Change; preview: SettingsPreview } & Form)
+  | ({ status: "saving"; change: Change; rollback: Draft } & Form)
 
 export type ConfigurationEvent =
-  | { type: "load" | "close" | "dispose" | "save" | "undo" }
+  | { type: "load" | "close" | "dispose" | "undo" }
   | { type: "loaded"; data: Catalog }
   | { type: "select"; field: SettingsField }
   | { type: "input"; value: Draft }
-  | { type: "preview"; inherit: boolean }
-  | { type: "previewed"; change: Change; preview: SettingsPreview }
+  | { type: "save"; inherit?: boolean; choice?: string }
   | { type: "saved"; change: Change; saved: SettingsSaved }
   | { type: "failed"; change?: Change; problem: Problem }
+
+function initialDraft(data: Catalog, field: SettingsField) {
+  const { target, effective } = data.inspection
+
+  return editText(field, target?.values[field.key] ?? effective[field.key] ?? field.defaultValue)
+}
 
 export function transitionConfiguration(state: ConfigurationState, event: ConfigurationEvent): ConfigurationState {
   if (state.status === "disposed") return state
@@ -70,7 +71,7 @@ export function transitionConfiguration(state: ConfigurationState, event: Config
   if (event.type === "dispose") return { status: "disposed" }
 
   if (event.type === "load") {
-    if (state.status === "editing" || state.status === "review") {
+    if (state.status === "editing") {
       return { status: "refreshing", data: state.data, field: state.field, draft: state.draft }
     }
 
@@ -92,30 +93,37 @@ export function transitionConfiguration(state: ConfigurationState, event: Config
 
       if (!field) return { status: "ready", data: event.data }
 
-      return { status: "editing", data: event.data, field, draft: state.draft }
+      return {
+        status: "editing",
+        data: event.data,
+        field,
+        draft: state.draft === initialDraft(state.data, field) ? initialDraft(event.data, field) : state.draft,
+      }
     }
   }
 
   if (state.status === "ready" && event.type === "undo" && state.undo) {
     const { field, change } = state.undo
 
-    return { status: "previewing", data: state.data, field, change, draft: editText(field, change.value) }
+    return {
+      status: "saving",
+      data: state.data,
+      field,
+      change,
+      draft: editText(field, change.value),
+      rollback: initialDraft(state.data, field),
+    }
   }
 
-  if (state.status === "ready" || state.status === "editing" || state.status === "review") {
+  if (state.status === "ready" || state.status === "editing") {
     if (event.type === "close") return { status: "ready", data: state.data }
 
     if (event.type === "select") {
-      const value = state.data.inspection.target?.values[event.field.key]
-
       return {
         status: "editing",
         data: state.data,
         field: event.field,
-        draft: editText(
-          event.field,
-          value ?? state.data.inspection.effective[event.field.key] ?? event.field.defaultValue,
-        ),
+        draft: initialDraft(state.data, event.field),
       }
     }
   }
@@ -126,14 +134,17 @@ export function transitionConfiguration(state: ConfigurationState, event: Config
     if (event.type === "input") return { ...state, draft: event.value, problem: needsRead ? state.problem : undefined }
     const target = state.data.inspection.target
 
-    if (event.type !== "preview" || needsRead || !configurationView(state).editable || !target) return state
-    const value = event.inherit ? null : editValue(state.field, state.draft, target.values[state.field.key])
+    if (event.type !== "save" || needsRead || !configurationView(state).editable || !target) return state
+    const draft = event.choice ?? state.draft
+    const value = event.inherit ? null : editValue(state.field, draft, target.values[state.field.key])
 
     if (value === undefined) return { ...state, problem: "invalid" }
 
     return {
       ...state,
-      status: "previewing",
+      status: "saving",
+      rollback: state.draft,
+      draft,
       change: {
         key: state.field.key,
         scope: state.data.inspection.scope,
@@ -144,25 +155,28 @@ export function transitionConfiguration(state: ConfigurationState, event: Config
     }
   }
 
-  if (state.status === "previewing" || state.status === "saving") {
-    if (event.type === "failed" && state.change === event.change)
-      return { status: "editing", data: state.data, draft: state.draft, field: state.field, problem: event.problem }
+  if (state.status === "saving") {
+    if (event.type === "failed" && state.change === event.change) {
+      const { field, data } = state
+      const draft = state.rollback
 
-    if (state.status === "previewing" && event.type === "previewed" && state.change === event.change)
-      return { ...state, status: "review", preview: event.preview }
+      return { status: "editing", data, draft, field, problem: event.problem }
+    }
 
-    if (state.status === "saving" && event.type === "saved" && state.change === event.change) {
+    if (event.type === "saved" && state.change === event.change) {
       const inspection = event.saved.inspection
       const target = inspection.target
 
-      // Undo is a new preview against the saved revision, never a restore of the entire file.
+      const before = state.data.inspection.target?.values[state.field.key] ?? null
+
       const undo =
+        !Equal.equals(before, state.change.value) &&
         target?.id === state.change.source &&
         target.status === "ready" &&
         !target.hidden.includes(state.field.key) &&
         !inspection.locked.includes(state.field.key) &&
         Equal.equals(target.values[state.field.key] ?? null, state.change.value)
-          ? { field: state.field, change: { ...state.change, revision: target.revision, value: state.preview.before } }
+          ? { field: state.field, change: { ...state.change, revision: target.revision, value: before } }
           : undefined
 
       return {
@@ -172,12 +186,6 @@ export function transitionConfiguration(state: ConfigurationState, event: Config
         notice: event.saved.reloaded ? "saved" : "reloadFailed",
       }
     }
-  }
-
-  if (state.status === "review") {
-    if (event.type === "save" && state.preview.changed) return { ...state, status: "saving" }
-
-    if (event.type === "input") return { status: "editing", data: state.data, field: state.field, draft: event.value }
   }
 
   return state
@@ -197,13 +205,13 @@ export function configurationView(state: ConfigurationState) {
     warming: form && isRecord(form.draft) && "enabled" in form.draft ? form.draft : undefined,
     loading: state.status === "loading" || state.status === "idle",
     failed: state.status === "failed",
-    busy: state.status === "previewing" || state.status === "saving" || state.status === "refreshing",
+    busy: state.status === "saving" || state.status === "refreshing",
     editable:
       form?.field.access === "edit" &&
       target?.status === "ready" &&
       !target.hidden.includes(form.field.key) &&
       !data?.inspection.locked.includes(form.field.key),
-    preview: "preview" in state ? state.preview : undefined,
+    saving: state.status === "saving",
     problem: state.status === "editing" ? state.problem : undefined,
     needsRead:
       state.status === "editing" &&
