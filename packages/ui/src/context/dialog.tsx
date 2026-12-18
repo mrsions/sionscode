@@ -152,6 +152,14 @@ function init(container: () => HTMLElement | undefined) {
 
     if (within && event.target instanceof Node && !within.contains(event.target)) return
 
+    // Keep candidate cancellation native. Kobalte also dismisses on Escape at
+    // document bubble, so returning alone would still close the dialog.
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopPropagation()
+
+      return
+    }
+
     // A control that cancels its own edit on Escape, such as an inline rename, keeps the dialog open.
     if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return
     dispatch({ type: "dismiss" })

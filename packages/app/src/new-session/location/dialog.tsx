@@ -354,6 +354,9 @@ function NewSessionLocationDialog(props: {
   const back = () => dispatch({ type: "back" })
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    // Candidate keys belong to the IME, including a confirming key after compositionend.
+    if (event.isComposing || event.keyCode === 229) return
+
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement
     const active = activeEntry()

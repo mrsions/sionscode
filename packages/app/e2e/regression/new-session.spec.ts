@@ -183,6 +183,52 @@ test.use({
   permissions: ["clipboard-read", "clipboard-write"],
 })
 
+test("project and worktree search leave candidate keys to the IME", async ({ page }) => {
+  const existing = "C:/OpenCode/한글-검색"
+  await openDraft(page, {
+    name: "Hangul",
+    project: { name: "한글편집기" },
+    worktrees: () => [{ directory: "C:/OpenCode/Hangul" }, { directory: existing, strategy: "git" }],
+  })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const projects = dialog.getByRole("combobox", { name: "Search projects" })
+  const worktrees = dialog.getByRole("combobox", { name: "Search worktrees" })
+  const active = dialog.locator('[role="option"][data-active]')
+
+  // Some keyboards send the confirming key after compositionend with only keyCode 229.
+  const compose = async (search: Locator, arrow: string) => {
+    for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+      for (const key of [arrow, "ArrowDown", "Enter", "Escape"]) {
+        const allowed = await search.evaluate(
+          (input, init) => input.dispatchEvent(new KeyboardEvent("keydown", init)),
+          { key, ...composition, bubbles: true, cancelable: true },
+        )
+
+        expect(allowed, key).toBe(true)
+      }
+    }
+
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("한글")
+    await expect(active).toContainText("한글편집기")
+  }
+
+  await projects.fill("한글")
+  await expect(active).toContainText("한글편집기")
+  await compose(projects, "ArrowRight")
+  await projects.press("ArrowRight")
+  await expect(worktrees).toBeFocused()
+  await worktrees.fill("한글")
+  await expect(dialog.getByRole("option", { name: /한글-검색/ })).toBeVisible()
+  await worktrees.press("Home")
+  await compose(worktrees, "ArrowLeft")
+  await worktrees.press("ArrowDown")
+  await expect(active).toContainText("한글-검색")
+  await worktrees.press("Enter")
+  await expect(page.locator('[data-slot="new-session-location-path"]')).toHaveText(existing)
+})
+
 test("the location shortcuts choose worktrees from every state and keep cycling", async ({ page }) => {
   const existing = "C:/OpenCode/LocationShortcut/.worktrees/quiet-river"
 
