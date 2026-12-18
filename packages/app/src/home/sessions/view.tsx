@@ -859,7 +859,9 @@ function HomeSessionRow(
           `}
           classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop }}
           onMouseDown={(event) => {
-            if (event.button === 1) event.preventDefault()
+            // A touch release synthesizes mousedown before click. Moving focus back to the row would
+            // dismiss the long-press menu before the click guard below runs.
+            if (event.button === 1 || menu()?.suppressClick) event.preventDefault()
           }}
           onMouseEnter={() => {
             props.onHoverSession(props.record.session.id)

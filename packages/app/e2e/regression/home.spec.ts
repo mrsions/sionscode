@@ -219,6 +219,35 @@ test("a long session name leaves the deletion prompt and both actions in view", 
   await expect(target).toBeVisible()
 })
 
+test.describe("Home session touch menu", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
+
+  test("lifting a long press leaves the session menu ready for the next tap", async ({ page }) => {
+    const target = { id: "ses_home_touch", title: "Touch session" }
+    await mockWorkspace(page, { name: "TouchHome", sessions: [target] })
+    await page.goto("/")
+    const session = row(page, target.title)
+    await session.tap({ trial: true })
+    const box = (await session.boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+    const rename = page.getByRole("menuitem", { name: "Rename", exact: true })
+    await expect(rename).toBeVisible()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(session).toHaveAttribute("aria-expanded", "true")
+    await rename.tap()
+    const input = page.getByRole("textbox", { name: "Rename" })
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(target.title)
+    await input.press("Escape")
+    await session.tap()
+    await expectPath(page, sessionHref(target.id))
+  })
+})
+
 test("the session context menu renames, exports, and deletes a Home session", async ({ page }) => {
   await openHome(page)
   const target = row(page, fixture.expected.targetTitle)
