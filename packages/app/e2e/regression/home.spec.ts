@@ -108,6 +108,46 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 })
 
+test("Home opens the visible session after keyboard navigation through a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+
+  const sessions = Array.from({ length: 30 }, (_, index) => ({
+    id: `ses_walk_${index}`,
+    title: `Review ${String(index + 1).padStart(2, "0")}`,
+    time: { created: T0 - index, updated: T0 - index },
+  }))
+
+  await mockWorkspace(page, { name: "Keyboard", sessions, seed: { tabs: [] } })
+  await page.goto("/")
+  const first = row(page, "Review 01")
+  const last = row(page, "Review 30")
+  await expect(last).toBeVisible()
+  await page.locator('[data-action="home-new-session"]').press("Tab")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(row(page, "Review 02")).toBeFocused()
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+
+  await page.keyboard.press("Home")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("PageDown")
+  await expect(first).not.toBeFocused()
+  await expect(page.locator('[data-component="home-session-row"]:focus')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("PageUp")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Shift+F10")
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(last).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  await expect(row(page, "Review 29")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[28].id))
+})
+
 test("Home keeps the session list in every interface mode", async ({ page }) => {
   const earlier = { id: "ses_home_earlier", title: "Finished earlier" }
   await mockWorkspace(page, { name: "Home", sessions: [earlier] })

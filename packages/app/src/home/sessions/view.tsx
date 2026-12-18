@@ -35,6 +35,7 @@ import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
+import { homeRowNavigation } from "../row-navigation"
 import { shouldOpenSessionInBackground } from "./open"
 import { createAltHold } from "./alt-hold"
 import "./view.css"
@@ -217,6 +218,9 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
 
     if (effect.ifOwned && active !== document.body && !document.querySelector(row)?.contains(active)) return
 
+    // Escape can close a menu before it takes focus. A deferred restore would undo the next keystroke.
+    if (effect.type === "focus.row" && active?.matches(`${row} [data-component="home-session-row"]`)) return
+
     // Focus rescue may reach the remounted row before our animation frame does.
     if (effect.type === "focus.row") setRestoringFocus(true)
 
@@ -283,6 +287,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div
         data-slot="home-sessions-list"
         data-focus-scope
+        onKeyDown={homeRowNavigation('[data-component="home-session-row"]:enabled')}
         data-suppress-link-tooltip={restoringFocus() || undefined}
         data-reveal={skeleton() || undefined}
         class="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-96px)]"

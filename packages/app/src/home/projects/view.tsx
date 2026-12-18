@@ -29,6 +29,7 @@ import {
   isServerUnauthorized,
   type ServerHealth,
 } from "@/runtime/server/health-machine"
+import { homeRowNavigation } from "../row-navigation"
 import { ProjectMenuItems } from "./menu"
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle"
 import "./view.css"
@@ -270,37 +271,8 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
   let frame = 0
   const [contextMenu, setContextMenu] = createStore<{ open: string | undefined }>({ open: undefined })
 
-  const navigate: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-
-    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return
-
-    if (!(event.target instanceof HTMLButtonElement)) return
-
-    // Follow the rendered order, skipping disabled scopes and leaving row actions to Tab.
-    const selector = '[data-slot="home-project-nav-button"]:enabled:not([data-action])'
-    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(selector))
-
-    const index = rows.indexOf(event.target)
-
-    if (index < 0) return
-    event.preventDefault()
-    // At the list boundary, the enclosing ScrollView would also scroll the sessions.
-    event.stopPropagation()
-
-    const next = (() => {
-      if (event.key === "Home") return 0
-
-      if (event.key === "End") return rows.length - 1
-
-      if (event.key === "ArrowUp") return Math.max(0, index - 1)
-
-      return Math.min(rows.length - 1, index + 1)
-    })()
-
-    rows[next].focus({ preventScroll: true })
-    rows[next].scrollIntoView({ block: "nearest", inline: "nearest" })
-  }
+  // Follow rendered order, skipping disabled scopes and leaving row actions to Tab.
+  const navigate = homeRowNavigation('[data-slot="home-project-nav-button"]:enabled:not([data-action])')
 
   const updateFades = (element: HTMLDivElement) => {
     element.toggleAttribute("data-fade-top", element.scrollTop > 0)

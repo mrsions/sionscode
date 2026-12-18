@@ -93,11 +93,13 @@
   outline-offset: -2px;
 }
 
-/* Keyboard focus scrolls a row clear of the sticky search and its 28px date header (from 68/108px), with 4px to spare. */
+/* Keep the ring clear of the sticky search, date header and its fade, and the provider tip below. */
 [data-component="home-session-row"] {
-  scroll-margin-top: 100px;
+  scroll-margin-top: 112px;
+  scroll-margin-bottom: clamp(0px, 100cqh - 160px, 64px);
 
   @media (width >= 48rem) {
-    scroll-margin-top: 140px;
+    scroll-margin-top: 152px;
+    scroll-margin-bottom: clamp(0px, 100cqh - 192px, 64px);
   }
 }
