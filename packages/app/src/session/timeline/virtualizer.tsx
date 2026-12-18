@@ -292,6 +292,38 @@ export function createTimelineVirtualizer(input: Input) {
   let heldScroll: (() => void) | undefined
   const [headerHeight, setHeaderHeight] = createSignal(48)
 
+  // On a short touch viewport the response footer and status lane can fill all
+  // the space above the editor. Follow the text instead of that empty tail.
+  function followReply(root: HTMLDivElement) {
+    const editor = document.activeElement
+
+    if (!touch() || !editor?.matches('[data-component="composer-editor"]')) return false
+
+    if (!root.closest('[data-slot="session-chat-panel"]')?.contains(editor)) return false
+
+    const header = input.showHeader() ? headerHeight() : 0
+    const available = root.clientHeight - bottomInset() - header
+
+    if (available <= 0) return false
+
+    const row = virtualizer.elementsCache.get(getItemKey()(rows().length - 1))
+    const body = row?.querySelector('[data-slot="text-part-body"]')
+
+    if (!body) return false
+
+    // Leave the last line clear of the 20px composer fade. As the keyboard
+    // retracts, reveal the footer once there's room for a few lines of text.
+    const room = Math.min(160, available - Math.min(20, available / 3))
+    const bottom = body.getBoundingClientRect().bottom - root.getBoundingClientRect().top
+    const offset = Math.max(0, root.scrollTop + bottom - header - room)
+
+    if (offset >= root.scrollHeight - root.clientHeight) return false
+
+    if (Math.abs(root.scrollTop - offset) > END_EPSILON) virtualizer.scrollToOffset(offset)
+
+    return true
+  }
+
   const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
     get count() {
       return rows().length
@@ -311,8 +343,19 @@ export function createTimelineVirtualizer(input: Input) {
         })
       }
 
+      let previousHeight = 0
+
       return observeElementRect(instance, (rect) => {
-        if (active()) reportRect?.(rect)
+        if (!active()) return
+        const resized = previousHeight > 0 && rect.height > 0 && previousHeight !== rect.height
+        previousHeight = rect.height
+        reportRect?.(rect)
+
+        // Opening the keyboard can shrink the scrollport without resizing any row.
+        if (!resized || !touch() || !input.follow.following() || isTouchHeld(input.follow.peek()) || coldHidden()) return
+        const root = listRoot()
+
+        if (root && !followReply(root) && !atReachableEnd(root)) virtualizer.scrollToEnd()
       })
     },
     // Route navigation detaches and reattaches the scroll element, which drops its offset.
@@ -508,7 +551,7 @@ export function createTimelineVirtualizer(input: Input) {
       const root = listRoot()
 
       // Reopening a settled scroll-to-end operation can fight subsequent keyboard scrolling.
-      if (root && !atReachableEnd(root)) virtualizer.scrollToEnd()
+      if (root && !followReply(root) && !atReachableEnd(root)) virtualizer.scrollToEnd()
     })
   }
 
@@ -710,6 +753,8 @@ export function createTimelineVirtualizer(input: Input) {
       if (!active() || !root?.isConnected) return
       flushTouchAdjustment()
       input.follow.dispatch({ type: "follow" })
+
+      if (!behavior && followReply(root)) return
 
       // Glide only the final screen. Crossing the whole history smoothly would stream every row through the virtualizer.
       if (behavior === "smooth")

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { NO_PROVIDER, SERVER, T0, expectPath, holdRoute, pageMessagesFrom, provider, sessionHref } from "../utils/app"
+import { assistantMessage, sessionID, textPart, userMessage } from "../utils/timeline"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
 import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-server"
 
@@ -1272,6 +1273,63 @@ test.describe("touch keyboard", () => {
       { height, top },
     )
   }
+
+  test("opening the keyboard keeps the latest reply visible without moving an earlier reading position", async ({ page }) => {
+    const reply = "Meeting notes.\n\n".repeat(36) + "See you on Thursday."
+
+    const { editor } = await openSession(page, {
+      name: "KeyboardFollow",
+      sessions: [{ id: sessionID, title: "Meeting" }],
+      pageMessages: () => ({
+        items: [userMessage(), assistantMessage([textPart("prt_notes", reply)], { completed: true })],
+      }),
+    })
+
+    const latest = page.getByText("See you on Thursday.", { exact: true })
+    const visible = page.locator('[data-slot="session-timeline-visible"]')
+    const scroll = page.locator('[data-slot="session-timeline-scroll"] > .scroll-view__viewport')
+    const offset = () => scroll.evaluate((el) => el.scrollTop)
+    const height = () => page.locator("#root").evaluate((el) => el.clientHeight)
+
+    const gap = () => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+
+    const replyVisible = async () => {
+      const area = await visible.boundingBox()
+      const line = await latest.boundingBox()
+
+      return !!area && !!line && line.y >= area.y && line.y + line.height <= area.y + area.height
+    }
+
+    await expect(latest).toBeInViewport()
+    await expect.poll(gap).toBeLessThanOrEqual(1)
+    await editor.tap()
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+    await expect.poll(replyVisible).toBe(true)
+    await page.keyboard.insertText("Thanks")
+    await page.keyboard.press("Enter")
+    await page.keyboard.insertText("See you there.")
+    await expect(editor).toHaveText("Thanks\nSee you there.")
+    await expect.poll(replyVisible).toBe(true)
+
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(height).toBe(844)
+    await expect.poll(gap).toBeLessThanOrEqual(1)
+    const end = await offset()
+
+    await scroll.hover({ position: { x: 80, y: 150 } })
+    await page.mouse.wheel(0, -250)
+    await expect.poll(offset).toBeLessThan(end - 200)
+    const reading = await offset()
+
+    await editor.tap()
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+    expect(await offset()).toBe(reading)
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(height).toBe(844)
+    expect(await offset()).toBe(reading)
+  })
 
   test("the session keeps the active line and Send above a panned keyboard", async ({ page }) => {
     const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
