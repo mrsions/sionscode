@@ -9,7 +9,6 @@ import {
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@opencode/ui/scroll-view"
 import { Predicate } from "effect"
 import { Timeline, TimelineRow } from "@opencode/session-ui/timeline/projection"
-import { useLanguage } from "@/runtime/i18n/language"
 import {
   batch,
   createEffect,
@@ -46,7 +45,6 @@ import {
   type ColdMountEvent,
   type ColdMountSample,
 } from "./cold-mount"
-import { prefersReducedMotion } from "@opencode/ui/motion"
 import { holdLandingWidth } from "@/shell/panel-motion"
 import type { TimelineFollow } from "./follow"
 import {
@@ -109,9 +107,6 @@ type Input = {
   showHeader: Accessor<boolean>
   /** Whether the timeline follows the newest content. Drives every anchoring decision. */
   follow: TimelineFollow
-  scroll: Accessor<{ overflow: boolean; jump: boolean }>
-  onResumeScroll: (behavior?: ScrollBehavior) => void
-  focusComposer?: () => void
   setScrollRef: (element: HTMLDivElement | undefined) => void
   /** The rows' content changed height. */
   onContentResize: () => void
@@ -143,13 +138,13 @@ export type TimelineRouteReveal = {
 type ViewProps = {
   header: JSX.Element
   headerInset?: JSX.Element
+  overlay?: JSX.Element
   bottomSpacer?: JSX.Element
   deferred: (row: TimelineRow.TimelineRow) => boolean
   renderRow: (row: Accessor<TimelineRow.TimelineRow>, onSizeChange?: () => void) => JSX.Element
 }
 
 export function createTimelineVirtualizer(input: Input) {
-  const language = useLanguage()
   const active = () => input.active?.() !== false
   const isDesktop = createMediaQuery("(min-width: 768px)")
   const topOffset = () => (input.showHeader() ? 64 : isDesktop() ? 0 : 16)
@@ -351,11 +346,16 @@ export function createTimelineVirtualizer(input: Input) {
         previousHeight = rect.height
         reportRect?.(rect)
 
-        // Opening the keyboard can shrink the scrollport without resizing any row.
-        if (!resized || !touch() || !input.follow.following() || isTouchHeld(input.follow.peek()) || coldHidden()) return
+        // A keyboard resize can cross the jump threshold without a scroll event.
+        if (!resized) return
         const root = listRoot()
 
-        if (root && !followReply(root) && !atReachableEnd(root)) virtualizer.scrollToEnd()
+        if (!root) return
+        input.onScheduleScrollState(root)
+
+        if (!touch() || !input.follow.following() || isTouchHeld(input.follow.peek()) || coldHidden()) return
+
+        if (!followReply(root) && !atReachableEnd(root)) virtualizer.scrollToEnd()
       })
     },
     // Route navigation detaches and reattaches the scroll element, which drops its offset.
@@ -1222,41 +1222,7 @@ export function createTimelineVirtualizer(input: Input) {
 
     return (
       <div ref={setViewRoot} class="relative w-full h-full min-w-0">
-        <div
-          class="absolute left-1/2 -translate-x-1/2 z-[60] pointer-events-none transition-[opacity,translate]"
-          classList={{
-            "opacity-100 translate-y-0 duration-150 ease-[cubic-bezier(.2,.8,.2,1)]":
-              input.scroll().overflow && input.scroll().jump,
-            "opacity-0 translate-y-1 motion-reduce:translate-y-0 duration-[110ms] ease-[cubic-bezier(.4,0,1,1)]":
-              !input.scroll().overflow || !input.scroll().jump,
-          }}
-          style={{ bottom: `${bottomInset() + 32}px` }}
-          inert={!input.scroll().overflow || !input.scroll().jump}
-        >
-          <button
-            type="button"
-            aria-label={language.t("session.messages.jumpToLatest")}
-            class="pointer-events-auto flex items-center justify-center w-8 h-7 px-2 py-1.5 rounded-lg border-none cursor-pointer text-v2-text-text-base backdrop-blur-[2px] hover:bg-[linear-gradient(var(--v2-overlay-simple-overlay-hover),var(--v2-overlay-simple-overlay-hover))] active:bg-[linear-gradient(var(--v2-overlay-simple-overlay-pressed),var(--v2-overlay-simple-overlay-pressed))]"
-            style={{
-              "background-color": "color-mix(in srgb, var(--v2-background-bg-base) 92%, transparent)",
-              "box-shadow": "var(--v2-elevation-raised), 0px 2px 8px var(--v2-background-bg-base)",
-            }}
-            onClick={(event) => {
-              input.onResumeScroll(prefersReducedMotion() ? "auto" : "smooth")
-
-              // From the keyboard, the button hides under its own focus; the prompt is where the session continues.
-              if (event.detail === 0) input.focusComposer?.()
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M12.3333 8.66665L8 13L3.66667 8.66665M8 12.6667V2.83332"
-                stroke="currentColor"
-                stroke-linecap="square"
-              />
-            </svg>
-          </button>
-        </div>
+        {props.overlay}
         <Show when={input.showHeader()}>
           {/* The scroll viewport's fade masks anything outside the chat, including the review toggle when open. */}
           <div class="pointer-events-none absolute inset-x-0 top-0 z-30">{props.header}</div>
@@ -1351,6 +1317,7 @@ export function createTimelineVirtualizer(input: Input) {
   })
 
   return {
+    touch,
     disclosure: {
       patchGroupKeys,
       value: (key: string) => toolOpen[key],

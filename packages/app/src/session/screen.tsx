@@ -16,6 +16,7 @@ import {
 import { createStore } from "solid-js/store"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import { JumpToLatest } from "@/session/timeline/jump-to-latest"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { registerWebLinkPane } from "@/runtime/platform/web-link-target"
@@ -286,6 +287,16 @@ function SessionScreenContent(props: {
     return () => setHeaderGap((current) => (current === gap ? undefined : current))
   }
 
+  const jumpToLatest = (placement: "header" | "floating") => (
+    <JumpToLatest
+      placement={placement}
+      visible={timeline.scroll.overflow && timeline.scroll.jump}
+      inset={timeline.inset()}
+      resume={timeline.actions.resume}
+      focusComposer={composer.quote.focus}
+    />
+  )
+
   const timelineView = createTimelineCache(
     session,
     (source, active) => {
@@ -313,9 +324,7 @@ function SessionScreenContent(props: {
             screen={props.screen}
             background={composer.requests.background}
             actions={actions}
-            scroll={timeline.scroll}
-            onResumeScroll={timeline.actions.resume}
-            focusComposer={composer.quote.focus}
+            jumpToLatest={jumpToLatest}
             setScrollRef={timeline.view.setScrollRef}
             onScheduleScrollState={timeline.view.scheduleScrollState}
             follow={timeline.follow}
@@ -417,17 +426,20 @@ function SessionScreenContent(props: {
                 screen: props.screen,
               }}
             />
-            <Show when={settings.general.webInteraction("mobileFind")}>
-              <IconButton
-                ref={findButton}
-                class="ms-auto size-8 shrink-0"
-                icon={<Icon name="magnifying-glass" />}
-                variant="ghost-muted"
-                size="large"
-                aria-label={language.t("session.search.open")}
-                onClick={timelineSearch.query.open}
-              />
-            </Show>
+            <div class="ms-auto flex shrink-0 items-center">
+              {jumpToLatest("header")}
+              <Show when={settings.general.webInteraction("mobileFind")}>
+                <IconButton
+                  ref={findButton}
+                  class="size-8 shrink-0"
+                  icon={<Icon name="magnifying-glass" />}
+                  variant="ghost-muted"
+                  size="large"
+                  aria-label={language.t("session.search.open")}
+                  onClick={timelineSearch.query.open}
+                />
+              </Show>
+            </div>
           </Show>
         </div>
       </Show>

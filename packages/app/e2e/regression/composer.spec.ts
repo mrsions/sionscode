@@ -1329,6 +1329,20 @@ test.describe("touch keyboard", () => {
     await keyboardViewport(page, 844, 0)
     await expect.poll(height).toBe(844)
     expect(await offset()).toBe(reading)
+
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+
+    const jump = page.getByRole("button", { name: "Jump to latest", exact: true })
+    await expect(jump).toBeInViewport()
+    const button = await jump.boundingBox()
+    const area = await visible.boundingBox()
+
+    expect(button!.y + button!.height).toBeLessThanOrEqual(area!.y)
+    await jump.tap()
+    await expect(editor).toBeFocused()
+    await expect.poll(replyVisible).toBe(true)
+    await expect(editor).toHaveText("Thanks\nSee you there.")
   })
 
   test("the session keeps the active line and Send above a panned keyboard", async ({ page }) => {

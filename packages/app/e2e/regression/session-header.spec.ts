@@ -136,8 +136,17 @@ for (const direction of ["ltr", "rtl"] as const) {
 
     await options.click()
     const actions = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: "Rename", exact: true }) })
-    await expect(actions.getByRole("menuitem")).toHaveText(["Rename", "Regenerate title", "Export…", "Archive", "Delete…"])
-    await expect(actions.locator("svg")).toHaveCount(0)
+    await expect(actions.getByRole("menuitem")).toHaveText([
+      "Rename",
+      "Regenerate title",
+      "Export…",
+      "Move to another project",
+      "Archive",
+      "Delete…",
+    ])
+    // Only the submenu has a trailing chevron.
+    await expect(actions.locator("svg")).toHaveCount(1)
+    await expect(actions.getByRole("menuitem", { name: "Move to another project" }).locator("svg")).toHaveCount(1)
     await actions.getByRole("menuitem", { name: "Rename", exact: true }).click()
     await expect(header.getByRole("textbox")).toBeFocused()
     await header.getByRole("textbox").press("Escape")

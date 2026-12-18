@@ -47,7 +47,6 @@ export function mountTimelineVirtualizer(input: {
       },
       showHeader: () => false,
       follow,
-      scroll: () => ({ overflow: false, jump: false }),
       setScrollRef: (element) => {
         if (!element) return
         viewport = element
@@ -62,7 +61,6 @@ export function mountTimelineVirtualizer(input: {
         host.dataset.scrolls = String(Number(host.dataset.scrolls) + 1)
         host.dataset.lastScrollTop = String(element.scrollTop)
       },
-      onResumeScroll: () => {},
       onUserScroll: () => {},
       onHistoryScroll: () => {},
       canRenderImmediately: () => input.immediate ?? false,
@@ -200,11 +198,9 @@ export function mountTimelineRowChanges(ids: string[]) {
       },
       showHeader: () => false,
       follow: createTimelineFollow(() => "row-changes-fixture"),
-      scroll: () => ({ overflow: false, jump: false }),
       setScrollRef: () => {},
       onContentResize: () => {},
       onScheduleScrollState: () => {},
-      onResumeScroll: () => {},
       onUserScroll: () => {},
       onHistoryScroll: () => {},
       canRenderImmediately: () => true,

@@ -84,9 +84,7 @@ type MessageTimelineProps = {
   screen: SessionScreen
   background: SessionBackground
   actions?: SessionUserActions
-  scroll: { overflow: boolean; jump: boolean }
-  onResumeScroll: (behavior?: ScrollBehavior) => void
-  focusComposer?: () => void
+  jumpToLatest: (placement: "header" | "floating") => JSX.Element
   setScrollRef: (el: HTMLDivElement | undefined) => void
   onScheduleScrollState: (el: HTMLDivElement) => void
   follow: TimelineFollow
@@ -230,9 +228,6 @@ function MessageTimelineView(
     projection,
     showHeader,
     follow: props.follow,
-    scroll: () => props.scroll,
-    onResumeScroll: props.onResumeScroll,
-    focusComposer: props.focusComposer,
     setScrollRef: props.setScrollRef,
     onContentResize: props.onContentResize,
     bottomInset: () => props.bottomInset ?? 0,
@@ -604,8 +599,12 @@ function MessageTimelineView(
     </div>
   )
 
+  // Narrow screens have their own location bar. On tablets use the session header.
+  const headerJump = () => virtualized.touch() && showHeader()
+
   return (
     <VirtualizedTimeline
+      overlay={<Show when={!props.hideHeader && !headerJump()}>{props.jumpToLatest("floating")}</Show>}
       bottomSpacer={activity(() => !activityRow())}
       deferred={(row) => {
         if (!Predicate.isTagged(row, "AssistantPart") || row.group.type !== "part") return false
@@ -677,6 +676,7 @@ function MessageTimelineView(
                 <Show when={sessionID()} keyed>
                   {(_id) => (
                     <>
+                      <Show when={headerJump()}>{props.jumpToLatest("header")}</Show>
                       {props.search}
                       <PluginSlot
                         at="session.header"
