@@ -8,16 +8,12 @@ import { useQuery } from "@tanstack/solid-query"
 import { useSettings } from "@/settings/model"
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import type { HomeController } from "../model"
-import {
-  groupSessions,
-  homeSessionSearchKey,
-  type HomeSessionRecord,
-  type HomeSessionsController,
-} from "./controller"
+import { groupSessions, homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller"
 import { homeSessionSearchQuery } from "./queries"
 import {
   INITIAL_HOME_SESSION_SEARCH_STATE,
   selectSearchExact,
+  selectSearchFailed,
   selectSearchHighlighted,
   selectSearchLookingUp,
   selectSearchOpen,
@@ -99,9 +95,12 @@ export function createHomeSessionSearchController(
 
   const archived = createMemo(() => settings.general.newNavigation() && settings.navigation.get().archived)
 
+  // Focus and highlight changes must not reset the query while clicking a result or retrying.
+  const remoteText = createMemo(() => selectSearchRemote(searchState()))
+
   const remote = useQuery(() =>
     homeSessionSearchQuery(home.server.focused(), home.server.focusedContext(), {
-      search: selectSearchRemote(searchState()),
+      search: remoteText(),
       directories: sessions.data.searchDirectories(),
       archived: archived(),
     }),
@@ -115,8 +114,8 @@ export function createHomeSessionSearchController(
     if (!value) return []
 
     const records = sessions.data
-      // Reading a pending query's data suspends, which remounts Home and clears what was typed.
-      .searchRecords(remote.isPending ? [] : (remote.data?.() ?? []), archived())
+      // Reading unresolved query data can suspend Home and detach a pressed button before its click.
+      .searchRecords(remote.isSuccess ? (remote.data?.() ?? []) : [], archived())
       .filter((record) => `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value))
 
     const exact = selectSearchExact(searchState())
@@ -125,6 +124,28 @@ export function createHomeSessionSearchController(
 
     return [exact, ...records]
   })
+
+  const status = createMemo(() => {
+    if (sessions.data.loading() || selectSearchLookingUp(searchState())) return "loading"
+
+    if (results().length) return "ready"
+
+    if (remotePending()) return "loading"
+
+    if (selectSearchFailed(searchState()) || remote.isError) return "failed"
+
+    return "ready"
+  })
+
+  function retry() {
+    focus()
+
+    if (status() !== "failed") return
+
+    if (selectSearchFailed(searchState())) return dispatch({ type: "lookup.retry" })
+
+    void remote.refetch()
+  }
 
   const active = createMemo(() => {
     const records = results()
@@ -214,14 +235,11 @@ export function createHomeSessionSearchController(
       close,
     },
     result: {
-      loading: () =>
-        sessions.data.loading() ||
-        selectSearchLookingUp(searchState()) ||
-        (results().length === 0 && remotePending()),
+      status,
+      retry,
       list: results,
       groups,
       active,
-      noResultsLabel: () => language.t("home.sessions.search.noResults", { query: query() }),
       highlight: (record: HomeSessionRecord) =>
         dispatch({ type: "highlight.changed", key: homeSessionSearchKey(record) }),
       move: (delta: number) => {

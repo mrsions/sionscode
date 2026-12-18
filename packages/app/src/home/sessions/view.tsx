@@ -97,10 +97,10 @@ export type HomeSessionsViewProps = {
   searchValue: string
   searchPlaceholder: string
   searchOpen: boolean
-  searchLoading: boolean
+  searchStatus: "loading" | "failed" | "ready"
   searchResults: HomeSessionRecord[]
   searchActive: string
-  searchNoResultsLabel: string
+  onSearchRetry: () => void
   titleOpacity: (id: HomeSessionGroup["id"]) => number
   isOpenTab: (record: HomeSessionRecord) => boolean
   onCreateSession: () => void
@@ -279,7 +279,10 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
         data-focus-scope
         data-reveal={skeleton() || undefined}
         class="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-96px)]"
-        aria-busy={props.listView.status === "loading"}
+        aria-busy={
+          props.listView.status === "loading" ||
+          (props.searchInline && !!props.searchValue.trim() && props.searchStatus === "loading")
+        }
       >
         <Show when={skeleton()}>
           <HomeSessionSkeleton
@@ -314,14 +317,11 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
             when={
               props.searchInline &&
               props.searchValue.trim() &&
-              !props.searchLoading &&
               props.listView.status === "ready" &&
               props.groups.length === 0
             }
           >
-            <div class={`px-2 pt-6 text-[13px] leading-[var(--line-height-compact)] ${HOME_SECTION_LABEL}`}>
-              {props.searchNoResultsLabel}
-            </div>
+            <HomeSearchFeedback {...props} />
           </Match>
           <Match when={props.listView.status === "ready" && props.groups.length === 0}>
             <HomeSessionsEmpty
@@ -433,6 +433,42 @@ function HomeSessionLeading(props: { record: HomeSessionRecord; open: boolean; u
   )
 }
 
+function HomeSearchFeedback(
+  props: Pick<HomeSessionsViewProps, "searchStatus" | "searchValue" | "onSearchRetry" | "language">,
+) {
+  return (
+    <div
+      class={`flex min-w-0 flex-wrap items-center gap-2 px-4 py-3 text-[13px] leading-text-compact ${HOME_SECTION_LABEL}`}
+    >
+      <Switch>
+        <Match when={props.searchStatus === "loading"}>
+          <div role="status" class="flex items-center gap-2">
+            <Loader class="size-4" />
+            {props.language.t("home.sessions.search.loading")}
+          </div>
+        </Match>
+        <Match when={props.searchStatus === "failed"}>
+          <span role="alert">{props.language.t("home.sessions.search.failed")}</span>
+          <Button variant="neutral" size="small" onClick={props.onSearchRetry}>
+            {props.language.t("common.retry")}
+          </Button>
+        </Match>
+        <Match when={props.searchStatus === "ready"}>
+          <div role="status" class="min-w-0 [overflow-wrap:anywhere]">
+            {props.language.rich("home.sessions.search.noResults", {
+              query: (
+                <bdi dir="auto" class="inline-block max-w-[min(40ch,40%)] truncate align-bottom text-v2-text-text-base">
+                  {props.searchValue.trim()}
+                </bdi>
+              ),
+            })}
+          </div>
+        </Match>
+      </Switch>
+    </div>
+  )
+}
+
 function HomeSessionSearch(
   props: HomeSessionsViewProps & {
     activityLabel: ReturnType<typeof createSessionActivityLabel>
@@ -467,54 +503,34 @@ function HomeSessionSearch(
             }}
           >
             <div class="flex flex-col pt-9">
-              <div id={HOME_SESSION_SEARCH_RESULTS_ID} role="listbox" class="flex flex-col gap-4 pt-4">
-                <Show
-                  when={!props.searchLoading}
-                  fallback={
-                    <div class="flex items-center justify-center px-4 py-3 text-v2-text-text-muted [font-weight:440]">
-                      <Loader class="size-4" />
-                    </div>
-                  }
-                >
-                  <Show
-                    when={props.searchResults.length > 0}
-                    fallback={
-                      <p
-                        class={`
-                          my-1.5 px-4 pb-2 text-[13px] leading-4 tracking-[-0.04px]
-                          text-v2-text-text-muted [font-weight:440]
-                        `}
-                      >
-                        {props.searchNoResultsLabel}
-                      </p>
-                    }
+              <Show
+                when={props.searchStatus === "ready" && props.searchResults.length > 0}
+                fallback={<HomeSearchFeedback {...props} />}
+              >
+                <div id={HOME_SESSION_SEARCH_RESULTS_ID} role="listbox" class="flex flex-col pt-4">
+                  <p
+                    class={`
+                      my-1.5 ps-[18px] pe-6 text-[13px] leading-4 tracking-[-0.04px]
+                      text-v2-text-text-muted [font-weight:440]
+                    `}
                   >
-                    <div class="flex flex-col">
-                      <p
-                        class={`
-                          my-1.5 pl-[18px] pr-6 text-[13px] leading-4 tracking-[-0.04px]
-                          text-v2-text-text-muted [font-weight:440]
-                        `}
-                      >
-                        {props.language.t("home.sessions.search.sessions")}
-                      </p>
-                      <MenuScroll class="max-h-[min(20rem,40dvh)]" viewportRef={props.onSetSearchList}>
-                        <div class="flex flex-col gap-px pb-2">
-                          <For each={props.searchResults}>
-                            {(record) => (
-                              <HomeSessionSearchResultRow
-                                {...props}
-                                record={record}
-                                selected={props.searchActive === homeSessionSearchKey(record)}
-                              />
-                            )}
-                          </For>
-                        </div>
-                      </MenuScroll>
+                    {props.language.t("home.sessions.search.sessions")}
+                  </p>
+                  <MenuScroll class="max-h-[min(20rem,40dvh)]" viewportRef={props.onSetSearchList}>
+                    <div class="flex flex-col gap-px pb-2">
+                      <For each={props.searchResults}>
+                        {(record) => (
+                          <HomeSessionSearchResultRow
+                            {...props}
+                            record={record}
+                            selected={props.searchActive === homeSessionSearchKey(record)}
+                          />
+                        )}
+                      </For>
                     </div>
-                  </Show>
-                </Show>
-              </div>
+                  </MenuScroll>
+                </div>
+              </Show>
             </div>
           </div>
         </Show>
@@ -537,7 +553,11 @@ function HomeSessionSearch(
             placeholder={props.searchPlaceholder}
             aria-label={props.searchPlaceholder}
             aria-expanded={props.searchOpen}
-            aria-controls={HOME_SESSION_SEARCH_RESULTS_ID}
+            aria-controls={
+              props.searchOpen && props.searchStatus === "ready" && props.searchResults.length
+                ? HOME_SESSION_SEARCH_RESULTS_ID
+                : undefined
+            }
             aria-autocomplete="list"
             aria-activedescendant={
               props.searchActive && props.searchOpen ? `home-session-search-option-${props.searchActive}` : undefined
@@ -545,6 +565,8 @@ function HomeSessionSearch(
             onFocus={() => props.onSearchFocus()}
             onInput={(event) => props.onSearchInput(event.currentTarget.value)}
             onKeyDown={(event) => {
+              if (event.isComposing || event.keyCode === 229) return
+
               if (event.key === "Escape") {
                 event.preventDefault()
                 props.onSearchClose()
@@ -553,7 +575,7 @@ function HomeSessionSearch(
                 return
               }
 
-              if (props.searchInline && event.key === "Enter" && !event.isComposing && props.searchResults.length > 0) {
+              if (props.searchInline && event.key === "Enter" && props.searchResults.length > 0) {
                 event.preventDefault()
                 props.onSearchSelectActive()
 
@@ -578,7 +600,7 @@ function HomeSessionSearch(
                 return
               }
 
-              if (event.key === "Enter" && !event.isComposing) {
+              if (event.key === "Enter") {
                 event.preventDefault()
                 props.onSearchSelectActive()
               }
@@ -593,7 +615,7 @@ function HomeSessionSearch(
               icon={
                 <Icon name="close" size={props.searchInline ? "normal" : "large"} class="text-v2-icon-icon-muted" />
               }
-              aria-label={props.searchPlaceholder}
+              aria-label={props.language.t("home.sessions.search.clear")}
               onClick={() => {
                 props.onSearchClose()
                 props.onSearchFocus()

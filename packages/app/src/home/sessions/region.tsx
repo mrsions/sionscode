@@ -29,10 +29,10 @@ export function HomeSessions(props: {
           searchPlaceholder={props.search.query.placeholder()}
           searchOpen={props.search.query.open()}
           searchInline={props.searchInline}
-          searchLoading={props.search.result.loading()}
+          searchStatus={props.search.result.status()}
+          onSearchRetry={props.search.result.retry}
           searchResults={props.search.result.list()}
           searchActive={props.search.result.active()}
-          searchNoResultsLabel={props.search.result.noResultsLabel()}
           titleOpacity={props.scroll.header.titleOpacity}
           isOpenTab={props.sessions.tab.isOpen}
           onCreateSession={props.sessions.session.create}

@@ -220,7 +220,9 @@ test("the session context menu renames, exports, and deletes a Home session", as
     "Rename",
     "Regenerate title",
     "Archive",
+    "Move to another project",
     "Copy",
+    "Open in browser",
     "Export…",
     "Delete…",
   ])
@@ -324,6 +326,40 @@ test("a failed session list says so and loads again on Try again, instead of sho
   await expect(alert).toHaveCount(0)
 })
 
+test("inline session search distinguishes waiting, failure and no matches without losing the query", async ({
+  page,
+}) => {
+  await mockWorkspace(page, {
+    name: "Notes",
+    sessions: [{ id: "ses_notes", title: "Meeting notes" }],
+    seed: { settings: { navigation: { enabled: true, seeded: true, mode: "sessions" } } },
+  })
+  const request = /\/api\/session\?.*search=winter/
+  await page.route(request, (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }), { times: 1 })
+  const pending = await holdRoute(page, request)
+  await page.goto("/")
+  await expect(row(page, "Meeting notes")).toBeVisible()
+  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  const list = page.locator('[data-slot="home-sessions-list"]')
+  await search.fill("winter")
+  await pending.arrived
+
+  try {
+    await expect(list.getByText("Nothing here yet")).toHaveCount(0)
+    await expect(list.getByRole("status")).toHaveText("Searching sessions…")
+  } finally {
+    pending.release()
+  }
+
+  await expect(list.getByRole("alert")).toContainText("Couldn't search sessions")
+  await list.getByRole("button", { name: "Try again" }).click()
+  await expect(list.getByRole("status")).toHaveText("No sessions found for winter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("winter")
+  await search.press("Escape")
+  await expect(row(page, "Meeting notes")).toBeVisible()
+})
+
 test("tabbing out of session search closes its results, and tabbing back reopens them", async ({ page }) => {
   const earlier = { id: "ses_home_search_tab", title: "Finished earlier" }
   await mockWorkspace(page, { name: "HomeSearch", sessions: [earlier] })
@@ -336,6 +372,10 @@ test("tabbing out of session search closes its results, and tabbing back reopens
   await page.keyboard.type("Finished")
   await expect(panel.getByRole("option")).toHaveCount(1)
   await expect(panel.getByRole("option")).toContainText(earlier.title)
+
+  await search.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })
+  await expect(search).toHaveValue("Finished")
+  await expect(search).toBeFocused()
 
   // The clear button is part of the search; the next stop is outside it.
   await page.keyboard.press("Tab")

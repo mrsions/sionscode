@@ -100,12 +100,22 @@ describe("home session search machine", () => {
     expect(missing.state.status).toBe("idle")
 
     const failed = replay([{ type: "lookup.failed", attempt: 1 }], looking.state)
-    expect(failed.state.status).toBe("idle")
+    expect(failed.state.status).toBe("failed")
     expect(failed.effects).toEqual([])
 
     const timedOut = replay([{ type: "lookup.timed-out", attempt: 1 }], looking.state)
-    expect(timedOut.state.status).toBe("idle")
+    expect(timedOut.state.status).toBe("failed")
     expect(timedOut.effects).toEqual([{ type: "lookup.abort" }])
+
+    const retry = replay([{ type: "lookup.retry" }], timedOut.state)
+    expect(retry.effects).toEqual([
+      { type: "lookup.start", attempt: 2, sessionID: SESSION_ID, timeoutMs: HOME_SESSION_LOOKUP_TIMEOUT_MS },
+    ])
+    expect(replay([{ type: "lookup.retry" }], retry.state).effects).toEqual([])
+    const late = replay([{ type: "lookup.resolved", attempt: 1, record: record("/a") }], retry.state)
+    expect(late.state).toBe(retry.state)
+    const recovered = replay([{ type: "lookup.resolved", attempt: 2, record: record("/a") }], late.state)
+    expect(selectSearchExact(recovered.state)).toEqual(record("/a"))
 
     const closed = replay([{ type: "closed" }], looking.state)
     expect(closed.state).toMatchObject({ status: "idle", focused: false, value: "" })
