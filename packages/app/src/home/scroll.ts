@@ -8,7 +8,7 @@ const HOME_SESSION_HEADER_TEXT_HEIGHT = 16
 
 const HOME_SESSION_HEADER_FADE_DISTANCE = 16
 
-export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>) {
+export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>, scrollScope: Accessor<string | undefined>) {
   const [thumbTrack, setThumbTrack] = createSignal<HTMLDivElement>()
   const [hoverTarget, setHoverTarget] = createSignal<HTMLElement>()
 
@@ -23,6 +23,16 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>)
   let positionFrame: number | undefined
   let resizeObserver: ResizeObserver | undefined
   let stickyTop = HOME_SESSION_HEADER_STICKY_TOP
+
+  // Record scroll events while the old list is still on screen. By the time the project
+  // changes, a shorter list may already have clamped the viewport's scrollTop to zero.
+  const positions = new Map<string, number>()
+
+  createEffect(() => {
+    const scope = scrollScope()
+
+    if (viewport) viewport.scrollTop = scope ? (positions.get(scope) ?? 0) : 0
+  })
 
   createEffect(() => {
     const items = groups()
@@ -155,7 +165,12 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>)
         bindResizeObserver()
         queuePositionUpdate()
       },
-      update,
+      update(scrollTop: number) {
+        const scope = scrollScope()
+
+        if (scope) positions.set(scope, scrollTop)
+        update(scrollTop)
+      },
       containWheel,
     },
     header: {

@@ -79,7 +79,16 @@ export function HomeView(props: {
   const tablet = createMediaQuery("(min-width: 768px) and (max-width: 1023px)")
   const scoped = () => props.projectScope || tablet()
 
-  const scroll = createHomeScrollController(props.search.result.groups)
+  const scrollScope = createMemo(() => {
+    if (props.sessions.data.listView().status !== "ready") return
+
+    if (props.searchInline && props.search.query.value().trim()) return
+    const { server, directory } = props.projects.selection.value()
+
+    return `${server ?? ""}\0${directory ?? ""}`
+  })
+
+  const scroll = createHomeScrollController(props.search.result.groups, scrollScope)
 
   return (
     <div

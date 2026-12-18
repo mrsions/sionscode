@@ -608,7 +608,7 @@ const entry = (name: string, active: number, id = `proj_${name}`) =>
     time: { created: T0, updated: T0, active: T0 + active },
   })
 
-async function homeProjects(page: Page, projects: unknown[]) {
+async function homeProjects(page: Page, projects: unknown[], sessions: ReturnType<typeof session>[] = []) {
   const directory = "C:/OpenCode/home"
 
   const server = await mockOpenCodeServer(page, {
@@ -616,12 +616,55 @@ async function homeProjects(page: Page, projects: unknown[]) {
     project: project({ id: "proj_home", directory }),
     projects: () => projects,
     provider: NO_PROVIDER,
-    sessions: [],
+    sessions,
     pageMessages: () => ({ items: [] }),
   })
 
   return { server, rows: page.locator('[data-component="home-project-row"] [data-slot="home-row-label"]') }
 }
+
+test("Home keeps each project's session list position across menu dismissal and project switches", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 670 })
+  const projects = [entry("Studio", 3), entry("Billing", 2), entry("Docs", 1)]
+
+  const sessions = projects.flatMap((project) =>
+    Array.from({ length: project.name === "Docs" ? 1 : 24 }, (_, index) =>
+      session({
+        id: `ses_${project.id}_${index}`,
+        projectID: project.id,
+        directory: project.worktree,
+        title: `${project.name} meeting ${index + 1}`,
+        time: { created: T0 - index, updated: T0 - index },
+      }),
+    ),
+  )
+
+  await homeProjects(page, projects, sessions)
+  await seed(page, { usedProjects: { local: projects.map((project) => project.id) } })
+  await page.goto("/")
+  const pick = (name: string) => page.locator('[data-component="home-project-row"]').filter({ hasText: name })
+  const studio = pick("Studio")
+  await studio.press("Enter")
+  await expect(studio).toHaveAttribute("aria-current", "page")
+  const meeting = row(page, "Studio meeting 17")
+  await meeting.scrollIntoViewIfNeeded()
+  await meeting.press("Shift+F10")
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(meeting).toBeFocused()
+  await expect(meeting).toBeInViewport()
+  const position = (await meeting.boundingBox())!.y
+
+  // A long list would inherit Studio's offset; a short one would then erase it.
+  await pick("Billing").press("Enter")
+  await expect(page.getByText("Billing meeting 1", { exact: true })).toBeInViewport()
+  await pick("Docs").press("Enter")
+  await expect(row(page, "Docs meeting 1")).toBeInViewport()
+  await studio.press("Enter")
+  await expect(studio).toBeFocused()
+  await expect(meeting).toBeInViewport()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
+})
 
 test("Home distinguishes projects with the same name during and after a switch", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
