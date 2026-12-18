@@ -287,6 +287,12 @@ const sketches = {
       </div>
     </div>
   ),
+  mobileFind: (on) => (
+    <Line icon="folder">
+      <bdi dir="ltr">web</bdi>
+      {on && <Icon name="magnifying-glass" size="small" />}
+    </Line>
+  ),
   sessionMove: (on, t) => (
     <div class="lab-menu">
       <Line icon="prompt">{t("settings.experimental.preview.login")}</Line>

@@ -94,6 +94,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "webInteraction.mobileFind.title",
+    description: "webInteraction.mobileFind.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-mobileFind",
+    keywords: "mobile search transcript ctrl f 모바일 검색 대화 찾기",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "webInteraction.sessionMove.title",
     description: "webInteraction.sessionMove.description",
     section: "settings.experimental.group.conversation",

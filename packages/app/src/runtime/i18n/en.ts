@@ -1665,6 +1665,7 @@ export const dict = {
   "session.new.workspace.branch.search.placeholder": "Search branches",
   "session.new.git.none": "No Git",
 
+  "session.search.open": "Find in conversation",
   "session.search.placeholder": "Find...",
   "session.search.noResults": "No matches",
   "session.quote.actions": "Quote selection",
@@ -1885,6 +1886,8 @@ export const dict = {
   "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
   "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
+  "settings.experimental.preview.mobileFind.off": "Only the project location is shown",
+  "settings.experimental.preview.mobileFind.on": "Tap the magnifying glass to find text",
   "settings.experimental.preview.sessionMove.off": "No move action in the session menu",
   "settings.experimental.preview.sessionMove.on": "Move a session with its history to another project",
   "settings.experimental.preview.webAppIcons.off": "Classic icon on every tab",
@@ -1962,6 +1965,8 @@ export const dict = {
   "webInteraction.mediaGallery.title": "Media gallery controls",
   "webInteraction.mediaGallery.description":
     "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",
+  "webInteraction.mobileFind.title": "Find in conversation on mobile",
+  "webInteraction.mobileFind.description": "Use the magnifying glass above the conversation to find text and jump between matches.",
   "webInteraction.sessionMove.title": "Move sessions between projects",
   "webInteraction.sessionMove.description": "Choose another project on the same server from a session’s menu.",
   "webInteraction.sessionDrag.title": "Drag session links",

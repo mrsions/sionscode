@@ -247,6 +247,15 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                 <Show when={platform.platform === "web"}>
                   <LabSwitch
                     origin="sionscode"
+                    title={language.t("webInteraction.mobileFind.title")}
+                    description={language.t("webInteraction.mobileFind.description")}
+                    example="mobileFind"
+                    action="settings-web-mobileFind"
+                    checked={settings.general.webInteraction("mobileFind")}
+                    onChange={(value) => settings.general.setWebInteraction("mobileFind", value)}
+                  />
+                  <LabSwitch
+                    origin="sionscode"
                     title={language.t("webInteraction.sessionMove.title")}
                     description={language.t("webInteraction.sessionMove.description")}
                     example="sessionMove"
