@@ -101,7 +101,7 @@ export function NewSessionView(props: {
           session={props.composer.state.drag === "session"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
+        <div data-slot="new-session-content" class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
           <div class={NEW_SESSION_CONTENT_WIDTH}>
             <NewSessionWordmark
               ref={setLogo}
@@ -110,7 +110,7 @@ export function NewSessionView(props: {
               play
               sound={settings.sounds.interfaceEnabled}
             />
-            <div class="mt-8 flex flex-col gap-3">
+            <div data-slot="new-session-prompt" class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
                   <Composer model={props.composer} />

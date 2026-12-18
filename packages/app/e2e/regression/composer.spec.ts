@@ -1602,6 +1602,8 @@ test("keeps focus in a dialog that replaces the model dialog and returns it to t
 }) => {
   const { editor } = await openSession(page, {
     name: "ComposerDialogFocus",
+    // This flow replaces the full picker with Manage models, not the favorites menu.
+    seed: { settings: { general: { modelPresets: "off" } } },
     provider: provider({ id: "paid", name: "Paid", cost: { input: 1, output: 1 } }),
   })
 

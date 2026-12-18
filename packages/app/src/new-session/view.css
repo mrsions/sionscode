@@ -1,0 +1,48 @@
+/* Some mobile browsers resize only the visual viewport. Keep the draft and
+   its docked touch controls together in the visible part of the shell. */
+#root:has([data-component="new-session"]) {
+  max-height: var(--keyboard-viewport-height, none);
+  margin-block-start: var(--keyboard-viewport-top, 0px);
+}
+
+[data-component="new-session"] {
+  container: draft / size;
+}
+
+/* Use the space left after shell chrome and the touch bar, not device height. */
+@container draft (height < 600px) {
+  [data-slot="new-session-content"] {
+    inset-block: 0;
+    align-items: safe center;
+    overflow-y: auto;
+    padding-block: 4px;
+  }
+}
+
+@container draft (332px <= height < 600px) {
+  [data-slot="new-session-content"]:has(~ * [data-component="new-session-tip"]) {
+    padding-bottom: 48px;
+  }
+}
+
+@container draft (height < 460px) {
+  [data-component="new-session-wordmark"] {
+    display: none;
+  }
+
+  [data-slot="new-session-prompt"] {
+    margin-top: 0;
+  }
+}
+
+@container draft (height < 332px) {
+  [data-component="new-session-tip"] {
+    display: none;
+  }
+
+  /* Leave room for the composer controls, location row and focus rings.
+     Long prompts scroll inside the editor rather than pushing the project out. */
+  [data-slot="composer-content"]:not([data-history-preview]) [data-component="composer-scroll"] {
+    max-height: clamp(44px, 100cqh - 100px, 180px);
+  }
+}

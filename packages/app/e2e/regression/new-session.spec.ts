@@ -33,6 +33,61 @@ const editor = (page: Page) => page.locator('[data-component="composer-editor"]'
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
+test.describe("mobile draft", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
+
+  test("typing with the keyboard open keeps the project and worktree reachable", async ({ page }) => {
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
+    const input = editor(page)
+    const project = newSessionLocation(page)
+    const tip = page.locator('[data-component="new-session-tip"]')
+    await expect(tip).toBeVisible()
+    await input.tap()
+    await expect(input).toBeFocused()
+
+    // The mobile keyboard resizes the layout viewport on browsers using resizes-content.
+    await page.setViewportSize({ width: 390, height: 340 })
+    await page.keyboard.insertText("Review the mobile search results")
+    await expect(project).toBeInViewport({ ratio: 1 })
+    await expect(newSessionWorktree(page)).toBeInViewport({ ratio: 1 })
+
+    await page.keyboard.insertText("\n" + "Check the draft.\n".repeat(10))
+    await expect(input).toBeFocused()
+    await expect(page.locator('[data-component="composer-scroll"]')).toBeInViewport({ ratio: 1 })
+    await expect(project).toBeInViewport({ ratio: 1 })
+    await expect(newSessionWorktree(page)).toBeInViewport({ ratio: 1 })
+    await project.tap()
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await page.setViewportSize({ width: 390, height: 704 })
+    await expect(input).toContainText("Review the mobile search results")
+    await expect(tip).toBeInViewport({ ratio: 1 })
+  })
+
+  test("a visual-only keyboard resize keeps the send button and project tap above the keyboard", async ({ page }) => {
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
+    const input = editor(page)
+    await input.tap()
+    await expect(input).toBeFocused()
+    await page.keyboard.insertText("Keep this draft")
+
+    // Simulate the WebKit keyboard: only the visible area shrinks; the layout viewport stays tall.
+    const height = 290
+    await page.evaluate((height) => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: height })
+      viewport.dispatchEvent(new Event("resize"))
+    }, height)
+
+    await expect
+      .poll(() => submit(page).evaluate((button) => button.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(height)
+    // Moving focus from the editor must not move the project button between pointerdown and click.
+    await newSessionLocation(page).tap()
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused()
+  })
+})
+
 test("new-session project picker and provider tip show keyboard focus", async ({ page }) => {
   await openDraft(page, { name: "DraftFocus", provider: NO_PROVIDER })
   await expect(page.getByRole("button", { name: "Session details", exact: true })).toHaveCount(0)
