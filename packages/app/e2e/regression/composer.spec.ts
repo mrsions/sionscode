@@ -1260,6 +1260,52 @@ test("Enter that confirms an IME candidate never sends, even after Safari's earl
 test.describe("touch keyboard", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  async function keyboardViewport(page: Page, height: number, top: number) {
+    await page.evaluate(
+      ({ height, top }) => {
+        const viewport = window.visualViewport!
+        Object.defineProperty(viewport, "height", { configurable: true, value: height })
+        viewport.dispatchEvent(new Event("resize"))
+        Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+        viewport.dispatchEvent(new Event("scroll"))
+      },
+      { height, top },
+    )
+  }
+
+  test("the session keeps the active line and Send above a panned keyboard", async ({ page }) => {
+    const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
+
+    const { editor } = await openSession(page, {
+      name: "SessionKeyboard",
+      onPrompt: ({ body }) => void prompts.push(body),
+    })
+
+    const send = page.locator('[data-slot="composer-touch-bar"] [data-action="composer-submit"]')
+    const draft = "Review notes\n".repeat(14) + "Keep this last line visible"
+    await editor.tap()
+    await page.keyboard.insertText(draft)
+    await expect(send).toBeEnabled()
+    const bottom = () => send.evaluate((button) => button.getBoundingClientRect().bottom)
+    const initial = await bottom()
+
+    const top = 72
+    const height = 320
+    await keyboardViewport(page, height, top)
+    await expect.poll(bottom).toBeLessThanOrEqual(top + height)
+    await expectCaretVisible(editor)
+    await page.keyboard.press("ControlOrMeta+Home")
+    await expectCaretVisible(editor)
+    await expect.poll(() => editor.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(bottom).toBe(initial)
+    await expect(editor).toBeFocused()
+    expect(await editor.innerText()).toBe(draft)
+    await send.tap()
+    await expect.poll(() => prompts.map((body) => body.text)).toEqual([draft])
+  })
+
   test("mobile picker shortcuts stay off the draft and Escape returns to each button", async ({ page }) => {
     const { editor } = await openDraft(page, { name: "ComposerPickerFocus" })
     await editor.tap()
@@ -1411,15 +1457,7 @@ test.describe("touch keyboard", () => {
       // Only the visual viewport shrinks and pans while the writes are pending.
       const top = 72
       const height = 268
-      await page.evaluate(
-        ({ top, height }) => {
-          const viewport = window.visualViewport!
-          Object.defineProperty(viewport, "height", { configurable: true, value: height })
-          Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
-          viewport.dispatchEvent(new Event("resize"))
-        },
-        { top, height },
-      )
+      await keyboardViewport(page, height, top)
 
       const send = page.locator('[data-slot="composer-touch-bar"] [data-action="composer-submit"]')
       await expect.poll(() => send.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)

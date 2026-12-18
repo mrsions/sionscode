@@ -7,6 +7,22 @@ let matchPart = 0
 
 let matchOffset = 0
 
+function isLineBlock(node: Node) {
+  return node.nodeName === "DIV" || node.nodeName === "P"
+}
+
+// Native multiline input can leave the first line as bare text and wrap only later lines in blocks.
+export function editorBreakAfter(node: Node) {
+  const next = node.nextSibling
+
+  return next !== null && (isLineBlock(node) || (node.nodeName !== "BR" && isLineBlock(next)))
+}
+
+// A lone <br> in an empty block is a caret placeholder, not a second newline.
+export function isEmptyEditorBlock(node: Node) {
+  return isLineBlock(node) && node.firstChild === node.lastChild && node.firstChild?.nodeName === "BR"
+}
+
 /**
  * Whether the editor shows `prompt`'s inline parts, read the way `parseComposerEditor` reads the DOM: text runs
  * (split or not), `<br>` as a line break, mention pills by kind, label and target, and other elements by their
@@ -18,11 +34,9 @@ export function editorMatchesPrompt(editor: HTMLElement, prompt: ComposerPrompt)
   matchOffset = 0
 
   for (let node = editor.firstChild; node; node = node.nextSibling) {
-    if (!matchNode(node, prompt)) return false
+    if (!isEmptyEditorBlock(node) && !matchNode(node, prompt)) return false
 
-    // The parser joins block children with a line break.
-    if (node.nextSibling && node instanceof HTMLElement && (node.tagName === "DIV" || node.tagName === "P"))
-      if (!matchText("\n", prompt)) return false
+    if (editorBreakAfter(node) && !matchText("\n", prompt)) return false
   }
 
   for (; matchPart < prompt.length; matchPart++, matchOffset = 0) {

@@ -35,6 +35,38 @@
   scrollbar-gutter: stable;
 }
 
+/* Measure the space left after the shell and the docked touch bar. */
+@media (hover: none) and (pointer: coarse) {
+  [data-slot="session-chat-panel"] {
+    container: session-chat / size;
+  }
+}
+
+@container session-chat (height < 312px) {
+  /* Leave room for the 44px toolbar and 12px above and below the card.
+     Attachments take their natural height; long text scrolls inside the editor. */
+  [data-slot="composer-content"]:not([data-history-preview]) {
+    display: flex;
+    flex-direction: column;
+    max-height: max(52px, 100cqh - 68px);
+
+    /* Keep the attachment strip and one editor line from overlapping the toolbar. */
+    &:has(> [data-slot="composer-attachments"]) {
+      min-height: 108px;
+    }
+
+    [data-component="composer-scroll"] {
+      min-height: 44px;
+    }
+  }
+}
+
+@container session-chat (height < 176px) {
+  [data-component="session-composer-dock"] {
+    padding-bottom: 4px;
+  }
+}
+
 /* History scrolls text and attachments together, so only the outer viewport applies the mask. */
 [data-slot="composer-content"][data-history-preview] [data-component="composer-scroll"] {
   mask-image: none;

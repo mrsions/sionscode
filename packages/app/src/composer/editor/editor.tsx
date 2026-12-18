@@ -54,9 +54,11 @@ import { attachmentHints, isAttachment, promptLength } from "../prompt-parts"
 import {
   activeSuggestionOptionID,
   deleteInlineBlockBackward,
+  editorBreakAfter,
   editorMatchesPrompt,
   getCursorPosition,
   isEditorDomBlank,
+  isEmptyEditorBlock,
   isPromptInlineBlank,
   selectInlineBlock,
   suggestionOptionID,
@@ -202,6 +204,31 @@ export function ComposerEditor(props: ComposerEditorProps) {
   // The bottom fade shrinks with the remaining scroll so the last line ends clear of it.
   const [fadeBottom, setFadeBottom] = createSignal(0)
 
+  const revealCaret = () => {
+    const selection = window.getSelection()
+
+    if (!editor || !viewport || !selection?.focusNode || !editor.contains(selection.focusNode)) return
+    // Measure the moving end without changing the selection or its direction.
+    const range = document.createRange()
+    range.setStart(selection.focusNode, selection.focusOffset)
+    range.collapse(true)
+    const caret = range.getBoundingClientRect()
+
+    // After attaching a file the selection can sit after the last block, with no text rect.
+    if (!caret.height) {
+      if (selection.focusNode === editor && selection.focusOffset === editor.childNodes.length)
+        viewport.scrollTop = viewport.scrollHeight
+
+      return
+    }
+
+    const bounds = viewport.getBoundingClientRect()
+
+    // Matches the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
+    if (caret.bottom > bounds.bottom - 16) viewport.scrollTop += caret.bottom - bounds.bottom + 16
+    else if (caret.top < bounds.top + 16) viewport.scrollTop += caret.top - bounds.top - 16
+  }
+
   const updateScroll = () => {
     const scroller = historyHeight() !== undefined ? content : viewport
 
@@ -214,10 +241,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
     observer.observe(controlsViewport)
     observer.observe(controlsContent)
     updateOverflow()
-    // Typing and width changes both resize the editor, so it is the only element that needs watching.
-    const scrollObserver = new ResizeObserver(updateScroll)
+    // A keyboard can shrink the scrollport without changing the height of its text.
+    let height = 0
+
+    const scrollObserver = new ResizeObserver((entries) => {
+      const size = entries.find((entry) => entry.target === viewport)?.contentRect.height
+
+      if (size !== undefined) {
+        if (size < height && editor === document.activeElement && historyHeight() === undefined) revealCaret()
+        height = size
+      }
+
+      updateScroll()
+    })
 
     if (editor) scrollObserver.observe(editor)
+
+    if (viewport && touch()) scrollObserver.observe(viewport)
+
     onCleanup(() => {
       observer.disconnect()
       scrollObserver.disconnect()
@@ -539,22 +580,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               onPaste={(event) => {
                 props.controller.onPaste(event)
                 // Programmatic multiline insertion does not reliably reveal the caret.
-                requestAnimationFrame(() => {
-                  const selection = window.getSelection()
-
-                  if (!editor || !viewport || !selection?.isCollapsed || !selection.rangeCount) return
-
-                  if (!editor.contains(selection.anchorNode)) return
-                  const caret = selection.getRangeAt(0).getBoundingClientRect()
-
-                  if (!caret.height) return
-                  const bounds = viewport.getBoundingClientRect()
-
-                  // Matches the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
-                  if (caret.bottom > bounds.bottom - 16) viewport.scrollTop += caret.bottom - bounds.bottom + 16
-
-                  if (caret.top < bounds.top + 16) viewport.scrollTop += caret.top - bounds.top - 16
-                })
+                requestAnimationFrame(revealCaret)
               }}
               onPointerDown={() => {
                 pressed = true
@@ -894,11 +920,12 @@ function parseComposerEditor(editor: HTMLDivElement) {
     Array.from(node.childNodes).forEach(visit)
   }
 
-  Array.from(editor.childNodes).forEach((node, index, nodes) => {
-    visit(node)
+  for (let node = editor.firstChild; node; node = node.nextSibling) {
+    if (!isEmptyEditorBlock(node)) visit(node)
 
-    if (node instanceof HTMLElement && ["DIV", "P"].includes(node.tagName) && index < nodes.length - 1) buffer += "\n"
-  })
+    if (editorBreakAfter(node)) buffer += "\n"
+  }
+
   flush()
 
   if (
