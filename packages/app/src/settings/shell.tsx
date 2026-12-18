@@ -168,7 +168,7 @@ export function SettingsScreen() {
       class="settings-screen"
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
+        if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || dialog.active) return
         event.preventDefault()
         surface.search.escape()
       }}

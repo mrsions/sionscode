@@ -590,10 +590,12 @@ test("project edits queued behind a save reach their project in order across jum
     .toEqual([{ name: "Renamed" }, { commands: { start: "bun dev" } }, { commands: { start: "bun start" } }])
 })
 
-test("IME confirmation does not activate a search result", async ({ page }) => {
+test("IME confirmation and cancellation leave settings search active", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")
   await expect(view.results.getByRole("option")).toHaveCount(3)
+  await view.search.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })
+  await expect(view.search).toHaveValue("font")
   await view.search.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })
   await expect(view.settings.getByRole("heading", { name: "Preferences", exact: true })).toBeVisible()
   await view.search.press("Enter")
