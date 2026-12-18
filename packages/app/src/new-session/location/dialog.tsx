@@ -4,6 +4,7 @@ import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
+import { Loader } from "@opencode/ui/loader"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import {
   displayName,
@@ -20,7 +21,7 @@ import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { getFilename, sameDirectory } from "@opencode/util/path"
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
-import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
+import type { NewSessionWorkspaceController, WorktreeInventory } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -58,8 +59,8 @@ export function useNewSessionLocationDialog(input: {
           project={input.project}
           drilled={options?.project}
           current={(project) => (input.project.isSelected(project) ? input.workspace.selection.value() : undefined)}
-          onWorkspace={(project, value) => {
-            if (input.project.isSelected(project)) input.workspace.selection.set(value)
+          onWorkspace={(project, value, inventory) => {
+            if (input.project.isSelected(project)) input.workspace.selection.set(value, inventory)
 
             if (!input.project.isSelected(project)) input.project.select(project, value)
             options?.onWorkspace?.(value)
@@ -95,7 +96,7 @@ function NewSessionLocationDialog(props: {
   /** The project's chosen destination, marked with a check. */
   current?: (project: PromptProject) => string | undefined
   omit?: string
-  onWorkspace: (project: PromptProject, value: string) => void
+  onWorkspace: (project: PromptProject, value: string, inventory?: WorktreeInventory) => void
 }) {
   const dialog = useDialog()
   const language = useLanguage()
@@ -129,15 +130,22 @@ function NewSessionLocationDialog(props: {
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined
   }
 
-  const [listed, listedActions] = createResource(drilled, async (project) => ({
-    projectID: project.id,
-    items:
-      (await context(project)
-        ?.sdk.api.worktree.list({ projectID: project.id! })
-        .catch(() => undefined)) ??
-      project.worktrees ??
-      [],
-  }))
+  const [listed, listedActions] = createResource(drilled, async (project) => {
+    if (!project.id) return
+    const client = context(project)
+
+    if (!client) throw new Error(language.t("session.new.workspace.search.loadFailed"))
+
+    return { projectID: project.id, items: await client.sdk.api.worktree.list({ projectID: project.id }) }
+  })
+
+  const listStatus = createMemo(() => {
+    if (!drilled()) return
+
+    if (listed.loading) return "loading"
+
+    if (listed.state === "errored") return "failed"
+  })
 
   // `latest` only skips Suspense once the resource has resolved at least once. Before that it behaves like a plain
   // read, which suspends the dialog and makes it flash on the first drill into a project.
@@ -145,7 +153,7 @@ function NewSessionLocationDialog(props: {
     if (listed.state !== "ready" && listed.state !== "refreshing") return project.worktrees ?? []
     const loaded = listed.latest
 
-    return loaded?.projectID === project.id ? loaded.items : (project.worktrees ?? [])
+    return loaded && loaded.projectID === project.id ? loaded.items : (project.worktrees ?? [])
   }
 
   onCleanup(
@@ -336,7 +344,7 @@ function NewSessionLocationDialog(props: {
       }
 
       if (effect.type === "workspace.select") {
-        props.onWorkspace(effect.project, effect.value)
+        props.onWorkspace(effect.project, effect.value, listed.state === "ready" ? listed.latest : undefined)
       }
 
       dialog.close()
@@ -353,6 +361,11 @@ function NewSessionLocationDialog(props: {
   const drill = (project: PromptProject) => dispatch({ type: "drilled", project })
 
   const back = () => dispatch({ type: "back" })
+
+  const retryWorktrees = () => {
+    inputRef?.focus({ preventScroll: true })
+    void listedActions.refetch()
+  }
 
   const handleKeyDown = (event: KeyboardEvent) => {
     // Candidate keys belong to the IME, including a confirming key after compositionend.
@@ -430,7 +443,12 @@ function NewSessionLocationDialog(props: {
           viewportClass="command-palette-scroll"
           viewportRef={(el) => (resultsRef = el)}
         >
-          <div id={typeahead.listID} class="command-palette-results" role="listbox">
+          <div
+            id={typeahead.listID}
+            class="command-palette-results"
+            role="listbox"
+            aria-busy={listStatus() === "loading"}
+          >
             <div
               class="command-palette-group"
               role={title() ? "group" : undefined}
@@ -444,10 +462,9 @@ function NewSessionLocationDialog(props: {
                 )}
               </Show>
               <Show
-                when={entries().length > 0}
+                when={entries().length > 0 || listStatus()}
                 fallback={
-                  // The worktree list may still be loading; hold the row's height without flashing a label.
-                  <div class="command-palette-state" classList={{ invisible: !!drilled() && listed.loading }}>
+                  <div class="command-palette-state">
                     <span role="status">{language.t("palette.empty")}</span>
                   </div>
                 }
@@ -597,6 +614,24 @@ function NewSessionLocationDialog(props: {
             </div>
           </Show>
         </MenuScroll>
+        <Show when={listStatus()}>
+          <div class="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-2 px-3 py-2 text-[13px] leading-text-compact text-v2-text-text-muted">
+            <Show
+              when={listStatus() === "failed"}
+              fallback={
+                <span role="status" class="flex items-center gap-2">
+                  <Loader class="size-4" />
+                  {language.t("session.new.workspace.search.loading")}
+                </span>
+              }
+            >
+              <span role="alert">{language.t("session.new.workspace.search.loadFailed")}</span>
+              <Button variant="neutral" onClick={retryWorktrees}>
+                {language.t("common.retry")}
+              </Button>
+            </Show>
+          </div>
+        </Show>
       </DialogBody>
     </Dialog>
   )

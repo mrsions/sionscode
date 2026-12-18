@@ -1907,6 +1907,8 @@ export const dict = {
   "settings.timeline.visibility.label": "{{activity}} 표시 여부",
   "settings.timeline.grouped.label": "{{activity}} 그룹화됨",
   "settings.timeline.collapsed.label": "{{activity}} 접힘",
+  "session.new.workspace.search.loading": "워크트리 목록을 불러오는 중…",
+  "session.new.workspace.search.loadFailed": "워크트리 목록을 불러오지 못했습니다",
   "session.new.workspace.search.empty": "일치하는 워크트리가 없습니다",
   "settings.workspaces.description": "워크트리를 검토하고 디스크 사용량을 관리하세요",
   "settings.workspaces.empty.description": "OpenCode에서 생성된 워크트리가 여기에 표시됩니다",

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createResource, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
+import type { WorktreeDirectory } from "@opencode/client/promise"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
@@ -60,6 +61,8 @@ export function cycleNewSessionWorktree(input: { current: string; existing?: str
   return "main"
 }
 
+export type WorktreeInventory = { projectID: string; items: WorktreeDirectory[] }
+
 export function createNewSessionWorkspaceController(input: {
   selectedWorktree: () => string | undefined
   selectedBranch: () => string | undefined
@@ -91,12 +94,20 @@ export function createNewSessionWorkspaceController(input: {
     { equals: (a, b) => a?.projectID === b?.projectID && a?.directory === b?.directory },
   )
 
-  const [worktrees, worktreeActions] = createResource(worktreeSource, async (source) => ({
-    projectID: source.projectID,
-    items: await serverSDK.api.worktree
+  const [worktrees, worktreeActions] = createResource<
+    WorktreeInventory,
+    { projectID: string; directory: string },
+    WorktreeInventory
+  >(worktreeSource, (source, { refetching }) => {
+    // A picker retry can recover before the draft's own request. Adopt its list
+    // synchronously so an older response cannot invalidate the choice.
+    if (refetching && refetching !== true) return refetching
+
+    return serverSDK.api.worktree
       .list({ projectID: source.projectID })
-      .catch(() => (currentProject()?.id === source.projectID ? currentProject()?.worktrees : undefined) ?? []),
-  }))
+      .catch(() => (currentProject()?.id === source.projectID ? currentProject()?.worktrees : undefined) ?? [])
+      .then((items) => ({ projectID: source.projectID, items }))
+  })
 
   onCleanup(
     serverSDK.event.listen((event) => {
@@ -241,7 +252,9 @@ export function createNewSessionWorkspaceController(input: {
     settings.workspaces.setLastUsed(serverSDK.scope, project.id, local ? "local" : "workspace")
   }
 
-  const select = (worktree: string) => {
+  const select = (worktree: string, inventory?: WorktreeInventory) => {
+    if (inventory && inventory.projectID === currentProject()?.id) void worktreeActions.refetch(inventory)
+
     if (worktree !== "create" || value() !== "create") input.setSelectedBranch(undefined)
     input.setSelectedWorktree(worktree)
     remember(worktree)

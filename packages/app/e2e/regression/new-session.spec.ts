@@ -1630,6 +1630,44 @@ test("the location dialog separates added projects from server projects and tags
   await expect.poll(() => files.length).toBeGreaterThan(0)
 })
 
+test("worktree search distinguishes a failed list from no matches and retries the current query", async ({ page }) => {
+  let fail = true
+  const existing = "C:/OpenCode/Review"
+  await openDraft(page, {
+    name: "Studio",
+    worktrees: () => [{ directory: "C:/OpenCode/Studio" }, { directory: existing, strategy: "git" }],
+    worktreeListFailures: () => fail,
+  })
+  const list = await holdRoute(page, /\/api\/worktree\?/, { method: "GET" })
+  await newSessionWorktree(page).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  const retry = dialog.getByRole("button", { name: "Try again" })
+  const empty = dialog.getByText("No results found", { exact: true })
+  await list.arrived
+  await search.fill("Rev")
+  await expect(dialog.getByRole("status")).toHaveText("Loading worktrees…")
+  await expect(empty).toHaveCount(0)
+  list.release()
+  await expect(dialog.getByRole("alert")).toHaveText("Could not load worktrees")
+  await expect(empty).toHaveCount(0)
+  await search.fill("Review")
+  await search.press("Tab")
+  await expect(retry).toBeFocused()
+  fail = false
+  await retry.press("Enter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("Review")
+  await expect(dialog.getByRole("option", { name: /Review/ })).toBeVisible()
+  await expect(retry).toHaveCount(0)
+
+  await search.fill("missing")
+  await expect(empty).toBeVisible()
+  await search.fill("Review")
+  await search.press("Enter")
+  await expect(page.locator('[data-slot="new-session-location-path"]')).toHaveText(existing)
+})
+
 test("an unmatched project search keeps Enter in the search and offers Add project separately", async ({ page }) => {
   await openDraft(page, { name: "Studio", fileList: () => [] })
   await newSessionLocation(page).click()

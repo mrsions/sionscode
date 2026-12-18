@@ -361,6 +361,7 @@ const Group = HttpApiGroup.make("mock")
     HttpApiEndpoint.get("worktreeList", "/api/worktree", {
       query: Schema.Struct({ projectID: Schema.String }),
       success: Json,
+      error: MockInternal.pipe(HttpApiSchema.status(500)),
     }),
   )
   .add(

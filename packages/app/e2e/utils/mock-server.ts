@@ -172,6 +172,7 @@ export interface MockServerConfig {
   skills?: Resolvable<unknown[]>
   // Replaces the `/api/worktree` inventory, which defaults to the directory plus project sandboxes.
   worktrees?: Resolvable<unknown[]>
+  worktreeListFailures?: () => boolean
   // Without them, creating or removing a worktree answers 501 MockUnsupported. `onWorktreeCreate` may hold the request
   // and return the answer; by default it creates `<directory>/<name>`. A created directory joins the project's sandboxes.
   onWorktreeCreate?: (input: Schema.Json) => void | MockAnswer | Promise<void | MockAnswer>
@@ -1189,16 +1190,18 @@ function mockHandlers(
             return noContent
           }),
         worktreeList: () =>
-          Effect.sync(() => {
-            if (config.worktrees) return resolve(config.worktrees)
+          Effect.suspend(() => {
+            if (config.worktreeListFailures?.()) return Effect.fail(new MockInternal({ message: "Worktree list failed" }))
 
-            return [
+            if (config.worktrees) return Effect.succeed(resolve(config.worktrees))
+
+            return Effect.succeed([
               { directory: config.directory },
               ...(projectSeed(config)?.sandboxes ?? []).map((directory) => ({
                 directory,
                 strategy: "git",
               })),
-            ]
+            ])
           }),
         worktreeRemove: (ctx) => {
           const remove = config.onWorktreeRemove

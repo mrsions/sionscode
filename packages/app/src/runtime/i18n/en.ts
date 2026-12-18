@@ -2746,6 +2746,8 @@ export const dict = {
   "session.new.workspace.new.tooltip": "Creates isolated copy from current checkout",
   "session.new.workspace.trigger.tooltip": "Select where to run session",
   "session.new.workspace.search.placeholder": "Search worktrees",
+  "session.new.workspace.search.loading": "Loading worktrees…",
+  "session.new.workspace.search.loadFailed": "Could not load worktrees",
   "session.new.workspace.search.empty": "No matching worktrees",
   "session.new.location.select": "Select",
   "session.new.location.otherProjects": "Other projects",
