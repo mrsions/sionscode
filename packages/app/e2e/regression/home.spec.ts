@@ -666,6 +666,32 @@ test("Home keeps each project's session list position across menu dismissal and 
   await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
 })
 
+test("reopening the Home project picker focuses the selected project in a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 650 })
+  const projects = Array.from({ length: 24 }, (_, i) => entry(`Project ${i + 1}`, 24 - i))
+  await homeProjects(page, projects)
+  await seed(page, { usedProjects: { local: projects.map((project) => project.id) } })
+  await page.goto("/")
+  const picker = page.getByRole("button", { name: "Projects", exact: true })
+  const dialog = page.getByRole("dialog", { name: "Projects" })
+  const project = dialog.getByRole("button", { name: "Project 21", exact: true })
+  await picker.click()
+  await project.click()
+  await expect(picker).toContainText("Project 21")
+  await expect(dialog).toHaveCount(0)
+
+  await picker.press("Enter")
+  await expect(project).toBeFocused()
+  await expect(project).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Tab")
+  await expect(dialog.locator('[data-action="home-project-menu"]:focus')).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(project).toBeFocused()
+  await expect(project).toBeInViewport({ ratio: 1 })
+})
+
 test("Home distinguishes projects with the same name during and after a switch", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   const studio = project({ id: "proj_studio", directory: "C:/Work/studio/services/api" })

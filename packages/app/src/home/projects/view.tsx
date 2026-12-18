@@ -2,7 +2,7 @@ import { createMemo, For, type JSX, onCleanup, Show, splitProps } from "solid-js
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Popover } from "@kobalte/core/popover"
-import { createOverlayFocus } from "@opencode/ui/context/overlay-focus"
+import { createOverlayFocus, openGesture } from "@opencode/ui/context/overlay-focus"
 import {
   displayName,
   getProjectAvatarGenerated,
@@ -216,6 +216,20 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
         <Popover.Portal>
           <Popover.Content
             aria-label={props.language.t("home.projects")}
+            onOpenAutoFocus={(event) => {
+              if (!(event.target instanceof HTMLElement)) return
+
+              const current = event.target.querySelector<HTMLButtonElement>("button[data-selected]:enabled")
+
+              if (!current) return
+              event.preventDefault()
+              current.focus({ preventScroll: true, focusVisible: openGesture() !== "pointer" })
+
+              // The popover constrains the list height after autofocus. Don't follow a row the user has left.
+              requestAnimationFrame(() => {
+                if (document.activeElement === current) current.scrollIntoView({ block: "center", inline: "nearest" })
+              })
+            }}
             onCloseAutoFocus={(event) => overlayFocus.restore(event, trigger)}
             dir={props.language.direction()}
             style={props.scope ? { width: "280px" } : undefined}
@@ -828,6 +842,7 @@ function HomeProjectAvatar(props: { project: LocalProject; outline?: boolean }) 
 
   return (
     <ProjectAvatar
+      aria-hidden="true"
       fallback={name()}
       src={props.outline ? undefined : getProjectAvatarSource(props.project.id, props.project.icon)}
       variant={props.outline ? "outline" : getProjectAvatarVariant(props.project.icon?.color)}
