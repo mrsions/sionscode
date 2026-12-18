@@ -931,8 +931,8 @@ function AttachmentRemoveButton(props: { label: string; description: string; onR
       onClick={() => props.onRemove()}
       class="absolute -top-1 -end-1 flex size-4 items-center justify-center rounded-full hover-reveal group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none"
     >
-      <span class="flex size-4 items-center justify-center rounded-full border border-v2-icon-icon-contrast bg-v2-icon-icon-muted">
-        <Icon name="close" class="text-v2-icon-icon-contrast" />
+      <span class="flex size-4 items-center justify-center rounded-full border border-v2-icon-icon-contrast bg-v2-icon-icon-muted text-v2-icon-icon-contrast">
+        <Icon name="close" />
       </span>
     </button>
   )
@@ -998,6 +998,11 @@ function ComposerAttachments(props: {
         <div
           data-slot="composer-attachments-scroll"
           data-scrollable
+          onFocusIn={(event) => {
+            // Tab can leave a partially visible thumbnail or remove button clipped.
+            if (event.target.matches(":focus-visible"))
+              event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
+          }}
           class="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar px-2 pt-2 pb-1"
         >
           <For each={props.comments ?? []}>
@@ -1099,6 +1104,7 @@ function ComposerAttachments(props: {
               const active = () => props.activeAttachmentID === attachment.id
               const dimmed = () => !!props.activeAttachmentID && props.activeAttachmentID !== attachment.id
               let tile: HTMLDivElement | undefined
+              let thumbnail: HTMLImageElement | undefined
 
               createEffect(() => {
                 if (active()) tile?.scrollIntoView({ block: "nearest", inline: "nearest" })
@@ -1116,9 +1122,9 @@ function ComposerAttachments(props: {
                   }}
                 >
                   <Tooltip
-                    value={attachment.type === "path" ? attachment.path : attachment.filename}
+                    value={image ? description() : attachment.type === "path" ? attachment.path : attachment.filename}
                     placement="top"
-                    contentClass="break-all"
+                    contentClass="max-w-[min(300px,calc(100vw-32px))] break-all"
                   >
                     <Show
                       when={image && !missing()}
@@ -1143,12 +1149,11 @@ function ComposerAttachments(props: {
                     >
                       <Show when={src()} fallback={<div class="w-[78px] h-[52px]" />}>
                         {(value) => (
-                          <img
-                            src={value()}
-                            data-image-preview-item
-                            alt={description()}
-                            class="h-[52px] rounded-[6px] object-cover"
-                            classList={{ "w-[78px]": !hint(), "w-[140px]": !!hint() }}
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            aria-description={i18n.t("ui.imagePreview.alt")}
+                            class="block rounded-[6px]"
                             onMouseDown={(event) => {
                               // Keep the editor focused until the preview captures its selection.
                               if (event.button === 0) event.preventDefault()
@@ -1161,9 +1166,18 @@ function ComposerAttachments(props: {
                                 return
                               }
 
-                              props.onAttachmentClick?.(attachment, event.currentTarget)
+                              if (thumbnail) props.onAttachmentClick?.(attachment, thumbnail)
                             }}
-                          />
+                          >
+                            <img
+                              ref={thumbnail}
+                              src={value()}
+                              data-image-preview-item
+                              alt={description()}
+                              class="h-[52px] rounded-[6px] object-cover"
+                              classList={{ "w-[78px]": !hint(), "w-[140px]": !!hint() }}
+                            />
+                          </button>
                         )}
                       </Show>
                       <div

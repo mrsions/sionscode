@@ -1564,8 +1564,7 @@ test.describe("touch keyboard", () => {
     }
   })
 
-  test("closing an attachment preview keeps the draft selection and its direction", async ({ page }) => {
-    const { editor } = await openDraft(page, { name: "ComposerPreviewSelection", onFileWrite: () => undefined })
+  async function attachDiagram(page: Page) {
     await page.locator('input[type="file"]').setInputFiles({
       name: "diagram.png",
       mimeType: "image/png",
@@ -1576,6 +1575,38 @@ test.describe("touch keyboard", () => {
     })
     const thumbnail = page.getByRole("img", { name: "diagram.png", exact: true })
     await expect(thumbnail).toBeVisible()
+
+    return thumbnail
+  }
+
+  test("Tab separates the image preview from removal and Escape returns to the thumbnail", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPreviewKeys", onFileWrite: () => undefined })
+    await attachDiagram(page)
+    await editor.fill("Review the diagram")
+    const remove = page.getByRole("button", { name: "Remove attachment", exact: true })
+    const open = page.getByRole("button", { name: "diagram.png", exact: true })
+
+    await page.keyboard.press("Shift+Tab")
+    await expect(remove).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(open).toBeFocused()
+    await expect(open).toHaveAccessibleDescription("Image preview")
+    await page.keyboard.press("Space")
+    const preview = page.locator('[data-component="image-preview"]')
+    await expect(preview.locator('[data-slot="image-preview-close"]')).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(preview).toHaveCount(0)
+    await expect(open).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(remove).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveText("Review the diagram")
+  })
+
+  test("closing an attachment preview keeps the draft selection and its direction", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPreviewSelection", onFileWrite: () => undefined })
+    const thumbnail = await attachDiagram(page)
     await editor.tap()
     await page.keyboard.insertText("Review draft")
     await page.keyboard.press("Shift+ArrowLeft")

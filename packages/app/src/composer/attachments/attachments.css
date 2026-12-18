@@ -192,6 +192,7 @@
 [data-component="composer-attachments"] {
   timeline-scope: --composer-attachments-scroll;
 
+  [data-slot="composer-attachment"] button[aria-haspopup="dialog"],
   [data-slot="composer-attachment-remove"] {
     scroll-margin-inline: 24px;
   }
@@ -203,6 +204,10 @@
       top: -6px;
       inset-inline-end: -2px;
       opacity: 1;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
 
       > span {
         width: 22px;
