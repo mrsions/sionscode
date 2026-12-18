@@ -7,6 +7,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { useQuery } from "@tanstack/solid-query"
 import { useSettings } from "@/settings/model"
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import type { HomeSessionHistory } from "../scroll"
 import type { HomeController } from "../model"
 import { groupSessions, homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller"
 import { homeSessionSearchQuery } from "./queries"
@@ -35,6 +36,7 @@ export function createHomeSessionSearchController(
   home: HomeController,
   sessions: HomeSessionSearchSource,
   inline: () => boolean = () => false,
+  history?: HomeSessionHistory,
 ) {
   const command = useCommand()
   const language = useLanguage()
@@ -173,12 +175,16 @@ export function createHomeSessionSearchController(
     return language.t("home.sessions.search.placeholder")
   })
 
+  const scope = createMemo(() => {
+    const selection = home.selection.value()
+
+    return `${selection.server ?? ""}\0${selection.directory ?? ""}`
+  })
+
   // An exact match belongs to the server and project it was looked up in.
   createEffect(() => {
-    const selection = home.selection.value()
-    const scope = `${selection.server ?? ""}\0${selection.directory ?? ""}`
     const connected = home.server.focusedContext()?.sdk.connection.status() === "connected"
-    dispatch({ type: "scope.changed", scope, connected })
+    dispatch({ type: "scope.changed", scope: scope(), connected })
   })
 
   onCleanup(
@@ -218,7 +224,60 @@ export function createHomeSessionSearchController(
     dispatch({ type: "closed" })
   }
 
+  const optionFor = (key: string) => list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+
+  function restore() {
+    const point = history?.restore
+    const search = point?.search
+
+    if (!point || !search || point.scope !== scope() || search.inline !== inline()) return false
+    dispatch({ type: "input.changed", value: search.value })
+
+    if (inline()) return true
+    focus()
+
+    // The panel keeps focus in the input. Its active descendant can arrive with the server results.
+    const key = search.option
+
+    if (!key) return true
+    dispatch({ type: "highlight.changed", key })
+    let restored = false
+
+    createEffect(() => {
+      if (restored || !open() || highlighted() !== key || status() !== "ready" || active() !== key) return
+
+      const frame = requestAnimationFrame(() => {
+        const row = optionFor(key)
+
+        if (!list || !row || document.activeElement !== input) return
+        restored = true
+        // The scroll can move a link under the pointer, obscuring the restored result with its URL.
+        const viewport = list
+        viewport.dataset.suppressLinkTooltip = ""
+        viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - point.offset
+        row.scrollIntoView({ block: "nearest" })
+        requestAnimationFrame(() => delete viewport.dataset.suppressLinkTooltip)
+      })
+
+      onCleanup(() => cancelAnimationFrame(frame))
+    })
+
+    return true
+  }
+
   function select(record: HomeSessionRecord, options?: { background?: boolean }) {
+    if (!options?.background && history) {
+      const option = inline() ? undefined : homeSessionSearchKey(record)
+      const row = option && optionFor(option)
+      history.save({
+        scope: scope(),
+        sessionID: record.session.id,
+        offset: row && list ? row.getBoundingClientRect().top - list.getBoundingClientRect().top : 0,
+        keyboard: true,
+        search: { value: selectSearchValue(searchState()), inline: inline(), option },
+      })
+    }
+
     sessions.session.open(record.session, options)
 
     if (!options?.background) close()
@@ -226,6 +285,8 @@ export function createHomeSessionSearchController(
 
   return {
     query: {
+      scope,
+      restore,
       value: () => selectSearchValue(searchState()),
       placeholder,
       open,
@@ -249,7 +310,7 @@ export function createHomeSessionSearchController(
         const index = records.findIndex((record) => homeSessionSearchKey(record) === active())
         const next = ((index === -1 ? 0 : index) + delta + records.length) % records.length
         dispatch({ type: "highlight.changed", key: homeSessionSearchKey(records[next]) })
-        list?.querySelector<HTMLElement>(`[data-key="${highlighted()}"]`)?.scrollIntoView({ block: "nearest" })
+        optionFor(highlighted())?.scrollIntoView({ block: "nearest" })
       },
       select,
       selectActive: () => {

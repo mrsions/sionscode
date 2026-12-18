@@ -530,15 +530,16 @@ function HomeSessionSearch(
                   </p>
                   <MenuScroll class="max-h-[min(20rem,40dvh)]" viewportRef={props.onSetSearchList}>
                     <div class="flex flex-col gap-px pb-2">
-                      <For each={props.searchResults}>
+                      {/* Preserve the hovered or selected row when the server refreshes local matches. */}
+                      <Key each={props.searchResults} by={homeSessionSearchKey}>
                         {(record) => (
                           <HomeSessionSearchResultRow
                             {...props}
-                            record={record}
-                            selected={props.searchActive === homeSessionSearchKey(record)}
+                            record={record()}
+                            selected={props.searchActive === homeSessionSearchKey(record())}
                           />
                         )}
-                      </For>
+                      </Key>
                     </div>
                   </MenuScroll>
                 </div>
@@ -678,15 +679,19 @@ function HomeSessionSearchResultRow(
       class={`
         flex h-10 w-full shrink-0 cursor-default items-center border-0 py-3 pl-[18px] pr-6 text-left text-v2-text-text-muted
         transition-[background-color] duration-[120ms] ease-in-out
-        hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none
+        focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none
       `}
       classList={{
         "bg-v2-overlay-simple-overlay-hover": props.selected,
         "gap-1.5": props.desktop,
         "gap-2": !props.desktop,
       }}
-      onMouseEnter={() => {
+      onMouseMove={(event) => {
+        // Restoring or scrolling the list under a stationary pointer can fire mouseenter.
+        if (props.selected || (!event.movementX && !event.movementY)) return
         props.onSearchHighlight(props.record)
+      }}
+      onMouseEnter={() => {
         props.onHoverSession(props.record.session.id)
         props.onRevealLocations(props.record)
       }}

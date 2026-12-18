@@ -64,6 +64,7 @@ export type HomeSessionPosition = {
   sessionID: string
   offset: number
   keyboard: boolean
+  search?: { value: string; inline: boolean; option?: string }
 }
 
 export type TabRegions = {

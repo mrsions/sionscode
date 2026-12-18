@@ -518,6 +518,63 @@ test("inline session search distinguishes waiting, failure and no matches withou
   await expect(row(page, "Meeting notes")).toBeVisible()
 })
 
+for (const mode of ["inline", "panel"]) {
+  test(`Back restores the query and selected result in Home's ${mode} search`, async ({ page }) => {
+    const inline = mode === "inline"
+
+    const sessions = Array.from({ length: 24 }, (_, index) => ({
+      id: `ses_match_${index}`,
+      title: `Meeting ${index + 1}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, {
+      name: "Work",
+      sessions: [{ id: "ses_unrelated", title: "Other notes" }, ...sessions],
+      seed: { tabs: [], settings: { navigation: { enabled: inline, seeded: true, mode: "sessions" } } },
+    })
+    await page.goto("/")
+    const search = page.getByRole("textbox", { name: /Search sessions/ })
+    await expect(row(page, "Other notes")).toBeVisible()
+    await search.fill("Meeting")
+    const option = page.getByRole("option").filter({ hasText: "Meeting 23" })
+    const result = inline ? row(page, "Meeting 23") : option
+
+    if (inline) {
+      await expect(row(page, "Other notes")).toHaveCount(0)
+      await row(page, "Meeting 24").press("ArrowUp")
+      await expect(result).toBeFocused()
+    } else {
+      await expect(option).toBeVisible()
+      await search.press("ArrowUp")
+      await search.press("ArrowUp")
+      await expect(option).toHaveAttribute("aria-selected", "true")
+    }
+
+    await expect(result).toBeInViewport({ ratio: 1 })
+
+    const top = await result.evaluate((element) => element.getBoundingClientRect().top)
+
+    // A stationary pointer must not select a different row while the panel reopens.
+    if (!inline) await option.hover()
+    await page.keyboard.press("Enter")
+    await expectPath(page, sessionHref(sessions[22].id))
+    await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
+
+    if (inline) await page.goBack()
+    else await page.keyboard.press("Control+[")
+
+    await expect(search).toHaveValue("Meeting")
+    await expect(inline ? result : search).toBeFocused()
+
+    if (!inline) await expect(option).toHaveAttribute("aria-selected", "true")
+    await expect.poll(async () => (await result.boundingBox())?.y).toBe(top)
+    await page.keyboard.press("ArrowUp")
+    await page.keyboard.press("Enter")
+    await expectPath(page, sessionHref(sessions[21].id))
+  })
+}
+
 test("tabbing out of session search closes its results, and tabbing back reopens them", async ({ page }) => {
   const earlier = { id: "ses_home_search_tab", title: "Finished earlier" }
   await mockWorkspace(page, { name: "HomeSearch", sessions: [earlier] })

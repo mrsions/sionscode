@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { HomeSessionPosition } from "@/shell/state/layout"
 import type { HomeSessionGroup } from "./sessions/controller"
@@ -17,6 +17,7 @@ export type HomeSessionHistory = {
 export function createHomeScrollController(
   groups: Accessor<HomeSessionGroup[]>,
   scrollScope: Accessor<string | undefined>,
+  filter: Accessor<string>,
   sessionHistory?: HomeSessionHistory,
 ) {
   const [thumbTrack, setThumbTrack] = createSignal<HTMLDivElement>()
@@ -37,9 +38,11 @@ export function createHomeScrollController(
   // Record scroll events while the old list is still on screen. By the time the project
   // changes, a shorter list may already have clamped the viewport's scrollTop to zero.
   const positions = new Map<string, number>()
+  // Search updates (including late server results) must not reset the restored scroll offset.
+  const listScope = createMemo(() => (filter().trim() ? undefined : scrollScope()))
 
   createEffect(() => {
-    const scope = scrollScope()
+    const scope = listScope()
 
     if (viewport) viewport.scrollTop = scope ? (positions.get(scope) ?? 0) : 0
   })
@@ -59,11 +62,14 @@ export function createHomeScrollController(
       sessionID,
       offset: row.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
       keyboard,
+      search: filter().trim() ? { value: filter(), inline: true } : undefined,
     })
   }
 
   // Anchor to the opened session, not a list index: recent activity may have reordered the rows.
   let pending = sessionHistory?.restore
+
+  if (pending?.search && !pending.search.inline) pending = undefined
 
   function restoreSession() {
     if (!pending || !viewport?.isConnected) return
@@ -74,9 +80,17 @@ export function createHomeScrollController(
     pending = undefined
 
     if (point.scope !== scope || document.activeElement !== document.body) return
+
+    if (point.search && filter() !== point.search.value) return
     const row = rowFor(point.sessionID)
 
-    if (!row) return
+    if (!row) {
+      // An older match may only be available from the server's search response.
+      if (point.search) pending = point
+
+      return
+    }
+
     viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - point.offset
     row.dataset.suppressLinkTooltip = ""
     row.focus({ preventScroll: true, focusVisible: point.keyboard })
@@ -218,7 +232,7 @@ export function createHomeScrollController(
         queuePositionUpdate()
       },
       update(scrollTop: number) {
-        const scope = scrollScope()
+        const scope = listScope()
 
         if (scope) positions.set(scope, scrollTop)
         update(scrollTop)

@@ -45,18 +45,22 @@ function HomeOverview() {
   })
 
   const sessions = createHomeSessionsController(home)
-  const search = createHomeSessionSearchController(home, sessions, settings.appearance.homeSearch)
+  const history = { restore, save: layout.home.rememberSession }
+  const search = createHomeSessionSearchController(home, sessions, settings.appearance.homeSearch, history)
 
   onMount(() => {
-    // Without a search dialog, Home's search field starts focused.
-    if (layout.home.searchFocus.take() || (!restore && settings.appearance.homeSearch())) search.query.focus()
+    if (layout.home.searchFocus.take()) return search.query.focus()
+
+    if (search.query.restore()) return
+
+    if ((!restore || restore.search) && settings.appearance.homeSearch()) search.query.focus()
   })
 
   return (
     <HomeView
       projects={projects}
       sessions={sessions}
-      sessionHistory={{ restore, save: layout.home.rememberSession }}
+      sessionHistory={history}
       search={search}
       searchInline={settings.appearance.homeSearch()}
       // The sidebar already lists sessions in side tabs, List and Sessions, so Home drops its project column and picks
@@ -86,13 +90,11 @@ export function HomeView(props: {
   const scrollScope = createMemo(() => {
     if (props.sessions.data.listView().status !== "ready") return
 
-    if (props.searchInline && props.search.query.value().trim()) return
-    const { server, directory } = props.projects.selection.value()
-
-    return `${server ?? ""}\0${directory ?? ""}`
+    return props.search.query.scope()
   })
 
-  const scroll = createHomeScrollController(props.search.result.groups, scrollScope, props.sessionHistory)
+  const filter = () => (props.searchInline ? props.search.query.value() : "")
+  const scroll = createHomeScrollController(props.search.result.groups, scrollScope, filter, props.sessionHistory)
 
   return (
     <div
