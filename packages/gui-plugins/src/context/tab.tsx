@@ -16,6 +16,7 @@ import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gu
 import { catalogModel, syncCatalog } from "./catalog"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
+import { UsageGroup } from "./usage-group"
 import { FoldInspector } from "./folds"
 import {
   createContextScrollState,
@@ -49,9 +50,7 @@ function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () 
     }
   })
 
-  return (
-    <File mode="text" file={file()} overflow="wrap" class="select-text" onRendered={props.onRendered} />
-  )
+  return <File mode="text" file={file()} overflow="wrap" class="select-text" onRendered={props.onRendered} />
 }
 
 function RawMessage(props: {
@@ -80,6 +79,106 @@ function RawMessage(props: {
         </div>
       </Accordion.Content>
     </Accordion.Item>
+  )
+}
+
+type Turn = {
+  title: string
+  time: number
+  input: number
+  read: number
+  write: number
+  cost: number
+}
+
+// Usage belongs to model calls, not to individual source messages in their prompt.
+function turns(messages: readonly SessionMessageInfo[], boundary?: string) {
+  const end = boundary ? messages.findIndex((message) => message.id === boundary) : messages.length
+  const rows: Turn[] = []
+  let turn: Turn | undefined
+
+  for (let i = 0; i < end; i++) {
+    const message = messages[i]
+
+    if (!message) continue
+
+    if (message.type === "compaction" && message.status === "completed") {
+      rows.length = 0
+      turn = undefined
+    }
+
+    if (message.type === "user") {
+      turn = { title: message.text, time: message.time.created, input: 0, read: 0, write: 0, cost: 0 }
+      rows.push(turn)
+    }
+
+    if (message.type !== "assistant") continue
+
+    if (!turn) {
+      turn = { title: message.model.id, time: message.time.created, input: 0, read: 0, write: 0, cost: 0 }
+      rows.push(turn)
+    }
+
+    turn.input += message.tokens?.input ?? 0
+    turn.read += message.tokens?.cache.read ?? 0
+    turn.write += message.tokens?.cache.write ?? 0
+    turn.cost += message.cost ?? 0
+  }
+
+  return rows.reverse()
+}
+
+function ConversationUsage(props: { messages: readonly SessionMessageInfo[]; boundary?: string }) {
+  const ctx = usePlugin()
+  const i18n = useI18n()
+  const rows = createMemo(() => turns(props.messages, props.boundary))
+  const cached = createMemo(() => rows().filter((row) => row.read > 0))
+  const paid = createMemo(() => rows().filter((row) => row.cost > 0))
+
+  const money = createMemo(
+    () => new Intl.NumberFormat(i18n.locale(), { style: "currency", currency: "USD", maximumFractionDigits: 8 }),
+  )
+
+  const format = createMemo(() => createSessionContextFormatter(i18n.locale()))
+
+  const entry = (row: Turn) => (
+    <div class="border-t border-border-weak-base py-2">
+      <div class="truncate text-text-strong" title={row.title}>
+        {row.title || format().time(row.time)}
+      </div>
+      <div class="text-text-weak tabular-nums">
+        {format().time(row.time)} ·{" "}
+        {ctx.t("group.tokens", {
+          input: format().number(row.input),
+          read: format().number(row.read),
+          write: format().number(row.write),
+        })}
+        <Show when={row.cost > 0}> · {money().format(row.cost)}</Show>
+      </div>
+    </div>
+  )
+
+  return (
+    <Show when={cached().length || paid().length}>
+      <section class="flex flex-col gap-2">
+        <h3 class="text-14-medium text-text-strong">{ctx.t("group.history")}</h3>
+        <UsageGroup
+          label={ctx.t("group.paid")}
+          items={paid()}
+          total={money().format(paid().reduce((sum, row) => sum + row.cost, 0))}
+        >
+          {entry}
+        </UsageGroup>
+        <UsageGroup
+          label={ctx.t("group.cached")}
+          items={cached()}
+          total={format().number(cached().reduce((sum, row) => sum + row.read, 0)) + " " + ctx.t("usage.tokens")}
+        >
+          {entry}
+        </UsageGroup>
+        <p class="text-12-regular text-text-weak">{ctx.t("group.note")}</p>
+      </section>
+    </Show>
   )
 }
 
@@ -185,24 +284,27 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   })
 
   const stats = [
-    { label: "stats.session", value: () => info()?.title ?? (props.session.id || "—") },
-    { label: "stats.messages", value: () => counts().all.toLocaleString(i18n.locale()) },
     { label: "stats.provider", value: providerLabel },
     { label: "stats.model", value: modelLabel },
-    { label: "stats.limit", value: () => formatter().number(context()?.limit) },
+    { label: "stats.totalCost", value: cost },
     { label: "stats.totalTokens", value: () => formatter().number(context()?.total) },
-    { label: "stats.usage", value: () => formatter().percent(context()?.usage) },
     { label: "stats.inputTokens", value: () => formatter().number(context()?.input) },
-    { label: "stats.outputTokens", value: () => formatter().number(context()?.tokens.output) },
-    { label: "stats.reasoningTokens", value: () => formatter().number(context()?.tokens.reasoning) },
     {
       label: "stats.cacheTokens",
       value: () =>
         `${formatter().number(context()?.tokens.cache.read)} / ${formatter().number(context()?.tokens.cache.write)}`,
     },
+  ] satisfies { label: string; value: () => JSX.Element }[]
+
+  const detailStats = [
+    { label: "stats.session", value: () => info()?.title ?? (props.session.id || "—") },
+    { label: "stats.messages", value: () => counts().all.toLocaleString(i18n.locale()) },
+    { label: "stats.limit", value: () => formatter().number(context()?.limit) },
+    { label: "stats.usage", value: () => formatter().percent(context()?.usage) },
+    { label: "stats.outputTokens", value: () => formatter().number(context()?.tokens.output) },
+    { label: "stats.reasoningTokens", value: () => formatter().number(context()?.tokens.reasoning) },
     { label: "stats.userMessages", value: () => counts().user.toLocaleString(i18n.locale()) },
     { label: "stats.assistantMessages", value: () => counts().assistant.toLocaleString(i18n.locale()) },
-    { label: "stats.totalCost", value: cost },
     { label: "stats.sessionCreated", value: () => formatter().time(info()?.time.created) },
     { label: "stats.lastActivity", value: () => formatter().time(context()?.message.time.created) },
   ] satisfies { label: string; value: () => JSX.Element }[]
@@ -366,10 +468,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   )
 
   // New messages grow the content, so a restore clamped by shorter content can now reach its offset.
-  createKeyed(
-    createMemo(on(messages, (list) => list, { defer: true })),
-    () => dispatchScroll(contentChanged),
-  )
+  createKeyed(createMemo(on(messages, (list) => list, { defer: true })), () => dispatchScroll(contentChanged))
 
   // Writes the offset the save frame has not stored yet.
   onCleanup(() => dispatchScroll({ type: "disposed" }))
@@ -393,15 +492,44 @@ export default function SessionContextTab(props: { session: MountedSession }) {
         })
       }
     >
-      <div data-slot="session-usage-content" class="px-4 pt-4 pb-6 flex flex-col gap-6 md:px-6 md:pb-10 md:gap-10">
-        <div class="grid grid-cols-1 @[32rem]:grid-cols-2 gap-4">
-          <For each={stats}>
-            {(stat) => <Show when={stat.value()}>{(value) => <Stat label={ctx.t(stat.label)} value={value()} />}</Show>}
-          </For>
-        </div>
+      <div data-slot="session-usage-content" class="px-4 pt-4 pb-6 flex flex-col gap-5 md:px-6 md:pb-10">
+        <section class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 @[40rem]:grid-cols-3 gap-3">
+            <For each={stats}>
+              {(stat) => (
+                <Show when={stat.value()}>{(value) => <Stat label={ctx.t(stat.label)} value={value()} />}</Show>
+              )}
+            </For>
+          </div>
 
-        <Show keyed when={props.session.server.connected && props.session.id && `${props.session.key}:${props.session.directory ?? ""}`}>
-          {(_key) => <FoldInspector session={props.session} sessionID={props.session.id!} last={messages().at(-1)} model={info()?.model ?? context()?.message.model} />}
+          <details>
+            <summary class="cursor-pointer text-12-regular text-text-base">{ctx.t("group.stats")}</summary>
+            <div class="mt-3 grid grid-cols-2 @[40rem]:grid-cols-3 gap-3">
+              <For each={detailStats}>
+                {(stat) => (
+                  <Show when={stat.value()}>{(value) => <Stat label={ctx.t(stat.label)} value={value()} />}</Show>
+                )}
+              </For>
+            </div>
+          </details>
+        </section>
+        <ConversationUsage messages={messages()} boundary={info()?.revert?.messageID} />
+        <Show
+          keyed
+          when={
+            props.session.server.connected &&
+            props.session.id &&
+            `${props.session.key}:${props.session.directory ?? ""}`
+          }
+        >
+          {(_key) => (
+            <FoldInspector
+              session={props.session}
+              sessionID={props.session.id!}
+              last={messages().at(-1)}
+              model={info()?.model ?? context()?.message.model}
+            />
+          )}
         </Show>
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
@@ -419,16 +547,30 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               <span>{ctx.t("export.session")}</span>
             </Button>
           </div>
-          <Accordion multiple>
-            <For each={messages()}>
-              {(message) => (
-                <RawMessage message={message} onRendered={() => dispatchScroll(contentChanged)} time={formatter().time} />
-              )}
-            </For>
-          </Accordion>
+          <Show keyed when={props.session.key}>
+            {(_key) => (
+              <RawList messages={messages()} time={formatter().time} rendered={() => dispatchScroll(contentChanged)} />
+            )}
+          </Show>
         </div>
       </div>
     </div>
+  )
+}
+
+function RawList(props: {
+  messages: readonly SessionMessageInfo[]
+  time: (value: number | undefined) => string
+  rendered: () => void
+}) {
+  const ctx = usePlugin()
+
+  return (
+    <Accordion multiple>
+      <UsageGroup label={ctx.t("fold.sources")} items={props.messages}>
+        {(message) => <RawMessage message={message} onRendered={props.rendered} time={props.time} />}
+      </UsageGroup>
+    </Accordion>
   )
 }
 

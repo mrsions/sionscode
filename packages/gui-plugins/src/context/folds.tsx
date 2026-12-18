@@ -4,6 +4,8 @@ import { useI18n } from "@opencode/ui/context/i18n"
 import type { ContextUsageDecision, ContextUsageFold, ModelRef, SessionMessageInfo } from "@opencode/client/promise"
 import { createKeyed, createLatest, type MountedSession, usePlugin } from "@opencode/plugin/gui"
 
+import { UsageGroup } from "./usage-group"
+
 type Target = { session: MountedSession; sessionID: string }
 
 function Source(props: Target & { messageID: string }) {
@@ -33,20 +35,23 @@ function Source(props: Target & { messageID: string }) {
   )
 }
 
-function Fold(props: Target & { fold: ContextUsageFold }) {
+function Fold(props: Target & { fold: ContextUsageFold; position: number }) {
   const ctx = usePlugin()
   const [open, setOpen] = createSignal(false)
 
   return (
-    <details
-      class="rounded-md border border-border-weak-base p-2"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
+    <details class="border-t border-border-weak-base py-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary class="cursor-pointer break-words">
-        <Show when={props.fold.goal}>
-          {(goal) => <span class="block text-text-strong">{ctx.t("fold.goal", { goal: goal() })}</span>}
-        </Show>
-        {ctx.t(`fold.${props.fold.status}`)} · {props.fold.sourceIDs[0]} ·{" "}
+        <span class="text-text-strong">
+          {props.fold.goal
+            ? ctx.t("fold.goal", { goal: props.fold.goal })
+            : ctx.t("group.range", { index: props.position })}
+        </span>
+        <Show when={props.fold.status === "candidate" || props.fold.status === "prepared"}>
+          {" "}
+          · {ctx.t(`fold.${props.fold.status}`)}
+        </Show>{" "}
+        ·{" "}
         {ctx.t("fold.estimate", {
           before: props.fold.originalTokens,
           after: props.fold.replacementTokens,
@@ -265,6 +270,35 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
       ),
   )
 
+  const groups = createMemo(() => {
+    const ranges: Record<"applied" | "pending" | "archived", string[]> = { applied: [], pending: [], archived: [] }
+
+    for (const [key, fold] of byRange()) {
+      const status = fold.status
+      ranges[status === "candidate" || status === "prepared" ? "pending" : status].push(key)
+    }
+
+    return ranges
+  })
+
+  const estimate = (keys: string[]) => {
+    let before = 0
+    let after = 0
+
+    for (const key of keys) {
+      const fold = byRange().get(key)
+
+      if (!fold) continue
+      before += fold.originalTokens
+      after += fold.replacementTokens
+    }
+
+    return ctx.t("fold.estimate", {
+      before: before.toLocaleString(i18n.locale()),
+      after: after.toLocaleString(i18n.locale()),
+    })
+  }
+
   // A different session can extend this window without changing this session's transcript.
   const timer = setInterval(() => {
     if (document.hidden) return
@@ -297,20 +331,43 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
             <Show when={!info().enabled}>
               <div>{ctx.t("fold.disabled")}</div>
             </Show>
-            <div class="break-all">
+            <details class="break-all">
+              <summary class="cursor-pointer">{ctx.t("group.boundary", { count: info().messageCount })}</summary>
               {ctx.t("fold.boundary", {
                 count: info().messageCount,
                 last: info().lastMessageID ?? "—",
                 first: info().protectedFrom ?? "—",
               })}
-            </div>
+            </details>
             <Show when={info().decision}>{(value) => <Decision value={value()} />}</Show>
             <Show when={info().preparing}>
               <div>{ctx.t("fold.preparing")}</div>
             </Show>
-            <For each={Array.from(byRange().keys())} fallback={<div>{ctx.t("fold.empty")}</div>}>
-              {(key) => <Fold fold={byRange().get(key)!} session={props.session} sessionID={props.sessionID} />}
-            </For>
+            <Show when={byRange().size} fallback={<div>{ctx.t("fold.empty")}</div>}>
+              <For each={["applied", "pending", "archived"] as const}>
+                {(status) => (
+                  <UsageGroup
+                    label={ctx.t(`group.${status}`)}
+                    items={groups()[status]}
+                    initiallyOpen={status === "pending" && groups().pending.length === 1}
+                    total={status === "applied" ? estimate(groups().applied) : undefined}
+                  >
+                    {(key, index) => (
+                      <Show when={byRange().get(key)}>
+                        {(fold) => (
+                          <Fold
+                            fold={fold()}
+                            position={index() + 1}
+                            session={props.session}
+                            sessionID={props.sessionID}
+                          />
+                        )}
+                      </Show>
+                    )}
+                  </UsageGroup>
+                )}
+              </For>
+            </Show>
           </>
         )}
       </Show>
