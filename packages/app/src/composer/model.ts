@@ -20,6 +20,7 @@ import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { readLocalImage } from "@/runtime/server/image"
 import { showToast } from "@/shell/notifications/toast"
+import { toaster } from "@opencode/ui/toast"
 import { formatServerError } from "@/runtime/server/errors"
 import { Skill } from "@opencode/schema/skill"
 import { Session } from "@opencode/schema/session"
@@ -610,12 +611,15 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
-      onMissingSource: (filename) =>
-        showToast({
+      onMissingSource: (filename) => {
+        const id = showToast({
           variant: "error",
           title: language.t("prompt.toast.reattach.title"),
           description: language.t("prompt.toast.reattach.description", { filename }),
-        }),
+        })
+
+        return () => toaster.dismiss(id)
+      },
       onUploadError: (error) =>
         showToast({
           variant: "error",

@@ -121,6 +121,7 @@ export function createComposerEditor(input: {
 }) {
   let editor: HTMLElement | undefined
   let fileInput: HTMLInputElement | undefined
+  let afterPick: (() => void) | undefined
   let focusFrame: number | undefined
   let focusRequest: { cursor: number; selectionEnd?: number; composing: boolean } | undefined
   // The user is writing: they tapped into the editor, pressed a key in the composer, or an action of theirs returned
@@ -250,11 +251,19 @@ export function createComposerEditor(input: {
       return
     }
 
-    // The add menu leaves focus on its trigger, so return it to the editor once files are picked.
-    attachments.pick(
-      () => fileInput?.click(),
-      () => restoreFocus(),
-    )
+    // Opening the system picker can move focus away from the selected text.
+    const selection = editor && getEditorSelection(editor)
+    const original = draft.state.prompt
+
+    const restore = () => {
+      if (!sameInlineParts(original, draft.state.prompt)) return
+      restoreFocus(selection?.anchor, selection?.focus)
+    }
+
+    attachments.pick(() => {
+      afterPick = restore
+      fileInput?.click()
+    }, restore)
   }
 
   // Debounced and abortable: each keystroke or close replaces the pending searches instead of queueing behind them.
@@ -740,6 +749,7 @@ export function createComposerEditor(input: {
       return input.readImage?.(attachment) ?? Promise.resolve(undefined)
     },
     removeAttachment(id: string) {
+      attachments?.removed(id)
       draft.removeAttachment(id)
       dispatch(DRAFT_EDITED)
     },
@@ -872,11 +882,20 @@ export function createComposerEditor(input: {
     attach,
     setFileInput(element: HTMLInputElement) {
       fileInput = element
+      element.oncancel = () => {
+        const restore = afterPick
+        afterPick = undefined
+        restore?.()
+      }
     },
     addAttachments(files: File[]) {
       if (!attachments) return
-      void attachments.addAttachments(files)
-      restoreFocus()
+      const restore = afterPick
+      afterPick = undefined
+      void attachments.addAttachments(files, undefined, { picked: true })
+
+      if (restore) restore()
+      else restoreFocus()
     },
     setQuery(value: string) {
       dispatch({ type: "popover.query", value })

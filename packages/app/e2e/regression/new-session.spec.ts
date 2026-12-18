@@ -37,7 +37,7 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 test.describe("mobile draft", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
 
-  async function openServerDraft(page: Page) {
+  async function openServerDraft(page: Page, filename = "notes.txt") {
     const directory = "C:/OpenCode/Atlas"
 
     const remote = "http://apollo.test:4096"
@@ -72,12 +72,12 @@ test.describe("mobile draft", () => {
     const trigger = newSessionLocation(page)
     await expect(trigger.getByText("studio", { exact: true })).toBeInViewport({ ratio: 1 })
     await page.locator('input[type="file"]').setInputFiles({
-      name: "notes.txt",
+      name: filename,
       mimeType: "text/plain",
       buffer: Buffer.from("Deployment notes"),
     })
 
-    const attachment = page.locator('[data-component="composer-attachments"]').getByText("notes.txt", { exact: true })
+    const attachment = page.locator('[data-component="composer-attachments"]').getByText(filename, { exact: true })
     await expect(attachment).toBeVisible()
     await expect(page.locator('[data-component="upload-progress"]')).toHaveCount(0)
 
@@ -137,7 +137,8 @@ test.describe("mobile draft", () => {
   })
 
   test("the last draft edit survives an immediate reload after switching servers", async ({ page }) => {
-    const { view, switchServer, trigger, attachment } = await openServerDraft(page)
+    const filename = "deployment-notes-".repeat(12) + "final.txt"
+    const { view, switchServer, trigger, attachment } = await openServerDraft(page, filename)
     await view.editor.fill("Deploy Alpha")
     await switchServer()
     await expect(view.editor).toBeFocused()
@@ -159,10 +160,71 @@ test.describe("mobile draft", () => {
     await expect(attachment).toBeVisible()
     await expect(preview).toBeVisible()
     await expect(view.editor).toHaveText("Deploy Beta")
+    await view.editor.focus()
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: 220 })
+      viewport.dispatchEvent(new Event("resize"))
+    })
     await submit(page).tap()
-    await expect(page.getByText("Reattach file")).toBeInViewport()
-    await expect(page.getByText(/notes.txt.*again/)).toBeVisible()
+
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Reattach file" })
+    await expect(notice).toContainText(filename)
+    const bar = page.locator('[data-slot="composer-touch-bar"]')
+    await expect.poll(async () => {
+      const bottom = await notice.evaluate((el) => el.getBoundingClientRect().bottom)
+
+      return bottom <= (await bar.evaluate((el) => el.getBoundingClientRect().top))
+    }).toBe(true)
+    await expect(notice).toBeInViewport({ ratio: 1 })
+    await notice.getByRole("button", { name: "Dismiss" }).tap()
+    await expect(notice).toHaveCount(0)
     await expect(view.editor).toHaveText("Deploy Beta")
+  })
+
+  test("picking a missing file again keeps its mention and the selected text", async ({ page }) => {
+    const { view, switchServer, attachment, uploads, prompts } = await openServerDraft(page)
+    await view.editor.fill("Deploy Alpha")
+    await view.editor.press("End")
+    await page.keyboard.insertText(" @notes")
+    await page.locator('[data-suggestion-id^="attachment:"]').tap()
+
+    const mention = view.editor.locator('[data-mention="attachment"]')
+    await expect(mention).toHaveText("@notes.txt")
+    await switchServer()
+    await expect(mention).toHaveText("@notes.txt")
+    await page.reload()
+    await expect(newSessionLocation(page)).toContainText("apollo")
+    await expect(mention).toHaveText("@notes.txt")
+    await view.editor.press("Control+Home")
+
+    for (const _ of "Deploy ") await view.editor.press("ArrowRight")
+
+    for (const _ of "Alpha") await view.editor.press("Shift+ArrowRight")
+
+    await submit(page).tap()
+    await expect(page.getByText("Reattach file")).toBeVisible()
+
+    const picker = page.waitForEvent("filechooser")
+    await page.locator('[data-slot="composer-touch-bar"] [data-action="composer-attach-file"]').tap()
+    await (await picker).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Updated notes") })
+    await expect.poll(() => uploads.length).toBe(1)
+    await expect(page.locator('[data-component="upload-progress"]')).toHaveCount(0)
+    await expect(attachment).toHaveCount(1)
+    await expect(view.editor).toBeFocused()
+    await page.keyboard.insertText("Beta")
+    await expect(view.editor).toHaveText("Deploy Beta @notes.txt")
+    await expect(mention).toHaveText("@notes.txt")
+    await submit(page).tap()
+    await expect.poll(() => prompts.length).toBe(1)
+    expect(uploads[0]!.body).toBe("Updated notes")
+    expect(prompts[0]).toMatchObject({
+      metadata: {
+        attachments: [
+          { name: "notes.txt", path: uploads[0]!.path, mentions: [{ start: 12, end: 22, text: "@notes.txt" }] },
+        ],
+      },
+    })
   })
 
   test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {

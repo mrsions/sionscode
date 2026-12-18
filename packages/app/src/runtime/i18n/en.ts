@@ -1244,7 +1244,7 @@ export const dict = {
   "prompt.toast.uploading.percent": "{{percent}}%",
   "prompt.toast.uploading.cancelFile": "Cancel upload of {{filename}}",
   "prompt.toast.reattach.title": "Reattach file",
-  "prompt.toast.reattach.description": "Remove {{filename}} and attach it again to send it to this server.",
+  "prompt.toast.reattach.description": "Select {{filename}} again without removing it to keep your mentions.",
   "prompt.toast.uploadFailed.title": "Upload failed",
   "prompt.toast.modelAgentRequired.title": "Select an agent and model",
   "prompt.toast.modelAgentRequired.description": "Choose an agent and model before sending a prompt.",

@@ -38,7 +38,7 @@ export type ComposerAttachmentConfig = {
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
   duplicate: () => void
-  onMissingSource?: (filename: string) => void
+  onMissingSource?: (filename: string) => () => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed upload is opaque; the host formats it
@@ -76,7 +76,20 @@ export function createComposerAttachments(
   const fallbackScope = {}
   const scopeOf = (prompt = input.capture()) => prompt.scope ?? fallbackScope
 
+  // Only a file explicitly requested on Send can repair a missing upload. A
+  // paste, drop or ordinary same-name attachment must not retarget a mention.
+  let missing: { part: PathAttachmentPart; dismiss: () => void } | undefined
+
+  const clearMissing = () => {
+    missing?.dismiss()
+    missing = undefined
+  }
+
+  onCleanup(clearMissing)
+
   type AddOptions = {
+    picked?: boolean
+    replace?: PathAttachmentPart
     clipboard?: boolean
     paste?: boolean
     snapshot?: { text: string; cursor: number }
@@ -101,6 +114,18 @@ export function createComposerAttachments(
     const mime = await attachmentMime(file)
     const destination = input.destination()
 
+    const part = missing?.part
+
+    if (
+      options?.picked &&
+      part &&
+      part.filename === file.name &&
+      part.mime === mime &&
+      target.prompt.current().includes(part)
+    ) {
+      options = { ...options, replace: part }
+    }
+
     if (native(mime, destination.input) && file.size <= MAX_INLINE_BYTES) return addInline(file, mime, target, options)
     const sourcePath = input.getPathForFile?.(file) || undefined
 
@@ -121,7 +146,22 @@ export function createComposerAttachments(
     attachment: ImageAttachmentPart | PathAttachmentPart,
     options?: AddOptions,
   ) => {
-    const next = [...target.prompt.current(), attachment]
+    const current = target.prompt.current()
+    const replace = options?.replace
+
+    if (replace) {
+      // An upload can finish after the user removed the old chip or edited the
+      // draft. Preserve intervening edits and never resurrect a removed file.
+      if (!current.includes(replace)) return
+      const next = current.map((part) => (part === replace ? attachment : part))
+      target.prompt.set(next, target.prompt.cursor())
+
+      if (missing?.part === replace) clearMissing()
+
+      return
+    }
+
+    const next = [...current, attachment]
     const cursor = target.prompt.cursor() ?? target.cursor
 
     if (canMentionPaste(target, attachment.mime, options)) {
@@ -170,7 +210,15 @@ export function createComposerAttachments(
       return true
     }
 
-    const attachment: ImageAttachmentPart = { type: "image", id: uuid(), filename: file.name, sourcePath, mime, blob }
+    const attachment: ImageAttachmentPart = {
+      type: "image",
+      id: options?.replace?.id ?? uuid(),
+      filename: file.name,
+      sourcePath,
+      mime,
+      blob,
+    }
+
     commitAttachment(target, attachment, options)
 
     return true
@@ -202,7 +250,15 @@ export function createComposerAttachments(
       return true
     }
 
-    const part: PathAttachmentPart = { type: "path", id: uuid(), filename: file.name, mime, path, server }
+    const part: PathAttachmentPart = {
+      type: "path",
+      id: options?.replace?.id ?? uuid(),
+      filename: file.name,
+      mime,
+      path,
+      server,
+    }
+
     sources.set(part, file)
     commitAttachment(target, part, options)
 
@@ -251,7 +307,9 @@ export function createComposerAttachments(
       const file = attachmentSource(part)
 
       if (!file) {
-        input.onMissingSource?.(part.filename)
+        const dismiss = input.onMissingSource?.(part.filename)
+
+        if (dismiss) missing = { part, dismiss }
 
         return
       }
@@ -418,6 +476,9 @@ export function createComposerAttachments(
   return {
     addAttachments,
     send,
+    removed(id: string) {
+      if (missing?.part.id === id) clearMissing()
+    },
     handlePaste,
     handleDrop,
     /** Uploads still in flight for this composer; sending waits for them. */
@@ -431,7 +492,7 @@ export function createComposerAttachments(
       }
 
       void input
-        .picker({ defaultPath: input.directory(), multiple: true }, (file) => add(file))
+        .picker({ defaultPath: input.directory(), multiple: true }, (file) => add(file, capture(), { picked: true }))
         .then(done)
         .catch(input.onError)
     },

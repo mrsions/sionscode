@@ -9,7 +9,15 @@
 body:has([data-component="new-session"]):has([data-slot="composer-touch-bar-mount"] [data-slot="composer-touch-bar"])
   .toast-v2-region[data-y-position="bottom"] {
   --draft-obscured: max(0px, 100dvh - var(--keyboard-viewport-height, 100dvh) - var(--keyboard-viewport-top, 0px));
-  bottom: calc(var(--draft-obscured) + 4rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  --draft-bottom: calc(4rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  bottom: calc(var(--draft-obscured) + var(--draft-bottom));
+
+  /* Long filenames must leave the title and dismiss button above the keyboard. */
+  [data-description] {
+    max-height: max(20px, var(--keyboard-viewport-height, 100dvh) - var(--draft-bottom) - 56px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 [data-component="new-session"] {
