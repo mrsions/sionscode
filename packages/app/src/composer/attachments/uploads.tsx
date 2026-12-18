@@ -292,7 +292,13 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
             type="button"
             aria-label={props.language.t("prompt.toast.uploadFailed.dismiss")}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setFailures([])}
+            onClick={(event) => {
+              // Move before the dismiss button disappears: an immediate Tab
+              // must start at the first upload, not at the document body.
+              if (document.activeElement === event.currentTarget) list?.querySelector("button")?.focus()
+
+              setFailures([])
+            }}
           >
             <Icon name="close" />
           </button>
@@ -345,6 +351,10 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                       const { items, errors } = display()
                       setPress({ items, errors, item, button: event.currentTarget })
                     }
+                  }}
+                  onKeyDown={(event) => {
+                    // Holding Enter on dismiss or cancel must not cancel the next file.
+                    if (event.key === "Enter" && event.repeat) event.preventDefault()
                   }}
                   onPointerCancel={release}
                   onMouseDown={(event) => event.preventDefault()}

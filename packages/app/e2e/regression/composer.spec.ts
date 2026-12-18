@@ -1452,8 +1452,8 @@ test.describe("touch keyboard", () => {
     const held = await holdRoute(page, route, { method: "POST" })
 
     try {
-      await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
-      await expect.poll(() => held.requests.length).toBe(2)
+      await input.setInputFiles([file("keep.txt"), file("cancel.txt"), file("last.txt")])
+      await expect.poll(() => held.requests.length).toBe(3)
       await page.unroute(route)
       // The mock server rejects writes without onFileWrite. Only this file reaches it.
       await input.setInputFiles(file("failed.txt"))
@@ -1464,9 +1464,19 @@ test.describe("touch keyboard", () => {
       await cancel.tap()
       await expect(cancel).toHaveCount(0)
       await expect(error).toBeVisible()
-      await error.getByRole("button", { name: "Dismiss upload errors" }).tap()
+      const dismiss = error.getByRole("button", { name: "Dismiss upload errors" })
+      await dismiss.focus()
+      // Holding Enter while closing the error must not activate the next button.
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await page.keyboard.press("Tab")
       await expect(error).toHaveCount(0)
-      await expect(page.getByRole("progressbar", { name: "keep.txt" })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole("button", { name: "Cancel upload of last.txt" })).toBeFocused()
+      await page.keyboard.press("Shift+Tab")
+      const keep = page.getByRole("button", { name: "Cancel upload of keep.txt" })
+      await expect(keep).toBeFocused()
+      await expect(keep).toBeInViewport({ ratio: 1 })
     } finally {
       held.release()
     }
