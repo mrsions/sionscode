@@ -139,11 +139,12 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 **모든 변경은 `dev`에 먼저 올립니다.** 기능 개발, 긴급 수정, 문서, CI 변경 모두 `origin/dev`에서 시작하고 일반 PR은 `dev`로 보냅니다.
 
-`main`은 npm 릴리스 전용입니다. 직접 푸시는 금지하며, 배포할 때만 같은 저장소의 **`dev` → `main` PR**으로 검증된 변경 전체를 한 커밋으로 반영합니다.
+`main`은 npm 릴리스 전용입니다. 승인된 배포는 PR 없이 검증한 `dev` 전체를 한 커밋으로 반영합니다.
 
 1. `git fetch origin main dev` 후 `git merge-base --is-ancestor origin/main origin/dev`로 최신 `main`이 포함됐는지 확인합니다. 빠진 변경이나 충돌은 `dev`에서 해결합니다.
-2. 검증한 `origin/dev`의 SHA를 기록합니다. [필수 검사 `sions/dev-to-main`](.github/workflows/sions-promotion.yml)가 통과하면 `gh pr merge <PR번호> -R mrsions/sionscode --squash --match-head-commit <검증한-SHA>`로 병합합니다. `dev`가 바뀌면 다시 검증합니다.
-3. 두 브랜치를 다시 가져와 `git diff --exit-code <검증한-SHA> origin/main --`으로 파일 일치를 확인합니다. 배포 커밋을 `dev`에 다시 병합하고 원격 상태와 `main` 빌드 결과를 확인합니다.
+2. 검증한 `dev`의 전체 SHA를 기록합니다. `origin/main`에서 분리한 작업트리에서 `git merge --squash <dev-SHA>`를 실행하고 `git diff --cached --exit-code <dev-SHA> --`로 파일 일치를 확인한 뒤 배포 커밋을 만듭니다.
+3. `git push origin HEAD:refs/heads/sions-release-<dev-SHA>`로 후보를 올립니다. [필수 검사 `sions/dev-to-main`](.github/workflows/sions-promotion.yml)는 후보의 부모가 현재 `main` 하나이고 파일이 최신 `dev`와 같은지 확인합니다.
+4. 검사가 통과하고 세 브랜치가 그대로면 후보 작업트리에서 `git push origin HEAD:refs/heads/main`을 실행합니다. 원격 `main`이 후보 커밋과 일치하는지 확인한 후 `dev`에 역병합하고 임시 후보 브랜치를 정리합니다. `main` 빌드와 npm 공개 결과를 확인합니다.
 
 업스트림 변경은 `anomalyco/opencode:dev` → `base` → `dev` 순서로 반영합니다. `.github/workflows/`는 각 브랜치의 파일을 유지하고, 나머지 변경이 있을 때만 `base`에 원본 SHA를 `Upstream-Commit`으로 기록합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 

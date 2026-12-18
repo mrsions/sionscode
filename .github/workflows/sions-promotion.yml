@@ -1,51 +1,44 @@
 name: Sions release source
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+  push:
+    branches: ["sions-release-*"]
 
 permissions:
   contents: read
 
 jobs:
   source:
+    if: github.event.deleted == false
     name: sions/dev-to-main
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A skipped required job can count as success. Reject invalid sources in the step.
-      - name: Verify the dev tip and the proposed release tree
+      - name: Verify the release commit before advancing main
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$GITHUB_HEAD_REF" != dev ]]; then
-            echo "::error::Only this repository's dev branch may be promoted to main. 같은 저장소의 dev 브랜치만 main에 반영할 수 있습니다."
-            exit 1
-          fi
-
           repo="repos/$GITHUB_REPOSITORY"
           branch=$(gh api "$repo/branches/dev" --jq '[.commit.sha, .commit.commit.tree.sha] | @tsv')
           read -r dev tree <<< "$branch"
-          if [[ "$HEAD_SHA" != "$dev" ]]; then
-            echo "::error::The PR must use the current dev tip. 최신 dev 커밋으로 다시 검증하세요."
+          if [[ "$GITHUB_REF_NAME" != "sions-release-$dev" ]]; then
+            echo "::error::The candidate must match the current dev tip. 최신 dev 커밋으로 다시 검증하세요."
             exit 1
           fi
 
-          status=$(gh api "$repo/compare/main...$dev?per_page=1" --jq '.status')
-          if [[ "$status" != ahead ]]; then
-            echo "::error::Merge main into dev and retest first. main을 dev에 먼저 병합하고 다시 검증하세요."
+          base=$(gh api "$repo/branches/main" --jq '[.commit.sha, .commit.commit.tree.sha] | @tsv')
+          read -r main previous <<< "$base"
+          status=$(gh api "$repo/compare/$main...$dev?per_page=1" --jq '.status')
+          if [[ "$status" != ahead || "$previous" == "$tree" ]]; then
+            echo "::error::dev must include main and have file changes. dev에 최신 main과 배포할 변경이 있어야 합니다."
             exit 1
           fi
 
-          # On pull_request, GITHUB_SHA is GitHub's proposed merge, not the PR head.
-          preview=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq '.tree.sha')
-          if [[ -z "$tree" || "$preview" != "$tree" ]]; then
-            echo "::error::Release tree differs from dev. 배포할 파일이 dev와 일치하지 않습니다."
+          candidate=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq '[.tree.sha, .parents[].sha] | @tsv')
+          if [[ -z "$tree" || -z "$main" || "$candidate" != "$tree"$'\t'"$main" ]]; then
+            echo "::error::Expected the dev tree and only main as parent. 배포 커밋의 파일은 dev와 같고 부모는 main 하나여야 합니다."
             exit 1
           fi
-          echo "dev=$dev tree=$tree"
+          echo "dev=$dev main=$main release=$GITHUB_SHA tree=$tree"
