@@ -1,12 +1,6 @@
 import { createContext, useContext } from "solid-js"
 
-export const webInteractions = [
-  "linkTooltips",
-  "linkMenu",
-  "mediaGallery",
-  "sessionDrag",
-  "clearDraftsOnRestart",
-] as const
+export const webInteractions = ["linkTooltips", "linkMenu", "mediaGallery", "sessionDrag"] as const
 
 export type WebInteraction = (typeof webInteractions)[number]
 

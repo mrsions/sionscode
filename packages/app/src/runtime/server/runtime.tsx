@@ -212,14 +212,6 @@ function createServerController(
   const connKey = ServerConnection.key(conn)
   const sdk = createServerSdkContext(conn, scope)
 
-  onCleanup(
-    sdk.event.on("server.connected", (event) => {
-      const serviceID = event.data.experimental?.serviceID
-
-      if (serviceID) tabs.serviceConnected(connKey, serviceID)
-    }),
-  )
-
   const source = createData({
     api: () => sdk.api,
     initialMessageLimit: () => (timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20),

@@ -300,10 +300,6 @@ const sketches = {
       </div>
     </div>
   ),
-  clearDraftsOnRestart: flow(
-    [icon("prompt"), icon("server"), icon("prompt")],
-    [icon("prompt"), icon("server"), icon("trash")],
-  ),
   webAppIcons: (on) => (
     <div class="lab-icons">
       <For each={on ? WEB_APP_ICONS : WEB_APP_ICONS.slice(0, 1)}>

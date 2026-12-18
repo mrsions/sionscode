@@ -1,7 +1,7 @@
 import path from "node:path"
 import { expect } from "bun:test"
 import { OpenCode } from "@opencode/client"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
@@ -16,10 +16,6 @@ const client = (handler: (request: Request) => Promise<Response>, headers?: Reco
       preconnect: fetch.preconnect,
     }),
   })
-
-const handshake = Schema.decodeUnknownSync(
-  Schema.Struct({ stream: Schema.String, experimental: Schema.Struct({ serviceID: Schema.String }) }),
-)
 
 // Reads the wire stream directly: each call is its own connection, with its own stream ID and HTTP status.
 const subscribe = async (
@@ -65,7 +61,6 @@ it.live("syncs a space through the API and follows it on the event stream, acros
       fs: { filewatcher: false },
     })
 
-    let serviceID = ""
     // Issued by the database, so it survives the restart below.
     let epoch = ""
     let cursor = ""
@@ -78,9 +73,7 @@ it.live("syncs a space through the API and follows it on the event stream, acros
           const plain = await subscribe(handler, "types=session.created")
           const connected = await plain.next()
           expect(connected.type).toBe("server.connected")
-          const { stream, experimental } = handshake(connected.data)
-          serviceID = experimental.serviceID
-          expect(serviceID).toBeTruthy()
+          const stream = (connected.data as { stream: string }).stream
           expect(stream).toMatch(/^[0-9a-f-]{36}$/u)
           await writer.session.create({ location: { directory: dir } })
           expect((await plain.next()).type).toBe("session.created")
@@ -93,8 +86,7 @@ it.live("syncs a space through the API and follows it on the event stream, acros
             ],
           })
           const reader = await subscribe(handler, "types=session.created")
-          const { stream: readerStream, experimental: reconnected } = handshake((await reader.next()).data)
-          expect(reconnected.serviceID).toBe(serviceID)
+          const readerStream = ((await reader.next()).data as { stream: string }).stream
           expect(readerStream).not.toBe(stream)
           const synced = await writer.experimental.space.sync({ spaces: [{ space: "app" }, { space: "other" }] })
           const page = synced.pages[0]
@@ -310,8 +302,7 @@ it.live("syncs a space through the API and follows it on the event stream, acros
     yield* Effect.promise(async () => {
       const writer = client(handler, { authorization })
       const reader = await subscribe(handler, "types=session.created")
-      const { stream, experimental } = handshake((await reader.next()).data)
-      expect(experimental.serviceID).not.toBe(serviceID)
+      const stream = ((await reader.next()).data as { stream: string }).stream
       await writer.experimental.space.write({ changes: [{ space: "app", key: "draft/4", value: "true" }] })
       // A new stream after the restart subscribes with the cursor saved before it.
       await writer.experimental.space.subscribe({ stream, spaces: [{ space: "app", cursor }] })

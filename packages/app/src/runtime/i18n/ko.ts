@@ -900,8 +900,6 @@ export const dict = {
   "settings.experimental.preview.linkMenu.on": "링크 글자와 주소를 따로 복사",
   "settings.experimental.preview.mediaGallery.off": "이미지를 하나씩 열어서 보기",
   "settings.experimental.preview.mediaGallery.on": "확대하거나 다음 이미지로 넘기기",
-  "settings.experimental.preview.clearDraftsOnRestart.off": "서비스가 다시 시작돼도 초안 유지",
-  "settings.experimental.preview.clearDraftsOnRestart.on": "서비스가 다시 시작되면 새 세션 초안 삭제",
   "settings.experimental.preview.sessionDrag.off": "세션을 놓아도 초안에 링크가 추가되지 않음",
   "settings.experimental.preview.sessionDrag.on": "세션을 끌어다 놓으면 초안에 링크 삽입",
   "settings.experimental.preview.webAppIcons.off": "브라우저 탭에 클래식 아이콘 표시",
@@ -2332,9 +2330,6 @@ export const dict = {
   "webInteraction.mediaGallery.title": "미디어 갤러리 조작",
   "webInteraction.mediaGallery.description":
     "휠과 핀치로 확대·축소하고 스와이프나 화살표 버튼으로 이미지와 동영상을 넘깁니다.",
-  "webInteraction.clearDraftsOnRestart.title": "서비스 재시작 시 초안 삭제",
-  "webInteraction.clearDraftsOnRestart.description":
-    "서비스가 다시 시작되면 해당 서버의 새 세션 초안을 삭제합니다. 기존 대화에서 작성 중인 메시지는 유지합니다.",
   "webInteraction.sessionDrag.title": "세션 링크 드래그",
   "webInteraction.sessionDrag.description": "목록의 세션이나 탭 아이콘을 대화창에 놓아 세션 링크를 삽입합니다.",
   "webLink.copyText": "글자 복사",
