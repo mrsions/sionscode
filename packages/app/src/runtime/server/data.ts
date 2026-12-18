@@ -128,10 +128,11 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
       // Index consumers merge the raw server snapshots before applying pending sends.
       known: input.data.session.list,
       apply,
-      remember(info: SessionInfo) {
+      remember(info: SessionInfo, options?: { renamed?: boolean }) {
         const raw = syntheticTimes.get(info.time)
+        const session = raw === undefined ? info : { ...info, time: { ...info.time, updated: raw } }
 
-        input.data.session.remember(raw === undefined ? info : { ...info, time: { ...info.time, updated: raw } })
+        input.data.session.remember(session, options)
       },
       // The composer calls this once the server accepts a prompt, including a queued one.
       acceptSend: (sessionID: string) => {

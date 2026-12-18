@@ -279,7 +279,7 @@ export function createTimelineController(input: {
         () => {
           const current = data.session.get(effect.sessionID)
 
-          if (current) data.session.remember({ ...current, title: effect.title })
+          if (current) data.session.remember({ ...current, title: effect.title }, { renamed: true })
           dispatchTitle({ type: "rename.succeeded", attempt: effect.attempt })
         },
         (cause: unknown) => dispatchTitle({ type: "rename.failed", attempt: effect.attempt, cause }),

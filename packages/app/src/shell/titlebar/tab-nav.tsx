@@ -182,7 +182,7 @@ export function TabNavItem(
     const ctx = serverCtx()
     const current = ctx?.data.session.get(sessionID) ?? (props.session?.id === sessionID ? props.session : undefined)
 
-    if (current) ctx?.data.session.remember({ ...current, title })
+    if (current) ctx?.data.session.remember({ ...current, title }, { renamed: true })
   }
 
   // A pointer resting on a row usually clicks it next, so its transcript loads during the dwell. Passing over loads nothing.
@@ -548,6 +548,18 @@ export function TabNavItem(
         aria-current={props.active ? "page" : undefined}
         href={props.href}
         draggable={false}
+        on:keydown={(event) => {
+          if (event.key !== "ContextMenu" && (event.key !== "F10" || !event.shiftKey)) return
+
+          if (event.defaultPrevented || editing() || props.dragging) return
+
+          // Open the tab's menu before the document-level link menu handles the shortcut.
+          event.preventDefault()
+          const { left, bottom } = event.currentTarget.getBoundingClientRect()
+          event.currentTarget.dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 12, clientY: bottom }),
+          )
+        }}
         onDragStart={(event) => {
           event.preventDefault()
           event.stopPropagation()

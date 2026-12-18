@@ -232,7 +232,7 @@ test.describe("Home session touch menu", () => {
       time: { created: T0 - index, updated: T0 - index },
     }))
 
-    await mockWorkspace(page, { name: "TouchRename", sessions: [target, ...others], seed: { tabs: [] } })
+    await mockWorkspace(page, { name: "TouchRename", sessions: [target, ...others] })
     await page.goto("/")
     await row(page, target.title).press("Shift+F10")
     await page.getByRole("menuitem", { name: "Rename", exact: true }).tap()
