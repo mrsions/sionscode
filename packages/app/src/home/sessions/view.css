@@ -93,13 +93,13 @@
   outline-offset: -2px;
 }
 
-/* Keep the ring clear of the sticky search, date header and its fade, and the provider tip below. */
+/* Keep the ring clear of the sticky search, date header and its fade. */
 [data-component="home-session-row"] {
   scroll-margin-top: 112px;
-  scroll-margin-bottom: clamp(0px, 100cqh - 160px, 64px);
+  scroll-margin-bottom: clamp(0px, 100cqh - 160px, 12px);
 
   @media (width >= 48rem) {
     scroll-margin-top: 152px;
-    scroll-margin-bottom: clamp(0px, 100cqh - 192px, 64px);
+    scroll-margin-bottom: clamp(0px, 100cqh - 192px, 12px);
   }
 }

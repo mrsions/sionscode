@@ -378,7 +378,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
             />
           </Match>
           <Match when={props.listView.status === "ready"}>
-            <div ref={props.onSetContent} class="flex flex-col pt-1 pr-3 pb-16 md:pt-3">
+            <div ref={props.onSetContent} class="flex flex-col pt-1 pr-3 pb-3 md:pt-3">
               {/* Index keeps group subtrees mounted when the group arrays are
                   rebuilt, so store updates cannot recreate rows mid-gesture. */}
               <Index each={props.groups}>

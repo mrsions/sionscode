@@ -108,6 +108,42 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 })
 
+test("the Home provider tip leaves the session list usable and gives back its space on dismissal", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+  await page.emulateMedia({ forcedColors: "active" })
+  await mockWorkspace(page, {
+    name: "ProviderFooter",
+    provider: NO_PROVIDER,
+    sessions: Array.from({ length: 24 }, (_, index) => ({
+      id: `ses_footer_${index}`,
+      title: `Review ${index + 1}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    })),
+    seed: { tabs: [] },
+  })
+  await page.goto("/")
+  const viewport = page.getByRole("main").getByRole("region", { name: "scrollable content", exact: true })
+  const connect = page.getByRole("button", { name: /Connect to 75\+ providers/ })
+  const last = row(page, "Review 24")
+  await expect(last).toBeVisible()
+  await expect(connect).toBeInViewport({ ratio: 1 })
+  const bottom = () => viewport.evaluate((element) => element.getBoundingClientRect().bottom)
+  const edge = await bottom()
+  expect(await connect.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(edge)
+
+  await row(page, "Review 12").press("End")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Tab")
+  await expect(connect).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(connect).toHaveCount(0)
+  await expect.poll(bottom).toBeGreaterThan(edge)
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
 test("Home opens the visible session after keyboard navigation through a long list", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 670 })
 
