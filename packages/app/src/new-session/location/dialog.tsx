@@ -357,6 +357,9 @@ function NewSessionLocationDialog(props: {
     // Candidate keys belong to the IME, including a confirming key after compositionend.
     if (event.isComposing || event.keyCode === 229) return
 
+    // At the edges only plain arrows change steps. Leave selection and word movement to the input.
+    if (event.key.startsWith("Arrow") && (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)) return
+
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement
     const active = activeEntry()

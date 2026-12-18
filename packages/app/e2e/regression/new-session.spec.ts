@@ -183,6 +183,37 @@ test.use({
   permissions: ["clipboard-read", "clipboard-write"],
 })
 
+test("modified arrows edit the search at either edge without changing the location step", async ({ page }) => {
+  await openDraft(page, {
+    name: "Design Studio",
+    worktrees: () => [{ directory: "C:/OpenCode/Design Studio" }, { directory: "C:/OpenCode/Review", strategy: "git" }],
+  })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const projects = dialog.getByRole("combobox", { name: "Search projects" })
+  const worktrees = dialog.getByRole("combobox", { name: "Search worktrees" })
+  await projects.fill("Design Studio")
+  await projects.press("End")
+  await projects.press("Shift+ArrowRight")
+  await expect(projects).toHaveValue("Design Studio")
+  await projects.press("Control+ArrowRight")
+  await expect(projects).toBeFocused()
+
+  await projects.press("ArrowRight")
+  await expect(worktrees).toBeFocused()
+  await worktrees.fill("Review")
+  await expect(dialog.getByRole("option", { name: /Review/ })).toBeVisible()
+  await worktrees.press("Home")
+  await worktrees.press("Control+ArrowLeft")
+  await expect(worktrees).toHaveValue("Review")
+  await worktrees.press("Shift+ArrowLeft")
+  await expect(worktrees).toBeFocused()
+
+  await worktrees.press("ArrowLeft")
+  await expect(projects).toHaveValue("Design Studio")
+  await expect(projects).toBeFocused()
+})
+
 test("project and worktree search leave candidate keys to the IME", async ({ page }) => {
   const existing = "C:/OpenCode/한글-검색"
   await openDraft(page, {
