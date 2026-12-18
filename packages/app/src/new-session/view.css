@@ -5,7 +5,9 @@
   margin-block-start: var(--keyboard-viewport-top, 0px);
 }
 
-/* Keep upload errors and reattachment instructions above the only touch Send control. */
+/* Keep upload progress above the touch bar in both drafts and sessions.
+   Draft errors and reattachment instructions need the same clearance. */
+body:has([data-slot="composer-touch-bar"]) .toast-v2-region[data-y-position="bottom"]:has([data-component="upload-list"]),
 body:has([data-component="new-session"]):has([data-slot="composer-touch-bar-mount"] [data-slot="composer-touch-bar"])
   .toast-v2-region[data-y-position="bottom"] {
   --draft-obscured: max(0px, 100dvh - var(--keyboard-viewport-height, 100dvh) - var(--keyboard-viewport-top, 0px));

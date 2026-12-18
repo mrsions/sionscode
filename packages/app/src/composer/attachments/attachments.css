@@ -16,8 +16,17 @@
   }
 }
 
+/* The toast itself clips at 420px. Scroll just the progress list, reserving
+   its padding, the draft controls and room above the visual viewport edge. */
+.toast-v2 [data-component="upload-list"] {
+  max-height: min(396px, max(44px, var(--keyboard-viewport-height, 100dvh) - var(--draft-bottom, 84px) - 36px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 [data-component="upload-row"] {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   gap: 4px;
 
@@ -84,6 +93,10 @@
     color: var(--v2-icon-icon-muted);
     cursor: pointer;
 
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
     &:hover {
       background: var(--v2-overlay-simple-overlay-hover);
       color: var(--v2-icon-icon-base);
@@ -92,6 +105,38 @@
     svg {
       width: 12px;
       height: 12px;
+    }
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 0;
+
+    & + & {
+      margin-top: 0;
+    }
+
+    [data-slot="upload-row-track"] {
+      display: contents;
+    }
+
+    [data-component="upload-progress"] {
+      align-self: start;
+    }
+
+    [data-slot="upload-row-cancel"] {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      width: 44px;
+      height: 44px;
+
+      svg {
+        width: 16px;
+        height: 16px;
+      }
     }
   }
 }

@@ -1354,6 +1354,56 @@ test.describe("touch keyboard", () => {
     await expect(view.editor).toHaveText("keep me now ")
   })
 
+  test("cancel the first and last uploads above the touch keyboard", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerTouchUploads" })
+    const held = await holdRoute(page, "**/api/experimental/fs/write?*", { method: "POST" })
+
+    const files = Array.from({ length: 10 }, (_, index) => ({
+      name: `file-${index + 1}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from("notes"),
+    }))
+
+    await editor.tap()
+    await page.keyboard.insertText("Keep this draft")
+
+    try {
+      await page.locator('input[type="file"]').setInputFiles(files)
+      const first = page.getByRole("button", { name: "Cancel upload of file-1.txt", exact: true })
+      const last = page.getByRole("button", { name: "Cancel upload of file-10.txt", exact: true })
+      await expect(last).toBeVisible()
+
+      // Only the visual viewport shrinks and pans while the writes are pending.
+      const top = 72
+      const height = 268
+      await page.evaluate(
+        ({ top, height }) => {
+          const viewport = window.visualViewport!
+          Object.defineProperty(viewport, "height", { configurable: true, value: height })
+          Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+          viewport.dispatchEvent(new Event("resize"))
+        },
+        { top, height },
+      )
+
+      const send = page.locator('[data-slot="composer-touch-bar"] [data-action="composer-submit"]')
+      await expect.poll(() => send.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+      await expect.poll(() => first.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+      await expect(first).toBeInViewport({ ratio: 1 })
+      await first.tap()
+      await expect(first).toHaveCount(0)
+      await last.scrollIntoViewIfNeeded()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+      await last.tap()
+      await expect(last).toHaveCount(0)
+      await expect(page.getByRole("progressbar", { name: /^file-\d+\.txt$/ })).toHaveCount(8)
+      await expect(editor).toHaveText("Keep this draft")
+    } finally {
+      held.release()
+    }
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')

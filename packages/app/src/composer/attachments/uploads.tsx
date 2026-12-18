@@ -190,7 +190,15 @@ export function UploadToastHost() {
 function UploadToast(props: { toastId: number; language: ReturnType<typeof useLanguage> }) {
   return (
     <Toast toastId={props.toastId}>
-      <Toast.Content>
+      <Toast.Content
+        data-component="upload-list"
+        onPointerDown={(event) => {
+          // Sonner captures the pointer for swipe-to-dismiss. Leave scrolling to the list.
+          const list = event.currentTarget
+
+          if (list.scrollHeight > list.clientHeight) event.stopPropagation()
+        }}
+      >
         <For each={view.items}>
           {(item) => (
             <div data-component="upload-row">
