@@ -189,6 +189,22 @@
 
     [data-slot="dialog-content"] {
       min-height: 0;
+
+      /* In confirmations, let only the message scroll. Cancel can receive focus before any scrolling. */
+      > [data-slot="dialog-header"]:has(+ [data-slot="dialog-footer"]) {
+        flex-shrink: 1;
+        min-height: 0;
+
+        [data-slot="dialog-title-group"] {
+          align-self: stretch;
+        }
+
+        [data-slot="dialog-description"] {
+          flex-shrink: 1;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+        }
+      }
     }
   }
 }

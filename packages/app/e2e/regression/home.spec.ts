@@ -199,6 +199,26 @@ test("Home lists projects and sessions when stored state hides every server", as
   await expect(row(page, fixture.expected.targetTitle)).toBeVisible()
 })
 
+test("a long session name leaves the deletion prompt and both actions in view", async ({ page }) => {
+  await page.setViewportSize({ width: 810, height: 360 })
+  const title = "Archive " + "meeting notes and review comments ".repeat(45) + "final copy"
+  await mockWorkspace(page, { name: "Notes", sessions: [{ id: "ses_long_title", title }], seed: { tabs: [] } })
+  await page.goto("/")
+  const target = row(page, title)
+  await target.press("Shift+F10")
+  await page.getByRole("menuitem", { name: "Delete…" }).click()
+  const dialog = page.getByRole("dialog")
+  const cancel = dialog.getByRole("button", { name: "Cancel" })
+  await expect(cancel).toBeFocused()
+  await expect(dialog.getByRole("heading", { name: "Delete session" })).toBeInViewport({ ratio: 1 })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole("button", { name: "Delete session" })).toBeInViewport({ ratio: 1 })
+  await expect(dialog).toContainText(title)
+  await cancel.press("Enter")
+  await expect(dialog).toBeHidden()
+  await expect(target).toBeVisible()
+})
+
 test("the session context menu renames, exports, and deletes a Home session", async ({ page }) => {
   await openHome(page)
   const target = row(page, fixture.expected.targetTitle)
