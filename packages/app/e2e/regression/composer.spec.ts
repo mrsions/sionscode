@@ -1530,6 +1530,40 @@ test.describe("touch keyboard", () => {
     }
   })
 
+  test("holding Enter to cancel the last upload preserves the selected draft", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerCancelReturn" })
+    const held = await holdRoute(page, "**/api/experimental/fs/write?*", { method: "POST" })
+
+    try {
+      await editor.fill("Keep this draft")
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("notes"),
+      })
+      await held.arrived
+      await editor.press("End")
+      await page.keyboard.press("Shift+Home")
+      await page.getByRole("button", { name: "Cancel upload of notes.txt" }).focus()
+      await page.keyboard.down("Enter")
+      await expect(editor).toBeFocused()
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await expect(editor).toHaveText("Keep this draft")
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Keep this draft")
+
+      // Holding Return inside the editor still repeats line breaks.
+      await page.keyboard.press("End")
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await page.keyboard.insertText("Next line")
+      await expect.poll(() => editor.innerText()).toBe("Keep this draft\n\nNext line")
+    } finally {
+      held.release()
+    }
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')

@@ -225,6 +225,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   })
   let sync = INITIAL_EDITOR_SYNC_STATE
   let firstFocus = true
+  let returnCode: string | undefined
   // A press puts the caret where it lands, and focus follows in the same task.
   let pressed = false
   let pressTimer: ReturnType<typeof setTimeout> | undefined
@@ -470,7 +471,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 // also reports Shift on Return whenever autocapitalization arms it, which used to flip Return
                 // between sending and a newline. Only a hardware keyboard (an iPad's) has Cmd or Ctrl, and
                 // Cmd+Return sends there.
-                if (touch() && event.key === "Enter" && !event.metaKey && !event.ctrlKey) return
+                if (touch() && event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+                  // Focus can return from an upload cancel button while Enter is still held.
+                  // Only repeat a line break that started in this editor.
+                  if (event.isComposing || event.keyCode === 229) return
+
+                  if (!event.repeat) returnCode = event.code
+                  else if (returnCode !== event.code) event.preventDefault()
+
+                  return
+                }
 
                 // Capture the opening footprint before the controller applies its first history preview.
                 const height =
@@ -520,7 +530,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 event.preventDefault()
                 document.execCommand("insertLineBreak")
               }}
-              onKeyUp={updateCursor}
+              onKeyUp={(event) => {
+                if (event.code === returnCode) returnCode = undefined
+
+                updateCursor()
+              }}
               onPointerUp={updateCursor}
               onPaste={(event) => {
                 props.controller.onPaste(event)
@@ -548,6 +562,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 pressTimer = setTimeout(() => (pressed = false))
               }}
               onFocus={() => {
+                returnCode = undefined
+
                 // A request dock can replace the editor. Focus on the new editor that no press caused must keep the
                 // draft's caret.
                 if (firstFocus && !pressed) props.controller.restoreCaret()
