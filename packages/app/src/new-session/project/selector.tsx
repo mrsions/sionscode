@@ -1,4 +1,5 @@
-import { type Accessor, createMemo } from "solid-js"
+import { type Accessor, createMemo, Show } from "solid-js"
+import { Badge } from "@opencode/ui/badge"
 import { Icon } from "@opencode/ui/icon"
 import { displayName } from "@opencode/ui/project-avatar"
 import { directoryHints } from "@/workspaces/directory-hints"
@@ -108,6 +109,25 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
 }
 
 export type PromptProjectController = ReturnType<typeof createPromptProjectController>
+
+export function serverIcon(server: PromptServer) {
+  if (server.kind === "current") return "monitor"
+
+  return server.kind === "plugin" ? "terminal" : "globe"
+}
+
+export function ServerTag(props: { server?: PromptServer }) {
+  return (
+    <Show when={props.server}>
+      {(server) => (
+        <Badge class="new-session-location-tag" variant="subtle" title={server().label ?? server().name}>
+          <Icon name={serverIcon(server())} />
+          <span dir="auto">{server().name}</span>
+        </Badge>
+      )}
+    </Show>
+  )
+}
 
 export function PromptProjectAddButton(props: { controller: PromptProjectController }) {
   return (

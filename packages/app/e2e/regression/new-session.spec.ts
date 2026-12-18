@@ -4,6 +4,7 @@ import { timelinePresets } from "@opencode/session-ui/timeline/detail"
 import { draftHref, expectPath, holdRoute, NO_PROVIDER, project, provider, seed, sessionHref, T0 } from "../utils/app"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import {
+  mockRemoteServer,
   newSessionBaseBranch,
   newSessionLocation,
   newSessionWorktree,
@@ -35,6 +36,41 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
 test.describe("mobile draft", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
+
+  test("the draft identifies the receiving server when project paths match", async ({ page }) => {
+    const directory = "C:/OpenCode/Atlas"
+
+    const remote = "http://apollo.test:4096"
+
+    const created: unknown[] = []
+
+    await mockRemoteServer(page, {
+      name: "apollo",
+      server: remote,
+      directory,
+      provider: provider(),
+      project: project({ id: "proj_atlas", directory }),
+      onSessionCreate: (body) => void created.push({ server: remote, location: body.location }),
+    })
+
+    const view = await openDraft(page, {
+      name: "Atlas",
+      hostname: "studio",
+      seed: { usedProjects: { local: ["proj_atlas"], [remote]: ["proj_atlas"] } },
+      onSessionCreate: (body) => void created.push({ server: "studio", location: body.location }),
+    })
+
+    const trigger = newSessionLocation(page)
+    await expect(trigger.getByText("studio", { exact: true })).toBeInViewport({ ratio: 1 })
+    await trigger.tap()
+    await page.getByRole("option").filter({ hasText: "apollo" }).filter({ hasText: directory }).tap()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(trigger.getByText("apollo", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(trigger).toHaveAccessibleName(/Atlas.*apollo/)
+    await view.editor.fill("Check the deployment target")
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ server: remote, location: { directory } }])
+  })
 
   test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {
     const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })

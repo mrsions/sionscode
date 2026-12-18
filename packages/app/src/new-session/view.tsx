@@ -18,6 +18,7 @@ import { ComposerDropzone } from "@/composer/dropzone"
 import type { ComposerModel } from "@/composer/model"
 import {
   PromptProjectAddButton,
+  ServerTag,
   type PromptProject,
   type PromptProjectController,
 } from "@/new-session/project/selector"
@@ -329,7 +330,7 @@ function NewSessionLocation(props: {
                 </Show>
               </span>
             }
-            class="flex min-w-0"
+            class="new-session-project-trigger flex min-w-0"
           >
             <button
               type="button"
@@ -347,6 +348,7 @@ function NewSessionLocation(props: {
                 generated={getProjectAvatarGenerated(props.project)}
               />
               <span class="min-w-0 truncate">{displayName(props.project)}</span>
+              <ServerTag server={props.project.server} />
               <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
             </button>
           </Tooltip>

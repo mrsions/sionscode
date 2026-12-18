@@ -1,4 +1,3 @@
-import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -20,7 +19,13 @@ import { createEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { getFilename, sameDirectory } from "@opencode/util/path"
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
-import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
+import {
+  type PromptProject,
+  type PromptProjectController,
+  type PromptServer,
+  serverIcon,
+  ServerTag,
+} from "@/new-session/project/selector"
 import type { NewSessionWorkspaceController, WorktreeInventory } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -683,7 +688,7 @@ function ProjectRow(props: {
           <span class="new-session-location-name">
             <span class="command-palette-title palette-menu-title">{displayName(props.project)}</span>
             <DirectoryHint value={props.hint} />
-            <ServerTag server={props.project.server} />
+            <ServerTag server={tagged(props.project.server)} />
             <Show when={props.branch}>
               {(branch) => (
                 <span class="new-session-location-branch">
@@ -719,20 +724,6 @@ function DrillButton(props: { label: string; onDrill: () => void }) {
   )
 }
 
-/** The server a project lives on; projects on the current server have none. */
-function ServerTag(props: { server?: PromptServer }) {
-  return (
-    <Show when={tagged(props.server)}>
-      {(server) => (
-        <Badge class="new-session-location-tag" variant="subtle" title={server().label}>
-          <Icon name={serverIcon(server())} />
-          <span>{server().name}</span>
-        </Badge>
-      )}
-    </Show>
-  )
-}
-
 function workspaceIcon(value: string) {
   if (value === "main") return "monitor"
 
@@ -762,10 +753,4 @@ function WorkspaceRow(props: { title: string; value: string; description: string
 
 function tagged(server?: PromptServer) {
   return server?.kind === "current" ? undefined : server
-}
-
-function serverIcon(server: PromptServer) {
-  if (server.kind === "current") return "monitor"
-
-  return server.kind === "plugin" ? "terminal" : "globe"
 }
