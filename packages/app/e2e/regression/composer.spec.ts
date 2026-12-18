@@ -1564,6 +1564,33 @@ test.describe("touch keyboard", () => {
     }
   })
 
+  test("closing an attachment preview keeps the draft selection and its direction", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPreviewSelection", onFileWrite: () => undefined })
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    })
+    const thumbnail = page.getByRole("img", { name: "diagram.png", exact: true })
+    await expect(thumbnail).toBeVisible()
+    await editor.tap()
+    await page.keyboard.insertText("Review draft")
+    await page.keyboard.press("Shift+ArrowLeft")
+    await thumbnail.tap()
+    const preview = page.locator('[data-component="image-preview"]')
+    await preview.locator('[data-slot="image-preview-close"]').tap()
+    await expect(preview).toHaveCount(0)
+    await expect(editor).toBeFocused()
+
+    // The caret was on the left. Extending the selection must select "ft", not collapse it.
+    await page.keyboard.press("Shift+ArrowLeft")
+    await page.keyboard.insertText("wing")
+    await expect(editor).toHaveText("Review drawing")
+  })
+
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')

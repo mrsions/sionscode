@@ -1150,7 +1150,8 @@ function ComposerAttachments(props: {
                             class="h-[52px] rounded-[6px] object-cover"
                             classList={{ "w-[78px]": !hint(), "w-[140px]": !!hint() }}
                             onMouseDown={(event) => {
-                              if (event.altKey) event.preventDefault()
+                              // Keep the editor focused until the preview captures its selection.
+                              if (event.button === 0) event.preventDefault()
                             }}
                             onClick={(event) => {
                               if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
