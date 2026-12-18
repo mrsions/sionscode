@@ -10,6 +10,7 @@ import {
   getProjectAvatarVariant,
   ProjectAvatar,
 } from "@opencode/ui/project-avatar"
+import { getDirectory, getFilename } from "@opencode/util/path"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Button } from "@opencode/ui/button"
@@ -88,6 +89,33 @@ export type HomeProjectsViewProps = {
   serverScope?: boolean
 }
 
+// Only names that collide on the same server need a second line. Keep enough of the path to tell
+// sibling checkouts apart, including when their immediate parent directories also have the same name.
+function projectHints(projects: LocalProject[]) {
+  const hints = new Map<string, string>()
+
+  for (const [name, group] of Map.groupBy(projects, displayName)) {
+    if (group.length < 2) continue
+    const omitName = group.every((item) => getFilename(item.worktree) === name)
+
+    const paths = group.map(({ worktree }) => {
+      const path = omitName ? getDirectory(worktree) : worktree
+
+      return path.replaceAll("\\", "/").replace(/\/+$/, "").split("/")
+    })
+
+    for (let depth = 1; ; depth++) {
+      const labels = paths.map((parts) => parts.slice(-depth).join("/") || "/")
+
+      if (new Set(labels).size < group.length && paths.some((parts) => parts.length > depth)) continue
+      group.forEach((item, index) => hints.set(item.worktree, labels[index]))
+      break
+    }
+  }
+
+  return hints
+}
+
 export function HomeProjectsView(props: HomeProjectsViewProps) {
   const [state, setState] = createStore({ open: false })
 
@@ -96,6 +124,12 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
   let trigger: HTMLButtonElement | undefined
 
   const selected = createMemo(() => props.projects.find((project) => project.worktree === props.selection.directory))
+
+  const selectedHint = createMemo(() => {
+    const project = props.dropdown && selected()
+
+    return project ? projectHints(props.projects).get(project.worktree) : undefined
+  })
 
   const server = createMemo(() =>
     props.servers.find((server) => ServerConnection.key(server) === props.selection.server),
@@ -130,6 +164,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
             <Popover.Trigger
               ref={trigger}
               data-component="home-projects-dropdown"
+              aria-description={selected()?.worktree ?? label()}
               aria-label={props.language.t("home.projects")}
               class="flex h-10 w-full min-w-0 items-center gap-2 rounded-[6px] bg-v2-background-bg-base px-1.5 text-start text-v2-text-text-base hover:bg-v2-background-bg-layer-01 focus-visible:-outline-offset-2"
             >
@@ -137,7 +172,12 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
                 {(project) => <HomeProjectAvatar project={project()} />}
               </Show>
               <span class="flex min-w-0 flex-1 flex-col leading-[var(--line-height-compact)]">
-                <bdi class="truncate">{label()}</bdi>
+                <span class="flex min-w-0 items-center gap-2">
+                  <bdi class="truncate">{label()}</bdi>
+                  <Show when={selectedHint()}>
+                    {(hint) => <bdi class="truncate text-v2-text-text-muted">{hint()}</bdi>}
+                  </Show>
+                </span>
                 <Show when={props.servers.length > 1 && !scopedServer() && server()}>
                   {(server) => (
                     <bdi class="truncate text-v2-text-text-muted opacity-70">{props.serverLabel(server())}</bdi>
@@ -151,6 +191,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
           <Popover.Trigger
             ref={trigger}
             data-action="home-project-scope"
+            aria-description={selected()?.worktree ?? label()}
             aria-label={props.language.t("home.projects")}
             class="relative z-20 -me-1 flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-[4px] ps-2 pe-1.5 text-[13px] leading-[var(--line-height-compact)] [font-weight:440] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[expanded]:bg-v2-overlay-simple-overlay-pressed data-[expanded]:text-v2-text-text-base"
             onMouseDown={(event: MouseEvent) => event.preventDefault()}
@@ -166,6 +207,9 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
               {(project) => <HomeProjectAvatar project={project()} />}
             </Show>
             <bdi class="min-w-0 truncate">{label()}</bdi>
+            <Show when={selectedHint()}>
+              {(hint) => <bdi class="min-w-0 truncate text-v2-text-text-muted">{hint()}</bdi>}
+            </Show>
             <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
           </Popover.Trigger>
         </Show>
@@ -591,6 +635,7 @@ type HomeProjectListProps = HomeProjectsViewProps &
 
 function HomeProjectList(props: HomeProjectListProps) {
   const [hover, setHover] = createStore({ active: false })
+  const hints = createMemo(() => projectHints(props.items))
 
   // The server orders projects by recent activity. While the pointer is over the list, rows keep their places so
   // nothing moves under the cursor; new projects join at the end and the server order returns on leave.
@@ -613,12 +658,14 @@ function HomeProjectList(props: HomeProjectListProps) {
     >
       {/* Keyed on worktree strings: the project objects are recreated on every sync update, so iterating them
           directly would remount every row. */}
-      <For each={worktrees()}>{(worktree) => <HomeProjectSlot {...props} worktree={worktree} />}</For>
+      <For each={worktrees()}>
+        {(worktree) => <HomeProjectSlot {...props} worktree={worktree} hint={hints().get(worktree)} />}
+      </For>
     </div>
   )
 }
 
-function HomeProjectSlot(props: HomeProjectListProps & { worktree: string }) {
+function HomeProjectSlot(props: HomeProjectListProps & { worktree: string; hint?: string }) {
   const initial = props.items.find((item) => item.worktree === props.worktree)
 
   if (!initial) return
@@ -662,6 +709,7 @@ function HomeProjectRow(
   props: HomeProjectsViewProps &
     HomeProjectsContextMenuProps & {
       project: LocalProject
+      hint?: string
       server: ServerConnection.Any
       selected: boolean
       unread: boolean
@@ -678,7 +726,8 @@ function HomeProjectRow(
 
   return (
     <div
-      class="group/project relative flex h-7 min-w-0 items-center rounded-[6px]"
+      class="group/project relative flex min-w-0 items-center rounded-[6px]"
+      classList={{ "h-11": !!props.hint, "h-7": !props.hint }}
       data-home-row
       data-dimmed={serverUnreachable()}
       data-selected={props.selected ? "" : undefined}
@@ -690,6 +739,8 @@ function HomeProjectRow(
       <HomeProjectNavButton
         type="button"
         data-component="home-project-row"
+        aria-description={props.hint ? props.project.worktree : undefined}
+        title={props.hint ? props.project.worktree : undefined}
         class="disabled:opacity-60"
         data-selected={props.selected ? "" : undefined}
         aria-current={props.selected ? "page" : undefined}
@@ -698,7 +749,14 @@ function HomeProjectRow(
       >
         <HomeProjectAvatar project={props.project} />
         <span data-slot="home-row-label" class={HOME_PROJECT_NAV_LABEL}>
-          {displayName(props.project)}
+          <bdi class="block truncate">{displayName(props.project)}</bdi>
+          <Show when={props.hint}>
+            {(hint) => (
+              <bdi class="block truncate text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                {hint()}
+              </bdi>
+            )}
+          </Show>
         </span>
       </HomeProjectNavButton>
       <div

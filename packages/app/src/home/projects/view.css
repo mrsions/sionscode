@@ -2,6 +2,10 @@
   outline-offset: -2px;
 }
 
+[data-home-row] > [data-component="home-project-row"] {
+  height: 100%;
+}
+
 /* Paint the project's ring above the hover actions without covering their hit targets. */
 [data-home-row] > [data-slot="home-project-nav-button"]:focus-visible {
   outline: none;

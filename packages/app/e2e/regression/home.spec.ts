@@ -520,6 +520,37 @@ async function homeProjects(page: Page, projects: unknown[]) {
   return { server, rows: page.locator('[data-component="home-project-row"] [data-slot="home-row-label"]') }
 }
 
+test("Home distinguishes projects with the same name during and after a switch", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const studio = project({ id: "proj_studio", directory: "C:/Work/studio/services/api" })
+  const billing = project({ id: "proj_billing", directory: "C:/Work/billing/services/api" })
+  const docs = entry("docs", 1)
+  const view = await homeProjects(page, [studio, billing, docs])
+  await seed(page, { usedProjects: { local: [studio.id, billing.id, docs.id] } })
+  await page.goto("/")
+  const picker = page.getByRole("button", { name: "Projects", exact: true })
+  await picker.click()
+  const dialog = page.getByRole("dialog", { name: "Projects" })
+  const target = dialog.getByRole("button", { name: /api.*billing\/services/ })
+  await expect(dialog.getByRole("button", { name: /api.*studio\/services/ })).toBeVisible()
+  await expect(target).toHaveAccessibleDescription(billing.worktree)
+  await target.press("Enter")
+  await expect(picker).toContainText("billing/services")
+  await expect(picker).toHaveAccessibleDescription(billing.worktree)
+  await picker.click()
+  await expect(target).toHaveAttribute("aria-current", "page")
+
+  // Renaming the other project removes the ambiguity, including from the selected project.
+  await view.server.push([
+    { id: "evt_project_renamed", type: "project.updated", created: T0, data: { ...studio, name: "Studio" } },
+  ])
+  await expect(dialog.getByRole("button", { name: /Studio/ })).toBeVisible()
+  await expect(dialog.getByText("billing/services")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(picker).not.toContainText("billing/services")
+  await expect(picker).toContainText("api")
+})
+
 test("Home lists the used server projects by recent activity, hides them, and lists them again once used", async ({
   page,
 }) => {
