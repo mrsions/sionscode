@@ -237,6 +237,28 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
   await expect(page.getByRole("textbox", { name: /Search sessions/ })).toBeFocused()
 })
 
+test.describe("touch settings search", () => {
+  test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("clearing global search near the button edge keeps the current settings page", async ({ page }) => {
+    const { settings, search, results, projects } = await open(page)
+    await search.fill("terminal font")
+    await results.getByRole("option", { name: "Terminal Font, Appearance", exact: true }).tap()
+    const font = settings.getByRole("textbox", { name: "Terminal Font", exact: true })
+    await expect(font).toBeInViewport()
+
+    await search.fill("OpenCode")
+    await expect(projects).toBeVisible()
+    const clear = settings.getByRole("button", { name: "Clear", exact: true })
+    await clear.tap({ position: { x: 3, y: 34 } })
+    await expect(search).toHaveValue("")
+    await expect(search).toBeFocused()
+    await expect(search).toHaveAttribute("aria-expanded", "false")
+    await expect(results).toBeHidden()
+    await expect(font).toBeInViewport()
+  })
+})
+
 test("the narrow layout floats the results in the shared search list popover", async ({ page }) => {
   const view = await open(page, { count: 30 })
   await page.setViewportSize({ width: 390, height: 844 })

@@ -1101,6 +1101,10 @@
     min-width: 0;
     padding: 8px var(--settings-mobile-inner-inset, 16px);
     flex-shrink: 0;
+
+    @media (hover: none), (pointer: coarse) {
+      padding-block: 0;
+    }
   }
 
   .settings-nav {
@@ -1372,8 +1376,17 @@
 }
 
 @media (hover: none), (pointer: coarse) {
-  /* Use the existing end padding and extend 4px above and below the 36px field. */
-  .settings-filter-search [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+  .settings-search [data-component="text-input-v2"] {
+    height: 44px;
+  }
+
+  /* Keep taps on the bottom corners of Clear from being redirected to the results. */
+  .settings-search [data-component="search-list"][data-popover] {
+    padding-block-end: 4px;
+  }
+
+  /* The 36px tab filter has room for the target to extend 4px on each side. */
+  :is(.settings-search, .settings-filter-search) [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
     width: 44px;
     height: 44px;
     margin-inline-end: -8px;
