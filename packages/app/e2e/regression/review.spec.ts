@@ -362,6 +362,17 @@ test("web file menus open mapped files and reveal their folder through the local
   await expect(file).toBeFocused()
   await page.keyboard.press("ContextMenu")
   await expect(application).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(application).toBeHidden()
+  await expect(file).toBeFocused()
+
+  // Continue from the original row, not the filter or the shadow host.
+  await page.keyboard.press("ArrowUp")
+  await expect(panel.getByRole("treeitem", { name: "mapped", exact: true })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(file).toBeFocused()
+  await page.keyboard.press("ContextMenu")
+  await expect(application).toBeVisible()
 
   const opened = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),

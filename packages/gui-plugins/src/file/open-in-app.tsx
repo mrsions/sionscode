@@ -346,12 +346,12 @@ export function OpenInAppContextMenuV2(
   if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
-  let hoveredRow: HTMLElement | undefined
+  let target: { row: HTMLElement; item?: string; keyboard: boolean } | undefined
 
   const clearHover = () => {
-    if (!hoveredRow) return
-    delete hoveredRow.dataset.itemContextHover
-    hoveredRow = undefined
+    if (!target) return
+    delete target.row.dataset.itemContextHover
+    target = undefined
   }
 
   onCleanup(clearHover)
@@ -361,24 +361,28 @@ export function OpenInAppContextMenuV2(
     clearHover()
   }
 
+  // The overlay sees only the shadow host. Restore the original tree button
+  // before focus rescue falls back to the filter, unless the row was recycled.
+  const restore = (source: NonNullable<typeof target>, visible: boolean) => {
+    const { row, item } = source
+
+    if (!item || !row.isConnected || row.dataset.itemPath !== item) return
+    row.focus({ preventScroll: true, focusVisible: visible })
+  }
+
   const Items = () => {
     const menu = useMenuContext()
     createKeyed(
       () => menu.isOpen() && path(),
       () => {
-        const row = hoveredRow
+        const source = target
 
-        if (!row) return
-        const item = row.dataset.itemPath
-        props.watchTarget?.(row, () => {
-          const restore = menu.contentRef()?.contains(document.activeElement)
+        if (!source) return
+        props.watchTarget?.(source.row, () => {
+          const focused = menu.contentRef()?.contains(document.activeElement)
           menu.close()
 
-          // The overlay only knows the shadow host. Keep arrow navigation on the
-          // original row without showing an empty ring or undoing the user's scroll.
-          if (restore && row.isConnected && row.dataset.itemPath === item) {
-            row.focus({ preventScroll: true, focusVisible: false })
-          }
+          if (focused) restore(source, false)
         })
       },
     )
@@ -416,13 +420,13 @@ export function OpenInAppContextMenuV2(
                 return
               }
 
-              for (const target of event.composedPath()) {
+              for (const row of event.composedPath()) {
                 if (
-                  target instanceof HTMLElement &&
-                  (target.dataset.type === "item" || target.dataset.slot === "file-tree-v2-row")
+                  row instanceof HTMLElement &&
+                  (row.dataset.type === "item" || row.dataset.slot === "file-tree-v2-row")
                 ) {
-                  hoveredRow = target
-                  target.dataset.itemContextHover = "true"
+                  target = { row, item: row.dataset.itemPath, keyboard: event.button !== 2 }
+                  row.dataset.itemContextHover = "true"
                   break
                 }
               }
@@ -434,7 +438,12 @@ export function OpenInAppContextMenuV2(
           {props.children}
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
-          <Menu.Context.Content class="open-in-app-v2-menu">
+          <Menu.Context.Content
+            class="open-in-app-v2-menu"
+            onEscapeKeyDown={() => {
+              if (target) restore(target, target.keyboard)
+            }}
+          >
             <Items />
           </Menu.Context.Content>
         </Menu.Context.Portal>
