@@ -32,7 +32,7 @@ import { current, useShared } from "./context"
 import SessionFileList, { applyFileListKeyDown, ensureFileOptionVisible } from "./list"
 import OpenInAppButton, { useOpenInApp } from "./open-in-app"
 import { fileTabPath, isFileTab } from "./path"
-import PierreFileTree from "./pierre-tree"
+import PierreFileTree, { type FileTreePosition } from "./pierre-tree"
 import {
   fileSearchView,
   INITIAL_FILE_SEARCH_STATE,
@@ -101,6 +101,7 @@ export function SessionFileBrowserTab(props: {
   const ctx = usePlugin()
   const shared = useShared()
   const file = props.screen.file
+  let treePosition: FileTreePosition | undefined
   const resultsID = `session-file-browser-results-${createUniqueId()}`
   const [store, setStore] = createStore<{ explicitHighlight?: string; input?: HTMLInputElement }>({})
   const filter = () => shared.filter.get(props.session.key)
@@ -334,6 +335,10 @@ export function SessionFileBrowserTab(props: {
                 active={props.active}
                 kinds={props.kinds}
                 draggable={!props.mobile}
+                initialPosition={treePosition}
+                onPosition={(position) => {
+                  if (query()) treePosition = position
+                }}
                 onFileClick={(node) => props.onSelect(node.path)}
                 onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
               />

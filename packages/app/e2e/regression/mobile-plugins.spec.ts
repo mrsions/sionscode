@@ -16,6 +16,37 @@ async function openFiles(page: Page) {
     .click()
 }
 
+test("clearing a file search returns to the same place in an expanded folder", async ({ page }) => {
+  const directory = "C:/OpenCode/Invoices"
+  const paths = Array.from({ length: 100 }, (_, i) => `src/invoice-${String(i).padStart(2, "0")}.ts`)
+  await openSession(page, {
+    name: "Invoices",
+    directory,
+    fileList: (path) =>
+      path === "src" ? paths.map((file) => fileNode(directory, file)) : [fileNode(directory, "src", "directory")],
+    findFiles: () => [fileNode(directory, "src/invoice-01.ts")],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await files.getByRole("treeitem", { name: "src", exact: true }).click()
+  await expect(files.getByRole("treeitem", { name: "invoice-00.ts", exact: true })).toBeInViewport()
+  const invoice = files.getByRole("treeitem", { name: "invoice-99.ts", exact: true })
+  await files.locator("[data-file-tree-virtualized-scroll]").evaluate((tree) => (tree.scrollTop = tree.scrollHeight))
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+
+  await filter.fill("invoice-01")
+  await expect(files.getByRole("option", { name: "src/invoice-01.ts", exact: true })).toBeInViewport()
+  await filter.press("Escape")
+  await expect(filter).toHaveValue("")
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  await expect(filter).toBeFocused()
+  await invoice.click()
+  await expect(files.getByText("contents:src/invoice-99.ts", { exact: true })).toBeVisible()
+})
+
 test("mobile file results show names and distinguishing folders without sideways scrolling", async ({ page }) => {
   const directory = "C:/OpenCode/Orders"
   const prefix = "workspaces/customer-portal/packages/components/integrations/generated"

@@ -147,6 +147,15 @@ function findFileButtonPath(event: Event) {
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
 
+export interface FileTreePosition {
+  session: string
+  root: string
+  active: string
+  top: number
+  left: number
+  width: number
+}
+
 export default function PierreFileTree(props: {
   session: MountedSession
   screen: SessionScreen
@@ -155,6 +164,8 @@ export default function PierreFileTree(props: {
   kinds?: ReadonlyMap<string, ChangeKind>
   labels?: ReadonlyMap<string, string>
   draggable?: boolean
+  initialPosition?: FileTreePosition
+  onPosition?: (position: FileTreePosition) => void
   onFileClick?: (file: FileNode) => void
   onFileDoubleClick?: (file: FileNode) => void
 }) {
@@ -334,13 +345,32 @@ export default function PierreFileTree(props: {
     host?.remove()
   }
 
+  const viewport = () =>
+    tree?.getFileTreeContainer()?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  // Filtering unmounts the tree. Resume reading unless the user opened a different file during the search.
+  const restorePosition = () => {
+    const saved = props.initialPosition
+    const state = untrack(machine)
+
+    if (!saved || state.status !== "live" || saved.session !== props.session.key) return
+
+    if (saved.root !== state.root || saved.active !== state.active) return
+    const scroller = viewport()
+
+    if (!scroller) return
+
+    if (state.scroll.status === "pending") dispatch({ type: "scroll.flushed", attempt: state.scroll.attempt })
+
+    if (saved.left) dispatch({ type: "list.measured", width: saved.width })
+    scroller.scrollTo({ top: saved.top, left: saved.left, behavior: "instant" })
+  }
+
   const scheduleScroll = (path: string, attempt: number) => {
     queueMicrotask(() => {
       if (!shouldScrollPierreTree(untrack(machine), attempt)) return
 
-      const scroller = tree
-        ?.getFileTreeContainer()
-        ?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
+      const scroller = viewport()
 
       const scrollTop = scroller?.scrollTop ?? 0
       const viewportHeight = scroller?.clientHeight || 600
@@ -416,11 +446,28 @@ export default function PierreFileTree(props: {
     const event = synced()
 
     if (event) dispatch(event)
+    restorePosition()
   })
 
   createKeyed(() => mounted() && synced(), dispatch)
 
-  onCleanup(() => dispatch({ type: "disposed" }))
+  onCleanup(() => {
+    const state = untrack(machine)
+    const scroller = viewport()
+
+    if (state.status === "live" && scroller) {
+      props.onPosition?.({
+        session: props.session.key,
+        root: state.root,
+        active: state.active,
+        top: scroller.scrollTop,
+        left: scroller.scrollLeft,
+        width: state.widest,
+      })
+    }
+
+    dispatch({ type: "disposed" })
+  })
 
   // The live tree lists the root whenever it is not loaded, e.g. again after the workspace's tree resets.
   createKeyed(
