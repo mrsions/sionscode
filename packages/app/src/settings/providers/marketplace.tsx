@@ -28,7 +28,8 @@ export function Marketplace(props: { scope: string }) {
     task: (_, signal) => sdk.api.experimental.marketplace.list(undefined, { signal }),
   })
 
-  const [filter, setFilter] = createStore({ query: "" })
+  const [filter, setFilter] = createStore({ query: "", contextHeight: "" })
+  let context: HTMLDivElement | undefined
 
   const items = createMemo(() => {
     const view = catalog.view()
@@ -92,6 +93,10 @@ export function Marketplace(props: { scope: string }) {
     const done = transition(current, { type: "finished", attempt: next.issued })
 
     if (done === current) return
+
+    // Keep the wrapped message's space until the user changes the search results.
+    if (pending() && context) setFilter("contextHeight", getComputedStyle(context).height)
+
     setState(done)
     catalog.invalidate()
     showToast({
@@ -110,7 +115,7 @@ export function Marketplace(props: { scope: string }) {
   return (
     <section class="settings-section settings-marketplace" data-focus-scope>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="settings-marketplace-context">
+        <div ref={context} class="settings-marketplace-context" style={{ "min-height": filter.contextHeight }}>
           <Show when={!pending()}>
             <h3 class="settings-extension-heading text-13-medium">{language.t("settings.marketplace.scope")}</h3>
           </Show>
@@ -132,7 +137,7 @@ export function Marketplace(props: { scope: string }) {
           active
           value={filter.query}
           placeholder={language.t("settings.marketplace.search")}
-          onInput={(query) => setFilter("query", query)}
+          onInput={(query) => setFilter({ query, contextHeight: "" })}
         />
       </div>
       <Show when={catalog.view().status === "loading"}>

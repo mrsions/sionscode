@@ -2265,47 +2265,55 @@ test("marketplace notifications distinguish success and failure for long names o
   }
 })
 
-test("marketplace explains why a different search result must wait during installation", async ({ page }) => {
-  await mockWorkspace(page, {
-    name: "Atlas",
-    flags: { marketplace: true },
-    marketplace: ["Notes", "Calendar"].map((title) => ({
-      id: title.toLowerCase(),
-      title,
-      type: "skill",
-      description: "Team tools",
-      installed: false,
-    })),
-  })
-  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
-  const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
-  const search = page.getByRole("searchbox", { name: "Search recommendations" })
-  const notes = page.getByRole("button", { name: "Install Notes", exact: true })
-  const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
-  await notes.click()
-  await request.arrived
-
-  try {
-    await search.fill("calendar")
-    await expect(notes).toHaveCount(0)
-    await expect(calendar).toBeDisabled()
-    const progress = page.getByRole("status").filter({ hasText: "Installing Notes" })
-    await expect(progress).toBeInViewport()
-    await expect(calendar).toHaveAccessibleDescription("Installing Notes. Install one extension at a time.")
-    await expect(search).toBeFocused()
-  } finally {
-    request.release()
-  }
-
-  await expect(calendar).toBeEnabled()
-  await expect(calendar).toHaveAccessibleDescription("")
-  await expect(page.getByText("Installing Notes.", { exact: true })).toHaveCount(0)
-  await expect(search).toHaveValue("calendar")
-  await expect(search).toBeFocused()
-})
-
 test.describe("touch marketplace", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("marketplace explains why a different search result must wait during installation", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 400 })
+    const longTitle = "Project Meeting Notes with Follow-up Automation for Developers"
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: [longTitle, "Calendar"].map((title, index) => ({
+        id: index === 0 ? "notes" : "calendar",
+        title,
+        type: "skill",
+        description: "Team tools",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+    const search = page.getByRole("searchbox", { name: "Search recommendations" })
+    const notes = page.getByRole("button", { name: `Install ${longTitle}`, exact: true })
+    const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
+    const top = () => calendar.evaluate((button) => button.getBoundingClientRect().top)
+    await notes.click()
+    await request.arrived
+
+    let before: number
+
+    try {
+      await search.fill("calendar")
+      await expect(notes).toHaveCount(0)
+      await expect(calendar).toBeDisabled()
+      const progress = page.getByRole("status").filter({ hasText: `Installing ${longTitle}` })
+      await expect(progress).toBeInViewport()
+      await expect(calendar).toHaveAccessibleDescription(`Installing ${longTitle}. Install one extension at a time.`)
+      await expect(search).toBeFocused()
+
+      before = await top()
+    } finally {
+      request.release()
+    }
+
+    await expect(calendar).toBeEnabled()
+    await expect(calendar).toHaveAccessibleDescription("")
+    await expect(page.getByText(`Installing ${longTitle}.`, { exact: true })).toHaveCount(0)
+    await expect(search).toHaveValue("calendar")
+    await expect(search).toBeFocused()
+    expect(await top()).toBeCloseTo(before, 0)
+  })
 
   test("a slow install keeps the next marketplace button in place", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 670 })
