@@ -1901,6 +1901,8 @@ export const dict = {
   "settings.experimental.preview.linkTooltips.on": "Hover or focus to see the URL",
   "settings.experimental.preview.linkMenu.off": "The browser’s context menu",
   "settings.experimental.preview.linkMenu.on": "Copy the label or address separately",
+  "settings.experimental.preview.diagramActions.off": "View the diagram",
+  "settings.experimental.preview.diagramActions.on": "Copy or download the source and image",
   "settings.experimental.preview.mediaGallery.off": "Open one image at a time",
   "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
   "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
@@ -1985,6 +1987,9 @@ export const dict = {
   "webInteraction.linkMenu.title": "Link context menu",
   "webInteraction.linkMenu.description":
     "Right-click a link to copy its text or address, open its destination, or save a file.",
+  "webInteraction.diagramActions.title": "Mermaid diagram actions",
+  "webInteraction.diagramActions.description":
+    "Right-click or press and hold a diagram to copy or download its Mermaid source or PNG image.",
   "webInteraction.mediaGallery.title": "Media gallery controls",
   "webInteraction.mediaGallery.description":
     "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",

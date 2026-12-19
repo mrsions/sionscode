@@ -4149,7 +4149,7 @@ test("Experimental shows the original project of each feature and remembers hidi
   await expect(lab("Link address tooltips Sionscode")).toBeVisible()
 })
 
-test("enables all four web interactions from Feature preferences and keeps them on reload", async ({ page }) => {
+test("enables web interactions from Feature preferences and keeps them on reload", async ({ page }) => {
   const { session } = await openSession(page, {
     name: "WebPreferences",
     fileContent: () =>
@@ -4165,13 +4165,23 @@ test("enables all four web interactions from Feature preferences and keeps them 
           content: [
             {
               type: "text",
-              text: "[Review site](https://example.org/)\n\n![First poster](first.svg) ![Second poster](second.svg)",
+              text: "[Review site](https://example.org/)\n\n![First poster](first.svg) ![Second poster](second.svg)\n\n```mermaid\nflowchart LR\n Client --> Server\n```",
             },
           ],
         },
       ],
     }),
-    seed: { settings: { general: { linkTooltips: false, linkMenu: false, mediaGallery: false, sessionDrag: false } } },
+    seed: {
+      settings: {
+        general: {
+          linkTooltips: false,
+          linkMenu: false,
+          mediaGallery: false,
+          diagramActions: false,
+          sessionDrag: false,
+        },
+      },
+    },
   })
 
   const tab = page.locator("[data-titlebar-tab-link]").filter({ hasText: "WebPreferences" })
@@ -4181,6 +4191,12 @@ test("enables all four web interactions from Feature preferences and keeps them 
   await expect(tab.locator("[data-session-drag-handle]")).toHaveCount(0)
   await site.click({ button: "right" })
   await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const diagram = page.locator('[data-component="markdown-mermaid"] > svg')
+  const diagramMenu = page.getByRole("menu", { name: "Diagram actions" })
+  await expect(diagram).toContainText("Client")
+  await diagram.click({ button: "right" })
+  await expect(diagramMenu).toHaveCount(0)
   await page.keyboard.press("Escape")
   const poster = page.getByRole("button", { name: "First poster" })
   await poster.click()
@@ -4192,7 +4208,13 @@ test("enables all four web interactions from Feature preferences and keeps them 
   const settings = page.getByTestId("settings-screen")
   await settings.getByRole("tab", { name: "Feature preferences" }).click()
 
-  for (const name of ["Link address tooltips", "Link context menu", "Media gallery controls", "Drag session links"]) {
+  for (const name of [
+    "Link address tooltips",
+    "Link context menu",
+    "Media gallery controls",
+    "Mermaid diagram actions",
+    "Drag session links",
+  ]) {
     const toggle = settings.getByRole("switch", { name, exact: true })
     await expect(toggle).not.toBeChecked()
     await toggle.press("Space")
@@ -4205,6 +4227,10 @@ test("enables all four web interactions from Feature preferences and keeps them 
   await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveText("https://example.org/")
   await site.click({ button: "right" })
   await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(diagram).toContainText("Client")
+  await diagram.click({ button: "right" })
+  await expect(diagramMenu.getByRole("menuitem", { name: "Save image" })).toBeVisible()
   await page.keyboard.press("Escape")
   await poster.click()
   await expect(preview.locator('[data-slot="image-preview-next"]')).toBeVisible()

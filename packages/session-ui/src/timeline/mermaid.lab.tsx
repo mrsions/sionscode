@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal } from "solid-js"
+import { DiagramActionsContext } from "../context/diagram-actions"
 import type { SessionDocument } from "../document"
 import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "../lab/current-session-fixtures"
 import { CurrentSessionProviders } from "../lab/current-session-lab"
@@ -17,7 +18,12 @@ export const Diagrams = {
 }
 
 export const StateGraph = {
-  render: () => <StateGraphTimeline />,
+  args: { actions: true },
+  render: (args: { actions: boolean }) => (
+    <DiagramActionsContext.Provider value={() => args.actions}>
+      <StateGraphTimeline />
+    </DiagramActionsContext.Provider>
+  ),
 }
 
 // Wide enough that its labels are too small to read inline, which is what the maximized view is for.

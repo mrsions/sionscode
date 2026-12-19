@@ -32,6 +32,7 @@ import { LanguageProvider, UiI18nBridge, type Locale } from "@/runtime/i18n/lang
 import { ServerConnection, ServersProvider } from "@/runtime/server/registry"
 import { WebInteractionsContext } from "@/settings/web-interactions"
 import { MediaGalleryContext } from "@opencode/ui/context/media-gallery"
+import { DiagramActionsContext } from "@opencode/session-ui/context/diagram-actions"
 import { WebLinkActions } from "@/runtime/platform/web-link-actions"
 import { SettingsProvider, useSettings } from "@/settings/model"
 import { TabsProvider } from "@/shell/tabs/tabs"
@@ -62,8 +63,10 @@ function WebInteractions(props: ParentProps) {
   return (
     <WebInteractionsContext.Provider value={enabled}>
       <MediaGalleryContext.Provider value={() => enabled("mediaGallery")}>
-        <WebLinkActions />
-        {props.children}
+        <DiagramActionsContext.Provider value={() => enabled("diagramActions")}>
+          <WebLinkActions />
+          {props.children}
+        </DiagramActionsContext.Provider>
       </MediaGalleryContext.Provider>
     </WebInteractionsContext.Provider>
   )

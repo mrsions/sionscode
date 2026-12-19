@@ -1,13 +1,14 @@
 import { Dialog as Kobalte, useDialogContext } from "@kobalte/core/dialog"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createMemo, createSignal, onCleanup } from "solid-js"
+import { createMemo, createSignal, onCleanup, type JSX } from "solid-js"
 import { useI18n } from "../context/i18n"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { frameLoop, prefersReducedMotion, Spring } from "../motion"
 import { FLIGHT_SPRING } from "./image-flight"
+import { idleTouch, transitionPreviewTouch } from "./image-preview-touch"
 import {
   clampView,
   detailScale,
@@ -23,6 +24,7 @@ import {
 export interface DiagramPreviewProps {
   /** The diagram to show, which the preview takes over: pass a copy of one still on the page. */
   svg: SVGSVGElement
+  actions?: (surface: () => HTMLElement) => JSX.Element
 }
 
 const STEP = Math.SQRT2
@@ -47,6 +49,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
   const i18n = useI18n()
   const dialog = useDialogContext()
   let viewport!: HTMLDivElement
+  let content!: HTMLElement
   let canvas!: HTMLDivElement
   let close: HTMLButtonElement | undefined
   const [view, setView] = createSignal(FIT_VIEW)
@@ -132,7 +135,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
 
   createResizeObserver(() => viewport, measure)
 
-  const point = (event: MouseEvent) => {
+  const point = (event: { clientX: number; clientY: number }) => {
     const rect = viewport.getBoundingClientRect()
 
     return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 }
@@ -146,7 +149,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
   const grab = (event: PointerEvent) => {
     panned = false
 
-    if (event.button !== 0 || view().scale <= 1) return
+    if (event.pointerType === "touch" || event.button !== 0 || view().scale <= 1) return
     event.preventDefault()
     viewport.setPointerCapture(event.pointerId)
     setDrag({ id: event.pointerId, x: event.clientX, y: event.clientY })
@@ -164,6 +167,47 @@ export function DiagramPreview(props: DiagramPreviewProps) {
 
   const release = (event: PointerEvent) => {
     if (drag()?.id === event.pointerId) setDrag(undefined)
+  }
+
+  let gesture = idleTouch
+
+  const touch = (type: "start" | "move" | "end" | "cancel", event: TouchEvent) => {
+    const next = transitionPreviewTouch(gesture, {
+      type,
+      points: Array.from(event.touches)
+        .filter((contact) => contact.target instanceof Node && viewport.contains(contact.target))
+        .map((contact) => ({ x: contact.clientX, y: contact.clientY })),
+      zoomed: view().scale > 1,
+    })
+
+    gesture = next.state
+
+    if (next.handled && event.cancelable) event.preventDefault()
+    const effect = next.effect
+
+    if (!effect || effect.type === "swipe") return
+    panned = true
+    const current = view()
+    const limits = bounds()
+
+    const scaled =
+      effect.type === "pinch"
+        ? zoomAt(
+            current,
+            current.scale * effect.factor,
+            point({ clientX: effect.anchor.x, clientY: effect.anchor.y }),
+            limits,
+          )
+        : current
+
+    follow(panBy(scaled, effect.delta, limits))
+  }
+
+  const observeTouch = (surface: HTMLDivElement) => {
+    makeEventListener(surface, "touchstart", (event: TouchEvent) => touch("start", event), { passive: false })
+    makeEventListener(surface, "touchmove", (event: TouchEvent) => touch("move", event), { passive: false })
+    makeEventListener(surface, "touchend", (event: TouchEvent) => touch("end", event), { passive: false })
+    makeEventListener(surface, "touchcancel", (event: TouchEvent) => touch("cancel", event), { passive: false })
   }
 
   // The preview owns zoom gestures while it is open: the page behind must neither scroll nor zoom the whole window.
@@ -209,6 +253,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
     window,
     "keydown",
     (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
       const bare = !event.metaKey && !event.ctrlKey && !event.altKey
       const arrow = bare ? arrowDirection(event.key) : undefined
 
@@ -245,6 +290,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
       data-owns-escape={goal().scale > 1 ? "" : undefined}
     >
       <Kobalte.Content
+        ref={content}
         data-slot="diagram-preview-content"
         aria-label={i18n.t("ui.diagramPreview.label")}
         onOpenAutoFocus={(event) => {
@@ -266,7 +312,10 @@ export function DiagramPreview(props: DiagramPreviewProps) {
         }}
       >
         <div
-          ref={viewport}
+          ref={(element) => {
+            viewport = element
+            observeTouch(element)
+          }}
           data-slot="diagram-preview-body"
           data-zoomed={view().scale > 1 ? "" : undefined}
           data-dragging={drag() ? "" : undefined}
@@ -275,6 +324,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
           onPointerMove={pan}
           onPointerUp={release}
           onPointerCancel={release}
+          onLostPointerCapture={release}
         >
           <div ref={canvas} data-slot="diagram-preview-canvas">
             {props.svg}
@@ -315,6 +365,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
             aria-label={i18n.t("ui.common.close")}
           />
         </div>
+        {props.actions?.(() => content)}
       </Kobalte.Content>
     </div>
   )

@@ -920,6 +920,8 @@ export const dict = {
   "settings.experimental.preview.linkTooltips.on": "마우스를 올리거나 포커스하면 주소 표시",
   "settings.experimental.preview.linkMenu.off": "브라우저 기본 메뉴 사용",
   "settings.experimental.preview.linkMenu.on": "링크 글자와 주소를 따로 복사",
+  "settings.experimental.preview.diagramActions.off": "다이어그램 보기",
+  "settings.experimental.preview.diagramActions.on": "원본과 이미지 복사 또는 다운로드",
   "settings.experimental.preview.mediaGallery.off": "이미지를 하나씩 열어서 보기",
   "settings.experimental.preview.mediaGallery.on": "확대하거나 다음 이미지로 넘기기",
   "settings.experimental.preview.sessionDrag.off": "세션을 놓아도 초안에 링크가 추가되지 않음",
@@ -2382,6 +2384,9 @@ export const dict = {
   "webInteraction.linkTooltips.description": "링크에 마우스를 올리거나 키보드로 포커스하면 전체 주소를 표시합니다.",
   "webInteraction.linkMenu.title": "링크 우클릭 메뉴",
   "webInteraction.linkMenu.description": "링크를 우클릭해 글자나 주소를 복사하고, 대상을 열거나 파일을 저장합니다.",
+  "webInteraction.diagramActions.title": "Mermaid 다이어그램 작업",
+  "webInteraction.diagramActions.description":
+    "다이어그램을 우클릭하거나 길게 눌러 Mermaid 원본이나 PNG 이미지를 복사하거나 다운로드합니다.",
   "webInteraction.mediaGallery.title": "미디어 갤러리 조작",
   "webInteraction.mediaGallery.description":
     "휠과 핀치로 확대·축소하고 스와이프나 화살표 버튼으로 이미지와 동영상을 넘깁니다.",

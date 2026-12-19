@@ -172,6 +172,7 @@ const generalSchema = Persistence.struct({
   linkTooltips: Persistence.optional(Schema.Boolean),
   linkMenu: Persistence.optional(Schema.Boolean),
   mediaGallery: Persistence.optional(Schema.Boolean),
+  diagramActions: Persistence.optional(Schema.Boolean),
   sessionDrag: Persistence.optional(Schema.Boolean),
   mobileFind: Persistence.optional(Schema.Boolean),
   sessionMove: Persistence.optional(Schema.Boolean),

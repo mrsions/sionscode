@@ -272,6 +272,18 @@ const sketches = {
       )}
     </div>
   ),
+  diagramActions: (on, t) => (
+    <div class="lab-menu">
+      {on ? (
+        <>
+          <Line icon="copy">{t("ui.diagramPreview.copyText")}</Line>
+          <Line icon="download">{t("ui.diagramPreview.saveImage")}</Line>
+        </>
+      ) : (
+        <Landscape />
+      )}
+    </div>
+  ),
   sessionDrag: (on, t) => (
     <div class="lab-stack">
       <Line icon={on ? "handle" : "prompt"}>{t("settings.experimental.preview.login")}</Line>

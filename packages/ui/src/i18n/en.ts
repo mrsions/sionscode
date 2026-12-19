@@ -300,6 +300,13 @@ const source = {
   "ui.imagePreview.zoomToFit": "Zoom to fit",
   "ui.diagramPreview.label": "Diagram",
   "ui.diagramPreview.open": "Maximize diagram",
+  "ui.diagramPreview.actions": "Diagram actions",
+  "ui.diagramPreview.copyText": "Copy text",
+  "ui.diagramPreview.downloadText": "Download text",
+  "ui.diagramPreview.copyImage": "Copy image",
+  "ui.diagramPreview.saveImage": "Save image",
+  "ui.diagramPreview.clipboardUnavailable": "Image copying is unavailable here. Use Save image instead.",
+  "ui.diagramPreview.actionFailed": "Couldn't complete the diagram action.",
   "ui.scrollView.ariaLabel": "scrollable content",
 
   "ui.tool.read": "Read",
