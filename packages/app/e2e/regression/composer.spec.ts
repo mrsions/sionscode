@@ -1330,13 +1330,14 @@ test("upload progress stays above the draft and keeps the focused cancel button 
     await expect.poll(() => held.requests.length).toBe(files.length)
     // Only the extra file reaches the mock server, which rejects unhandled writes.
     await page.unroute(route)
+    const filename = "annual-meeting-2026-12-19-agenda-revision-final-failed.txt"
     await page.locator('input[type="file"]').setInputFiles({
-      name: "failed.txt",
+      name: filename,
       mimeType: "text/plain",
       buffer: Buffer.from("failed"),
     })
     const error = page.getByRole("alert").filter({ hasText: "Upload failed" })
-    await expect(error).toContainText("failed.txt")
+    await expect(error).toContainText(filename)
     const cancel = page.getByRole("button", { name: "Cancel upload of report.txt" })
     await cancel.focus()
     await expect(cancel).toBeInViewport({ ratio: 1 })
@@ -1356,6 +1357,18 @@ test("upload progress stays above the draft and keeps the focused cancel button 
     await expect(cancel).toHaveCount(0)
     await expect(page.getByRole("progressbar", { name: "notes.txt" })).toHaveCount(1)
     await expect(page.getByRole("progressbar", { name: "agenda.txt" })).toHaveCount(1)
+
+    // With room for one line, a native arrow step can skip part of the filename.
+    const details = error.locator('[data-slot="upload-error-details"]')
+    await error.getByRole("button", { name: "Dismiss upload errors" }).focus()
+    await page.keyboard.press("Shift+Tab")
+    await expect(details).toBeFocused()
+    const line = await details.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight))
+    const offset = () => details.evaluate((el) => el.scrollTop)
+    await page.keyboard.press("ArrowDown")
+    await expect.poll(offset).toBe(line)
+    await page.keyboard.press("ArrowUp")
+    await expect.poll(offset).toBe(0)
     await expect(editor).toHaveText(draft)
   } finally {
     held.release()

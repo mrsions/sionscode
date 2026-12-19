@@ -112,6 +112,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     max-height: inherit;
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
   }
 
   button {

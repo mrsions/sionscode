@@ -297,7 +297,32 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
     <Toast toastId={props.toastId}>
       <Show when={display().errors.length}>
         <div data-component="upload-errors" role="alert" onPointerDown={(event) => event.stopPropagation()}>
-          <div data-slot="upload-error-details" data-scrollable>
+          <div
+            data-slot="upload-error-details"
+            data-scrollable
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
+
+              const details = event.currentTarget
+
+              if (details.scrollHeight <= details.clientHeight) return
+
+              // A native arrow step can skip a whole line in a compact toast.
+              // Realign to a line boundary after a partial wheel or touch scroll.
+              const line = Number.parseFloat(getComputedStyle(details).lineHeight)
+
+              // Zoom can round a requested boundary by a fraction of a CSS pixel.
+              const next =
+                event.key === "ArrowDown"
+                  ? Math.floor((details.scrollTop + 1) / line) + 1
+                  : Math.ceil((details.scrollTop - 1) / line) - 1
+
+              event.preventDefault()
+              details.scrollTop = next * line
+            }}
+          >
             <strong>{props.language.t("prompt.toast.uploadFailed.title")}</strong>
             <For each={display().errors}>{(error) => <div dir="auto">{error}</div>}</For>
           </div>
