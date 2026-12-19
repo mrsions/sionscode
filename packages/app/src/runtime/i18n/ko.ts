@@ -936,7 +936,9 @@ export const dict = {
   "settings.experimental.preview.mediaGallery.on": "확대하거나 다음 이미지로 넘기기",
   "settings.experimental.preview.sessionDrag.off": "세션을 놓아도 초안에 링크가 추가되지 않음",
   "settings.experimental.preview.sessionDrag.on": "세션을 끌어다 놓으면 초안에 링크 삽입",
-  "settings.experimental.preview.mobileFind.off": "프로젝트 위치만 표시",
+  "settings.experimental.preview.mobileFileSearch.off": "대화 상단에 파일 열기 버튼 없음",
+  "settings.experimental.preview.mobileFileSearch.on": "파일 열기를 눌러 작업 공간 검색",
+  "settings.experimental.preview.mobileFind.off": "대화에서 찾기 버튼 없음",
   "settings.experimental.preview.mobileFind.on": "돋보기를 눌러 대화 내용 찾기",
   "settings.experimental.preview.sessionFolder.off": "세션 메뉴에 폴더 열기 항목이 표시되지 않음",
   "settings.experimental.preview.sessionFolder.on": "선택한 세션의 작업 폴더 열기",
@@ -2424,6 +2426,9 @@ export const dict = {
   "webInteraction.mediaGallery.title": "미디어 갤러리 조작",
   "webInteraction.mediaGallery.description":
     "휠과 핀치로 확대·축소하고 스와이프나 화살표 버튼으로 이미지와 동영상을 넘깁니다.",
+  "webInteraction.mobileFileSearch.title": "모바일 파일 열기 버튼",
+  "webInteraction.mobileFileSearch.description":
+    "대화 상단에 파일 열기 버튼을 표시합니다. 단축키 없이 명령 팔레트에서 파일을 검색할 수 있습니다.",
   "webInteraction.mobileFind.title": "모바일에서 대화 내용 찾기",
   "webInteraction.mobileFind.description": "대화 상단의 돋보기로 글을 찾고 이전·다음 결과로 이동합니다.",
   "webInteraction.sessionFolder.title": "세션 메뉴에서 폴더 열기",

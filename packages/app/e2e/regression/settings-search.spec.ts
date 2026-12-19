@@ -371,8 +371,9 @@ test("a category's results stay under one run of headers when its groups interle
     pageMessages: () => ({ items: [] }),
   })
   const view = await open(page, { seed: { servers: [{ url: REMOTE_SERVER, name: "Build server" }] } })
-  // With two servers, "e" ranks a This computer setting between unscoped settings and the project results.
-  await view.search.fill("e")
+  // "ode" ranks OpenCode between Code Font and the server's Title generation model, below the 60-result limit.
+  await view.search.fill("ode")
+  await expect(view.projects).toHaveCount(1)
   const headers = view.results.locator('[data-slot="search-list-header"]')
   await expect(headers.filter({ hasText: "This computer" })).not.toHaveCount(0)
 

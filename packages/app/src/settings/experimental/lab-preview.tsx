@@ -305,6 +305,13 @@ const sketches = {
       {on && <Icon name="magnifying-glass" size="small" />}
     </Line>
   ),
+  mobileFileSearch: (on, t) => (
+    <Line icon="folder">
+      <bdi dir="ltr">web</bdi>
+      {on && <Icon name="file-document" size="small" />}
+      {on && t("command.file.open")}
+    </Line>
+  ),
   sessionFolder: (on, t) => (
     <div class="lab-menu">
       <Line>{t("common.open")}</Line>

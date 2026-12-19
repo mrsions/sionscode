@@ -1918,7 +1918,9 @@ export const dict = {
   "settings.experimental.preview.mediaGallery.on": "Zoom or move to the next image",
   "settings.experimental.preview.sessionDrag.off": "Dropping a session adds no link",
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
-  "settings.experimental.preview.mobileFind.off": "Only the project location is shown",
+  "settings.experimental.preview.mobileFileSearch.off": "No file shortcut above the conversation",
+  "settings.experimental.preview.mobileFileSearch.on": "Tap Open file to search the workspace",
+  "settings.experimental.preview.mobileFind.off": "No conversation search button",
   "settings.experimental.preview.mobileFind.on": "Tap the magnifying glass to find text",
   "settings.experimental.preview.sessionFolder.off": "No folder action in the session menu",
   "settings.experimental.preview.sessionFolder.on": "Open the selected session’s working folder",
@@ -2008,6 +2010,9 @@ export const dict = {
   "webInteraction.mediaGallery.title": "Media gallery controls",
   "webInteraction.mediaGallery.description":
     "Zoom with the wheel or a pinch, and browse images and videos with a swipe or the arrow buttons.",
+  "webInteraction.mobileFileSearch.title": "Open file button on mobile",
+  "webInteraction.mobileFileSearch.description":
+    "Show Open file above the conversation to search files in the command palette without a keyboard shortcut.",
   "webInteraction.mobileFind.title": "Find in conversation on mobile",
   "webInteraction.mobileFind.description": "Use the magnifying glass above the conversation to find text and jump between matches.",
   "webInteraction.sessionFolder.title": "Open folder from session menus",

@@ -103,6 +103,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "webInteraction.mobileFileSearch.title",
+    description: "webInteraction.mobileFileSearch.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-mobileFileSearch",
+    keywords: "mobile open file command palette ctrl p 모바일 파일 열기 검색 명령 팔레트",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "webInteraction.sessionMove.title",
     description: "webInteraction.sessionMove.description",
     section: "settings.experimental.group.conversation",

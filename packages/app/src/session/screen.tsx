@@ -23,6 +23,7 @@ import { registerWebLinkPane } from "@/runtime/platform/web-link-target"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
+import { useCommand } from "@/shell/commands/command"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
 import { createWebLinks, PluginLinks } from "@/runtime/plugin/render"
@@ -36,6 +37,7 @@ import { createSessionScreenLayout } from "./screen-layout"
 import { PaneTabs, SideRegion } from "@/runtime/plugin/side-region"
 import { createPaneDrag } from "@/runtime/plugin/pane-drag"
 import { useLanguage } from "@/runtime/i18n/language"
+import { Button } from "@opencode/ui/button"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Tooltip } from "@opencode/ui/tooltip"
@@ -81,6 +83,7 @@ function SessionScreenContent(props: {
 }) {
   const session = props.session
   const language = useLanguage()
+  const command = useCommand()
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
@@ -428,6 +431,17 @@ function SessionScreenContent(props: {
             />
             <div class="ms-auto flex shrink-0 items-center">
               {jumpToLatest("header")}
+              <Show when={settings.general.webInteraction("mobileFileSearch")}>
+                <Button
+                  variant="ghost-muted"
+                  icon="file-document"
+                  class="h-8 max-w-[45vw] px-2 focus-visible:-outline-offset-2"
+                  aria-haspopup="dialog"
+                  onClick={command.show}
+                >
+                  <span class="truncate">{language.t("command.file.open")}</span>
+                </Button>
+              </Show>
               <Show when={settings.general.webInteraction("mobileFind")}>
                 <IconButton
                   ref={findButton}

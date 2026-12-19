@@ -2,7 +2,7 @@ import { createContext, useContext } from "solid-js"
 
 export const webInteractions = ["linkTooltips", "linkMenu", "mediaGallery", "diagramActions", "sessionDrag"] as const
 
-export const conversationInteractions = ["mobileFind", "sessionMove", "sessionFolder"] as const
+export const conversationInteractions = ["mobileFind", "mobileFileSearch", "sessionMove", "sessionFolder"] as const
 
 export type WebInteraction = (typeof webInteractions)[number] | (typeof conversationInteractions)[number]
 

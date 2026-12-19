@@ -175,6 +175,7 @@ const generalSchema = Persistence.struct({
   diagramActions: Persistence.optional(Schema.Boolean),
   sessionDrag: Persistence.optional(Schema.Boolean),
   mobileFind: Persistence.optional(Schema.Boolean),
+  mobileFileSearch: Persistence.optional(Schema.Boolean),
   sessionMove: Persistence.optional(Schema.Boolean),
   sessionFolder: Persistence.optional(Schema.Boolean),
   // The redesigned session timeline, off until it ships.
