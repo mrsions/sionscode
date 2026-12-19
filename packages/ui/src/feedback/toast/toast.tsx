@@ -186,6 +186,7 @@ export interface ToastAction {
 }
 
 export interface ToastOptions {
+  className?: string
   /** Called when the user closes or swipes away the toast. */
   onDismiss?: () => void
   title?: string
@@ -222,6 +223,7 @@ export function showToast(options: ToastOptions | string) {
   const opts = boundToastDescription(typeof options === "string" ? { description: options } : options)
 
   const key = JSON.stringify({
+    className: opts.className,
     title: opts.title,
     description: opts.description,
     variant: opts.variant,
@@ -256,7 +258,7 @@ function publishToast(id: number, options: ToastOptions) {
     action: createToastActions(id, options.actions),
     closeButton: true,
     duration: options.persistent ? Number.POSITIVE_INFINITY : options.duration,
-    className: `toast-v2 toast-v2--${options.variant ?? "default"}`,
+    className: ["toast-v2", `toast-v2--${options.variant ?? "default"}`, options.className].filter(Boolean).join(" "),
     testId: `toast-v2-${id}`,
     unstyled: true,
     onDismiss: () => {

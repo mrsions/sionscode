@@ -699,6 +699,8 @@ test("keyboard focus reveals the attachment being removed before Enter", async (
   await expect(selected).toHaveCSS("opacity", "1")
   await expect(selected).toHaveAccessibleDescription("screenshot.png")
   await page.keyboard.press("Shift+Tab")
+  await expect(component.getByRole("button", { name: "screenshot.png", exact: true })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
   await expect(component.getByAltText("layout.png")).toBeVisible()
   await expect(selected).toHaveAccessibleDescription("layout.png")
   await expect(selected).toHaveCSS("opacity", "1")

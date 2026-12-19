@@ -16,6 +16,55 @@
   }
 }
 
+/* Keep the final upload error in the same 32px clearance as composer hints.
+   A single line leaves Send and the draft usable even in short windows. */
+@media (hover: hover) and (min-width: 768px) {
+  [data-component="composer"] {
+    anchor-name: --upload-composer;
+  }
+
+  .toast-v2-region[data-y-position="bottom"]:has(> .upload-summary[data-front="true"]) {
+    position-anchor: --upload-composer;
+    /* Without anchor support, fit below the 44px tab strip. */
+    bottom: calc(100dvh - 74px);
+    bottom: calc(anchor(top, 45px) + 3px);
+  }
+
+  .toast-v2.upload-summary {
+    /* Leave the start of the row free for the agent and model shortcuts. */
+    width: min(520px, 100vw - 360px);
+    max-width: none;
+    padding: 4px 8px;
+
+    /* Fade in place instead of sliding across the first line of text. */
+    &[data-front="true"][data-y-position="bottom"] {
+      --y: translateY(0);
+      height: auto;
+    }
+
+    > [data-content] {
+      flex-direction: row;
+      gap: 8px;
+    }
+
+    [data-title] {
+      flex-shrink: 0;
+    }
+
+    [data-description] {
+      max-height: 20px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+
+      @supports (position-anchor: --upload-composer) {
+        @media (min-height: 520px) {
+          max-height: 100px;
+        }
+      }
+    }
+  }
+}
+
 /* Keep errors and progress in one toast. Reserve at least one touch row
    even when long filenames or multiple errors need their own scroller. */
 .toast-v2 [data-title]:has(> [data-component="upload-list"]) {

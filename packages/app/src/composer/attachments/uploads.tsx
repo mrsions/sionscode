@@ -173,6 +173,7 @@ export function UploadToastHost() {
     if (view.items.length || !failures().length) return
 
     showToast({
+      className: "upload-summary",
       variant: "error",
       title: language.t("prompt.toast.uploadFailed.title"),
       description: failures().join("; "),

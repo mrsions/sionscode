@@ -1311,6 +1311,38 @@ for (const view of ["draft", "session"]) {
   })
 }
 
+test("a finished upload error leaves the draft and Send accessible in a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 320 })
+  const { editor } = await openDraft(page, { name: "UploadSummary" })
+  const draft = "Check the meeting schedule. ".repeat(24)
+  await editor.fill(draft)
+  // The mock server rejects writes without onFileWrite.
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "agenda.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Meeting notes"),
+  })
+  const error = page.locator("[data-sonner-toast]").filter({ hasText: "Upload failed" })
+  await expect(error).toContainText("agenda.txt")
+  await expect(error).toContainText("HTTP 501")
+  const composer = page.locator('[data-component="composer"]')
+  await expect.poll(async () => {
+    const box = await error.boundingBox()
+    const form = await composer.boundingBox()
+
+    return !!box && !!form && box.y + box.height <= form.y
+  }).toBe(true)
+  await expect(error).toBeInViewport({ ratio: 1 })
+  await page.locator('[data-action="composer-submit"]').click({ trial: true })
+  await expect(error).toBeVisible()
+  const dismiss = error.getByRole("button", { name: "Dismiss" })
+  await dismiss.focus()
+  await page.keyboard.press("Enter")
+  await expect(error).toHaveCount(0)
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText(draft)
+})
+
 test("composer shortcuts stay clear of the draft on hover and keyboard focus", async ({ page }) => {
   const { editor } = await openSession(page, {
     name: "ComposerShortcuts",
