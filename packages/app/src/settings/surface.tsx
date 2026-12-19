@@ -226,7 +226,8 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       sourceServer,
       plugins,
       search: {
-        query: () => selectSearchQuery(searchState()),
+        // Scrolling changes search state, but must not re-rank results and reveal the highlight again.
+        query: createMemo(() => selectSearchQuery(searchState())),
         active: () => isSearchActive(searchState()),
         expanded: () => isSearchExpanded(searchState()),
         selected: () => selectSearchSelected(searchState()),

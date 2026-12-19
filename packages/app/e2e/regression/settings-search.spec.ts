@@ -240,6 +240,29 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
 test.describe("touch settings search", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 
+  test("rotating a short search list keeps keyboard navigation on the selected project", async ({ page }) => {
+    const view = await open(page, { count: 30 })
+    await view.search.fill("OpenCode")
+    await expect(view.projects).toHaveCount(30)
+    const options = view.results.getByRole("option")
+    const target = options.nth(10)
+
+    for (let i = 0; i < 10; i++) await view.search.press("ArrowDown")
+
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+
+    await page.setViewportSize({ width: 670, height: 320 })
+    await expect(view.search).toBeFocused()
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+
+    await page.keyboard.press("ArrowDown")
+    const next = options.nth(11)
+    await expect(next).toHaveAttribute("aria-selected", "true")
+    await expect(next).toBeInViewport({ ratio: 1 })
+  })
+
   test("a touch near the bottom of a project result returns to the same row", async ({ page }) => {
     const view = await open(page, { count: 30 })
     await view.search.fill("OpenCode")

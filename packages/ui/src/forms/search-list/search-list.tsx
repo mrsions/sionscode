@@ -190,10 +190,36 @@ export function SearchList<T>(props: {
     }
   }
 
+  let pointed: string | undefined
+  let height = 0
+
+  // Reveal a choice clipped by a shorter list, but don't undo a pointer highlight or
+  // a manual scroll that had already put the row outside the previous viewport.
+  const keepVisible = (previous?: number) => {
+    const item = typeahead.activeItem()
+
+    if (!viewport || item === undefined || item === rows()[0] || activeKey() === pointed) return
+    const row = document.getElementById(typeahead.optionID(item))
+
+    if (!row) return
+    const rect = row.getBoundingClientRect()
+    const top = viewport.getBoundingClientRect().top
+    const bottom = rect.bottom - top
+
+    if (previous !== undefined && bottom > previous) return
+
+    if (bottom + parseFloat(getComputedStyle(row).scrollMarginBottom) > viewport.clientHeight) reveal()
+  }
+
   const measure = () => {
     if (!viewport) return
+    const previous = height
+    height = viewport.clientHeight
+
+    if (height && height < previous) keepVisible(previous)
+
     const scroll = viewport.scrollTop
-    maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+    maxScroll = Math.max(0, viewport.scrollHeight - height)
 
     if (topFade()) {
       const origin = viewport.getBoundingClientRect().top - scroll
@@ -229,7 +255,6 @@ export function SearchList<T>(props: {
   // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
   let revealed = props.query
-  let pointed: string | undefined
 
   createEffect(
     on(
@@ -285,11 +310,13 @@ export function SearchList<T>(props: {
   onMount(() => {
     const top = props.scrollTop
 
-    if (!top) return
+    if (top === undefined) return
 
     // A parent can switch to a height-limited popover on mount. Restore after that layout change.
     queueMicrotask(() => {
-      if (viewport?.isConnected) viewport.scrollTop = top
+      if (!viewport?.isConnected) return
+      viewport.scrollTop = top
+      keepVisible()
     })
   })
 
