@@ -1,3 +1,4 @@
+import { useContextMenuContext } from "@kobalte/core/context-menu"
 import { useMenuContext } from "@kobalte/core/menu"
 import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { AppIcon } from "@opencode/ui/app-icon"
@@ -332,6 +333,21 @@ export function OpenInAppMenuItemsV2(props: {
   )
 }
 
+// A tree button spans the longest filename. Use the visible row's center
+// and leave room for half its height whether the menu opens below or above.
+function treeMenuAnchor(row: HTMLElement) {
+  const pane = row.closest("[data-file-tree-virtualized-scroll]")
+
+  if (!pane) return
+  const bounds = row.getBoundingClientRect()
+
+  return {
+    x: pane.getBoundingClientRect().left + pane.clientLeft + pane.clientWidth / 2,
+    y: bounds.top + bounds.height / 2,
+    gutter: bounds.height / 2 + 2,
+  }
+}
+
 export function OpenInAppContextMenuV2(
   props: ParentProps<{
     state?: OpenInAppState
@@ -346,10 +362,12 @@ export function OpenInAppContextMenuV2(
   if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
+  const [anchor, setAnchor] = createSignal<ReturnType<typeof treeMenuAnchor>>()
   let target: { row: HTMLElement; item?: string; keyboard: boolean } | undefined
 
   const clearHover = () => {
     if (!target) return
+    setAnchor(undefined)
     delete target.row.dataset.itemContextHover
     target = undefined
   }
@@ -372,12 +390,17 @@ export function OpenInAppContextMenuV2(
 
   const Items = () => {
     const menu = useMenuContext()
+    const context = useContextMenuContext()
     createKeyed(
       () => menu.isOpen() && path(),
       () => {
         const source = target
 
         if (!source) return
+        const point = anchor()
+
+        if (point) context.setAnchorRect({ x: point.x, y: point.y })
+
         props.watchTarget?.(source.row, () => {
           const focused = menu.contentRef()?.contains(document.activeElement)
           menu.close()
@@ -394,6 +417,9 @@ export function OpenInAppContextMenuV2(
     <Show when={state.options().length > 0} fallback={props.children}>
       <Menu.Context
         modal={false}
+        placement={anchor() ? "bottom" : undefined}
+        gutter={anchor()?.gutter}
+        shift={anchor() ? 0 : undefined}
         onOpenChange={(next) => {
           setOpen(next)
 
@@ -426,6 +452,8 @@ export function OpenInAppContextMenuV2(
                   (row.dataset.type === "item" || row.dataset.slot === "file-tree-v2-row")
                 ) {
                   target = { row, item: row.dataset.itemPath, keyboard: event.button !== 2 }
+
+                  if (target.keyboard && target.item) setAnchor(treeMenuAnchor(row))
                   row.dataset.itemContextHover = "true"
                   break
                 }

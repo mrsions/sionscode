@@ -362,6 +362,20 @@ test("web file menus open mapped files and reveal their folder through the local
   await expect(file).toBeFocused()
   await page.keyboard.press("ContextMenu")
   await expect(application).toBeVisible()
+
+  // The long sibling makes every button wider than the pane. The keyboard
+  // menu should meet the visible part of this row without covering its name.
+  const menu = page.getByRole("menu")
+  await expect
+    .poll(async () => {
+      const box = (await menu.boundingBox())!
+      const center = box.x + box.width / 2
+      const gap = box.y - (row.y + row.height)
+
+      return center >= view.x && center <= view.x + view.width && gap >= 0 && gap <= 4
+    })
+    .toBe(true)
+
   await page.keyboard.press("Escape")
   await expect(application).toBeHidden()
   await expect(file).toBeFocused()
