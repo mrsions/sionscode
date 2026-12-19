@@ -200,19 +200,28 @@ const layer = Layer.effect(
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
-      const [selected, hasWebSearch, fullCodeMode, replFlag, opencodeApi, agentsFlag, agentsImplementation] =
-        yield* Effect.all(
-          [
-            models.select(session, model.available).pipe(Effect.orElseSucceed(() => undefined)),
-            websearch.available(),
-            flags.enabled("full_codemode"),
-            flags.enabled("codemode_repl"),
-            flags.enabled("opencode_api"),
-            flags.enabled("codemode_agents"),
-            agentRunner.current,
-          ],
-          { concurrency: "unbounded" },
-        )
+      const [
+        selected,
+        hasWebSearch,
+        fullCodeMode,
+        replFlag,
+        opencodeApi,
+        agentsFlag,
+        agentsImplementation,
+        workspaceTemp,
+      ] = yield* Effect.all(
+        [
+          models.select(session, model.available).pipe(Effect.orElseSucceed(() => undefined)),
+          websearch.available(),
+          flags.enabled("full_codemode"),
+          flags.enabled("codemode_repl"),
+          flags.enabled("opencode_api"),
+          flags.enabled("codemode_agents"),
+          agentRunner.current,
+          flags.enabled("workspace_temp"),
+        ],
+        { concurrency: "unbounded" },
+      )
       // The flag alone isn't enough: the plugin that runs agent() and llm() registers only if it was on at startup.
       const codeModeAgents = agentsFlag && agentsImplementation !== undefined
       const fallbackRef = session.model ?? agent.info.model
@@ -257,7 +266,11 @@ const layer = Layer.effect(
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
         {
-          builtins: builtins.load({ sessionID: session.id, cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
+          builtins: builtins.load({
+            workspaceTemp,
+            sessionID: session.id,
+            cwd: cwd && SessionCwd.describe(cwd, environment.id),
+          }),
           cwd: cwdInstructions.load(cwd, session.id),
           secrets: envSecretInstructions.load(),
           discovery: discovery.load(),

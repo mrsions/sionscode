@@ -311,8 +311,8 @@ const layer = Layer.effect(
     const cleanup = Effect.fnUntraced(
       function* (session: SessionSchema.Info, mode: "delete" | "compact" | "expire") {
         const id = session.id
-        const roots = yield* Effect.tryPromise(() => SessionTemp.roots(global.tmp, id))
-        if (!roots.length) return
+        const roots = yield* Effect.tryPromise(() => SessionTemp.managedRoots(global, id))
+        if (!roots.length && mode !== "delete") return
         const enabled = yield* Effect.gen(function* () {
           if (!(yield* Flag.enabled("session_temp_cleanup"))) return false
           return mode !== "compact" || (yield* Flag.enabled("archive_temp_compaction"))
@@ -349,12 +349,13 @@ const layer = Layer.effect(
             }),
           ),
         )
+        if (mode !== "compact") yield* Effect.tryPromise(() => SessionTemp.release(global, id, mode))
       },
       Effect.catchCause((cause) => Effect.logWarning("session temp cleanup skipped", { cause })),
     )
     const sweep = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      for (const name of yield* Effect.tryPromise(() => SessionTemp.owners(global.tmp))) {
+      for (const name of yield* Effect.tryPromise(() => SessionTemp.managedOwners(global))) {
         const session = yield* store.get(SessionSchema.ID.make(name))
         if (session?.time.archived && now - DateTime.toEpochMillis(session.time.archived) >= SessionTemp.retention)
           yield* cleanup(session, "expire")

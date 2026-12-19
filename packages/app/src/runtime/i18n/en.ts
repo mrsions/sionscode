@@ -289,6 +289,11 @@ export const configurationDescriptions = {
   "settings.experimental.detail.native_paths":
     "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.server.boot.description": "Start the service before sign-in at system startup. Windows requires administrator approval.",
+  "settings.experimental.detail.workspace_temp": "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
+  "settings.configuration.detail.experimental.workspace_temp": "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
+  "settings.configuration.key.experimental.workspace_temp": "Workspace temporary files",
+  "settings.experimental.preview.workspace_temp.off": "Global TEMP",
+  "settings.experimental.preview.workspace_temp.on": ".sionscode/TEMP",
   "settings.experimental.detail.session_temp_cleanup": "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
   "settings.configuration.detail.experimental.session_temp_cleanup": "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
   "settings.configuration.key.experimental.session_temp_cleanup": "Session temporary files",

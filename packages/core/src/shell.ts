@@ -997,7 +997,11 @@ const layer = () =>
           env: { ...baseEnv, ...defaults, OPENCODE_TERMINAL: "1" },
         }
         if (target.local && Schema.is(SessionSchema.ID)(sessionID)) {
-          const tmp = yield* SessionTemp.prepare(global.tmp, sessionID)
+          const tmp = yield* SessionTemp.resolve(
+            global,
+            !location.workspaceID && (yield* flags.enabled("workspace_temp")) ? location.project.directory : undefined,
+            sessionID,
+          )
           if (tmp) Object.assign(invocation.env, { TEMP: tmp, TMP: tmp, TMPDIR: tmp })
         }
         yield* hooks.trigger("shell", "create.before", invocation)

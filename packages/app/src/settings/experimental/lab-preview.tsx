@@ -411,6 +411,7 @@ const sketches = {
   todo: flow([icon("prompt"), icon("outline-text")], [icon("prompt"), icon("checklist")]),
   console_watches: flow([icon("github"), icon("clock")], [icon("github"), icon("notifications"), icon("prompt")]),
   mcp_apps: flow([icon("mcp"), icon("outline-text")], [icon("mcp"), icon("window-cursor")]),
+  workspace_temp: flow([icon("folder")], [icon("folder"), icon("folder")]),
   session_temp_cleanup: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
   archive_temp_compaction: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
   close_worktree: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),

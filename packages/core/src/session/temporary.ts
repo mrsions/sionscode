@@ -4,12 +4,13 @@ import path from "node:path"
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
-import { lstat, mkdir, readdir, rm, rmdir, unlink } from "node:fs/promises"
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, unlink, writeFile } from "node:fs/promises"
 import { promisify } from "node:util"
+import { Global } from "@opencode/util/global"
 import { Effect } from "effect"
 
 const exec = promisify(execFile)
-const buckets = ["sessions", "images", "videos"]
+const buckets = ["sessions", "images", "videos"] as const
 const valid = /^ses_[a-zA-Z0-9_-]+$/
 export const retention = 7 * 24 * 60 * 60 * 1000
 
@@ -28,13 +29,95 @@ async function directory(file: string, create = false) {
   return (await lstat(file).catch(missing))?.isDirectory()
 }
 
-export function prepare(tmp: string, id: string) {
+type Bucket = (typeof buckets)[number]
+
+// Keep a small index outside the checkout so cleanup still finds previous workspaces
+// after a session moves or switches to the global temporary directory.
+function index(global: Global.Interface) {
+  return path.join(global.state, "session-temp")
+}
+
+async function workspaceRoot(project: string, create: boolean) {
+  if (!path.isAbsolute(project) || path.parse(project).root === project || !(await directory(project))) return
+  const config = path.join(project, Global.projectConfigDir)
+  const tmp = path.join(config, "TEMP")
+  if (!(await directory(config, create)) || !(await directory(tmp, create))) return
+  if (create) {
+    await writeFile(path.join(tmp, ".gitignore"), "*\n", { flag: "wx" }).catch((error) => {
+      if (error.code !== "EEXIST") throw error
+    })
+  }
+  return tmp
+}
+
+export function resolve(
+  global: Global.Interface,
+  project: string | undefined,
+  id: string,
+  bucket: Bucket = "sessions",
+) {
   return Effect.tryPromise(async () => {
-    if (!valid.test(id) || !(await directory(tmp))) return
-    const parent = path.join(tmp, "sessions")
-    const root = path.join(parent, id)
-    if ((await directory(parent, true)) && (await directory(root, true))) return root
-  }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    if (!project || !valid.test(id)) return
+    const canonical = await realpath(project)
+    const tmp = await workspaceRoot(canonical, true)
+    if (!tmp) return
+    const root = await prepareDirectory(tmp, id, bucket)
+    if (!root) return
+    const records = path.join(index(global), id)
+    if (!(await directory(index(global), true)) || !(await directory(records, true))) return
+    const key = createHash("sha256").update(canonical).digest("hex")
+    await writeFile(path.join(records, key), canonical, { flag: "wx", mode: 0o600 }).catch((error) => {
+      if (error.code !== "EEXIST") throw error
+    })
+    return root
+  }).pipe(
+    Effect.catch(() => Effect.succeed(undefined)),
+    Effect.flatMap((root) => (root ? Effect.succeed(root) : prepare(global.tmp, id, bucket))),
+  )
+}
+
+export async function managedRoots(global: Global.Interface, id: string) {
+  const result = await roots(global.tmp, id)
+  if (!valid.test(id)) return result
+  const records = path.join(index(global), id)
+  if (!(await directory(index(global))) || !(await directory(records))) return result
+  for (const entry of await readdir(records, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^[0-9a-f]{64}$/.test(entry.name)) continue
+    const project = await readFile(path.join(records, entry.name), "utf8").catch(missing)
+    if (!project || createHash("sha256").update(project).digest("hex") !== entry.name) continue
+    if ((await realpath(project).catch(missing)) !== project) continue
+    const tmp = await workspaceRoot(project, false)
+    if (tmp) result.push(...(await roots(tmp, id)))
+  }
+  return result
+}
+
+export async function managedOwners(global: Global.Interface) {
+  const ids = await owners(global.tmp)
+  const records = index(global)
+  if (await directory(records)) {
+    for (const entry of await readdir(records, { withFileTypes: true })) {
+      if (entry.isDirectory() && valid.test(entry.name)) ids.add(entry.name)
+    }
+  }
+  return ids
+}
+
+export async function release(global: Global.Interface, id: string, mode: "delete" | "expire") {
+  if (mode === "expire" && (await managedRoots(global, id)).length) return
+  if (valid.test(id) && (await directory(index(global))))
+    await rm(path.join(index(global), id), { recursive: true, force: true })
+}
+
+async function prepareDirectory(tmp: string, id: string, bucket: Bucket) {
+  if (!valid.test(id) || !(await directory(tmp))) return
+  const parent = path.join(tmp, bucket)
+  const root = path.join(parent, id)
+  if ((await directory(parent, true)) && (await directory(root, true))) return root
+}
+
+export function prepare(tmp: string, id: string, bucket: Bucket = "sessions") {
+  return Effect.tryPromise(() => prepareDirectory(tmp, id, bucket)).pipe(Effect.catch(() => Effect.succeed(undefined)))
 }
 
 export async function owners(tmp: string) {

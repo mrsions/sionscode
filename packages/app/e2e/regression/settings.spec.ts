@@ -1029,10 +1029,10 @@ test("single-server settings expose scoped pages without a server picker", async
 })
 
 test("Labs enables immediate archive compaction independently of automatic expiry", async ({ page }, testInfo) => {
-  const switches = (["session_temp_cleanup", "archive_temp_compaction"] as const).map((key) => ({
+  const switches = (["workspace_temp", "session_temp_cleanup", "archive_temp_compaction"] as const).map((key) => ({
     key,
     description: ConfigFlag.registry[key],
-    enabled: key === "session_temp_cleanup",
+    enabled: key !== "archive_temp_compaction",
     writable: true,
   }))
 
@@ -1052,6 +1052,17 @@ test("Labs enables immediate archive compaction independently of automatic expir
   await settings.locator('[data-action="settings-language"]').click()
   await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+
+  const workspace = settings.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.workspace_temp"],
+    exact: true,
+  })
+
+  await expect(workspace).toBeChecked()
+  await workspace.press("Space")
+  await expect(workspace).not.toBeChecked()
+  await workspace.press("Space")
+  await expect(workspace).toBeChecked()
 
   const cleanup = settings.getByRole("switch", {
     name: ko["settings.configuration.key.experimental.session_temp_cleanup"],

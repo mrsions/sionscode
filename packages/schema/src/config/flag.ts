@@ -5,6 +5,8 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
+  workspace_temp:
+    "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
   session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
   archive_temp_compaction: "Immediately remove dependency caches, Unity Library and Temp folders, and unchanged Git files from session temporary folders on archive. Requires session temporary file cleanup.",
   close_worktree: "Back up local changes, remove the linked Git worktree, and archive the current session.",
@@ -89,6 +91,7 @@ export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
 
 export const defaultOn: ReadonlySet<Key> = new Set([
   ...graduated,
+  "workspace_temp",
   "session_temp_cleanup",
   "close_worktree",
   "profile_import",

@@ -1,4 +1,5 @@
 import { describe, expect } from "bun:test"
+import { existsSync } from "node:fs"
 import fs from "fs/promises"
 import path from "path"
 import type { Media } from "@opencode/ai/effect"
@@ -337,7 +338,11 @@ describe("generate_video", () => {
           { sessionID: session.id, name: "out-1" },
           { sessionID: session.id, name: "out" },
         ])
-        expect(yield* Effect.promise(() => fs.readdir(directory))).toEqual([])
+        // Session instructions may prepare local scratch space while the notification is delivered.
+        const local = yield* Effect.promise(() => fs.readdir(directory))
+        expect(local.filter((name) => name !== ".sionscode")).toEqual([])
+        const videos = path.join(directory, ".sionscode", "TEMP", "videos")
+        expect(existsSync(videos)).toBe(false)
         expect(fixture.assertions.filter((item) => item.action === "external_directory")).toHaveLength(1)
       }),
   )

@@ -23397,6 +23397,9 @@
               "all_flags": {
                 "type": "boolean"
               },
+              "workspace_temp": {
+                "type": "boolean"
+              },
               "session_temp_cleanup": {
                 "type": "boolean"
               },

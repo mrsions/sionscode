@@ -1,3 +1,4 @@
+import path from "node:path"
 import { expect } from "bun:test"
 import { Deferred, Effect, Exit, Fiber, Layer, Option, Queue, Scope, Sink, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -217,6 +218,13 @@ it.live("applies non-interactive defaults over process and session env while all
             metadata: { sessionID },
           })
 
+          const workspace = path.join(env.directory, ".sionscode", "TEMP", "sessions", sessionID)
+          expect(env.created()[2]?.env).toMatchObject({ TEMP: workspace, TMP: workspace, TMPDIR: workspace })
+          yield* config.setEntries([
+            Option.getOrThrow(
+              Config.parseInline('{"experimental":{"workspace_temp":false,"shell_noninteractive":true}}'),
+            ),
+          ])
           yield* hooks.register("shell", "create.before", (invocation) =>
             Effect.sync(() => {
               invocation.env.TERM = "xterm-256color"
@@ -246,21 +254,26 @@ it.live("applies non-interactive defaults over process and session env while all
             PAGER: "less",
             GIT_PAGER: "cat",
           })
+          const global = yield* Global.Service
+          expect(fromHook?.env).toMatchObject({ TEMP: path.join(global.tmp, "sessions", sessionID) })
           expect(fromHook?.env).not.toHaveProperty("NO_COLOR")
         }).pipe(
           Effect.provide(
-            AppNodeBuilder.build(LayerNode.group([Shell.node, PluginHooks.node, SessionEnvironment.node]), [
-              Location.node.replace(
-                Layer.succeed(
-                  Location.Service,
-                  Location.Service.of(location(Location.Ref.make({ directory: AbsolutePath.make(env.directory) }))),
+            AppNodeBuilder.build(
+              LayerNode.group([Shell.node, PluginHooks.node, SessionEnvironment.node, Global.node]),
+              [
+                Location.node.replace(
+                  Layer.succeed(
+                    Location.Service,
+                    Location.Service.of(location(Location.Ref.make({ directory: AbsolutePath.make(env.directory) }))),
+                  ),
                 ),
-              ),
-              Global.node.replace(env.global),
-              Config.node.replace(configLayer),
-              Environment.node.replace(hostEnvironmentLayer),
-              PersistentPty.node.replace(Layer.succeed(PersistentPty.Service, env.pty)),
-            ]).pipe(Layer.provideMerge(configLayer)),
+                Global.node.replace(env.global),
+                Config.node.replace(configLayer),
+                Environment.node.replace(hostEnvironmentLayer),
+                PersistentPty.node.replace(Layer.succeed(PersistentPty.Service, env.pty)),
+              ],
+            ).pipe(Layer.provideMerge(configLayer)),
           ),
         ),
       )

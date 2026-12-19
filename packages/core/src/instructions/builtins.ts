@@ -17,7 +17,11 @@ export interface Cwd {
 
 export interface Interface {
   /** Loads the built-in instructions, with the session's working directory when it has one. */
-  readonly load: (input?: { readonly cwd?: Cwd; readonly sessionID?: string }) => Effect.Effect<Instructions.List>
+  readonly load: (input?: {
+    readonly cwd?: Cwd
+    readonly sessionID?: string
+    readonly workspaceTemp?: boolean
+  }) => Effect.Effect<Instructions.List>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/InstructionBuiltIns") {}
@@ -44,7 +48,14 @@ const layer = Layer.effect(
               key: Instructions.Key.make("core/environment"),
               codec: Schema.toCodecJson(Schema.String),
               read: Effect.gen(function* () {
-                const tmp = input?.sessionID ? yield* SessionTemp.prepare(global.tmp, input.sessionID) : undefined
+                const tmp =
+                  input?.sessionID && !input.cwd?.machine
+                    ? yield* SessionTemp.resolve(
+                        global,
+                        input.workspaceTemp && !location.workspaceID ? location.project.directory : undefined,
+                        input.sessionID,
+                      )
+                    : undefined
                 return environment(input?.cwd, {
                   directory: location.directory,
                   projectDirectory: location.project.directory,

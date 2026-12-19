@@ -3204,6 +3204,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          workspace_temp?: boolean
           session_temp_cleanup?: boolean
           archive_temp_compaction?: boolean
           close_worktree?: boolean

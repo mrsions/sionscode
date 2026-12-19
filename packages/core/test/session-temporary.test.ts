@@ -38,14 +38,14 @@ it.effect(
       const archived = yield* sessions.create({ location })
       const restored = yield* sessions.create({ location })
       for (const session of [archived, restored]) {
-        const root = yield* SessionTemp.prepare(global.tmp, session.id)
+        const root = yield* SessionTemp.resolve(global, project.path, session.id)
         if (!root) throw new Error("Expected session scratch directory")
         yield* sessions.archive(session.id)
       }
       yield* sessions.unarchive(restored.id)
       const { db } = yield* Database.Service
       yield* TestClock.adjust("1 hour")
-      const remaining = () => Effect.promise(() => SessionTemp.owners(global.tmp))
+      const remaining = () => Effect.promise(() => SessionTemp.managedOwners(global))
       expect((yield* remaining()).has(archived.id)).toBe(true)
       yield* db
         .update(SessionTable)
@@ -103,8 +103,11 @@ for (const enabled of [true, false]) {
       const session = yield* sessions.create({ location: { directory: AbsolutePath.make(project.path) } })
       const scratch = yield* SessionTemp.prepare(global.tmp, session.id)
       expect(scratch).toBeDefined()
+      const local = yield* SessionTemp.resolve(global, project.path, session.id)
+      expect(local).toBe(path.join(project.path, ".sionscode", "TEMP", "sessions", session.id))
       const files = [
         path.join(scratch!, "build.tmp"),
+        path.join(local!, "build.tmp"),
         ...["images", "videos"].map((bucket) => path.join(global.tmp, bucket, session.id, "generated")),
       ]
       const keep = [path.join(project.path, "work"), path.join(global.tmp, "sessions", "ses_other", "data")]
@@ -115,6 +118,22 @@ for (const enabled of [true, false]) {
     }),
   )
 }
+
+it.live("a linked workspace TEMP falls back to the global session directory", () =>
+  Effect.gen(function* () {
+    const project = yield* tmpdirScoped()
+    const outside = yield* tmpdirScoped()
+    const global = yield* Global.Service
+    const config = path.join(project.path, ".sionscode")
+    yield* Effect.promise(async () => {
+      await mkdir(config)
+      await symlink(outside.path, path.join(config, "TEMP"), "junction")
+    })
+    const result = yield* SessionTemp.resolve(global, project.path, "ses_safe")
+    expect(result).toBe(path.join(global.tmp, "sessions", "ses_safe"))
+    expect(yield* Effect.promise(() => readdir(outside.path))).toEqual([])
+  }),
+)
 
 test("expiry retains recent files and removes the last empty directory without following junctions", async () => {
   await using tmp = await tmpdir()

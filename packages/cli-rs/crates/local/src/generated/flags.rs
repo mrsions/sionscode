@@ -2,6 +2,7 @@
 
 /// Every feature flag, in registry order.
 pub const FLAGS: &[&str] = &[
+    "workspace_temp",
     "session_temp_cleanup",
     "archive_temp_compaction",
     "close_worktree",
