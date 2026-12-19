@@ -622,6 +622,9 @@ test("narrow palette rows show which folder contains each same-name file", async
 
   await search.press("Enter")
   await expect(dialog).toHaveCount(0)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(files.getByText(`contents:${paths[1]}`, { exact: true })).toBeInViewport()
+
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(page.locator("#review-panel").getByText(`contents:${paths[1]}`, { exact: true })).toBeVisible()
 })

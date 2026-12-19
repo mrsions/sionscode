@@ -358,6 +358,11 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     shared.reveal.run(session.key, path)
   }
 
+  // A foreground open on mobile switches views without opening the side region used by wide screens.
+  const revealWhenWide = (session: MountedSession) => {
+    if (layout.narrow() && !layout.side.opened(session)) layout.side.toggle(session)
+  }
+
   // Reuses the selected launcher; otherwise wide screens add another one beside the open tabs, so several can stay
   // open. Narrow screens never store a launcher, so they keep the one.
   const openPicker = (session: MountedSession, query: string, options?: OpenOptions & { another?: boolean }) => {
@@ -381,7 +386,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       if (selected || narrow) layout.open(`file:${tab}`, session, { tab: "preview", background: options?.background })
       else layout.open(`file:${tab}`, session, { tab: "select" })
 
-      if (!options?.background && narrow && !layout.side.opened(session)) layout.side.toggle(session)
+      if (!options?.background) revealWhenWide(session)
     })
   }
 
@@ -976,7 +981,13 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
     if (!routed || !screen) return
 
-    if (effect.type === "open-exact") return open(routed, effect.path, { background: effect.background })
+    if (effect.type === "open-exact") {
+      open(routed, effect.path, { background: effect.background })
+
+      if (!effect.background) revealWhenWide(routed)
+
+      return
+    }
 
     if (effect.type === "open-source") return openSource(routed, effect.path, { background: effect.background })
 
@@ -987,9 +998,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     batch(() => {
       applySelection(routed, screen.file, effect.path, effect.selection)
       layout.open(key(screen.file, effect.path), routed, { background: effect.background })
-
-      // A tapped link switches the narrow-screen view; the side region still opens for when the window is wide.
-      if (layout.narrow() && !layout.side.opened(routed)) layout.side.toggle(routed)
+      revealWhenWide(routed)
     })
     // After the batch, as in `open`: the mobile tab strip registers the tab before it leaves the browser.
     dispatchPicker({ type: "file.opened", sessionKey: routed.key })

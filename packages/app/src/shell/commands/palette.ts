@@ -196,7 +196,14 @@ export function createCommandPaletteModel() {
     if (item.type === "setting") return settings.select(item)
 
     if (!item.path) return
-    links.open({ href: item.path, exact: true, background: true, session: attachment.current() })
+
+    // Show the file from the conversation, but keep a mobile workspace such as the terminal in front.
+    links.open({
+      href: item.path,
+      exact: true,
+      background: attachment.mobile.current() !== "session",
+      session: attachment.current(),
+    })
   }
 
   return {
