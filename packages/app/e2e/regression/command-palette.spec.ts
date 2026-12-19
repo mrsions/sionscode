@@ -109,6 +109,37 @@ test("the palette distinguishes same-name project settings by folder even after 
   await expect(settings.locator('[data-search-target="row"]')).toContainText("Project name")
 })
 
+test("deleting a palette filter keeps the chosen folder in place when earlier results return", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 360 })
+
+  const projects = Array.from({ length: 20 }, (_, i) => {
+    const team = `team-${String(i + 1).padStart(2, "0")}`
+
+    return project({ id: `proj_${i}`, directory: `/work/${team}/atlas`, name: "Atlas" })
+  })
+
+  const { settings } = await openSettings(page, { name: "Palette", projects })
+  await page.keyboard.press("ControlOrMeta+K")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  await search.fill("name team-1")
+  const results = dialog.getByRole("option")
+  await expect(results).toHaveCount(10)
+
+  for (let i = 0; i < 7; i++) await search.press("ArrowDown")
+  const target = dialog.getByRole("option", { name: /Project name.*team-17\// })
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+  const top = await target.evaluate((row) => row.getBoundingClientRect().top)
+  await search.press("Backspace")
+  await expect(results).toHaveCount(20)
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => target.evaluate((row) => row.getBoundingClientRect().top)).toBe(top)
+  await search.press("Enter")
+  await expect(settings.getByText("/work/team-17/atlas", { exact: true })).toBeVisible()
+})
+
 test("opens from the Settings page and finds another setting", async ({ page }) => {
   await openPaletteWorkspace(page, true)
   await page.keyboard.press("ControlOrMeta+,")

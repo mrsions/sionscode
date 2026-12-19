@@ -59,6 +59,8 @@ const QueryContext = createContext<() => string>(() => "")
 export function SearchList<T>(props: {
   query: string
   onQuery: (query: string) => void
+  /** Keep a keyboard choice in place when the user deletes part of the query. */
+  keepSelectionOnDelete?: boolean
   placeholder: string
   /** The results' accessible name; the placeholder by default. */
   label?: string
@@ -252,7 +254,7 @@ export function SearchList<T>(props: {
 
   createEffect(() => props.onActive?.(typeahead.activeItem()))
 
-  // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
+  // A fresh query reveals its active row. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
   let revealed = props.query
 
@@ -333,9 +335,28 @@ export function SearchList<T>(props: {
       return open() ? typeahead.activeID() : undefined
     },
     onInput: (event) => {
-      // A new query starts again from its first row.
-      choose(undefined)
-      props.onQuery(event.currentTarget.value)
+      const query = event.currentTarget.value
+      const deleting = !event.isComposing && event.inputType?.startsWith("delete")
+
+      if (!props.keepSelectionOnDelete || !deleting || !query.trim() || pointed !== undefined) {
+        choose(undefined)
+        props.onQuery(query)
+
+        return
+      }
+
+      // Typeahead keeps an explicit choice only while its key still matches. Offset
+      // newly inserted rows above it before the next frame reveals the selection.
+      const id = typeahead.activeID()
+      const row = id ? document.getElementById(id) : undefined
+      const top = row?.getBoundingClientRect().top
+      props.onQuery(query)
+
+      if (!row || top === undefined) return
+      queueMicrotask(() => {
+        if (!viewport || !row.isConnected || typeahead.activeID() !== id) return
+        viewport.scrollTop += row.getBoundingClientRect().top - top
+      })
     },
     onKeyDown,
   }
