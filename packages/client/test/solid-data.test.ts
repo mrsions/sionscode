@@ -4,6 +4,7 @@ import { createRoot, createSignal } from "solid-js"
 import { createData, type CreateDataInput } from "../src/solid"
 import {
   OpenCode,
+  isLocationNotFoundError,
   type ModelInfo,
   type OpenCodeEvent,
   type Project,
@@ -20,6 +21,128 @@ const session = (viewed: number): SessionInfo => ({
   outcome: "succeeded",
   time: { created: 0, updated: 0, idle: 2, viewed },
   location: { directory: "/project" },
+})
+
+test("shares only typed missing Location answers until invalidation, independently per client and Location key", async () => {
+  const requests: string[] = []
+  const restored = new Set<string>()
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      const directory = url.searchParams.get("location[directory]") ?? "/project"
+      requests.push(directory)
+      if (restored.has(directory))
+        return Response.json({ directory, project: { id: "project", directory, canonical: directory } })
+      return Response.json(
+        { _tag: "LocationNotFoundError", location: { directory }, message: `Location not found: ${directory}` },
+        { status: 404 },
+      )
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    first: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    second: createData({
+      api: () => api,
+      directory: "/project",
+      event: { on: () => () => {}, listen: () => () => {} },
+    }),
+    dispose,
+  }))
+  try {
+    const error = await setup.first.location.syncInfo().catch((error: unknown) => error)
+    expect(isLocationNotFoundError(error)).toBe(true)
+    await expect(setup.first.location.syncInfo()).rejects.toBe(error)
+    expect(requests).toEqual(["/project"])
+    await expect(setup.first.location.syncInfo({ directory: "/other" })).rejects.toMatchObject({
+      _tag: "LocationNotFoundError",
+    })
+    await expect(
+      setup.first.location.syncInfo({ directory: "/project", workspaceID: "workspace" }),
+    ).rejects.toMatchObject({
+      _tag: "LocationNotFoundError",
+    })
+    await expect(setup.second.location.syncInfo()).rejects.toMatchObject({ _tag: "LocationNotFoundError" })
+    expect(requests).toEqual(["/project", "/other", "/project", "/project"])
+
+    restored.add("/project")
+    setup.first.location.invalidate()
+    await setup.first.location.syncInfo()
+    expect(setup.first.location.info()?.directory).toBe("/project")
+    expect(requests).toHaveLength(5)
+    // Restoring one key does not discard another client's or workspace's answer.
+    await expect(setup.second.location.syncInfo()).rejects.toMatchObject({ _tag: "LocationNotFoundError" })
+    await expect(
+      setup.first.location.syncInfo({ directory: "/project", workspaceID: "workspace" }),
+    ).rejects.toMatchObject({
+      _tag: "LocationNotFoundError",
+    })
+    expect(requests).toHaveLength(5)
+  } finally {
+    setup.dispose()
+  }
+})
+
+test.each([404, 500])("does not cache an untyped Location HTTP %s failure", async (status) => {
+  let requests = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () => {
+      requests++
+      return new Response(null, { status })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    dispose,
+  }))
+  try {
+    await expect(setup.data.location.syncInfo()).rejects.toBeDefined()
+    await expect(setup.data.location.syncInfo()).rejects.toBeDefined()
+    expect(requests).toBe(2)
+  } finally {
+    setup.dispose()
+  }
+})
+
+test("an invalidated in-flight missing Location answer cannot repopulate the cache", async () => {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let requests = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () => {
+      if (++requests !== 1)
+        return Response.json({
+          directory: "/project",
+          project: { id: "project", directory: "/project", canonical: "/project" },
+        })
+      started.resolve()
+      await release.promise
+      return Response.json(
+        { _tag: "LocationNotFoundError", location: { directory: "/project" }, message: "Location not found: /project" },
+        { status: 404 },
+      )
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    dispose,
+  }))
+  try {
+    const initial = setup.data.location.syncInfo().catch((error: unknown) => error)
+    await started.promise
+    setup.data.location.invalidate()
+    release.resolve()
+    expect(isLocationNotFoundError(await initial)).toBe(true)
+    await setup.data.location.syncInfo()
+    await setup.data.location.syncInfo()
+    expect(requests).toBe(2)
+    expect(setup.data.location.info()?.directory).toBe("/project")
+  } finally {
+    release.resolve()
+    setup.dispose()
+  }
 })
 
 test("uses the configured initial window and retains normal cursor page sizes", async () => {

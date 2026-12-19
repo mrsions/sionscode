@@ -1,8 +1,11 @@
 import type { UsageLimitsInfo } from "@opencode/client/promise"
-import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
+import { SettingsPage } from "@opencode/plugin/gui"
+import { createMemoryHistory, MemoryRouter, Route, useLocation } from "@solidjs/router"
 import { DialogLabRuntime, LAB_LOCKED_SERVER, LAB_SERVER } from "@/lab/dialog-runtime"
-import { ServerConnection } from "@/runtime/server/registry"
-import { onMount } from "solid-js"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { onCleanup, onMount, Show } from "solid-js"
+import { useLanguage } from "@/runtime/i18n/language"
+import { usePluginHost } from "@/runtime/plugin/host"
 import { useSettings } from "@/settings/model"
 import { SettingsScreen } from "@/settings/shell"
 import { SettingsSurfaceProvider, type SettingsRootTab } from "@/settings/surface"
@@ -37,6 +40,7 @@ function SettingsLab(props: {
   subtab?: string
   locked?: boolean
   usage?: UsageLimitsInfo
+  updates?: boolean
 }) {
   const history = createMemoryHistory()
 
@@ -70,12 +74,63 @@ function SettingsLab(props: {
                 if (props.tab === "roles") settings.general.setModelRoles(true)
               })
 
-              return <SettingsScreen />
+              return (
+                <>
+                  <Show when={props.updates}>
+                    <SettingsLabUpdates />
+                  </Show>
+                  <SettingsScreen />
+                </>
+              )
             }}
           />
         </MemoryRouter>
       </div>
     </DialogLabRuntime>
+  )
+}
+
+function SettingsLabUpdates() {
+  const language = useLanguage()
+  const servers = useServers()
+  const settings = useSettings()
+  const location = useLocation()
+  const host = usePluginHost()
+  const contributions = new Set<() => void>()
+
+  const removePages = () => {
+    contributions.forEach((remove) => remove())
+    contributions.clear()
+  }
+
+  onCleanup(removePages)
+
+  return (
+    <div class="flex flex-wrap items-center gap-2 p-2" role="group" aria-label="Lab updates">
+      <button onClick={() => language.setLocale("ko")}>Korean</button>
+      <button onClick={() => language.setLocale("en")}>English</button>
+      <button onClick={() => servers.add(LAB_LOCKED_SERVER)}>Add server</button>
+      <button onClick={() => servers.remove(ServerConnection.key(LAB_LOCKED_SERVER))}>Remove server</button>
+      <button onClick={() => settings.general.setModelRoles(!settings.general.modelRoles())}>Toggle roles</button>
+      <button
+        onClick={() => {
+          const context = host.context("debug")
+
+          if (!context) throw new Error("The Lab debug plugin has not started")
+          contributions.add(
+            context.add(SettingsPage, {
+              id: "lab-extension",
+              title: "Lab extension",
+              render: () => <div>Lab extension settings</div>,
+            }),
+          )
+        }}
+      >
+        Add extension
+      </button>
+      <button onClick={removePages}>Remove extension</button>
+      <output aria-label="Settings URL">{location.pathname + location.search}</output>
+    </div>
   )
 }
 
@@ -121,4 +176,8 @@ export const ProvidersGoLimited = {
 /** A Go connection whose workspace reports no allowance leaves the row unchanged. */
 export const ProvidersGoNoAllowance = {
   render: () => <SettingsLab tab="providers" usage={{ ...goUsage([35, 62, 41]), go: undefined }} />,
+}
+
+export const ProvidersUpdates = {
+  render: () => <SettingsLab tab="providers" usage={goUsage([35, 62, 41])} updates />,
 }
