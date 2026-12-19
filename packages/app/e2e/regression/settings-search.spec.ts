@@ -240,6 +240,26 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
 test.describe("touch settings search", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 
+  test("same-name projects have distinct folder hints and open the chosen folder", async ({ page }) => {
+    const projects = ["alpha", "bravo", "delta"].map((team) =>
+      project({ id: `proj_${team}`, directory: `/work/${team}/services/atlas`, name: "Atlas" }),
+    )
+
+    const { settings } = await openSettings(page, { name: "OpenCode", directory, projects, provider: NO_PROVIDER })
+    const search = settings.getByRole("combobox", { name: "Search", exact: true })
+    await search.fill("Atlas")
+    const target = settings.getByRole("option", { name: /Atlas, This computer .*bravo\/services\/atlas, Projects/ })
+    await expect(target.getByText("bravo/services/atlas", { exact: true })).toBeInViewport()
+    await target.tap()
+    await expect(settings.getByText("/work/bravo/services/atlas", { exact: true })).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await expect(search).toBeFocused()
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await search.fill("Atlas name")
+    await expect(settings.getByRole("option", { name: /Project name, .*bravo\/services\/atlas/ })).toBeVisible()
+  })
+
   test("rotating a short search list keeps keyboard navigation on the selected project", async ({ page }) => {
     const view = await open(page, { count: 30 })
     await view.search.fill("OpenCode")

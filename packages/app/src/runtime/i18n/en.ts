@@ -1842,6 +1842,7 @@ export const dict = {
   "settings.search.group.settings": "Settings",
   "settings.search.group.projects": "Projects",
   "settings.search.group.servers": "Servers",
+  "settings.search.projectScope": "{{scope}} · {{path}}",
   "settings.search.result": "{{title}}, {{scope}}, {{page}}",
   "settings.search.page": "{{title}}, {{scope}}",
   "settings.search.result.unscoped": "{{title}}, {{page}}",

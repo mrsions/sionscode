@@ -1375,6 +1375,33 @@
   margin-inline-end: -4px;
 }
 
+/* A project name may differ only at the end. Keep its identifying path on a separate line. */
+.settings-search [data-slot="search-list-row"][data-project] {
+  height: auto;
+  min-height: 36px;
+  padding-block: 4px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-search [data-slot="search-list-header"]:has(.settings-project-scope) {
+  min-height: 28px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+/* A tall sticky heading and its fade would cover the active row in a short viewport. */
+.settings-search [data-slot="search-list-header"]:has(.settings-project-scope[data-tall]) {
+  position: static;
+}
+
+.settings-search [data-slot="search-list-scroll"]:has(.settings-project-scope[data-tall]) [data-slot="search-list-fade"] {
+  display: none;
+}
+
 @media (hover: none), (pointer: coarse) {
   .settings-search [data-component="text-input-v2"] {
     height: 44px;
@@ -1382,6 +1409,10 @@
 
   .settings-search [data-slot="search-list-row"] {
     height: 44px;
+  }
+
+  .settings-search [data-slot="search-list-row"][data-project] {
+    min-height: 44px;
   }
 
   /* Keep taps on the bottom corners of Clear from being redirected to the results. */

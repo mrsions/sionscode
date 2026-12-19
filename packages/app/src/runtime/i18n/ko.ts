@@ -1903,6 +1903,7 @@ export const dict = {
   "settings.search.group.settings": "설정",
   "settings.search.group.projects": "프로젝트",
   "settings.search.group.servers": "서버",
+  "settings.search.projectScope": "{{scope}} · {{path}}",
   "settings.search.result": "{{title}}, {{scope}}, {{page}}",
   "settings.search.page": "{{title}}, {{scope}}",
   "settings.search.result.unscoped": "{{title}}, {{page}}",

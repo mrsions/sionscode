@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/solid-query"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
+import { displayName } from "@opencode/ui/project-avatar"
 import { SearchHighlight, SearchList, type SearchListHandle } from "@opencode/ui/search-list"
 import { Slash } from "@opencode/ui/slash"
 import { TextInput } from "@opencode/ui/text-input"
@@ -14,6 +15,7 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { createEnvSecretsEnabled } from "@/secrets/enabled"
 import { ProjectIcon } from "@/shell/layout/project-icon"
 import { useCommand } from "@/shell/commands/command"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { useSettingsServers } from "./servers/inventory"
 import { canIndexServerSettings } from "./servers/machine"
 import { useSettingsSurface } from "./surface"
@@ -70,6 +72,22 @@ export function SettingsSearch() {
   const catalog = createSettingsSearchCatalog()
 
   const matches = createMemo(() => rankSettings(search.query(), catalog()))
+
+  // Only the selected server's projects are indexed. Include every project before filtering
+  // so a matching project setting gets the same path as its project row.
+  const paths = createMemo(() => {
+    const projects = catalog().flatMap((item) => (item.projectInfo ? [item.projectInfo] : []))
+
+    return directoryHints(projects, displayName, (project) => project.worktree)
+  })
+
+  const hint = (item: SettingsSearchResult) => item.project && paths().get(item.project)
+
+  const scope = (item: SettingsSearchResult) => {
+    const path = hint(item)
+
+    return path ? language.t("settings.search.projectScope", { scope: item.owner, path }) : item.owner
+  }
 
   const category = (item: SettingsSearchResult) =>
     item.topLevel
@@ -144,7 +162,17 @@ export function SettingsSearch() {
               {(name) => (
                 <>
                   <Slash gap={0} />
-                  <bdi dir="auto" class="min-w-0 truncate">
+                  <bdi
+                    dir="auto"
+                    class={item.project ? "min-w-0 settings-project-scope" : "min-w-0 truncate"}
+                    ref={(element) => {
+                      if (!item.project) return
+                      createResizeObserver(element, ({ height }) => {
+                        const line = parseFloat(getComputedStyle(element).lineHeight)
+                        element.toggleAttribute("data-tall", height > 2 * line + 1)
+                      })
+                    }}
+                  >
                     {name()}
                   </bdi>
                 </>
@@ -219,13 +247,14 @@ export function SettingsSearch() {
                       : item().owner
                         ? "settings.search.result"
                         : "settings.search.result.unscoped",
-                    { title: item().title, scope: item().owner, page: item().page },
+                    { title: item().title, scope: scope(item()), page: item().page },
                   )
             }
             aria-current={search.selected() === item().id ? "location" : undefined}
             data-setting-target={item().view.target}
             data-result-id={item().id}
-            title={[item().owner, item().page].filter(Boolean).join(" › ")}
+            data-project={item().project ? "" : undefined}
+            title={[scope(item()), item().page].filter(Boolean).join(" › ")}
           >
             <span class="flex min-w-0 items-center gap-2 text-[13px] font-[440] leading-text-compact tracking-[-0.04px]">
               <Show when={iconGroups().has(category(item()))}>
@@ -238,13 +267,20 @@ export function SettingsSearch() {
                   </Show>
                 </span>
               </Show>
-              <bdi dir="auto" class="min-w-0 truncate text-v2-text-text-base">
+              <bdi dir="auto" class="min-w-0 text-v2-text-text-base" classList={{ truncate: !item().projectInfo }}>
                 <SearchHighlight text={item().title} />
               </bdi>
               <Show when={item().page !== item().title && !(item().entity && item().project)}>
                 <span class="min-w-0 truncate text-v2-text-text-muted">{item().page}</span>
               </Show>
             </span>
+            <Show when={hint(item())}>
+              {(path) => (
+                <span class="text-12-regular text-v2-text-text-muted" classList={{ "ps-6": !!item().projectInfo }}>
+                  <bdi dir="ltr">{path()}</bdi>
+                </span>
+              )}
+            </Show>
           </button>
         )}
       </SearchList>
