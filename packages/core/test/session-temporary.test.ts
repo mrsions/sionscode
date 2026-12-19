@@ -166,12 +166,12 @@ test("expiry retains recent files and removes the last empty directory without f
 
 test("archive compaction drops only generated trees and byte-identical committed files", async () => {
   await using tmp = await tmpdir()
-  const git = $.cwd(tmp.path)
-  await git`git init -q`
+  // Scope cwd to each command: $.cwd mutates the shared shell even after this directory is removed.
+  await $`git init -q`.cwd(tmp.path)
   for (const name of ["unchanged", "changed", "vendored/node_modules/local"])
     await Bun.write(path.join(tmp.path, name), "base")
-  await git`git add -f .`
-  await git`git -c user.name=test -c user.email=test@example.org commit -qm base`
+  await $`git add -f .`.cwd(tmp.path)
+  await $`git -c user.name=test -c user.email=test@example.org commit -qm base`.cwd(tmp.path)
   for (const name of [
     "changed",
     "vendored/node_modules/local",
@@ -187,5 +187,5 @@ test("archive compaction drops only generated trees and byte-identical committed
   for (const name of ["unchanged", "node_modules", "unity"]) expect(await readdir(tmp.path)).not.toContain(name)
   for (const name of ["changed", "new", "Library/keep", "vendored/node_modules/local"])
     expect(await Bun.file(path.join(tmp.path, name)).text()).toBe("local")
-  expect(await git`git show HEAD:unchanged`.text()).toBe("base")
+  expect(await $`git show HEAD:unchanged`.cwd(tmp.path).text()).toBe("base")
 })
