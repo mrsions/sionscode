@@ -710,14 +710,30 @@ test.describe("location", () => {
       })
 
       const bar = page.locator('[data-slot="session-location-bar"]')
-      await bar.getByRole("button", { name: "Open file", exact: true }).tap()
+      const open = bar.getByRole("button", { name: "Open file", exact: true })
+      await open.tap()
 
       const dialog = page.getByRole("dialog")
       const search = dialog.getByRole("combobox", { name: "Search files, commands, and sessions" })
 
       await expect(search).toBeFocused()
+      await search.fill("missing")
+      await expect(dialog.getByText("No results found", { exact: true })).toBeVisible()
+      await dialog.getByRole("button", { name: "Clear", exact: true }).tap()
+      await expect(search).toHaveValue("")
+      await expect(search).toBeFocused()
       await search.fill("README")
-      await dialog.getByRole("option", { name: "docs/ README.md", exact: true }).tap()
+
+      const result = dialog.getByRole("option", { name: "docs/ README.md", exact: true })
+      await expect(result).toHaveAttribute("aria-selected", "true")
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+      await expect(dialog).toHaveCount(0)
+      await expect(open).toBeFocused()
+
+      await open.tap()
+      await expect(search).toHaveValue("")
+      await search.fill("README")
+      await result.tap()
       await expect(dialog).toHaveCount(0)
 
       const files = page.locator('[data-slot="session-mobile-files"]')
