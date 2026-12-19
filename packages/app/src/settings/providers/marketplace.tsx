@@ -135,7 +135,7 @@ export function Marketplace(props: { scope: string }) {
 
             return (
               <div class="settings-extension-row">
-                <div class="flex flex-col min-w-0 gap-1 [overflow-wrap:anywhere]">
+                <div class="settings-marketplace-copy flex flex-col min-w-0 gap-1 [overflow-wrap:anywhere]">
                   <div class="flex gap-2 items-center text-11-regular text-v2-text-text-muted">
                     <Icon name={categories[item().type].icon} size="small" class="shrink-0" />
                     <span class="shrink-0">{language.t(categories[item().type].label)}</span>
@@ -144,7 +144,7 @@ export function Marketplace(props: { scope: string }) {
                   <span dir="auto" class="text-13-medium">
                     {item().title}
                   </span>
-                  <span dir="auto" class="text-13-regular text-v2-text-text-muted">
+                  <span dir="auto" class="settings-marketplace-description text-13-regular text-v2-text-text-muted">
                     {item().description}
                   </span>
                 </div>
@@ -154,7 +154,7 @@ export function Marketplace(props: { scope: string }) {
                     <span
                       ref={retainFocus}
                       tabIndex={-1}
-                      class="inline-flex shrink-0 items-center gap-1 text-13-regular"
+                      class="settings-marketplace-installed inline-flex shrink-0 items-center gap-1 text-13-regular"
                       role="status"
                     >
                       <Icon name="check" size="small" />

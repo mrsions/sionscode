@@ -2261,9 +2261,34 @@
 }
 
 @media (hover: none), (pointer: coarse) {
-  .settings-marketplace-install {
-    min-width: 44px;
+  /* Keep the same action column while installing, and give the description the full row. */
+  .settings-marketplace .settings-extension-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .settings-marketplace-copy {
+    display: contents;
+  }
+
+  .settings-marketplace-description {
+    grid-column: 1 / -1;
+  }
+
+  .settings-marketplace-install,
+  .settings-marketplace-installed {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-width: 6em;
     min-height: 44px;
+    justify-content: center;
+  }
+
+  .settings-marketplace-install[aria-busy="true"] {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
   }
 }
 

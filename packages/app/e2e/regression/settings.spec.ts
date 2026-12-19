@@ -2268,6 +2268,41 @@ test("marketplace notifications distinguish success and failure for long names o
 test.describe("touch marketplace", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 
+  test("a slow install keeps the next marketplace button in place", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 670 })
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: Array.from({ length: 8 }, (_, index) => ({
+        id: `notes-${index}`,
+        type: "skill",
+        title: `Project Meeting Notes ${index}`,
+        description: "Summarize and share meeting notes.",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const install = page.getByRole("button", { name: "Install Project Meeting Notes 3", exact: true })
+    const next = page.getByRole("button", { name: "Install Project Meeting Notes 4", exact: true })
+    await install.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(next).toBeInViewport({ ratio: 1 })
+    const top = () => next.evaluate((button) => button.getBoundingClientRect().top)
+    const before = await top()
+    const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+    await install.tap()
+    await request.arrived
+
+    try {
+      await expect(install).toHaveText("Installing…")
+      expect(await top()).toBeCloseTo(before, 0)
+    } finally {
+      request.release()
+    }
+
+    await expect(page.getByText("Installed", { exact: true })).toBeVisible()
+    expect(await top()).toBeCloseTo(before, 0)
+  })
+
   test("identify and install the intended same-name extension from the edge of its button", async ({ page }) => {
     const requests: string[] = []
     await mockWorkspace(page, {
