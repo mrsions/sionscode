@@ -19,6 +19,8 @@ const setting = [
   ...switches,
   "app/src/settings/model.tsx",
   "app/src/settings/experimental/experimental.tsx",
+  // Inert on/off illustrations offered with the setting, not a timeline switch.
+  "app/src/settings/experimental/lab-preview.tsx",
   "app/src/settings/search-catalog.ts",
 ]
 
