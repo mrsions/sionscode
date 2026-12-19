@@ -1,12 +1,12 @@
-import { createMemo, For } from "solid-js"
+import { createMemo, For, onCleanup } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Tabs } from "@opencode/ui/tabs"
-import { getFilename } from "@opencode/util/path"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
-import { usePlugin, usePanel, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { createKeyed, usePlugin, usePanel, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { SessionFileBrowserTab } from "./browser"
 import { useShared } from "./context"
-import { fileTabPath, isFileTab } from "./path"
+import { FileLabel } from "./label"
+import { fileTabFolders, fileTabPath, isFileTab } from "./path"
 
 const OPEN_FILE_TAB = "open-file"
 
@@ -18,6 +18,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
   const file = props.screen.file
   let list: HTMLDivElement | undefined
   const opened = createMemo(() => panel.open().filter(isFileTab))
+  const folders = createMemo(() => fileTabFolders(file, opened()))
   // The selected side tab when it is a file tab. A gone selection falls back to the first file tab.
   const activeFileTab = createMemo(() => opened().find((id) => shared.active(props.session, id)))
   const browsing = () => shared.filter.browsing(props.session.key) || !activeFileTab()
@@ -27,6 +28,18 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
 
     return id ? fileTabPath(file, id) : undefined
   })
+
+  // Bring the current file into view when the strip opens or the selection changes.
+  createKeyed(
+    () => panel.visible() && !browsing() && activeFileTab(),
+    () => {
+      const frame = requestAnimationFrame(() => {
+        list?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      })
+
+      onCleanup(() => cancelAnimationFrame(frame))
+    },
+  )
 
   const kinds = new Map<string, ChangeKind>()
 
@@ -74,9 +87,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
                     />
                   }
                 >
-                  <span dir="ltr" class="truncate">
-                    {getFilename(fileTabPath(file, id))}
-                  </span>
+                  <FileLabel path={fileTabPath(file, id)} folder={folders().get(fileTabPath(file, id))} />
                 </Tabs.Trigger>
               )}
             </For>

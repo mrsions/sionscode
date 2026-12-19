@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -7,10 +7,10 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { showToast } from "@opencode/ui/toast"
 import { artifactKind } from "@opencode/util/artifact"
 import { getDirectory, getFilename } from "@opencode/util/path"
-import { usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { usePanel, usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { current, useShared } from "./context"
 import { OpenInAppMenuItemsV2, useOpenInApp } from "./open-in-app"
-import { resolveOpenInAppPath } from "./path"
+import { fileTabFolders, resolveOpenInAppPath } from "./path"
 
 export function ArtifactToolbar(props: {
   session: MountedSession
@@ -24,6 +24,9 @@ export function ArtifactToolbar(props: {
 }) {
   const ctx = usePlugin()
   const shared = useShared()
+  const panel = usePanel()
+  const folders = createMemo(() => fileTabFolders(props.screen.file, panel.open()))
+  const folder = () => folders().get(props.path)
   const [store, setStore] = createStore({ open: false })
   const path = () => resolveOpenInAppPath(props.screen.file.root, props.path)
   const kind = () => artifactKind(props.path)
@@ -69,10 +72,10 @@ export function ArtifactToolbar(props: {
 
   return (
     <div data-slot="artifact-toolbar" data-menu-open={store.open || undefined}>
-      <div data-slot="artifact-filename" title={props.path}>
-        <Show when={directory()}>
+      <div data-slot="artifact-filename" title={props.path} data-duplicate={folder() ? "" : undefined}>
+        <Show when={directory() || folder()}>
           <span data-slot="artifact-filename-directory">
-            <bdi>{directory().slice(0, -1)}</bdi>/
+            <bdi>{folder() || directory().slice(0, -1)}</bdi>{folder() ? "" : "/"}
           </span>
         </Show>
         <bdi data-slot="artifact-filename-name">{getFilename(props.path)}</bdi>

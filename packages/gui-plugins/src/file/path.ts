@@ -1,4 +1,4 @@
-import { encodeFilePath, isMachinePath, parseMachinePath } from "@opencode/util/path"
+import { encodeFilePath, getFilename, isMachinePath, parseMachinePath } from "@opencode/util/path"
 import type { Files } from "@opencode/plugin/gui"
 
 export function pathToFileUrl(filepath: string): string {
@@ -11,6 +11,42 @@ export const fileTabId = (file: Files, path: string) => `//${encodeFilePath(file
 export const fileTabPath = (file: Files, id: string) => file.resolve(`file:${id}`)
 
 export const isFileTab = (id: string) => id.startsWith("//")
+
+/** Drop shared trailing folders, then keep just enough parents to tell namesakes apart. */
+export function fileTabFolders(file: Files, ids: readonly string[]) {
+  const folders = new Map<string, string>()
+  const groups = new Map<string, string[]>()
+
+  for (const id of ids) {
+    if (!isFileTab(id)) continue
+    const path = fileTabPath(file, id)
+    const name = getFilename(path)
+    const group = groups.get(name)
+
+    if (group) group.push(path)
+    else groups.set(name, [path])
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+
+    const parts = group.map((path) => path.split(/[/\\]/).slice(0, -1))
+
+    while (parts.every((path) => path.length && path.at(-1) === parts[0].at(-1))) {
+      for (const path of parts) path.pop()
+    }
+
+    for (let depth = 1; ; depth++) {
+      const labels = parts.map((path) => path.slice(-depth).join("/") || ".")
+
+      if (new Set(labels).size < group.length && parts.some((path) => path.length > depth)) continue
+      group.forEach((path, index) => folders.set(path, labels[index]))
+      break
+    }
+  }
+
+  return folders
+}
 
 export function resolveOpenInAppPath(root: string, path: string): string {
   if (!path) return root

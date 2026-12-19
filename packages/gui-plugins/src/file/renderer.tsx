@@ -74,7 +74,7 @@ import {
   type OpenInAppEffect,
   type OpenInAppEvent,
 } from "./open-in-app-machine"
-import { fileTabId, fileTabPath, isFileTab, openInAppParentPath } from "./path"
+import { fileTabFolders, fileTabId, fileTabPath, isFileTab, openInAppParentPath } from "./path"
 import {
   createPickerState,
   pickerBrowsing,
@@ -139,14 +139,16 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
   // Tab objects per session screen, which stays while it routes another session, reused so neither strip updates nor a
   // session switch rebuild a trigger. `close` prunes them.
-  const tabs = new WeakMap<SessionScreen, Map<string, BuiltinPanelTab>>()
+  type CachedTab = { tab: BuiltinPanelTab; folder?: string }
+
+  const tabs = new WeakMap<SessionScreen, Map<string, CachedTab>>()
 
   const tabsOf = (screen: SessionScreen) => {
     const existing = tabs.get(screen)
 
     if (existing) return existing
 
-    const created = new Map<string, BuiltinPanelTab>()
+    const created = new Map<string, CachedTab>()
 
     tabs.set(screen, created)
 
@@ -488,20 +490,20 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     dom: { panel: TABPANEL },
   })
 
-  const fileTab = (files: Files, id: string): BuiltinPanelTab => {
+  const fileTab = (files: Files, id: string, folder?: string): BuiltinPanelTab => {
     const path = () => fileTabPath(files, id)
     const missing = () => files.missing(path())
 
     return {
       id,
       get title() {
-        const name = getFilename(path())
+        const name = folder ? `${getFilename(path())} · ${folder}` : getFilename(path())
 
         return missing() ? ctx.t("tab.notFound", { name }) : name
       },
       label: (state) => (
         <>
-          <FileVisual path={path()} temporary={state.preview} notFound={missing()} />
+          <FileVisual path={path()} folder={folder} temporary={state.preview} notFound={missing()} />
           <Show when={unseen[`${state.session.key}\n${id}`]}>
             <span
               role="img"
@@ -543,17 +545,20 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       icon: "folder",
     },
     list(input) {
+      const folders = fileTabFolders(input.screen.file, input.open)
+      const cache = tabsOf(input.screen)
+
       return input.open.flatMap((id) => {
         if (!isLauncher(id) && !isFileTab(id)) return []
 
-        const cache = tabsOf(input.screen)
+        const folder = isFileTab(id) ? folders.get(fileTabPath(input.screen.file, id)) : undefined
         const existing = cache.get(id)
 
-        if (existing) return [existing]
+        if (existing && existing.folder === folder) return [existing.tab]
 
-        const created = isLauncher(id) ? launcher(id) : fileTab(input.screen.file, id)
+        const created = isLauncher(id) ? launcher(id) : fileTab(input.screen.file, id, folder)
 
-        cache.set(id, created)
+        cache.set(id, { tab: created, folder })
 
         return [created]
       })

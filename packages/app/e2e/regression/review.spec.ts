@@ -328,6 +328,43 @@ test("web file menus open mapped files and reveal their folder through the local
   expect(opens).toHaveLength(2)
 })
 
+test("same-name file tabs identify the folder until only one file remains", async ({ page }) => {
+  const directory = "C:/OpenCode/TabFolders"
+  const paths = ["alpha", "bravo"].map((team) => `packages/${team}/src/components/shared/README.md`)
+
+  await openSession(page, {
+    name: "TabFolders",
+    directory,
+    fileList: () => [],
+    fileContent: (path) => `contents:${path}`,
+    findFiles: ({ query }) => paths.flatMap((path) => (path.includes(query) ? [fileNode(directory, path)] : [])),
+  })
+
+  const panel = page.locator("#review-panel")
+  const dialog = page.getByRole("dialog")
+
+  for (const path of paths) {
+    await page.keyboard.press("ControlOrMeta+p")
+    const search = dialog.getByRole("combobox")
+    await expect(search).toBeFocused()
+    await search.fill(path)
+    await expect(dialog.getByRole("option")).toHaveText(path)
+    await search.press("Enter")
+    await expect(dialog).toHaveCount(0)
+    await expect(panel.getByText(`contents:${path}`, { exact: true })).toBeVisible()
+  }
+
+  const alpha = panel.getByRole("tab", { name: /README\.md.*alpha/ })
+  const bravo = panel.getByRole("tab", { name: /README\.md.*bravo/ })
+
+  await expect(bravo).toHaveAttribute("aria-selected", "true")
+  await alpha.click()
+  await expect(alpha).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByText(`contents:${paths[0]}`, { exact: true })).toBeVisible()
+  await bravo.locator("..").getByRole("button", { name: "Close tab" }).click()
+  await expect(panel.getByRole("tab", { name: "README.md", exact: true })).toHaveAttribute("aria-selected", "true")
+})
+
 test("open file tab browses, searches, and tracks missing files", async ({ page }) => {
   const searches: { query: string; dirs?: string; limit?: number; directory: string }[] = []
   const directory = "C:/OpenCode/ReviewOpenFile"
