@@ -964,7 +964,8 @@ test("file tree expands Windows paths and scrolls long names in both directions"
   await expect(frontend).toHaveAttribute("aria-expanded", "true")
 
   const nested = panel.locator('[data-type="item"][data-item-path="frontend/nested/"]')
-  await nested.click()
+  // Centering a wide row can scroll the entire name offscreen. Click its visible icon instead.
+  await nested.locator('[data-item-section="icon"]').click()
   const child = panel.locator('[data-type="item"][data-item-path="frontend/nested/child.ts"]')
   await expect(child).toBeVisible()
   await expect(child.locator('[data-item-section="spacing-item"]')).toHaveCount(2)
@@ -1069,7 +1070,7 @@ test("file tree expands Windows paths and scrolls long names in both directions"
   })
 
   await filter.fill("")
-  await panel.locator('[data-type="item"][data-item-path="frontend/app.ts"]').click()
+  await panel.getByRole("treeitem", { name: "app.ts", exact: true }).locator('[data-item-section="icon"]').click()
   await expect(panel.getByRole("tab", { name: "app.ts" })).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByText("contents:frontend/app.ts", { exact: true })).toBeVisible()
 })

@@ -153,7 +153,7 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
   await expect(alerts).toHaveCount(0)
 })
 
-test("arrow navigation reveals the folder name after scrolling across a long filename", async ({ page }) => {
+test("a scrolled-off folder ignores blank clicks but arrow navigation reveals its name", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   const name = "transactions-".repeat(10) + "summary.ts"
   await openSession(page, {
@@ -171,23 +171,40 @@ test("arrow navigation reveals the folder name after scrolling across a long fil
   await folder.press("ArrowDown")
   await expect(file).toBeFocused()
   const pane = files.locator("[data-file-tree-virtualized-scroll]")
-  await pane.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await pane.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft = el.scrollWidth
+      }),
+  )
 
   // The button spans the widest row, so it intersects the pane even when its text is entirely offscreen.
-  const labelVisible = () =>
+  const labelPosition = () =>
     folder.getByText("archive", { exact: true }).evaluate((label) => {
       const range = document.createRange()
       range.selectNodeContents(label)
       const text = range.getBoundingClientRect()
       const view = label.closest("[data-file-tree-virtualized-scroll]")!.getBoundingClientRect()
 
-      return text.left >= view.left && text.right <= view.right
+      if (text.right <= view.left) return "hidden"
+
+      return text.left >= view.left && text.right <= view.right ? "visible" : "partial"
     })
 
-  await expect.poll(labelVisible).toBe(false)
+  await expect.poll(labelPosition).toBe("hidden")
+  // Wait out the scroll guard, then click the blank area without a locator scrolling the name back into view.
+  await expect(folder).toHaveCSS("pointer-events", "auto")
+  const view = (await pane.boundingBox())!
+  const row = (await folder.boundingBox())!
+  await page.mouse.click(view.x + view.width / 2, row.y + row.height / 2)
+  await expect(folder).toHaveAttribute("aria-expanded", "true")
+  await expect(file).toBeFocused()
+  await expect.poll(labelPosition).toBe("hidden")
+
   await page.keyboard.press("ArrowUp")
   await expect(folder).toBeFocused()
-  await expect.poll(labelVisible).toBe(true)
+  await expect.poll(labelPosition).toBe("visible")
 })
 
 test("keyboard folder retry keeps focus on failure and returns it to the recovered folder", async ({ page }) => {

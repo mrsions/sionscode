@@ -148,19 +148,47 @@ function findFileButtonPath(event: Event) {
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
 
+// The content box stretches to fill the widest row. Only the text tells us
+// whether a short name is still on screen after scrolling sideways.
+function treeNameRect(row: HTMLElement) {
+  const label = row.querySelector('[data-item-section="content"]')
+
+  if (!label) return
+  const range = document.createRange()
+  range.selectNodeContents(label)
+
+  return range.getBoundingClientRect()
+}
+
+// Stop focus on mousedown and activation on click, including permanent open on double-click.
+// Keyboard and assistive technology clicks have detail 0.
+const guardBlankTreeRow = {
+  capture: true,
+  handleEvent(event: MouseEvent) {
+    if (!event.detail || event.button !== 0) return
+    const row = findTreeItemButton(event)
+    const view = row?.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+    if (!row || !view?.scrollLeft) return
+    const text = treeNameRect(row)
+
+    if (!text) return
+    const left = view.getBoundingClientRect().left + view.clientLeft
+
+    if (text.right > left && text.left < left + view.clientWidth) return
+    event.preventDefault()
+    event.stopPropagation()
+  },
+}
+
 // Pierre focuses the full-width button without scrolling. Its name can be offscreen
 // even when the focus ring is visible. Only move on keyboard focus, not while reading a long name.
 function treeNameOffset(view: HTMLElement, row: HTMLElement) {
   if (!view.scrollLeft || !row.matches('button[data-type="item"]:focus-visible')) return
-  const label = row.querySelector('[data-item-section="content"]')
+  const text = treeNameRect(row)
   const icon = row.querySelector('[data-item-section="icon"]')
 
-  if (!label || !icon) return
-
-  // The content box stretches to fill the row. Measure the text itself instead.
-  const range = document.createRange()
-  range.selectNodeContents(label)
-  const text = range.getBoundingClientRect()
+  if (!text || !icon) return
   const bounds = view.getBoundingClientRect()
   const left = bounds.left + view.clientLeft
   const right = left + view.clientWidth
@@ -715,6 +743,9 @@ export default function PierreFileTree(props: {
         data-component="file-tree-v2"
         data-total-rows={live() ? (liveModel()?.paths.length ?? 0) : (allowedModel()?.total ?? 0)}
         class="group/file-tree-v2"
+        on:mousedown={guardBlankTreeRow}
+        on:click={guardBlankTreeRow}
+        on:dblclick={guardBlankTreeRow}
         on:keydown={{
           capture: true,
           handleEvent(event: KeyboardEvent) {
