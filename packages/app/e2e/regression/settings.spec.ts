@@ -2185,6 +2185,57 @@ test("typing from a scrolled marketplace result reveals the search and first mat
   await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
 })
 
+test("marketplace keeps keyboard position through a failed install and a successful retry", async ({ page }) => {
+  const marketplace = ["Plan", "Review", "Share"].map((title) => ({
+    id: title.toLowerCase(),
+    type: "skill" as const,
+    title: `Notes ${title}`,
+    description: "Meeting notes",
+    installed: false,
+  }))
+
+  let attempts = 0
+
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace,
+    marketplaceInstallFails: () => {
+      if (++attempts !== 1) return false
+      marketplace[1].description = "Check your connection"
+
+      return true
+    },
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const search = page.getByRole("searchbox", { name: "Search recommendations" })
+  await search.fill("notes")
+  const review = page.getByRole("button", { name: "Install Notes Review", exact: true })
+  await page.getByRole("button", { name: "Install Notes Plan", exact: true }).press("Tab")
+  await expect(review).toBeFocused()
+
+  const install = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+  await page.keyboard.press("Enter")
+  await install.arrived
+
+  try {
+    await expect(review).toHaveAttribute("aria-busy", "true")
+    await expect(review).toBeDisabled()
+    await expect(review).toBeFocused()
+  } finally {
+    install.release()
+  }
+
+  await expect(page.getByText("Check your connection", { exact: true })).toBeVisible()
+  await expect(review).toBeEnabled()
+  await expect(review).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Installed", { exact: true })).toBeFocused()
+  await expect(search).toHaveValue("notes")
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Install Notes Share", exact: true })).toBeFocused()
+})
+
 test.describe("pages open before slow data", () => {
   test("worktrees", async ({ page }) => {
     const { settings } = await open(page)

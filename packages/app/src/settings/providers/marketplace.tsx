@@ -2,7 +2,8 @@ import type { MarketplaceItem } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js"
+import { Key } from "@solid-primitives/keyed"
+import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -105,49 +106,70 @@ export function Marketplace(props: { scope: string }) {
         </p>
       </Show>
       <SettingsList variant="catalog">
-        <For each={results()}>
-          {(item) => (
-            <div class="settings-extension-row">
-              <div class="flex flex-col min-w-0 gap-1 [overflow-wrap:anywhere]">
-                <div class="flex gap-2 items-center text-11-regular text-v2-text-text-muted">
-                  <Icon name={categories[item.type].icon} size="small" class="shrink-0" />
-                  {language.t(categories[item.type].label)}
-                  <code dir="ltr">{item.id}</code>
-                </div>
-                <span dir="auto" class="text-13-medium">
-                  {item.title}
-                </span>
-                <span dir="auto" class="text-13-regular text-v2-text-text-muted">
-                  {item.description}
-                </span>
-              </div>
-              <Show
-                when={!item.installed}
-                fallback={
-                  <span class="inline-flex shrink-0 items-center gap-1 text-13-regular" role="status">
-                    <Icon name="check" size="small" />
-                    {language.t("settings.marketplace.installed")}
+        <Key each={results()} by="id">
+          {(item) => {
+            let button: HTMLButtonElement | undefined
+
+            const busy = () => active() === item().id
+
+            const retainFocus = (status: HTMLSpanElement) => {
+              // Only replace focus that is still on this install button when the catalog refreshes.
+              if (button === document.activeElement) onMount(() => status.focus({ preventScroll: true }))
+            }
+
+            return (
+              <div class="settings-extension-row">
+                <div class="flex flex-col min-w-0 gap-1 [overflow-wrap:anywhere]">
+                  <div class="flex gap-2 items-center text-11-regular text-v2-text-text-muted">
+                    <Icon name={categories[item().type].icon} size="small" class="shrink-0" />
+                    {language.t(categories[item().type].label)}
+                    <code dir="ltr">{item().id}</code>
+                  </div>
+                  <span dir="auto" class="text-13-medium">
+                    {item().title}
                   </span>
-                }
-              >
-                <Button
-                  variant="outline"
-                  size="small"
-                  class="shrink-0"
-                  disabled={!!active()}
-                  aria-busy={active() === item.id}
-                  aria-label={language.t("settings.marketplace.action", { title: item.title })}
-                  onClick={() => void install(item)}
+                  <span dir="auto" class="text-13-regular text-v2-text-text-muted">
+                    {item().description}
+                  </span>
+                </div>
+                <Show
+                  when={!item().installed}
+                  fallback={
+                    <span
+                      ref={retainFocus}
+                      tabIndex={-1}
+                      class="inline-flex shrink-0 items-center gap-1 text-13-regular"
+                      role="status"
+                    >
+                      <Icon name="check" size="small" />
+                      {language.t("settings.marketplace.installed")}
+                    </span>
+                  }
                 >
-                  <Show when={active() === item.id} fallback={language.t("settings.marketplace.install")}>
-                    <Loader />
-                    {language.t("settings.marketplace.installing")}
-                  </Show>
-                </Button>
-              </Show>
-            </div>
-          )}
-        </For>
+                  <Button
+                    ref={button}
+                    variant="outline"
+                    size="small"
+                    class="settings-marketplace-install shrink-0"
+                    disabled={!!active() && !busy()}
+                    aria-disabled={!!active()}
+                    aria-busy={busy()}
+                    aria-label={language.t("settings.marketplace.action", { title: item().title })}
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (event.key === "Enter" && event.repeat) event.preventDefault()
+                    }}
+                    onClick={() => void install(item())}
+                  >
+                    <Show when={busy()} fallback={language.t("settings.marketplace.install")}>
+                      <Loader />
+                      {language.t("settings.marketplace.installing")}
+                    </Show>
+                  </Button>
+                </Show>
+              </div>
+            )
+          }}
+        </Key>
       </SettingsList>
     </section>
   )

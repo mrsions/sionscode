@@ -206,6 +206,7 @@ export interface MockServerConfig {
   // Serves `/api/experimental/flag`; every flag is off unless named here.
   flags?: Record<string, boolean>
   marketplace?: MarketplaceItem[]
+  marketplaceInstallFails?: (id: string) => boolean
   // Serves the session-scoped persistent PTY routes and their connect WebSockets (`e2e/utils/persistent-pty.ts`).
   // Without it, the server has a working daemon and no terminals; `capability: false` makes the routes answer 503.
   persistentPty?: MockPersistentPtyConfig
@@ -1102,6 +1103,16 @@ function mockHandlers(
         // No scenario signs in to an OpenCode Console workspace, so none has usage limits.
         usageLimits: () => Effect.succeed({ location: location(config), data: null }),
         marketplaceList: () => Effect.succeed(config.marketplace ?? []),
+        marketplaceInstall: (ctx) => {
+          const item = config.marketplace?.find((entry) => entry.id === ctx.payload.id)
+
+          if (!item || config.marketplaceInstallFails?.(item.id))
+            return Effect.fail(new MockBadRequest({ message: "Installation failed" }))
+
+          item.installed = true
+
+          return noContent
+        },
         flagList: (ctx) =>
           Effect.sync(() => ({
             location: location(config, requestDirectory(config, ctx.request)),

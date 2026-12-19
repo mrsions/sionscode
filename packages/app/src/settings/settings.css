@@ -2260,6 +2260,11 @@
   outline-offset: -2px;
 }
 
+/* Reserve space for the installation toast when tabbing to the next recommendation. */
+.settings-marketplace-install {
+  scroll-margin-block-end: 96px;
+}
+
 .settings-extension-row {
   display: flex;
   min-height: 56px;

@@ -322,6 +322,13 @@ const Group = HttpApiGroup.make("mock")
   .add(HttpApiEndpoint.get("websearchProviders", "/api/websearch/provider", { success: Json }))
   .add(HttpApiEndpoint.get("usageLimits", "/api/experimental/usage/limits", { success: Json }))
   .add(HttpApiEndpoint.get("marketplaceList", "/api/experimental/marketplace", { success: Json }))
+  .add(
+    HttpApiEndpoint.post("marketplaceInstall", "/api/experimental/marketplace/install", {
+      payload: Schema.Struct({ id: Schema.String }),
+      success: NoContent,
+      error: MockBadRequest.pipe(HttpApiSchema.status(400)),
+    }),
+  )
   .add(HttpApiEndpoint.get("flagList", "/api/experimental/flag", { success: Json }))
   .add(HttpApiEndpoint.get("jobList", "/api/experimental/job", { success: Json }))
   .add(
