@@ -5,7 +5,7 @@ import { isMachinePath } from "@opencode/util/path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
-import { usePlatform } from "./platform"
+import { usePlatform } from "@/runtime/platform/platform"
 
 export function useNativePathsSupported() {
   const platform = usePlatform()
