@@ -2265,6 +2265,45 @@ test("marketplace notifications distinguish success and failure for long names o
   }
 })
 
+test("marketplace explains why a different search result must wait during installation", async ({ page }) => {
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace: ["Notes", "Calendar"].map((title) => ({
+      id: title.toLowerCase(),
+      title,
+      type: "skill",
+      description: "Team tools",
+      installed: false,
+    })),
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+  const search = page.getByRole("searchbox", { name: "Search recommendations" })
+  const notes = page.getByRole("button", { name: "Install Notes", exact: true })
+  const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
+  await notes.click()
+  await request.arrived
+
+  try {
+    await search.fill("calendar")
+    await expect(notes).toHaveCount(0)
+    await expect(calendar).toBeDisabled()
+    const progress = page.getByRole("status").filter({ hasText: "Installing Notes" })
+    await expect(progress).toBeInViewport()
+    await expect(calendar).toHaveAccessibleDescription("Installing Notes. Install one extension at a time.")
+    await expect(search).toBeFocused()
+  } finally {
+    request.release()
+  }
+
+  await expect(calendar).toBeEnabled()
+  await expect(calendar).toHaveAccessibleDescription("")
+  await expect(page.getByText("Installing Notes.", { exact: true })).toHaveCount(0)
+  await expect(search).toHaveValue("calendar")
+  await expect(search).toBeFocused()
+})
+
 test.describe("touch marketplace", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 

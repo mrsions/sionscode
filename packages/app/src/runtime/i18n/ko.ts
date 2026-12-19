@@ -1703,6 +1703,8 @@ export const dict = {
   "settings.marketplace.action": "{{title}} 설치",
   "settings.marketplace.installed": "설치됨",
   "settings.marketplace.installing": "설치 중…",
+  "settings.marketplace.progress": "{{title}} 설치 중",
+  "settings.marketplace.wait": "확장은 한 번에 하나씩 설치할 수 있습니다.",
   "settings.marketplace.error": "설치 실패",
   "settings.marketplace.errorDetail": "{{title}}\n원본과 서버 설정을 확인하세요.",
   "settings.marketplace.success": "설치 완료",

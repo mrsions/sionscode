@@ -2403,6 +2403,8 @@ export const dict = {
   "settings.marketplace.action": "Install {{title}}",
   "settings.marketplace.installed": "Installed",
   "settings.marketplace.installing": "Installing…",
+  "settings.marketplace.progress": "Installing {{title}}.",
+  "settings.marketplace.wait": "Install one extension at a time.",
   "settings.marketplace.error": "Installation failed",
   "settings.marketplace.errorDetail": "{{title}}\nCheck the source and server settings.",
   "settings.marketplace.success": "Installation complete",

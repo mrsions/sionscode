@@ -3,7 +3,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { Key } from "@solid-primitives/keyed"
-import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createMemo, createSignal, createUniqueId, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -62,6 +62,18 @@ export function Marketplace(props: { scope: string }) {
   const [state, setState] = createSignal<InstallState>({ status: "idle", issued: 0 })
   const active = () => installing(state())
 
+  const progressId = createUniqueId()
+
+  const pending = createMemo(() => {
+    const id = active()
+
+    if (!id || results().some((item) => item.id === id)) return
+
+    const item = items().find((item) => item.id === id)
+
+    return item ? label(item) : id
+  })
+
   const install = async (item: MarketplaceItem) => {
     const previous = state()
     const next = transition(previous, { type: "install", id: item.id })
@@ -98,7 +110,24 @@ export function Marketplace(props: { scope: string }) {
   return (
     <section class="settings-section settings-marketplace" data-focus-scope>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="settings-extension-heading text-13-medium">{language.t("settings.marketplace.scope")}</h3>
+        <div class="settings-marketplace-context">
+          <Show when={!pending()}>
+            <h3 class="settings-extension-heading text-13-medium">{language.t("settings.marketplace.scope")}</h3>
+          </Show>
+          <div id={progressId} role="status" aria-atomic="true">
+            <Show when={pending()}>
+              {(title) => (
+                <div class="flex items-center gap-2">
+                  <Loader />
+                  <div class="min-w-0 [overflow-wrap:anywhere]">
+                    <div class="text-13-medium">{language.t("settings.marketplace.progress", { title: title() })}</div>
+                    <div class="text-12-regular text-v2-text-text-muted">{language.t("settings.marketplace.wait")}</div>
+                  </div>
+                </div>
+              )}
+            </Show>
+          </div>
+        </div>
         <SettingsSearchField
           active
           value={filter.query}
@@ -170,6 +199,7 @@ export function Marketplace(props: { scope: string }) {
                     disabled={!!active() && !busy()}
                     aria-disabled={!!active()}
                     aria-busy={busy()}
+                    aria-describedby={pending() ? progressId : undefined}
                     aria-label={language.t("settings.marketplace.action", { title: label(item()) })}
                     onKeyDown={(event: KeyboardEvent) => {
                       if (event.key === "Enter" && event.repeat) event.preventDefault()

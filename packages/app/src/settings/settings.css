@@ -2260,6 +2260,39 @@
   outline-offset: -2px;
 }
 
+/* Keep the filter and its results in place when the two-line progress message clears. */
+.settings-marketplace-context {
+  display: grid;
+  align-content: center;
+  min-height: 48px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Reveal the progress message above the search field, below the sticky header and fade. */
+@media (height > 480px) {
+  .settings-marketplace .settings-filter-search input {
+    scroll-margin-block-start: calc(var(--settings-tab-header-height, 0px) + 84px);
+  }
+}
+
+@media (height <= 480px) {
+  /* Let the heading scroll away so the progress, filter and first result fit together. */
+  .settings-tab-header:has(+ .settings-tab-body .settings-marketplace) {
+    top: auto;
+  }
+
+  .settings-marketplace {
+    gap: 8px;
+  }
+
+  @container settings-screen (max-width: 799px) {
+    .settings-marketplace .settings-filter-search input {
+      scroll-margin-block-start: 64px;
+    }
+  }
+}
+
 @media (hover: none), (pointer: coarse) {
   /* Keep the same action column while installing, and give the description the full row. */
   .settings-marketplace .settings-extension-row {
