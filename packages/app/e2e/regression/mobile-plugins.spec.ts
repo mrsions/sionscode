@@ -16,6 +16,34 @@ async function openFiles(page: Page) {
     .click()
 }
 
+test("mobile file results show names and distinguishing folders without sideways scrolling", async ({ page }) => {
+  const directory = "C:/OpenCode/Orders"
+  const prefix = "workspaces/customer-portal/packages/components/integrations/generated"
+  const paths = ["billing", "shipping"].map((folder) => `${prefix}/${folder}/src/pages/shared/orders.ts`)
+  await openSession(page, {
+    name: "Orders",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => (path === paths[1] ? "Shipping orders" : "Billing orders"),
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await files.getByRole("combobox", { name: "Filter files", exact: true }).fill("orders")
+  const options = files.getByRole("option")
+  await expect(options).toHaveCount(2)
+
+  for (const folder of ["billing", "shipping"]) {
+    const option = options.filter({ hasText: folder })
+    await expect(option.getByText("orders.ts", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(option.getByText(folder, { exact: true })).toBeInViewport({ ratio: 1 })
+  }
+
+  await options.filter({ hasText: "shipping" }).click()
+  await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
+})
+
 test("a new file result cannot take a tap that started on the previous search", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   await openSession(page, {

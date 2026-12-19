@@ -383,6 +383,7 @@ export function SessionFileBrowserTab(props: {
                     aria-busy={results().stale || undefined}
                   >
                     <SessionFileList
+                      mobile={props.mobile}
                       session={props.session}
                       screen={props.screen}
                       id={resultsID}

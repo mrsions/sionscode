@@ -33,3 +33,38 @@
   width: 32px;
   height: 36px;
 }
+
+/* Search results wrap inside the mobile pane. The virtualizer measures the actual row height. */
+[data-slot="session-mobile-files"] [data-component="file-tree-v2"][role="listbox"] {
+  width: 100%;
+
+  [data-slot="file-tree-v2-row"] {
+    min-width: 0;
+    min-height: 44px;
+    height: auto;
+    padding-block: 4px;
+  }
+
+  [data-slot="file-tree-v2-label"] {
+    flex-direction: column;
+    align-items: start;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    > bdi {
+      line-height: var(--line-height-compact);
+    }
+
+    [data-slot="file-tree-v2-filename"] {
+      line-height: var(--line-height-base);
+    }
+  }
+
+  :is([data-slot="file-tree-v2-end"], [data-slot="file-tree-v2-change"]) {
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}

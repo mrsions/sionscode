@@ -12,14 +12,16 @@ export const fileTabPath = (file: Files, id: string) => file.resolve(`file:${id}
 
 export const isFileTab = (id: string) => id.startsWith("//")
 
-/** Drop shared trailing folders, then keep just enough parents to tell namesakes apart. */
 export function fileTabFolders(file: Files, ids: readonly string[]) {
+  return distinguishingFolders(ids.flatMap((id) => (isFileTab(id) ? [fileTabPath(file, id)] : [])))
+}
+
+/** Drop shared trailing folders, then keep just enough parents to tell namesakes apart. */
+export function distinguishingFolders(paths: readonly string[]) {
   const folders = new Map<string, string>()
   const groups = new Map<string, string[]>()
 
-  for (const id of ids) {
-    if (!isFileTab(id)) continue
-    const path = fileTabPath(file, id)
+  for (const path of paths) {
     const name = getFilename(path)
     const group = groups.get(name)
 

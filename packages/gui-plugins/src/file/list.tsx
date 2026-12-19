@@ -1,11 +1,11 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
-import { resolveOpenInAppPath } from "./path"
+import { distinguishingFolders, resolveOpenInAppPath } from "./path"
 import { FILE_TREE_ROW_HEIGHT, kindChange, normalizeFileTreeV2Path } from "./tree-model"
 
 const kindLabel = (kind: ChangeKind) => {
@@ -96,6 +96,7 @@ export default function SessionFileList(props: {
   session: MountedSession
   screen: SessionScreen
   files: readonly string[]
+  mobile?: boolean
   active?: string
   highlighted?: string
   kinds?: ReadonlyMap<string, ChangeKind>
@@ -115,6 +116,7 @@ export default function SessionFileList(props: {
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
   const normalized = createMemo(() => props.files.map(normalizeFileTreeV2Path))
+  const folders = createMemo(() => (props.mobile ? distinguishingFolders(normalized()) : undefined))
   const [root, setRoot] = createSignal<HTMLDivElement>()
   const [focused, setFocused] = createSignal<string>()
   const iconResolver = createFileTreeIconResolver("complete")
@@ -126,7 +128,7 @@ export default function SessionFileList(props: {
     },
     getScrollElement: () => virtualScrollElement(root()),
     initialRect: { width: 0, height: 600 },
-    estimateSize: () => FILE_TREE_ROW_HEIGHT,
+    estimateSize: () => (props.mobile ? 44 : FILE_TREE_ROW_HEIGHT),
     gap: 2,
     overscan: 10,
     get getItemKey() {
@@ -206,18 +208,26 @@ export default function SessionFileList(props: {
             const kind = () => props.kinds?.get(value)
             const directory = () => (value.includes("/") ? getDirectory(value) : undefined)
             const filename = () => getFilename(value)
+            const folder = () => folders()?.get(value) ?? getFilename(directory())
 
             return (
               <Show when={virtualItemByKey().get(key)}>
                 {(item) => (
                   <div
+                    ref={(row) => {
+                      if (!props.mobile) return
+
+                      onMount(() => virtualizer.measureElement(row))
+                      onCleanup(() => queueMicrotask(() => virtualizer.measureElement(null)))
+                    }}
+                    data-index={item().index}
                     style={{
                       position: "absolute",
                       top: "0",
                       "inset-inline-start": "0",
                       width: "100%",
-                      "min-width": "max-content",
-                      height: `${item().size}px`,
+                      "min-width": props.mobile ? undefined : "max-content",
+                      height: props.mobile ? undefined : `${item().size}px`,
                       transform: `translateY(${item().start}px)`,
                     }}
                   >
@@ -226,6 +236,7 @@ export default function SessionFileList(props: {
                       id={props.optionID?.(path)}
                       role={props.role ? "option" : undefined}
                       aria-selected={props.role ? selected() : undefined}
+                      aria-label={props.mobile ? path : undefined}
                       data-slot="file-tree-v2-row"
                       data-path={path}
                       data-selected={selected() ? "" : undefined}
@@ -248,14 +259,30 @@ export default function SessionFileList(props: {
                         <use href={`#${icon().name}`} />
                       </svg>
                       <span data-slot="file-tree-v2-label" class="flex flex-1 shrink-0 items-center whitespace-nowrap">
-                        <bdi dir="ltr" class="flex shrink-0">
-                          <Show when={directory()}>
-                            {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
-                          </Show>
-                          <span data-slot="file-tree-v2-filename" class="text-12-medium text-text-base shrink-0">
+                        <Show
+                          when={props.mobile}
+                          fallback={
+                            <bdi dir="ltr" class="flex shrink-0">
+                              <Show when={directory()}>
+                                {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
+                              </Show>
+                              <span data-slot="file-tree-v2-filename" class="text-12-medium text-text-base shrink-0">
+                                {filename()}
+                              </span>
+                            </bdi>
+                          }
+                        >
+                          <bdi dir="ltr" data-slot="file-tree-v2-filename" class="text-13-medium text-text-base">
                             {filename()}
-                          </span>
-                        </bdi>
+                          </bdi>
+                          <Show when={folder()}>
+                            {(label) => (
+                              <bdi dir="ltr" class="text-12-regular text-text-weak">
+                                {label()}
+                              </bdi>
+                            )}
+                          </Show>
+                        </Show>
                       </span>
                       <Show when={kind()} fallback={<span data-slot="file-tree-v2-end" />}>
                         {(value) => (
