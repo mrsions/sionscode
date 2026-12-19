@@ -14,7 +14,7 @@ if (!root || !state || !cwd) throw new Error("usage: E.3-frecency.ts <ts-root> <
 
 // The load's rewrite (`writeText`, a `writeFile`) is not awaited, and an append that lands before it ends is lost.
 // The file's time changes while the rewrite still runs, so the writes are counted, as E.2 does.
-const writes = countWrites(["writeFile"])
+const writes = countWrites(["writeFile", "appendFile"])
 const paths: string[] = await Bun.stdin.json()
 
 const { app, value: frecency } = await mount<{
@@ -29,11 +29,14 @@ if ((await file.exists()) && (await file.text()).trim()) {
   await until("the load's rewrite", () => writes.started > 0 && writes.pending === 0)
 }
 const loaded = Object.keys(frecency.data()).length
+const started = writes.started
 for (const path of paths) frecency.updateFrecency(path)
 // Appends write asynchronously, in any order: wait until the load's one line per path is followed by one line
 // per update.
 const updated = JSON.stringify(paths.map((path) => resolve(cwd, path)).sort())
 await until("the appends", async () => {
+  // A visible append can still end in a partial JSON line. Include queued appends, not just the active write.
+  if (writes.started < started + paths.length || writes.pending > 0) return false
   // A fresh handle: a `BunFile` can keep the size it first saw.
   const lines = (await Bun.file(file.name!).text()).split("\n").filter(Boolean)
   const appended = lines.slice(loaded).map((line) => JSON.parse(line).path)

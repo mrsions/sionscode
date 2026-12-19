@@ -700,6 +700,31 @@ fn history_file_is_shared_with_typescript() {
     assert_eq!(again.textarea().text(), "second \"quoted\" ünïcode");
 }
 
+#[test]
+fn history_oracle_reads_only_completed_appends() {
+    let Some(root) = support::ts_root() else { return };
+    let script = support::oracle("E.2-history.ts").unwrap();
+    let preload = support::oracle("test/partial-append.ts").unwrap();
+    let state = opencode_util::temp::tempdir().unwrap();
+    let before = json!({ "text": "before", "pasted": [], "mode": "normal" });
+    let after = json!({ "text": "after", "pasted": [], "mode": "normal" });
+    std::fs::write(state.path().join("prompt-history.jsonl"), format!("{before}\n")).unwrap();
+    let moves = support::bun_json(
+        std::process::Command::new("bun")
+            .arg("--cwd")
+            .arg(root.join("packages/tui"))
+            .args(["--preload", "@opentui/solid/preload", "--preload"])
+            .arg(preload)
+            .arg(script)
+            .arg(&root)
+            .arg(state.path()),
+        Some(&json!([{ "append": after }, { "move": [-1, ""] }])),
+    );
+    assert_eq!(moves, json!(["after"]));
+    let text = std::fs::read_to_string(state.path().join("prompt-history.jsonl")).unwrap();
+    assert_eq!(text, format!("{before}\n{after}\n"));
+}
+
 fn interrupt_undo_harness(
     content: Value,
     pending: Value,

@@ -701,3 +701,34 @@ fn frecency_file_is_shared_with_typescript() {
     assert_eq!((last["path"].clone(), last["frequency"].clone()), (json!(main), json!(4)));
     assert_eq!(written.lines().count(), 3, "{written}");
 }
+
+#[test]
+fn frecency_oracle_reads_only_completed_appends() {
+    let Some(root) = support::ts_root() else { return };
+    let script = support::oracle("E.3-frecency.ts").unwrap();
+    let preload = support::oracle("test/partial-append.ts").unwrap();
+    let state = opencode_util::temp::tempdir().unwrap();
+    let main = Flavor::NATIVE.resolve(&[DIRECTORY, "src/main.rs"]);
+    std::fs::write(
+        state.path().join("frecency.jsonl"),
+        format!("{}\n", json!({ "path": main, "frequency": 2, "lastOpen": 1000 })),
+    )
+    .unwrap();
+    let frequencies = support::bun_json(
+        std::process::Command::new("bun")
+            .arg("--cwd")
+            .arg(root.join("packages/tui"))
+            .args(["--preload", "@opentui/solid/preload", "--preload"])
+            .arg(preload)
+            .arg(script)
+            .arg(&root)
+            .arg(state.path())
+            .arg(DIRECTORY),
+        Some(&json!(["src/main.rs", "README.md"])),
+    );
+    let readme = Flavor::NATIVE.resolve(&[DIRECTORY, "README.md"]);
+    assert_eq!(frequencies, json!({ (main): 3, (readme): 1 }));
+    let text = std::fs::read_to_string(state.path().join("frecency.jsonl")).unwrap();
+    let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(lines.len(), 3, "{text}");
+}
