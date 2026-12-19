@@ -312,6 +312,13 @@ const sketches = {
       {on && t("command.file.open")}
     </Line>
   ),
+  mobileFileRecovery: (on, t) => (
+    <Line icon="file-document">
+      <bdi dir="ltr">README.md</bdi>
+      {on && t("common.retry")}
+      {on && <Icon name="magnifying-glass" size="small" />}
+    </Line>
+  ),
   mobilePaletteActions: (on, t) => (
     <Line icon="magnifying-glass">
       <bdi dir="ltr">README</bdi>

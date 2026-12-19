@@ -721,7 +721,7 @@ test.describe("location", () => {
       const search = dialog.getByRole("combobox", { name: "Search files, commands, and sessions" })
 
       await expect(search).toBeFocused()
-      await search.fill("missing")
+      await search.fill("missing-file-123.ts")
       await expect(dialog.getByText("No results found", { exact: true })).toBeVisible()
       await dialog.getByRole("button", { name: "Clear", exact: true }).tap()
       await expect(search).toHaveValue("")

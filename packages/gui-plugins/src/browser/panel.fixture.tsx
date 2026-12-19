@@ -1476,6 +1476,7 @@ export function mountBrowserRegion(input: RegionHost) {
     const layout = (plugin: string): BuiltinLayout => ({
       narrow: () => false,
       fitsSide: () => true,
+      mobileFileRecovery: () => false,
       ready: () => true,
       open(key, session, options) {
         setAll(session.key, input.appendTab({ all: [...strip(session.key).all] }, key, options?.after).all)

@@ -112,6 +112,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "webInteraction.mobileFileRecovery.title",
+    description: "webInteraction.mobileFileRecovery.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-mobileFileRecovery",
+    keywords: "mobile file read missing retry search by name 모바일 파일 열기 오류 다시 시도 파일명 검색",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "webInteraction.mobilePaletteActions.title",
     description: "webInteraction.mobilePaletteActions.description",
     section: "settings.experimental.group.conversation",

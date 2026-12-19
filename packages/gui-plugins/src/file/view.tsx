@@ -8,6 +8,8 @@ import { createLineCommentControllerV2 } from "@opencode/session-ui/v2/line-comm
 import { sampledChecksum } from "@opencode/util/encode"
 import { LineCommentOverflowIcon } from "@opencode/ui/line-comment"
 import { Menu } from "@opencode/ui/menu"
+import { Button } from "@opencode/ui/button"
+import { builtinContext } from "@opencode/plugin/gui/builtin"
 import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import ArtifactView from "./artifact-view"
 import { useShared } from "./context"
@@ -265,6 +267,17 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     if (!p) return
 
     return file.get(p)
+  })
+
+  // Keep the same controls mounted through a retry, so another failure doesn't lose keyboard focus.
+  const recovery = createMemo<ReturnType<typeof current>>((previous) => {
+    const entry = current()
+
+    if (!entry || !layout.narrow() || !builtinContext(ctx).layout.mobileFileRecovery()) return
+
+    if (entry.loading && entry.path === previous?.path) return entry
+
+    return entry.notFound || entry.error ? entry : undefined
   })
 
   const contents = createMemo(() => current()?.content?.content ?? "")
@@ -557,6 +570,40 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
               cacheKey={cacheKey()}
               source={codeView()}
             />
+          )}
+        </Match>
+        <Match when={recovery()}>
+          {(entry) => (
+            <div class="min-h-0 overflow-y-auto px-6 py-4 text-text-weak [overflow-wrap:anywhere]">
+              <div role="status">
+                {entry().loading
+                  ? ctx.t("common.loading")
+                  : entry().notFound
+                    ? ctx.t("tab.notFound", { name: entry().name })
+                    : entry().error}
+              </div>
+              <div dir="ltr" class="mt-1 select-text text-12-regular">
+                {entry().path}
+              </div>
+              <div class="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant={entry().loading ? "loading" : "outline"}
+                  class="min-h-11"
+                  aria-disabled={entry().loading}
+                  onKeyDown={(event: KeyboardEvent) => {
+                    if (event.repeat && event.key === "Enter") event.preventDefault()
+                  }}
+                  onClick={() => {
+                    if (!entry().loading) void file.sync(entry().path, { force: true, silent: true })
+                  }}
+                >
+                  {ctx.t("common.retry")}
+                </Button>
+                <Button variant="outline" class="min-h-11" onClick={() => shared.openPicker(props.session, entry().name)}>
+                  {ctx.t("mobile.searchByName")}
+                </Button>
+              </div>
+            </div>
           )}
         </Match>
         <Match when={current()?.loading}>

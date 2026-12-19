@@ -5,6 +5,7 @@ export const webInteractions = ["linkTooltips", "linkMenu", "mediaGallery", "dia
 export const conversationInteractions = [
   "mobileFind",
   "mobileFileSearch",
+  "mobileFileRecovery",
   "mobilePaletteActions",
   "sessionMove",
   "sessionFolder",

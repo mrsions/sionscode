@@ -2,6 +2,7 @@ export default {
   "tree.all": "모든 파일",
   "tab.notFound": "파일을 찾을 수 없습니다: {{name}}",
   "mobile.title": "파일",
+  "mobile.searchByName": "파일명으로 검색",
   "mobile.openTabs": "열린 파일",
   "open.in": "다음에서 열기",
   "open.ariaLabel": "{{app}}에서 열기",

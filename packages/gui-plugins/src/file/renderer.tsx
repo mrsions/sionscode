@@ -391,6 +391,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   }
 
   const shared: FileShared = {
+    openPicker,
     changes: ctx.use(Changes),
     browser: ctx.use(Browser),
     filter: {

@@ -5,6 +5,7 @@ export default {
   "load.failed": "Failed to load file",
   "load.timeout": "Opening {{name}} took too long.",
   "mobile.title": "Files",
+  "mobile.searchByName": "Search by name",
   "mobile.openTabs": "Open files",
   "view.preview": "Preview",
   "view.fit": "Fit",

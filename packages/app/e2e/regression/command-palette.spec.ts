@@ -840,6 +840,55 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   expect(warnings).toEqual([])
 })
 
+test("recovers a mobile file read in the same tab and searches by name if the file disappears", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  const path = "docs/README.md"
+  const other = "src/README.md"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, query === "README.md" ? other : path)],
+    fileContent: (name) => `contents:${name}`,
+  })
+  let reads = 0
+  await page.route("**/api/fs/read/**", (route) => {
+    if (!decodeURIComponent(new URL(route.request().url()).pathname).endsWith(path)) return route.fallback()
+    reads++
+
+    if (reads === 1) return route.fulfill({ status: 503, json: { message: "Unavailable" } })
+
+    return route.fulfill({
+      status: 404,
+      // SAFETY: the server's wire body for a missing file, decoded by the client.
+      // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
+      json: { _tag: "FileNotFoundError", path, message: `File not found: ${path}` },
+    })
+  })
+
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("combobox").fill("README")
+  await dialog.getByRole("option", { name: "docs/ README.md", exact: true }).click()
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(files.getByText("Unavailable", { exact: true })).toBeVisible()
+  const retry = files.getByRole("button", { name: "Try again", exact: true })
+  await retry.focus()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("File not found: README.md", { exact: true })).toBeVisible()
+  await expect(retry).toBeFocused()
+  await expect(files.getByRole("tab")).toHaveCount(1)
+  expect(reads).toBe(2)
+
+  await files.getByRole("button", { name: "Search by name", exact: true }).click()
+  const filter = files.getByRole("combobox")
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue("README.md")
+  await files.getByRole("option").filter({ hasText: "README.md" }).click()
+  await expect(files.getByText("contents:src/README.md", { exact: true })).toBeInViewport()
+})
+
 test("retries only the failed file search without retyping or losing session results", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 670 })
   const directory = "C:/OpenCode/Palette"
