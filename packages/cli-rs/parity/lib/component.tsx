@@ -3,6 +3,7 @@
 // writes its cells to parity/fixtures/<fixture>.json (format in cells.ts). Run each component script
 // from parity/ so bun picks up parity/bunfig.toml, for example `bun run component/H.1-alert.tsx`.
 // The Rust side compares a TestApp capture with the file through opencode_parity::assert_fixture.
+import { fileURLToPath } from "node:url"
 import { testRender } from "@opentui/solid"
 import { onMount, type JSX } from "solid-js"
 import { ConfigProvider } from "../../../tui/src/config"
@@ -59,7 +60,7 @@ export async function renderComponent(options: ComponentOptions) {
       await settle(setup, ready)
     }
     const fixture = readCells(setup.renderer.currentRenderBuffer)
-    const path = new URL(`../fixtures/${options.fixture}.json`, import.meta.url).pathname
+    const path = fileURLToPath(new URL(`../fixtures/${options.fixture}.json`, import.meta.url))
     await writeFixture(path, fixture)
     console.log(`component: ${options.fixture} ${fixture.width}x${fixture.height}`)
     return fixture
