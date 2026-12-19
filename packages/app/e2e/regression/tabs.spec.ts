@@ -336,6 +336,8 @@ for (const [tabLayout, direction, label] of [
       "Rename",
       "Regenerate title",
       "Archive",
+      "Move to another project",
+      "Open folder",
       "Copy",
       "Open in browser",
       "Export…",
@@ -951,8 +953,11 @@ test("an unread tab whose run failed shows the failed dot, as the inbox does", a
     "Rename",
     "Regenerate title",
     "Archive",
+    "Move to another project",
     "Mark as unread",
+    "Open folder",
     "Copy",
+    "Open in browser",
     "Export…",
     "Close tab",
     "Close other tabs",
@@ -2766,13 +2771,16 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
     "Rename",
     "Regenerate title",
     "Pin",
+    "Move to another project",
     "Mark as read",
+    "Open folder",
     "Copy",
+    "Open in browser",
     "Export…",
     "Archive",
     "Delete…",
   ])
-  // One separator before Copy and Export, and one before Archive and Delete.
+  // One separator before folder, copy and export actions, and one before Archive and Delete.
   await expect(page.getByRole("menu").getByRole("separator")).toHaveCount(2)
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click()
 

@@ -415,6 +415,7 @@ test("the session context menu renames, exports, and deletes a Home session", as
     "Regenerate title",
     "Archive",
     "Move to another project",
+    "Open folder",
     "Copy",
     "Open in browser",
     "Export…",

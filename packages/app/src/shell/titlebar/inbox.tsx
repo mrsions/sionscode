@@ -36,6 +36,7 @@ import { sessionTabTitle } from "./tab-title"
 import { sessionLabel, sessionTitle } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionMoveMenu } from "@/session/session-move-menu"
 import { createSessionDragSource } from "@/session/drag-link"
@@ -970,6 +971,7 @@ export function InboxSessionMenuItems(props: {
       <SessionMoveMenu server={props.server} session={props.session} />
       <SessionReadMenuItem server={props.server} session={props.session} />
       <Menu.Separator />
+      <SessionFolderMenuItem server={props.server} session={props.session} />
       <SessionCopyMenu server={props.server} session={props.session} />
       <Menu.Item
         disabled={exporter.exporting({ server: props.server, sessionID: props.session.id })}

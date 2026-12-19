@@ -27,6 +27,7 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { errorMessage } from "@/shell/layout/helpers"
@@ -1371,6 +1372,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
         </Menu.Item>
       </Show>
       <Menu.Separator />
+      <SessionFolderMenuItem server={server()} session={item().session} />
       <SessionCopyMenu server={server()} session={item().session} />
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…

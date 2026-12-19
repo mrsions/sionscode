@@ -113,7 +113,8 @@ export function settingsSearchIndex(input: {
   const nativePaths = input.nativePaths ?? !input.mobile
   const selected = input.servers.find((server) => server.key === input.selected)
   clientSettings.forEach((entry) => {
-    if (entry.target === "settings-native-paths" && !nativePaths) return
+    if (!nativePaths && (entry.target === "settings-native-paths" || entry.target === "settings-web-sessionFolder"))
+      return
 
     if (entry.available === "desktop" && !input.desktop) return
 

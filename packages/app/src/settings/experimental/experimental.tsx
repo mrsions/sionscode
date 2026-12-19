@@ -8,9 +8,10 @@ import { Switch } from "@opencode/ui/switch"
 import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
 import { useSettings } from "@/settings/model"
 import { settingsScroller } from "@/settings/scroller"
-import { webInteractions } from "@/settings/web-interactions"
+import { conversationInteractions, webInteractions } from "@/settings/web-interactions"
 import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { LabRow, LabSwitch } from "./lab-row"
 import { Schema } from "effect"
@@ -110,6 +111,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
   const surface = useSettingsSurface()
   const profiles = useWebSettingsProfiles()
   const platform = usePlatform()
+  const nativePaths = useNativePathsSupported()
   const mcpApps = createMcpAppsController()
   let header: HTMLDivElement | undefined
 
@@ -245,24 +247,19 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
             conversation: !props.recommended ? (
               <>
                 <Show when={platform.platform === "web"}>
-                  <LabSwitch
-                    origin="sionscode"
-                    title={language.t("webInteraction.mobileFind.title")}
-                    description={language.t("webInteraction.mobileFind.description")}
-                    example="mobileFind"
-                    action="settings-web-mobileFind"
-                    checked={settings.general.webInteraction("mobileFind")}
-                    onChange={(value) => settings.general.setWebInteraction("mobileFind", value)}
-                  />
-                  <LabSwitch
-                    origin="sionscode"
-                    title={language.t("webInteraction.sessionMove.title")}
-                    description={language.t("webInteraction.sessionMove.description")}
-                    example="sessionMove"
-                    action="settings-web-sessionMove"
-                    checked={settings.general.webInteraction("sessionMove")}
-                    onChange={(value) => settings.general.setWebInteraction("sessionMove", value)}
-                  />
+                  <For each={conversationInteractions.filter((key) => key !== "sessionFolder" || nativePaths())}>
+                    {(key) => (
+                      <LabSwitch
+                        origin="sionscode"
+                        title={language.t(`webInteraction.${key}.title`)}
+                        description={language.t(`webInteraction.${key}.description`)}
+                        example={key}
+                        action={`settings-web-${key}`}
+                        checked={settings.general.webInteraction(key)}
+                        onChange={(value) => settings.general.setWebInteraction(key, value)}
+                      />
+                    )}
+                  </For>
                 </Show>
                 <LabSwitch
                   origin="opencode"

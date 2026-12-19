@@ -21,6 +21,7 @@ import { SessionKindIndicators } from "@/session/session-kind-icons"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { createSessionRenamer } from "@/session/commands/rename-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
@@ -282,6 +283,7 @@ export function ProjectSessionRow(props: {
                 <SessionMoveMenu server={props.server} session={props.session} />
                 <SessionReadMenuItem server={props.server} session={props.session} />
                 <Menu.Separator />
+                <SessionFolderMenuItem server={props.server} session={props.session} />
                 <SessionCopyMenu server={props.server} session={props.session} />
                 <Menu.Item
                   disabled={!ctx() || exporter.exporting(exportTarget())}

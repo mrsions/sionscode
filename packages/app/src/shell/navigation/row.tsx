@@ -13,6 +13,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { SessionMoveMenu } from "@/session/session-move-menu"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { useWebInteractions } from "@/settings/web-interactions"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -202,6 +203,7 @@ export function NavigationSessionRow(props: { ctx: NavigationRowContext; row: Se
   const menu = (rename: () => void): JSX.Element => (
     <>
       <Menu.Item onSelect={() => props.ctx.actions.onOpen(key())}>{language.t("common.open")}</Menu.Item>
+      <SessionFolderMenuItem server={session().server} session={info()} />
       <Show when={web("linkMenu")}>
         <SessionCopyMenu server={session().server} session={info()} />
       </Show>

@@ -31,6 +31,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { createSessionActivityLabel } from "@/shell/time"
 import { sessionLabel } from "@/session/title"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
@@ -1073,6 +1074,7 @@ function HomeSessionRow(
             <SessionMoveMenu server={props.server} session={props.record.session} />
             <SessionReadMenuItem server={props.server} session={props.record.session} />
             <Menu.Separator />
+            <SessionFolderMenuItem server={props.server} session={props.record.session} />
             <SessionCopyMenu server={props.server} session={props.record.session} />
             <Menu.Item
               disabled={props.isExportingSession(props.server, props.record.session)}

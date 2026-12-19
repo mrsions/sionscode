@@ -293,6 +293,17 @@ const sketches = {
       {on && <Icon name="magnifying-glass" size="small" />}
     </Line>
   ),
+  sessionFolder: (on, t) => (
+    <div class="lab-menu">
+      <Line>{t("common.open")}</Line>
+      {on && (
+        <Line icon="folder" accent>
+          {t("project.settings.folder.open")}
+        </Line>
+      )}
+      <Line>{t("session.copy")}</Line>
+    </div>
+  ),
   sessionMove: (on, t) => (
     <div class="lab-menu">
       <Line icon="prompt">{t("settings.experimental.preview.login")}</Line>

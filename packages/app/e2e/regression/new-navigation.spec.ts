@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { OpenCodeEvent } from "@opencode/client/promise"
-import { expectPath, project, sessionHref, tabKey } from "../utils/app"
+import { expectPath, project, SERVER, sessionHref, tabKey } from "../utils/app"
 import { mockWorkspace } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
@@ -45,6 +45,42 @@ async function setNewNavigation(page: Page, on: boolean) {
   await settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(settings).toBeHidden()
 }
+
+test("opens the right-clicked session’s worktree without switching sessions", async ({ page }) => {
+  const directory = "C:/OpenCode/Worktrees/Release notes"
+  const opens: { path: string }[] = []
+  await mockWorkspace(page, {
+    name: "Planning",
+    sessions: [a, { ...b, directory }],
+    project: { sandboxes: [directory] },
+    onNativePathOpen: (input) => opens.push(input),
+    seed: {
+      tabs: [a.id],
+      settings: { ...sessionsMode().settings, general: { sessionFolder: false, linkMenu: false } },
+      storage: {
+        "opencode.global.dat:native-paths": { enabled: true, localServer: SERVER, localMachine: "local", mappings: {} },
+      },
+    },
+  })
+  await page.goto(sessionHref(a.id))
+  await expectSessionTitle(page, a.title)
+  const row = page.locator('[data-component="navigation-list"]').getByText(b.title, { exact: true })
+  const folder = page.getByRole("menuitem", { name: "Open folder", exact: true })
+  await row.click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
+  await expect(folder).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const settings = await openSettings(page, "Experimental")
+  const toggle = settings.getByRole("switch", { name: "Open folder from session menus", exact: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+  await settings.getByRole("button", { name: "Back to app", exact: true }).click()
+  await row.click({ button: "right" })
+  await folder.click()
+  await expect.poll(() => opens).toEqual([{ path: directory }])
+  await expectPath(page, sessionHref(a.id))
+})
 
 test("moves the selected session to another project with its history after enabling the menu", async ({ page }) => {
   const source = { id: "proj_planning", name: "Planning", directory: "E:/Main/Planning" }

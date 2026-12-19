@@ -47,7 +47,9 @@ for (const os of ["windows", "macos", "linux"]) {
         const run = worker.runs.at(-1)!
         const target = reveal ? environment.path.dirname(file) : file
         expect(run.cwd).toBe(environment.path.dirname(file))
-        if (os === "windows") {
+        if (os === "windows" && reveal) {
+          expect(run.argv).toEqual(["explorer.exe", "C:\\work"])
+        } else if (os === "windows") {
           expect(run.argv).toEqual([
             "powershell.exe",
             "-NoProfile",
@@ -59,7 +61,7 @@ for (const os of ["windows", "macos", "linux"]) {
         } else {
           expect(run.argv).toEqual([os === "macos" ? "/usr/bin/open" : "xdg-open", target])
         }
-        yield* run.exit(0)
+        yield* run.exit(os === "windows" && reveal ? 1 : 0)
         yield* Fiber.join(fiber)
       }
       expect(worker.runs).toHaveLength(2)

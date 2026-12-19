@@ -110,6 +110,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "move to another project 다른 프로젝트로 이동 프로젝트간 세션 이동",
     available: "web",
   },
+  {
+    tab: "experimental",
+    label: "webInteraction.sessionFolder.title",
+    description: "webInteraction.sessionFolder.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-sessionFolder",
+    keywords: "open folder explorer worktree 폴더 열기 탐색기 워크트리",
+    available: "web",
+  },
   ...webInteractions.map(
     (key): Entry<SettingsRootTab> => ({
       tab: "features",
