@@ -240,6 +240,32 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
 test.describe("touch settings search", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 
+  test("a touch near the bottom of a project result returns to the same row", async ({ page }) => {
+    const view = await open(page, { count: 30 })
+    await view.search.fill("OpenCode")
+    await expect(view.projects).toHaveCount(30)
+    const target = view.results.getByRole("option", { name: /^OpenCode 17,/ })
+    await target.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(target).toBeInViewport({ ratio: 1 })
+    const scroll = await view.viewport.evaluate((list) => list.scrollTop)
+
+    const before = await target.evaluate((row) => {
+      const rect = row.getBoundingClientRect()
+
+      return { top: rect.top, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })
+
+    await page.touchscreen.tap(before.x, before.y + 20)
+    await expect(view.settings.getByRole("heading", { name: "OpenCode 17", exact: true })).toBeVisible()
+    await view.settings.getByRole("button", { name: "Back to settings", exact: true }).tap()
+    await expect(view.search).toBeFocused()
+    await expect(view.search).toHaveValue("OpenCode")
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => view.viewport.evaluate((list) => list.scrollTop)).toBe(scroll)
+    expect(await target.evaluate((row) => row.getBoundingClientRect().top)).toBeCloseTo(before.top, 0)
+  })
+
   test("clearing global search near the button edge keeps the current settings page", async ({ page }) => {
     const { settings, search, results, projects } = await open(page)
     await search.fill("terminal font")

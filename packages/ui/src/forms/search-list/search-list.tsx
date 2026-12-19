@@ -283,7 +283,14 @@ export function SearchList<T>(props: {
   }
 
   onMount(() => {
-    if (viewport && props.scrollTop) viewport.scrollTop = props.scrollTop
+    const top = props.scrollTop
+
+    if (!top) return
+
+    // A parent can switch to a height-limited popover on mount. Restore after that layout change.
+    queueMicrotask(() => {
+      if (viewport?.isConnected) viewport.scrollTop = top
+    })
   })
 
   const field: SearchListField = {

@@ -1380,6 +1380,10 @@
     height: 44px;
   }
 
+  .settings-search [data-slot="search-list-row"] {
+    height: 44px;
+  }
+
   /* Keep taps on the bottom corners of Clear from being redirected to the results. */
   .settings-search [data-component="search-list"][data-popover] {
     padding-block-end: 4px;
