@@ -17,6 +17,7 @@ async function openFiles(page: Page) {
 }
 
 test("clearing a file search returns to the same place in an expanded folder", async ({ page }) => {
+  await page.clock.install()
   const directory = "C:/OpenCode/Invoices"
   const paths = Array.from({ length: 100 }, (_, i) => `src/invoice-${String(i).padStart(2, "0")}.ts`)
   await openSession(page, {
@@ -39,11 +40,23 @@ test("clearing a file search returns to the same place in an expanded folder", a
 
   await filter.fill("invoice-01")
   await expect(files.getByRole("option", { name: "src/invoice-01.ts", exact: true })).toBeInViewport()
+  // Keep the scroll guard's timer from expiring before we can test the first tap.
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 1_000)
   await filter.press("Escape")
   await expect(filter).toHaveValue("")
   await expect(invoice).toBeInViewport({ ratio: 1 })
   await expect(filter).toBeFocused()
-  await invoice.click()
+  // A locator click would wait for the row to accept input, masking a dropped tap.
+  const box = (await invoice.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await page.clock.resume()
   await expect(files.getByText("contents:src/invoice-99.ts", { exact: true })).toBeVisible()
 })
 

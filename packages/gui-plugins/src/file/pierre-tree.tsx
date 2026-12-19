@@ -156,6 +156,37 @@ export interface FileTreePosition {
   width: number
 }
 
+// Pierre disables hit testing on the list during scrolling. A restored offset is already
+// stationary, so release only that first scroll's pointer guard, never a user's scroll.
+function restoreTreeScroll(scroller: HTMLElement, saved: FileTreePosition) {
+  const top = scroller.scrollTop
+  const left = scroller.scrollLeft
+  scroller.scrollTo({ top: saved.top, left: saved.left, behavior: "instant" })
+
+  const y = scroller.scrollTop
+  const x = scroller.scrollLeft
+
+  if (top === y && left === x) return
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  const options = { signal: controller.signal, passive: true }
+
+  onCleanup(cancel)
+  scroller.addEventListener("touchmove", cancel, options)
+  scroller.addEventListener("wheel", cancel, options)
+  scroller.addEventListener("keydown", cancel, options)
+  scroller.addEventListener(
+    "scroll",
+    () => {
+      cancel()
+
+      if (scroller.scrollTop !== y || scroller.scrollLeft !== x) return
+      scroller.querySelector("[data-file-tree-virtualized-list]")?.removeAttribute("data-is-scrolling")
+    },
+    options,
+  )
+}
+
 export default function PierreFileTree(props: {
   session: MountedSession
   screen: SessionScreen
@@ -363,7 +394,7 @@ export default function PierreFileTree(props: {
     if (state.scroll.status === "pending") dispatch({ type: "scroll.flushed", attempt: state.scroll.attempt })
 
     if (saved.left) dispatch({ type: "list.measured", width: saved.width })
-    scroller.scrollTo({ top: saved.top, left: saved.left, behavior: "instant" })
+    restoreTreeScroll(scroller, saved)
   }
 
   const scheduleScroll = (path: string, attempt: number) => {
