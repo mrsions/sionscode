@@ -1381,13 +1381,14 @@ test("a finished upload error leaves the draft and Send accessible in a short wi
   const draft = "Check the meeting schedule. ".repeat(24)
   await editor.fill(draft)
   // The mock server rejects writes without onFileWrite.
+  const filename = "annual-meeting-2026-12-19-budget-and-operations-planning-session-revised-agenda-for-all-attendees.txt"
   await page.locator('input[type="file"]').setInputFiles({
-    name: "agenda.txt",
+    name: filename,
     mimeType: "text/plain",
     buffer: Buffer.from("Meeting notes"),
   })
   const error = page.locator("[data-sonner-toast]").filter({ hasText: "Upload failed" })
-  await expect(error).toContainText("agenda.txt")
+  await expect(error).toContainText(filename)
   await expect(error).toContainText("HTTP 501")
   const composer = page.locator('[data-component="composer"]')
   await expect.poll(async () => {
@@ -1401,6 +1402,15 @@ test("a finished upload error leaves the draft and Send accessible in a short wi
   await expect(error).toBeVisible()
   const dismiss = error.getByRole("button", { name: "Dismiss" })
   await dismiss.focus()
+  // Sonner puts the close button before the final, scrollable error text.
+  await page.keyboard.press("Tab")
+  const details = error.locator("[data-description]")
+  await expect(details).toBeFocused()
+  const line = await details.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight))
+  await page.keyboard.press("ArrowDown")
+  await expect.poll(() => details.evaluate((el) => el.scrollTop)).toBe(line)
+  await page.keyboard.press("Shift+Tab")
+  await expect(dismiss).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(error).toHaveCount(0)
   await expect(editor).toBeFocused()

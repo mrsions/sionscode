@@ -58,6 +58,9 @@
     > [data-content] {
       flex-direction: row;
       gap: 8px;
+      /* Keep the description's focus ring inside the clip without changing line wraps. */
+      margin: -4px;
+      padding: 4px;
     }
 
     [data-title] {
