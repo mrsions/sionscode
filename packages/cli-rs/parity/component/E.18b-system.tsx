@@ -56,7 +56,7 @@ const PLUGINS = [
   },
   {
     id: "audit",
-    source: { type: "local", path: `${directory}/.opencode/plugins/audit.ts` },
+    source: { type: "local", path: `${directory}/.sionscode/plugins/audit.ts` },
     features: { server: true },
     state: { status: "failed", error: "Cannot find module 'zod' from audit.ts", ref: "err_audit" },
   },

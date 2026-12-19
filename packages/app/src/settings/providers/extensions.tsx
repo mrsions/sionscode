@@ -31,6 +31,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { createExtensionLoad, ExtensionLoadFailed } from "@/settings/extension-load"
 import type { SettingsView } from "@/settings/surface"
+import { Marketplace } from "./marketplace"
 import { McpManagementAction, McpServerRow, useMcpManagement } from "./mcp-management"
 import { ConsoleName, createConsoleSources } from "./console-link"
 import {
@@ -66,6 +67,7 @@ export const SettingsExtensions: Component<{
   // names come from the default Location so this page lists only the servers available to all projects.
   const location = () => (props.directory ? { directory: props.directory } : data.location.default())
   const manager = useMcpManagement("global", () => props.directory)
+  const marketplace = () => data.location.flags.list()?.marketplace === true
   const mcp = useMcpController(() => props.directory)
 
   // The synced lists follow mcp.status.changed, so a finished sign-in shows up without a refetch.
@@ -184,6 +186,7 @@ export const SettingsExtensions: Component<{
 
   createEffect(() => {
     if (serverSdk.connection.status() !== "connected") return
+    void data.location.flags.sync().catch(() => undefined)
     void data.location.skill.sync().catch(() => undefined)
   })
   const skills = createMemo(() => (data.location.skill.list() ?? []).toSorted((a, b) => a.name.localeCompare(b.name)))
@@ -203,17 +206,32 @@ export const SettingsExtensions: Component<{
       <div class="settings-tab-body">
         <Tabs
           variant="pill"
-          value={props.subtab ?? "mcps"}
+          value={props.subtab === "marketplace" && data.location.flags.list() && !marketplace() ? "mcps" : props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "plugins" || value === "skills") props.onSubtab(value)
+            if (value === "mcps" || value === "plugins" || value === "skills" || value === "marketplace")
+              props.onSubtab(value)
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
-          <Tabs.List>
-            <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
-            <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
-            <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
-          </Tabs.List>
+          {/* Register all triggers together so a deep link stays selected while the flags load. */}
+          <Show when={props.subtab !== "marketplace" || data.location.flags.list()}>
+            <Tabs.List>
+              <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
+              <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
+              <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
+              <Show when={marketplace()}>
+                <Tabs.Trigger value="marketplace">{language.t("settings.extensions.tab.marketplace")}</Tabs.Trigger>
+              </Show>
+            </Tabs.List>
+          </Show>
+
+          <Show when={marketplace()}>
+            <Tabs.Content value="marketplace">
+              <Show when={props.subtab === "marketplace" && serverSdk.scope} keyed>
+                {(scope) => <Marketplace scope={scope} />}
+              </Show>
+            </Tabs.Content>
+          </Show>
 
           <Tabs.Content value="mcps">
             <div class="settings-section">

@@ -1,5 +1,8 @@
-import { type Accessor, createMemo } from "solid-js"
+import { type Accessor, createMemo, Show } from "solid-js"
+import { Badge } from "@opencode/ui/badge"
 import { Icon } from "@opencode/ui/icon"
+import { displayName } from "@opencode/ui/project-avatar"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { useLanguage } from "@/runtime/i18n/language"
 import { pathKey } from "@/workspaces/path-key"
 
@@ -40,7 +43,7 @@ export type PromptProjectControls = {
   add: (title: string, server?: string) => void
 }
 
-export function createPromptProjectController(input: { controls: Accessor<PromptProjectControls> }) {
+export function createPromptProjectController(input: { controls: Accessor<PromptProjectControls>; onSwitch?: () => void }) {
   const language = useLanguage()
 
   const current = () => {
@@ -65,6 +68,20 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
       ),
   )
 
+  // Server tags distinguish projects on different servers. Compute each server's
+  // folder labels before filtering so a lone search result keeps its context.
+  const projectHints = createMemo(() => {
+    const hints = new Map<string | undefined, Map<string, string>>()
+
+    for (const [server, group] of Map.groupBy(projects(), (project) => project.server?.key)) {
+      hints.set(server, directoryHints(group, displayName, (project) => project.worktree))
+    }
+
+    return hints
+  })
+
+  const projectHint = (project: PromptProject) => projectHints().get(project.server?.key)?.get(project.worktree)
+
   const selected = () => current() ?? projects()[0]
 
   const matches = (project: PromptProject, other?: PromptProject) =>
@@ -72,6 +89,7 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
 
   return {
     selected,
+    projectHint,
     isSelected: (project: PromptProject) => matches(project, selected()),
     empty: () => input.controls().available.length === 0,
     projects,
@@ -85,12 +103,32 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
     },
     select(project: PromptProject, workspace?: string) {
       if (matches(project, current())) return
+      input.onSwitch?.()
       input.controls().select(project.worktree, project.server?.key, workspace)
     },
   }
 }
 
 export type PromptProjectController = ReturnType<typeof createPromptProjectController>
+
+export function serverIcon(server: PromptServer) {
+  if (server.kind === "current") return "monitor"
+
+  return server.kind === "plugin" ? "terminal" : "globe"
+}
+
+export function ServerTag(props: { server?: PromptServer }) {
+  return (
+    <Show when={props.server}>
+      {(server) => (
+        <Badge class="new-session-location-tag" variant="subtle" title={server().label ?? server().name}>
+          <Icon name={serverIcon(server())} />
+          <span dir="auto">{server().name}</span>
+        </Badge>
+      )}
+    </Show>
+  )
+}
 
 export function PromptProjectAddButton(props: { controller: PromptProjectController }) {
   return (

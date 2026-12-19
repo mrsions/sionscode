@@ -20,6 +20,7 @@ import { createStore } from "solid-js/store"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { createOverlayFocus } from "@opencode/ui/context/overlay-focus"
 import { popularProviders } from "@/providers/catalog/providers"
 import { Button } from "@opencode/ui/button"
 import { Badge } from "@opencode/ui/badge"
@@ -353,10 +354,12 @@ function ModelDrawer(props: {
   onConnect?: () => void
 }) {
   const language = useLanguage()
+  const focus = createOverlayFocus()
   const [drawer, setDrawer] = createSignal(createModelDrawerState())
   let closeTimer: ReturnType<typeof setTimeout> | undefined
 
   const dispatch = (event: ModelDrawerEvent) => {
+    if (event.type === "opened") focus.openChanged(true)
     const next = transitionModelDrawer(untrack(drawer), event)
     setDrawer(next.state)
     next.effects.forEach((effect) => {
@@ -383,6 +386,7 @@ function ModelDrawer(props: {
 
   let trigger: HTMLDivElement | undefined
   let content: HTMLDivElement | undefined
+  const button = () => trigger?.querySelector("button") ?? undefined
 
   return (
     <>
@@ -403,9 +407,10 @@ function ModelDrawer(props: {
             open={selectDrawerOpen(drawer())}
             onOpenChange={(open) => dispatch({ type: open ? "opened" : "dismissed" })}
             initialFocus={() => content}
-            returnFocus={() => trigger?.querySelector("button") ?? undefined}
+            returnFocus={button}
             onFinalFocus={(event) => {
-              if (!selectDrawerRestoreTrigger(drawer())) event.preventDefault()
+              if (!selectDrawerRestoreTrigger(drawer())) return event.preventDefault()
+              focus.restore(event, button())
             }}
             onContentPresentChange={(present) => {
               if (!present) dispatch({ type: "hidden" })

@@ -22,11 +22,18 @@ Linux·macOS·Windows의 Git Bash에서 셸 설치 스크립트도 사용할 수
 curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | bash
 ```
 
-설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 배포판은 사용자별 데이터와 캐시에 `sions` 디렉터리를 사용합니다. 기존 플러그인 API를 지원합니다.
+설치한 CLI는 `scode upgrade`로 업데이트할 수 있습니다. npm 설치를 제거하려면 `npm uninstall -g sionscode`를 실행합니다. 기존 플러그인 API를 지원합니다.
 
+- 새 Git 워크트리는 프로젝트 기본 체크아웃의 `.worktrees/<이름>`에 생성합니다. 다른 위치를 쓰려면 `worktree.directory`를 지정하세요. 기존 워크트리는 원래 위치에서 계속 사용할 수 있습니다.
 - 전역 설정 파일은 `~/.config/sionscode/globalconfig.json`입니다. `XDG_CONFIG_HOME`을 지정하면 그 아래의 `sionscode` 폴더를 사용합니다.
-- 프로젝트에서는 `opencode.json`과 `opencode.jsonc`를 읽습니다. 같은 디렉터리에서 설정이 겹치면 `.sionscode/` → `.opencode/` → 디렉터리 자체의 설정 파일 순으로 우선합니다.
+- 데이터는 `~/.local/share/sionscode`, 상태는 `~/.local/state/sionscode`, 캐시는 `~/.cache/sionscode`에 저장합니다. XDG 환경 변수를 지정하면 해당 경로 아래에 `sionscode`를 사용합니다. 실제 경로는 `scode debug paths`로 확인합니다.
+- 시스템 설정 폴더는 Windows에서 시스템 드라이브의 `\ProgramData\sionscode`, macOS에서 `/Library/Application Support/sionscode`, Linux에서 `/etc/sionscode`입니다.
+- 워크스페이스 설정 폴더는 `.sionscode/`만 사용합니다. 프로젝트의 `opencode.json`과 `opencode.jsonc`도 읽으며, 같은 항목은 `.sionscode/` 안의 설정을 우선합니다.
 - 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
+
+**기존 세션 이전:** 업데이트 전에 모든 클라이언트와 서비스를 종료하고 기존 데이터 폴더를 백업합니다. 새 데이터 폴더가 비어 있으면 기존 `~/.local/share/sions` 또는 `~/.local/share/opencode`의 내용을 `~/.local/share/sionscode`로 복사합니다. 기존 폴더는 자동으로 읽지 않습니다. 이미 새 데이터가 있다면 덮어쓰지 마세요.
+
+프로필 가져오기는 원본 경로를 직접 지정합니다. `scode import opencode --from <원본 홈> --dry-run`은 원본 홈의 `.config/sionscode`, `.local/share/sionscode`, `.local/state/sionscode`를 확인합니다. 기존 설정 폴더만 가져오려면 `scode import sions --from <설정 폴더> --dry-run`을 사용합니다. 미리보기 결과를 확인한 뒤 `--dry-run`을 빼고 실행합니다.
 
 배포판의 백그라운드 서비스는 10분마다 업데이트를 확인합니다. 기본값은 **모든 세션 작업·백그라운드 작업·자동화 실행이 끝나고 10분간 새 작업이 없으면 설치**입니다. 다음 두 방식 중 하나를 선택할 수 있습니다.
 
@@ -37,11 +44,58 @@ scode service get updateSchedule             # 현재 설정 확인
 scode service unset updateSchedule           # 기본값 10m로 복귀
 ```
 
-시간대를 선택해도 실행 중인 작업이 있으면 기다립니다. 종료 시각까지 계속 바쁘면 다음 시간대로 미룹니다. 설치 후 서비스는 강제로 재시작하지 않으며, 다음 시작부터 새 버전을 사용합니다. 전역 설정의 `"update": "notify"`는 알림만 보내고, `"update": "disable"`은 자동 확인을 끕니다.
+시간대를 선택해도 실행 중인 작업이 있으면 기다립니다. 종료 시각까지 계속 바쁘면 다음 시간대로 미룹니다. 자동 설치가 끝나면 작업 상태와 일정을 다시 확인한 뒤 서비스를 다시 시작합니다. 설치 중 새 작업이 시작되면 다시 유휴 조건을 충족할 때까지 기다립니다. **설정 → 기능 환경 설정 → 자동 업데이트 후 서비스 다시 시작**을 끄면 다음에 서비스를 시작할 때 새 버전이 적용됩니다. 전역 설정의 `"update": "notify"`는 알림만 보내고, `"update": "disable"`은 자동 확인을 끕니다.
+
+### 확장 마켓플레이스
+
+**설정 → 실험 기능 → 확장 마켓플레이스**를 켜고 **설정 → 확장 → 마켓플레이스**에서 추천 항목을 검색하고 설치합니다. 개발판에서는 기본으로 켜져 있습니다. 설치한 항목은 선택한 서버의 모든 프로젝트에서 사용할 수 있습니다.
+
+추천 목록은 서버의 전역 설정 폴더에 있는 `marketplace.json`에서 관리합니다. 다음은 세 가지 유형의 예시입니다. 실제 경로와 패키지, 서버 주소로 바꾼 뒤 마켓플레이스 탭을 다시 열면 파일에 적은 순서로 표시됩니다.
+
+```json
+[
+  {
+    "type": "skill",
+    "id": "writing-guide",
+    "title": "기술 문서 작성",
+    "description": "설치 안내서를 검토합니다.",
+    "path": "catalog/writing-guide"
+  },
+  {
+    "type": "plugin",
+    "id": "team-review",
+    "title": "코드 검토",
+    "description": "팀의 코드 검토 도구를 추가합니다.",
+    "package": "@example/review@1.0.0"
+  },
+  {
+    "type": "mcp",
+    "id": "docs",
+    "title": "문서 검색",
+    "description": "팀 문서를 검색합니다.",
+    "config": { "type": "remote", "url": "https://example.org/mcp" }
+  }
+]
+```
+
+- `id`는 영문자나 숫자로 시작하며 영문자, 숫자, `-`, `_`를 사용합니다. 대소문자를 구분하지 않고 목록 전체에서 고유해야 합니다.
+- 스킬의 `path`는 `SKILL.md`가 들어 있는 서버 폴더입니다. 절대 경로나 전역 설정 폴더 기준 상대 경로를 사용합니다. `name`은 `id`와 맞춥니다. 설치하면 참조 파일과 함께 `skills/<id>`로 복사합니다.
+- 플러그인은 `globalconfig.json`의 `plugins`에 추가하고, MCP 서버는 `mcp.servers`에 `id`로 등록합니다. `config`에는 원격 또는 로컬 MCP 서버 설정을 지정합니다. 등록 후 연결 상태와 로그인 여부는 **확장 → MCP**에서 확인합니다.
+
+### 세션 임시 파일
+
+설정 → 기능 환경 설정 → 대화 및 타임라인에서 **워크스페이스에 임시 파일 저장**을 켜면(기본값) 로컬 프로젝트 루트의 `.sionscode/TEMP/`를 사용합니다. 끄거나 해당 위치에 쓸 수 없으면 `scode debug paths`의 전역 `tmp`를 사용합니다.
+
+로컬 셸의 `TEMP`, `TMP`, `TMPDIR`와 에이전트에 안내하는 경로는 선택한 폴더의 `sessions/<세션 ID>`입니다. 이미지·영상의 기본 출력은 각각 `images/<세션 ID>`, `videos/<세션 ID>`에 저장합니다. 위치를 바꿔도 기존 파일은 이동하지 않으며, 보관·삭제 시에는 두 위치의 세션 전용 폴더 모두 정리 대상입니다. 계속 쓸 결과물은 임시 폴더 밖에 저장하세요.
+
+**설정 → 기능 환경 설정 → 대화 및 타임라인**에서 다음 옵션을 변경할 수 있습니다.
+
+- **세션 임시 파일 정리**(기본 켜짐): 세션을 삭제하면 전용 임시 폴더도 삭제합니다. 보관한 지 7일이 지나면 마지막 수정 후 7일 이상 지난 파일과 빈 폴더를 지웁니다. 서비스 시작 시와 매시간 확인합니다. 보관을 해제하면 정리가 중단되며 이미 지운 파일은 복구되지 않습니다.
+- **보관 시 임시 폴더 축소**(기본 꺼짐): 위 옵션이 켜진 경우, 보관 즉시 `node_modules`, Unity 프로젝트의 `Library`·`Temp`, Git의 현재 커밋과 내용이 같은 파일을 지웁니다. Git 메타데이터와 일반 작업 파일의 변경분은 만료 시까지 남깁니다.
 
 ### 로그인 전 서비스 시작
 
-기본값은 꺼짐입니다. 서비스를 사용할 계정에서 등록하면 다음 부팅부터 데스크톱 로그인 없이 그 계정의 설정과 세션으로 시작합니다.
+**설정 → 서버 → 부팅 시 서비스 자동 실행**에서 서버별로 등록 상태를 확인하고 변경합니다. 기본값은 꺼짐입니다. Windows에서는 서버 화면에서 관리자 승인을 요청합니다. 승인 창을 열 수 없으면 아래 명령을 사용하세요. 서비스를 사용할 계정에서 등록하면 다음 부팅부터 데스크톱 로그인 없이 그 계정의 설정과 세션으로 시작합니다.
 
 ```sh
 scode service set startOnBoot true    # 다음 부팅부터 자동 시작
@@ -49,9 +103,34 @@ scode service get startOnBoot         # 운영체제 등록 상태 확인
 scode service unset startOnBoot       # 등록 해제 (false로 설정해도 동일)
 ```
 
-Windows에서는 같은 계정의 **관리자 권한 터미널**에서 등록·해제합니다. 작업 스케줄러의 시작 트리거와 S4U를 사용하므로 계정 암호를 저장하지 않으며, 해당 계정의 네트워크 공유나 EFS 암호화 파일에 접근할 수 없습니다. macOS는 시스템 LaunchDaemon, Linux는 시스템 단위 systemd 서비스를 사용합니다. 두 플랫폼에서는 일반 계정으로 명령을 실행하면 등록·해제 시 필요한 권한만 `sudo`로 요청합니다.
+Windows에서 명령을 실행할 때는 같은 계정의 **관리자 권한 터미널**을 사용합니다. 작업 스케줄러의 시작 트리거와 S4U를 사용하므로 계정 암호를 저장하지 않으며, 해당 계정의 네트워크 공유나 EFS 암호화 파일에 접근할 수 없습니다. macOS는 시스템 LaunchDaemon, Linux는 시스템 단위 systemd 서비스를 사용합니다. 두 플랫폼에서는 일반 계정으로 명령을 실행하면 등록·해제 시 필요한 권한만 `sudo`로 요청합니다.
 
 부팅할 때 실행 파일과 사용자 홈을 읽을 수 있어야 합니다. FileVault 등 디스크 잠금 해제가 필요한 시스템에서는 잠금 해제 이후에 시작합니다. 등록·해제는 현재 실행 중인 서비스에 영향을 주지 않습니다. 서비스를 비활성화한 상태(`disabled=true`)에서는 부팅해도 시작하지 않습니다. CLI를 제거하거나 설치 위치를 바꾸기 전에는 등록을 해제하세요.
+
+## 작업 경험 기억하기
+
+웹의 **설정 → 기능 환경 설정 → 기억 및 검색**에서 **행동 단위 기억**을 켭니다. **할 일 목록 도구**와 **할 일별로 행동 기록 묶기**(`todo_memory`)는 기본으로 켜져 있습니다. 작업 목록이 있으면 각 항목에 실제 시도와 결과를 연결합니다. 목록이 없는 짧은 요청은 별도 도구 호출 없이 요청 자체를 작업으로 사용합니다.
+
+**설정 → 실험 기능 → 기억 및 검색**의 **행동 기억을 계층별로 요약**(`hierarchical_action_memory`)은 기본적으로 꺼져 있습니다. 행동 단위 기억과 할 일 목록 도구, 할 일별 묶기, 목표별 묶기를 모두 켜야 작동합니다. 같은 세션에서 변경 목적과 실제 대상이 겹치는 완료 항목만 묶습니다. 할 일 요약(L1) → 기능(L2) → 주제(L3) 순서로, 이미 적용된 하위 요약보다 충분히 짧을 때 다음 단계로 넘어갑니다. 할 일을 다시 열면 해당 원문을 복원합니다. 사용량 창에서 단계별 대체 텍스트와 원문을 대조할 수 있습니다. 절감 토큰은 추정치입니다.
+
+`compaction.action_memory.max_depth`는 기본값이 3이며 1로 설정하면 할 일 요약까지만 사용합니다. `levels`의 각 단계는 `model`, `instruction`, `min_saved_tokens`를 상속합니다. 아래는 2단계 설정을 바꾸는 예입니다. `precompute`를 켜면 캐시가 유효한 유휴 시간에 모델로 초안을 생성하므로 적용 전에도 비용이 발생할 수 있습니다. 끄면 기록된 관찰 결과를 짧게 묶으며 추가 모델을 호출하지 않습니다.
+
+```jsonc
+{
+  "compaction": {
+    "action_memory": {
+      "max_depth": 3,
+      "levels": { "2": { "min_saved_tokens": 100, "instruction": "실패 근거와 재검증 결과를 구분하세요." } }
+    }
+  }
+}
+```
+
+`search_actions` 결과의 `path`에는 상위 주제부터 기능까지의 경로가 표시됩니다. `recall_action`에 `sessionID`와 `nodeID`를 전달하면 바로 아래 단계가, `sessionID`와 `messageID`를 전달하면 원문이 열립니다.
+
+예를 들어 이동 속도 수정 항목을 완료로 표시했더라도 테스트가 실패했다면 그 실패가 기록에 남습니다. 작업을 다시 열면 접었던 작업 원문을 다시 사용할 수 있습니다. 새 세션에서 “전에 이동 속도를 고칠 때 어떤 방법이 실패했어?”라고 물으면 에이전트는 같은 프로젝트에서 `search_actions`로 경험을 찾고 `recall_action`으로 원문을 확인할 수 있습니다.
+
+요청별로만 기억하려면 **할 일별로 행동 기록 묶기**를 끕니다. 완료하거나 취소한 작업을 실제로 접는 시점은 대화 압축 설정과 캐시 비용에 따라 달라집니다.
 
 ## 다른 컴퓨터를 워커로 연결
 
@@ -123,11 +202,12 @@ TUI에서 `Tab` 키로 기본 에이전트를 전환할 수 있습니다. **buil
 
 **모든 변경은 `dev`에 먼저 올립니다.** 기능 개발, 긴급 수정, 문서, CI 변경 모두 `origin/dev`에서 시작하고 일반 PR은 `dev`로 보냅니다.
 
-`main`은 npm 릴리스 전용입니다. 직접 푸시는 금지하며, 배포할 때만 같은 저장소의 **`dev` → `main` PR**으로 검증된 변경 전체를 한 커밋으로 반영합니다.
+`main`은 npm 릴리스 전용입니다. 승인된 배포는 PR 없이 검증한 `dev` 전체를 한 커밋으로 반영합니다.
 
 1. `git fetch origin main dev` 후 `git merge-base --is-ancestor origin/main origin/dev`로 최신 `main`이 포함됐는지 확인합니다. 빠진 변경이나 충돌은 `dev`에서 해결합니다.
-2. 검증한 `origin/dev`의 SHA를 기록합니다. [필수 검사 `sions/dev-to-main`](.github/workflows/sions-promotion.yml)가 통과하면 `gh pr merge <PR번호> -R mrsions/sionscode --squash --match-head-commit <검증한-SHA>`로 병합합니다. `dev`가 바뀌면 다시 검증합니다.
-3. 두 브랜치를 다시 가져와 `git diff --exit-code <검증한-SHA> origin/main --`으로 파일 일치를 확인합니다. 배포 커밋을 `dev`에 다시 병합하고 원격 상태와 `main` 빌드 결과를 확인합니다.
+2. 검증한 `dev`의 전체 SHA를 기록합니다. `origin/main`에서 분리한 작업트리에서 `git merge --squash <dev-SHA>`를 실행하고 `git diff --cached --exit-code <dev-SHA> --`로 파일 일치를 확인한 뒤 배포 커밋을 만듭니다.
+3. `git push origin HEAD:refs/heads/sions-release-<dev-SHA>`로 후보를 올립니다. [필수 검사 `sions/dev-to-main`](.github/workflows/sions-promotion.yml)는 후보의 부모가 현재 `main` 하나이고 파일이 최신 `dev`와 같은지 확인합니다.
+4. 검사가 통과하고 세 브랜치가 그대로면 후보 작업트리에서 `git push origin HEAD:refs/heads/main`을 실행합니다. 원격 `main`이 후보 커밋과 일치하는지 확인한 후 `dev`에 역병합하고 임시 후보 브랜치를 정리합니다. `main` 빌드와 npm 공개 결과를 확인합니다.
 
 업스트림 변경은 `anomalyco/opencode:dev` → `base` → `dev` 순서로 반영합니다. `.github/workflows/`는 각 브랜치의 파일을 유지하고, 나머지 변경이 있을 때만 `base`에 원본 SHA를 `Upstream-Commit`으로 기록합니다. [동기화 워크플로](.github/workflows/sync-fork.yml)
 

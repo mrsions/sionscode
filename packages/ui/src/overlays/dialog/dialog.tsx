@@ -71,7 +71,13 @@ export function DialogTitleGroup(props: DialogTitleGroupProps) {
   return (
     <div data-slot="dialog-title-group">
       <Show when={title()}>{(t) => <Title data-slot="dialog-title">{t()}</Title>}</Show>
-      <Show when={description()}>{(value) => <Description data-slot="dialog-description">{value()}</Description>}</Show>
+      <Show when={description()}>
+        {(value) => (
+          <Description data-slot="dialog-description" data-scrollable>
+            {value()}
+          </Description>
+        )}
+      </Show>
     </div>
   )
 }

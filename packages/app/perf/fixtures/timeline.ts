@@ -24,7 +24,7 @@ const assistantMessageID = "msg_assistant_regression"
 
 const editPartID = "prt_0001_edit"
 
-const title = "Timeline collapse state regression"
+export const timelineTitle = "Timeline collapse state regression"
 
 const model = { providerID: "opencode", modelID: "claude-opus-4-6", variant: "max" }
 
@@ -437,7 +437,7 @@ function session() {
     slug: "timeline-state-regression",
     projectID,
     directory,
-    title,
+    title: timelineTitle,
     version: "dev",
     time: { created: 1700000000000, updated: 1700000000000 },
   }

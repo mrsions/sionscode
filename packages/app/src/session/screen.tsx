@@ -16,6 +16,7 @@ import {
 import { createStore } from "solid-js/store"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import { JumpToLatest } from "@/session/timeline/jump-to-latest"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { registerWebLinkPane } from "@/runtime/platform/web-link-target"
@@ -133,7 +134,10 @@ function SessionScreenContent(props: {
 
   const timeline = createSessionTimelineInteraction(session, conversationVisible)
 
+  let findButton: HTMLButtonElement | undefined
+
   const timelineSearch = createTimelineSearchController({
+    enabled: () => isDesktop() || (mobileView() === "session" && settings.general.webInteraction("mobileFind")),
     sessionID: session.identity.sessionID,
     scrollRef: timeline.scroller,
     revealMessage: timeline.actions.revealMessage,
@@ -283,6 +287,16 @@ function SessionScreenContent(props: {
     return () => setHeaderGap((current) => (current === gap ? undefined : current))
   }
 
+  const jumpToLatest = (placement: "header" | "floating") => (
+    <JumpToLatest
+      placement={placement}
+      visible={timeline.scroll.overflow && timeline.scroll.jump}
+      inset={timeline.inset()}
+      resume={timeline.actions.resume}
+      focusComposer={composer.quote.focus}
+    />
+  )
+
   const timelineView = createTimelineCache(
     session,
     (source, active) => {
@@ -310,9 +324,7 @@ function SessionScreenContent(props: {
             screen={props.screen}
             background={composer.requests.background}
             actions={actions}
-            scroll={timeline.scroll}
-            onResumeScroll={timeline.actions.resume}
-            focusComposer={composer.quote.focus}
+            jumpToLatest={jumpToLatest}
             setScrollRef={timeline.view.setScrollRef}
             onScheduleScrollState={timeline.view.scheduleScrollState}
             follow={timeline.follow}
@@ -393,17 +405,42 @@ function SessionScreenContent(props: {
           data-slot="session-location-bar"
           class="flex h-9 shrink-0 items-center border-b border-v2-border-border-base px-2"
         >
-          <SessionLocation
-            project={location.project()}
-            directory={location.directory()}
-            compact={!!session.data.info()?.parentID}
-            context={{
-              get session() {
-                return props.view()
-              },
-              screen: props.screen,
-            }}
-          />
+          <Show
+            when={!timelineSearch.visible()}
+            fallback={
+              <TimelineSearchBar
+                controller={timelineSearch}
+                mobile
+                onClose={() => queueMicrotask(() => findButton?.focus({ preventScroll: true }))}
+              />
+            }
+          >
+            <SessionLocation
+              project={location.project()}
+              directory={location.directory()}
+              compact={!!session.data.info()?.parentID}
+              context={{
+                get session() {
+                  return props.view()
+                },
+                screen: props.screen,
+              }}
+            />
+            <div class="ms-auto flex shrink-0 items-center">
+              {jumpToLatest("header")}
+              <Show when={settings.general.webInteraction("mobileFind")}>
+                <IconButton
+                  ref={findButton}
+                  class="size-8 shrink-0"
+                  icon={<Icon name="magnifying-glass" />}
+                  variant="ghost-muted"
+                  size="large"
+                  aria-label={language.t("session.search.open")}
+                  onClick={timelineSearch.query.open}
+                />
+              </Show>
+            </div>
+          </Show>
         </div>
       </Show>
       {/* Surface query errors without suspending session metadata while messages load. */}

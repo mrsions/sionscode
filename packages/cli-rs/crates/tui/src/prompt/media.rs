@@ -42,7 +42,8 @@ pub fn persistable(prompt: &Value, state: &Path, server: &str) -> Value {
             Some(_) => continue,
         };
         let Some(local) = local.filter(|local| !local.is_empty()) else { continue };
-        let Ok(url) = url::Url::from_file_path(&local) else { continue };
+        // `pathToFileURL` resolves first; a Windows path rooted without a drive takes the working directory's.
+        let Ok(url) = std::path::absolute(&local).map_err(drop).and_then(url::Url::from_file_path) else { continue };
         file["uri"] = Value::String(url.into());
         file["path"] = Value::String(local);
     }
@@ -223,6 +224,19 @@ pub fn put_kept(prompt: &mut Value, read: Vec<(usize, String, String)>) -> bool 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    /// `pathToFileURL` resolves a local path even when it has no drive or is relative to the working directory.
+    #[test]
+    fn kept_local_paths_resolve_before_becoming_file_urls() {
+        let state = opencode_util::temp::tempdir().unwrap();
+        for local in ["/home/me/clip.mp4", "clips/a b#한글.mp4"] {
+            let prompt = json!({ "files": [{ "uri": "data:video/mp4;base64,ZGF0YQ==", "path": local }] });
+            let kept = super::persistable(&prompt, state.path(), "");
+            let uri = opencode_api::js::parse_url(kept["files"][0]["uri"].as_str().unwrap()).unwrap();
+            assert_eq!(uri.to_file_path().unwrap(), std::path::absolute(local).unwrap());
+            assert_eq!(kept["files"][0]["path"], local);
+        }
+    }
 
     /// A pasted image goes to history as its file and reads back; once pruned, a submit leaves it out by name.
     #[test]

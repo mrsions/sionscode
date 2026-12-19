@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "344f38b6-d8a2-476d-9994-855d00489957",
-  "prevIds": ["ddb70ef3-571b-4885-8bb3-526ac0e48d25"],
+  "id": "c2ae3b76-673a-4e58-82bf-68e4a44f71f9",
+  "prevIds": ["b3c5ca00-d711-4285-9342-77d78487f653"],
   "ddl": [
     {
       "name": "account_state",
@@ -109,7 +109,15 @@
       "entityType": "tables"
     },
     {
+      "name": "session_action_plan",
+      "entityType": "tables"
+    },
+    {
       "name": "session_action",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_fold_node",
       "entityType": "tables"
     },
     {
@@ -1982,6 +1990,76 @@
       "generated": null,
       "name": "session_id",
       "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "message_id",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "seq",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "part",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "items",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "owner",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "terms",
+      "entityType": "columns",
+      "table": "session_action_plan"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
       "table": "session_action"
     },
     {
@@ -2015,6 +2093,26 @@
       "table": "session_action"
     },
     {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "-1",
+      "generated": null,
+      "name": "part",
+      "entityType": "columns",
+      "table": "session_action"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "boundary",
+      "entityType": "columns",
+      "table": "session_action"
+    },
+    {
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -2043,6 +2141,126 @@
       "name": "terms",
       "entityType": "columns",
       "table": "session_action"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "node_id",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "anchor_id",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "level",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "topic",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "children",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "fingerprint",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "replacement",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "original_tokens",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "replacement_tokens",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_applied",
+      "entityType": "columns",
+      "table": "session_fold_node"
+    },
+    {
+      "type": "real",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "generation_cost",
+      "entityType": "columns",
+      "table": "session_fold_node"
     },
     {
       "type": "text",
@@ -3004,6 +3222,28 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
+      "name": "fk_session_action_plan_session_id_session_v2_id_fk",
+      "entityType": "fks",
+      "table": "session_action_plan"
+    },
+    {
+      "columns": ["message_id"],
+      "tableTo": "session_message",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_session_action_plan_message_id_session_message_id_fk",
+      "entityType": "fks",
+      "table": "session_action_plan"
+    },
+    {
+      "columns": ["session_id"],
+      "tableTo": "session_v2",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
       "name": "fk_session_action_session_id_session_v2_id_fk",
       "entityType": "fks",
       "table": "session_action"
@@ -3029,6 +3269,28 @@
       "name": "fk_session_action_message_id_session_message_id_fk",
       "entityType": "fks",
       "table": "session_action"
+    },
+    {
+      "columns": ["session_id"],
+      "tableTo": "session_v2",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_session_fold_node_session_id_session_v2_id_fk",
+      "entityType": "fks",
+      "table": "session_fold_node"
+    },
+    {
+      "columns": ["anchor_id"],
+      "tableTo": "session_message",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_session_fold_node_anchor_id_session_message_id_fk",
+      "entityType": "fks",
+      "table": "session_fold_node"
     },
     {
       "columns": ["session_id"],
@@ -3168,11 +3430,25 @@
       "table": "blob_ref"
     },
     {
-      "columns": ["message_id", "target"],
+      "columns": ["message_id", "part"],
+      "nameExplicit": false,
+      "name": "session_action_plan_pk",
+      "entityType": "pks",
+      "table": "session_action_plan"
+    },
+    {
+      "columns": ["message_id", "target", "part"],
       "nameExplicit": false,
       "name": "session_action_pk",
       "entityType": "pks",
       "table": "session_action"
+    },
+    {
+      "columns": ["session_id", "node_id"],
+      "nameExplicit": false,
+      "name": "session_fold_node_pk",
+      "entityType": "pks",
+      "table": "session_fold_node"
     },
     {
       "columns": ["session_id", "first_id"],
@@ -3732,6 +4008,28 @@
       "name": "blob_ref_session_seq_idx",
       "entityType": "indexes",
       "table": "blob_ref"
+    },
+    {
+      "columns": [
+        {
+          "value": "session_id",
+          "isExpression": false
+        },
+        {
+          "value": "seq",
+          "isExpression": false
+        },
+        {
+          "value": "part",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "name": "session_action_plan_session_seq_part_idx",
+      "entityType": "indexes",
+      "table": "session_action_plan"
     },
     {
       "columns": [

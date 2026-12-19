@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js"
+import { createMemo, type Accessor } from "solid-js"
+import type { ComposerControls } from "./adapter"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
@@ -27,7 +28,7 @@ const withCategory = (category: string) => {
   })
 }
 
-export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
+export const useComposerCommands = (input: { controls: Accessor<ComposerControls>; model?: ModelSelection }) => {
   const command = useCommand()
   const dialog = useDialog()
   const language = useLanguage()
@@ -111,7 +112,11 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   const presets = createMemo(() => (presetMenu() ? createModelPresets({ model }) : undefined))
 
   const chooseModel = () => {
-    if (presetMenu()) return toggleModelPresetMenu()
+    // The favorites trigger is mounted only once a paid catalog is ready.
+    // Without it the toggle has no listener, so /model needs the full dialog.
+    const current = input.controls().model
+
+    if (presetMenu() && current.paid && !current.loading) return toggleModelPresetMenu()
     void dialog.show(() => <DialogSelectModel model={model} />)
   }
 

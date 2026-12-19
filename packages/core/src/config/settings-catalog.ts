@@ -83,6 +83,7 @@ export const editable = new Map(
       "multiline",
       ActionTrail.instruction,
     ),
+    "compaction.action_memory.max_depth": field(ConfigCompaction.ActionMemory.fields.max_depth, "number", 3),
     "compaction.action_memory.group_by_goal": field(
       ConfigCompaction.ActionMemory.fields.group_by_goal,
       "boolean",

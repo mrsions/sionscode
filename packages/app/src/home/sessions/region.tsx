@@ -29,14 +29,17 @@ export function HomeSessions(props: {
           searchPlaceholder={props.search.query.placeholder()}
           searchOpen={props.search.query.open()}
           searchInline={props.searchInline}
-          searchLoading={props.search.result.loading()}
+          searchStatus={props.search.result.status()}
+          onSearchRetry={props.search.result.retry}
           searchResults={props.search.result.list()}
           searchActive={props.search.result.active()}
-          searchNoResultsLabel={props.search.result.noResultsLabel()}
           titleOpacity={props.scroll.header.titleOpacity}
           isOpenTab={props.sessions.tab.isOpen}
           onCreateSession={props.sessions.session.create}
-          onOpenSession={props.sessions.session.open}
+          onOpenSession={(session, options) => {
+            if (!options?.background) props.scroll.viewport.rememberSession(session.id, options?.keyboard)
+            props.sessions.session.open(session, options)
+          }}
           onRenameSession={props.sessions.session.rename}
           onRegenerateSessionTitle={props.sessions.session.regenerateTitle}
           isRegeneratingSessionTitle={props.sessions.session.regeneratingTitle}

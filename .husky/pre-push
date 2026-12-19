@@ -1,12 +1,19 @@
 #!/bin/sh
 set -e
 
-# Git supplies one line per ref. Check the destination, including explicit refspecs.
+# Git supplies one line per ref. Only the checked release candidate may advance main.
+release=
 while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_ref" = refs/heads/main ]; then
-    echo "Direct pushes to main are blocked. Push to dev and use a dev → main release PR." >&2
-    echo "main에 직접 푸시할 수 없습니다. dev에 올린 뒤 dev → main 배포 PR을 사용하세요." >&2
-    exit 1
+    dev=$(git rev-parse --verify refs/remotes/origin/dev)
+    if [ "$(git rev-list --parents -1 "$local_sha")" != "$local_sha $remote_sha" ] ||
+      ! git merge-base --is-ancestor "$remote_sha" "$dev" ||
+      ! git diff --quiet "$dev" "$local_sha" --; then
+      echo "Expected a single release commit from dev on top of main." >&2
+      echo "최신 main을 부모로 하고 dev와 파일이 같은 단일 배포 커밋만 허용합니다." >&2
+      exit 1
+    fi
+    release=$local_sha
   fi
 done
 
@@ -30,3 +37,14 @@ if (process.versions.bun !== expectedBunVersion) {
 # CI fails on warn-level anti-slop rules in changed GUI files, which `oxlint` in `bun run check` lets through
 bun run lint:changed --committed
 bun run check
+
+# Check again after the local checks, just before sending the update.
+if [ -n "$release" ]; then
+  refs=$(git ls-remote --exit-code origin refs/heads/dev "refs/heads/sions-release-$dev")
+  if ! echo "$refs" | grep -Fxq "$(printf '%s\trefs/heads/dev' "$dev")" ||
+    ! echo "$refs" | grep -Fxq "$(printf '%s\trefs/heads/sions-release-%s' "$release" "$dev")"; then
+    echo "dev or the release candidate changed. Recheck before pushing main." >&2
+    echo "dev와 배포 후보를 다시 확인한 후 main에 푸시하세요." >&2
+    exit 1
+  fi
+fi

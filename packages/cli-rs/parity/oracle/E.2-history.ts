@@ -16,7 +16,7 @@ if (!root || !state) throw new Error("usage: E.2-history.ts <ts-root> <state>")
 // The load's rewrite (`writeText`, a `writeFile`) is not awaited, and an append that lands before it ends is
 // lost. Neither the file's time nor its text tells when it ended: a rewrite of the same entries writes the same
 // bytes and then truncates. So the writes are counted.
-const writes = countWrites(["writeFile"])
+const writes = countWrites(["writeFile", "appendFile"])
 const ops = await Bun.stdin.json()
 
 // What the provider reads on mount, read before its rewrite can change the file.
@@ -45,6 +45,7 @@ if (before.trim()) {
 }
 
 const output: unknown[] = []
+const started = writes.started
 for (const op of ops) {
   if (op.move) output.push(history.move(op.move[0], op.move[1])?.text ?? null)
   if (op.append) history.append(op.append)
@@ -53,6 +54,8 @@ for (const op of ops) {
 const appended: string[] = ops.flatMap((op: { append?: { text: string } }) => (op.append ? [op.append.text] : []))
 if (appended.length > 0) {
   await until("the appends", async () => {
+    // The tail is not JSON until every queued append has finished writing it.
+    if (writes.started < started + appended.length || writes.pending > 0) return false
     // A fresh handle: a `BunFile` can keep the size it first saw.
     const lines = (await Bun.file(file.name!).text()).split("\n").filter(Boolean)
     const last = lines.slice(-appended.length).map((line) => JSON.parse(line).text)

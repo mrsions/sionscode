@@ -131,7 +131,7 @@ describe("Config.Entry", () => {
         }),
       }),
       new Config.Document({ type: "document", info: new Config.Info({ shell: "/bin/zsh" }) }),
-      new Config.Directory({ type: "directory", path: AbsolutePath.make("/project/.opencode") }),
+      new Config.Directory({ type: "directory", path: AbsolutePath.make("/project/.sionscode") }),
     ]
 
     const encoded = Schema.encodeSync(Schema.Array(Config.Entry))(entries)

@@ -35,7 +35,7 @@ export function createSessionRenamer() {
 
     if (!ctx || !conn) throw new Error(language.t("common.requestFailed"))
     await ctx.sdk.api.session.update({ sessionID: session.id, title })
-    ctx.data.session.remember({ ...(ctx.data.session.get(session.id) ?? session), title })
+    ctx.data.session.remember({ ...(ctx.data.session.get(session.id) ?? session), title }, { renamed: true })
     patchSessionTitleCache(queryClient, conn, session.id, title)
   }
 }

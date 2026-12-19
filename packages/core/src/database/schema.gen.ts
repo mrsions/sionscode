@@ -312,18 +312,53 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`session_action_plan\` (
+          \`session_id\` text NOT NULL,
+          \`message_id\` text NOT NULL,
+          \`seq\` integer NOT NULL,
+          \`part\` integer NOT NULL,
+          \`items\` text NOT NULL,
+          \`owner\` text,
+          \`terms\` text,
+          CONSTRAINT \`session_action_plan_pk\` PRIMARY KEY(\`message_id\`, \`part\`),
+          CONSTRAINT \`fk_session_action_plan_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_action_plan_message_id_session_message_id_fk\` FOREIGN KEY (\`message_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`session_action\` (
           \`session_id\` text NOT NULL,
           \`goal_id\` text NOT NULL,
           \`message_id\` text NOT NULL,
           \`seq\` integer NOT NULL,
+          \`part\` integer DEFAULT -1 NOT NULL,
+          \`boundary\` integer,
           \`target\` text NOT NULL,
           \`evidence\` text NOT NULL,
           \`terms\` text NOT NULL,
-          CONSTRAINT \`session_action_pk\` PRIMARY KEY(\`message_id\`, \`target\`),
+          CONSTRAINT \`session_action_pk\` PRIMARY KEY(\`message_id\`, \`target\`, \`part\`),
           CONSTRAINT \`fk_session_action_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
           CONSTRAINT \`fk_session_action_goal_id_session_message_id_fk\` FOREIGN KEY (\`goal_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE,
           CONSTRAINT \`fk_session_action_message_id_session_message_id_fk\` FOREIGN KEY (\`message_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`session_fold_node\` (
+          \`session_id\` text NOT NULL,
+          \`node_id\` text NOT NULL,
+          \`anchor_id\` text NOT NULL,
+          \`level\` integer NOT NULL,
+          \`topic\` text NOT NULL,
+          \`children\` text NOT NULL,
+          \`fingerprint\` text NOT NULL,
+          \`replacement\` text NOT NULL,
+          \`original_tokens\` integer NOT NULL,
+          \`replacement_tokens\` integer NOT NULL,
+          \`time_applied\` integer,
+          \`generation_cost\` real,
+          CONSTRAINT \`session_fold_node_pk\` PRIMARY KEY(\`session_id\`, \`node_id\`),
+          CONSTRAINT \`fk_session_fold_node_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_fold_node_anchor_id_session_message_id_fk\` FOREIGN KEY (\`anchor_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`
@@ -482,6 +517,9 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(`CREATE INDEX \`blob_ref_v2_session_seq_idx\` ON \`blob_ref_v2\` (\`session_id\`,\`seq\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_hash_idx\` ON \`blob_ref\` (\`hash\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_session_seq_idx\` ON \`blob_ref\` (\`session_id\`,\`seq\`);`)
+      yield* tx.run(
+        `CREATE UNIQUE INDEX \`session_action_plan_session_seq_part_idx\` ON \`session_action_plan\` (\`session_id\`,\`seq\`,\`part\`);`,
+      )
       yield* tx.run(
         `CREATE INDEX \`session_action_goal_target_seq_idx\` ON \`session_action\` (\`goal_id\`,\`target\`,\`seq\`);`,
       )

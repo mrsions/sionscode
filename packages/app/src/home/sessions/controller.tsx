@@ -61,7 +61,7 @@ export type HomeSessionGroup = {
   sessions: HomeSessionRecord[]
 }
 
-export type OpenSessionOptions = { background?: boolean }
+export type OpenSessionOptions = { background?: boolean; keyboard?: boolean }
 
 export function createHomeSessionsController(home: HomeController) {
   const tabs = useTabs()
@@ -337,7 +337,9 @@ export function createHomeSessionsController(home: HomeController) {
     return ctx.sdk.api.session
       .update({ sessionID: session.id, title: next }, { signal })
       .then(() => {
-        ctx.data.session.remember({ ...(ctx.data.session.get(session.id) ?? session), title: next })
+        const current = ctx.data.session.get(session.id) ?? session
+
+        ctx.data.session.remember({ ...current, title: next }, { renamed: true })
         // Rename advances time.updated server-side; like the iOS app, the session moves when the list next reloads.
         queryClient.setQueryData<SessionInfo[]>(["home-sessions", conn], (current) =>
           current?.map((item) => (item.id === session.id ? { ...item, title: next } : item)),

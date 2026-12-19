@@ -27,17 +27,17 @@ export interface Sources {
   readonly agents: readonly AbsolutePath[]
 }
 
-/** Platform system configuration directory (`/Library/Application Support/opencode`, `/etc/opencode`, `C:\ProgramData\opencode`). */
+/** Platform system configuration directory (`/Library/Application Support/sionscode`, `/etc/sionscode`, `C:\ProgramData\sionscode`). */
 export function systemDirectory(
   platform: NodeJS.Platform = process.platform,
   windowsDirectory = ConfigHost.windowsDirectory,
 ) {
-  if (platform === "darwin") return AbsolutePath.make("/Library/Application Support/opencode")
+  if (platform === "darwin") return AbsolutePath.make("/Library/Application Support/sionscode")
   // ProgramData on the drive Windows runs from, never `%ProgramData%`: whoever launches OpenCode sets its environment,
   // and managed policy must not follow it.
   if (platform === "win32")
-    return AbsolutePath.make(path.win32.join(path.win32.parse(windowsDirectory()).root, "ProgramData", "opencode"))
-  return AbsolutePath.make("/etc/opencode")
+    return AbsolutePath.make(path.win32.join(path.win32.parse(windowsDirectory()).root, "ProgramData", "sionscode"))
+  return AbsolutePath.make("/etc/sionscode")
 }
 
 /** macOS MDM managed preferences plists, most specific first; the first one present wins. */
@@ -105,7 +105,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
       : globalRoots.slice(0, configDirectories.length).includes(current)
         ? [location.directory]
         : yield* fs.up({ targets: ["."], start: location.directory }).pipe(Effect.orDie)
-  const candidates = [".claude", ".agents", ...Global.projectConfigDirs.toReversed(), ...names.toReversed()]
+  const candidates = [".claude", ".agents", Global.projectConfigDir, ...names.toReversed()]
   const discovered = yield* Effect.forEach(
     directories,
     (directory) =>
@@ -167,7 +167,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     explicit: options?.file ? AbsolutePath.make(path.resolve(options.file)) : undefined,
     direct: visible.filter((item) => names.some((name) => name === path.basename(item))).toReversed(),
     project: yield* Effect.forEach(
-      visibleEntries.filter((entry) => Global.projectConfigDirs.includes(path.basename(entry.item))).toReversed(),
+      visibleEntries.filter((entry) => path.basename(entry.item) === Global.projectConfigDir).toReversed(),
       (entry) =>
         entry.missing
           ? Effect.succeed({ path: entry.item, present: false })

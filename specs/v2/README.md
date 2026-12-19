@@ -19,11 +19,12 @@ Generated clients follow the assembled public `HttpApi`. GitHub issues own activ
 
 ## Current Contracts
 
-| Document                | Job                                                                                     |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| [Session](./session.md) | Explain prompt admission, execution, instructions, compaction, and recovery boundaries. |
-| [Tools](./tools.md)     | Explain tool construction, registration, execution, and outcome laws.                   |
-| [Push](./push.md)       | Describe the push notification message a phone client receives and how it replies.      |
+| Document                        | Job                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| [Session](./session.md)         | Explain prompt admission, execution, instructions, compaction, and recovery boundaries. |
+| [Todo memory](./todo-memory.md) | Explain how task intent, observed evidence and reversible folds relate.                 |
+| [Tools](./tools.md)             | Explain tool construction, registration, execution, and outcome laws.                   |
+| [Push](./push.md)               | Describe the push notification message a phone client receives and how it replies.      |
 
 ## Decision Records
 

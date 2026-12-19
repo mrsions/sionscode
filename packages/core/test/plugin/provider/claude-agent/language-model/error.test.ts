@@ -53,7 +53,9 @@ describe("terminal errors", () => {
     } as const
     const parts = convert(failed)
     if (parts[0]?.type !== "error") throw new Error("Expected a limit error")
-    expect(String(parts[0].error)).toContain(new Date(info.rate_limit_info.resetsAt * 1000).toLocaleTimeString())
+    // Check the complete local date, time and zone, not the locale's standalone time format.
+    const reset = new Date(info.rate_limit_info.resetsAt * 1000).toLocaleString(undefined, { timeZoneName: "short" })
+    expect(String(parts[0].error)).toContain(`Resets at ${reset}.`)
     for (const status of ["allowed", "allowed_warning", "rejected"] as const) {
       const successful = ConvertClaudeStream.make([])
       successful({ ...info, rate_limit_info: { ...info.rate_limit_info, status, overageStatus: "allowed" } } as const)

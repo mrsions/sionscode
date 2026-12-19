@@ -5,13 +5,26 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
+  workspace_temp:
+    "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
+  session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
+  archive_temp_compaction: "Immediately remove dependency caches, Unity Library and Temp folders, and unchanged Git files from session temporary folders on archive. Requires session temporary file cleanup.",
+  close_worktree: "Back up local changes, remove the linked Git worktree, and archive the current session.",
   profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   action_memory:
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
+  // Index and fold by task only when action_memory && todo && todo_memory.
+  todo_memory:
+    "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
+  hierarchical_action_memory: "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
+  marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
+  shell_noninteractive:
+    "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
+  restart_after_update: "Restart the background service after an automatic update when the service is idle.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
 } as const satisfies Record<string, string>
 
@@ -77,16 +90,22 @@ export const ui: readonly Key[] = [
   "execution_proxy",
   "action_memory",
   "catalog_discovery",
+  "marketplace",
 ]
 
 export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
 
 export const defaultOn: ReadonlySet<Key> = new Set([
   ...graduated,
+  "workspace_temp",
+  "session_temp_cleanup",
+  "close_worktree",
   "profile_import",
   "catalog_discovery",
   "web_settings",
+  "restart_after_update",
   "todo",
+  "todo_memory",
   "media_blob",
   "artifacts",
   "machines",
@@ -96,7 +115,14 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "sidebar_multi_select",
 ])
 
-export const optInOnly: ReadonlySet<Key> = new Set(["env_secrets", "model_speeds", "action_memory", "execution_proxy"])
+export const optInOnly: ReadonlySet<Key> = new Set([
+  "archive_temp_compaction",
+  "env_secrets",
+  "model_speeds",
+  "action_memory",
+  "hierarchical_action_memory",
+  "execution_proxy",
+])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])

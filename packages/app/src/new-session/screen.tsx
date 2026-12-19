@@ -52,10 +52,41 @@ export default function NewSessionPage(props: { draftId: string }) {
   })
 
   const model = createComposerModel(composer.adapter)
-  useComposerCommands({ model: composer.model })
+  useComposerCommands({ controls: composer.adapter.controls, model: composer.model })
 
-  const project = createPromptProjectController({ controls: composer.project })
-  const location = useNewSessionLocationDialog({ project, workspace, onDone: model.restoreFocus })
+  // A project switch remounts the editor. Only that switch hands the selection
+  // to the next mount; cancelling the picker restores it in the current editor.
+  const captureSelection = () => {
+    const range = model.editorSelection()
+
+    if (range) return { ...range, prompt: composer.adapter.state.current() }
+  }
+
+  type Selection = ReturnType<typeof captureSelection>
+
+  const pending = tabs.state<{ range?: Selection }>(tabs.draft(props.draftId), "location-selection", () => ({}))
+  let selection: Selection
+
+  const project = createPromptProjectController({
+    controls: composer.project,
+    onSwitch: () => {
+      pending.range = selection
+    },
+  })
+
+  const openLocation = useNewSessionLocationDialog({
+    project,
+    workspace,
+    onDone: () => {
+      if (selection?.prompt === composer.adapter.state.current()) model.restoreFocus(selection.anchor, selection.focus)
+      else model.restoreFocus()
+    },
+  })
+
+  const location: typeof openLocation = (options) => {
+    selection = captureSelection()
+    openLocation(options)
+  }
 
   useNewSessionCommands({
     restoreFocus: model.restoreFocus,
@@ -77,6 +108,15 @@ export default function NewSessionPage(props: { draftId: string }) {
       // Search projects opened this draft; the picker returns focus to the composer when it closes.
       if (layout.draft.projectSearch.take(props.draftId)) {
         location()
+
+        return
+      }
+
+      const range = pending.range
+      pending.range = undefined
+
+      if (range?.prompt === composer.adapter.state.current()) {
+        model.focusDraft(range.anchor, range.focus)
 
         return
       }

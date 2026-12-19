@@ -55,7 +55,9 @@ import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { SessionSearch } from "@opencode/core/session/search"
 import { SessionUsage } from "@opencode/core/session/usage"
+import { ActionMemory } from "@opencode/core/plugin/action-memory"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -63,6 +65,7 @@ import { PluginPromise } from "@opencode/core/plugin/promise"
 import { OptimizePlugin } from "@opencode/core/plugin/optimize"
 import { IdentityPlugin } from "@opencode/core/plugin/identity"
 import { QuestionTool } from "@opencode/core/tool/plugin/question"
+import { TodoTool } from "@opencode/core/tool/plugin/todo"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
@@ -112,6 +115,7 @@ import { promptLocationNode } from "./fixture/prompt-location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Expected } from "./lib/session-message"
 import { permissionLayer } from "./lib/permission"
+import { registerToolPlugin } from "./lib/tool"
 import { agentHost, modelHost, host, noProviders } from "./plugin/host"
 import { CodeModeInstructions } from "@opencode/core/codemode/instructions"
 
@@ -320,7 +324,7 @@ const transformTools = (registry: Tool.Interface, tools: Readonly<Record<string,
   registry.transform((editor) =>
     Object.entries(tools).forEach(([name, tool]) => editor.add({ ...tool, name, options: options ?? tool.options })),
   )
-const layer = Layer.unwrap(
+const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unwrap(
   Effect.map(RunnerState, (state) => {
     const modelTransport = Layer.succeed(
       SessionModelTransport.Service,
@@ -338,7 +342,7 @@ const layer = Layer.unwrap(
             echo: {
               name: "echo",
               description: "Echo text",
-              input: Schema.Struct({ text: Schema.String }),
+              input: Schema.Struct({ text: Schema.String, path: Schema.optionalKey(Schema.String) }),
               output: Schema.Struct({ text: Schema.String }),
               execute: ({ text }, context) =>
                 Effect.gen(function* () {
@@ -456,6 +460,7 @@ const layer = Layer.unwrap(
           // This harness supplies per-agent skill instructions and compares prompts without a job list.
           experimental: new ConfigExperimental.Info({ catalog_discovery: false, compaction_jobs: false }),
           compaction: new ConfigCompaction.Info({
+            action_memory,
             buffer: 3_000,
             keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
           }),
@@ -579,6 +584,7 @@ const layer = Layer.unwrap(
     )
   }),
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
+const layer = runnerLayer()
 const it = testEffect(layer)
 const sessionID = Session.ID.make("ses_runner_test")
 const otherSessionID = Session.ID.make("ses_runner_other")
@@ -940,7 +946,7 @@ function* verifyEphemeralDeltas(s: Scenario, kind: FragmentKind) {
   const expectedContext = [{ type: "user", text: prompt }, fixture.expectedAssistant]
   yield* s.admit(prompt)
   const live = fixture.delta
-    ? yield* s.bus.subscribe(fixture.delta).pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
+    ? yield* s.bus.subscribe(fixture.delta).pipe(Stream.take(2), Stream.runCollect, Effect.forkScoped)
     : undefined
   yield* Effect.yieldNow
   yield* s.llm.push(fixture.completeEvents)
@@ -957,7 +963,8 @@ function* verifyEphemeralDeltas(s: Scenario, kind: FragmentKind) {
     : []
   if (live) {
     const streamed = Array.from(yield* Fiber.join(live))
-    expect(streamed).toHaveLength(1)
+    // The leading chunk publishes at once; the other 31 batch into the flush at block end.
+    expect(streamed).toHaveLength(2)
     expect(
       streamed
         .map((event) => {
@@ -1304,34 +1311,233 @@ describe("SessionRunnerLLM", () => {
     )
   }
 
-  testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
-    "remembers a short tool step and the reported result in a later session without folding",
+  const memory = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory"))))
+  const setupMemory = Effect.gen(function* () {
+    const s = yield* setup
+    yield* Effect.all([registerToolPlugin(TodoTool.Plugin), registerToolPlugin(ActionMemory.Plugin)]).pipe(
+      Effect.provide(permissionLayer({ assert: () => Effect.void })),
+      Effect.provide(SessionSearch.layer),
+    )
+    yield* insertSession(otherSessionID)
+
+    // Read the tool result the runner actually sends to the other session's model.
+    const lookup = Effect.fnUntraced(function* (name: string, input: unknown, result: "text" | "error" = "text") {
+      yield* s.llm.push(TestLLM.toolCall(`call-${name}`, name, input), TestLLM.stop())
+      yield* s.session.prompt({ sessionID: otherSessionID, text: `Use ${name}`, resume: false })
+      yield* s.session.resume(otherSessionID)
+      const part = s.requests.at(-1)?.messages.at(-1)?.content[0]
+      if (part?.type !== "tool-result" || part.name !== name || part.result.type !== result)
+        throw new Error(`Missing ${name} result`)
+      return part.result.value
+    })
+    const search = (query: string) =>
+      lookup("search_actions", { query }).pipe(
+        Effect.map(Schema.decodeUnknownSync(Schema.fromJsonString(ActionSearch.Output))),
+      )
+    const recall = (sessionID: Session.ID, messageID: SessionMessage.ID) =>
+      lookup("recall_action", { sessionID, messageID }).pipe(
+        Effect.map(Schema.decodeUnknownSync(Schema.fromJsonString(SessionSearch.ReadOutput))),
+      )
+    return { s, search, recall, lookup }
+  })
+
+  const tree = testEffect(
+    runnerLayer(
+      new ConfigCompaction.ActionMemory({
+        apply_when: "immediate",
+        min_saved_tokens: 1,
+        protect_messages: 1,
+      }),
+    ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory,hierarchical_action_memory"))),
+  )
+  tree.effect(
+    "projects only the highest applied memory and drills down across sessions before reopening one task",
     () =>
       Effect.gen(function* () {
-        const s = yield* setup
-        const flags = yield* Flag.Service
-        expect(yield* flags.enabled("action_memory")).toBe(true)
-        yield* s.llm.push(
-          TestLLM.toolCall("call-echo", "echo", { text: "analog input" }),
-          TestLLM.text("Kept the original stick intensity. Gamepad check pending.", "text-result"),
+        const { s, lookup, search, recall } = yield* setupMemory
+        const tasks = [
+          "Fix character controls movement",
+          "Fix character controls jump",
+          "Fix character state entry",
+          "Fix character state exit",
+        ]
+        const plan = (active: number, resume = false) =>
+          TestLLM.toolCall(`plan-${active}-${resume}`, "todowrite", {
+            todos: tasks.map((content, index) => ({
+              content,
+              status: index === active ? "in_progress" : resume || index < active ? "completed" : "pending",
+            })),
+          })
+        for (const [i, task] of tasks.entries()) {
+          yield* s.llm.push(plan(i))
+          if (!i) yield* s.llm.push(TestLLM.toolCall("failed-move", "defect", {}))
+          yield* s.llm.push(
+            TestLLM.toolCall(`verify-${i}`, "echo", {
+              path: `character/${i < 2 ? "controls" : "state"}.ts`,
+              text: `${task}: verified ` + "log ".repeat(800) + `original-tail-${i}`,
+            }),
+          )
+        }
+        yield* s.llm.push(plan(tasks.length), TestLLM.stop())
+        yield* s.runPrompt("Repair the character")
+        const next = Effect.fnUntraced(function* (text: string) {
+          yield* s.llm.push(TestLLM.stop())
+          yield* s.runPrompt(text)
+          return JSON.stringify(s.requests.at(-1)?.messages)
+        })
+        yield* next("Inspect the features")
+        const sent = yield* next("Inspect the result")
+        expect(sent).toContain("L3")
+        expect(sent).not.toContain("[Folded actions")
+        expect(sent).toContain("unexpected tool defect")
+        expect(sent).not.toContain("original-tail-0")
+        const [movement] = (yield* search("movement")).actions
+        if (!movement?.task || !movement.steps[0]) throw new Error("Missing movement")
+        const drill = (nodeID: string) => lookup("recall_action", { sessionID, nodeID })
+        const [topic, feature] = movement.path ?? []
+        if (!topic || !feature) throw new Error("Missing path")
+        expect(sent).toContain(topic.nodeID)
+        const features = yield* drill(topic.nodeID)
+        expect(features).toContain(feature.nodeID)
+        expect(features).not.toContain(movement.steps[0].messageID)
+        const leaves = yield* drill(feature.nodeID)
+        expect(leaves).toContain(movement.steps[0].messageID)
+        expect(leaves).not.toContain("state entry")
+        expect((yield* recall(sessionID, movement.steps[0].messageID)).messages).toContainEqual(
+          expect.objectContaining({
+            messageID: movement.steps[0].messageID,
+            calls: [expect.objectContaining({ error: "unexpected tool defect" })],
+          }),
         )
-        yield* s.runPrompt("Fix PlayerMove.Move")
-        yield* insertSession(otherSessionID)
-        const { actions } = yield* ActionSearch.search(s.db, otherSessionID, { query: "PlayerMove.Move" })
-        expect(actions).toHaveLength(1)
-        expect(actions[0]).toMatchObject({
-          sessionID,
-          goal: "Fix PlayerMove.Move",
-          steps: [
-            { tool: "echo", status: "completed", result: "analog input" },
-            {
-              tool: "assistant",
-              status: "reported",
-              result: "Kept the original stick intensity. Gamepad check pending.",
-            },
+        // A handle obtained while authorized cannot cross a later project or
+        // global-directory boundary, even when the other session knows the ID.
+        const foreign = Project.ID.make("other-project")
+        yield* s.db
+          .insert(ProjectTable)
+          .values({ id: foreign, worktree: AbsolutePath.make("/other"), sandboxes: [] })
+          .run()
+          .pipe(Effect.orDie)
+        for (const project_id of [Project.ID.global, foreign]) {
+          yield* s.db
+            .update(SessionTable)
+            .set({ project_id, directory: "/other" })
+            .where(eq(SessionTable.id, sessionID))
+            .run()
+            .pipe(Effect.orDie)
+          const denied = yield* lookup("recall_action", { sessionID, nodeID: topic.nodeID }, "error")
+          expect(JSON.stringify(denied)).toContain("node unavailable")
+          expect((yield* search(movement.task.id)).actions).toEqual([])
+        }
+        yield* s.db
+          .update(SessionTable)
+          .set({ project_id: Project.ID.global, directory: "/project" })
+          .where(eq(SessionTable.id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* s.llm.push(plan(0, true), TestLLM.stop())
+        yield* s.runPrompt("Reopen movement")
+        const reopened = JSON.stringify(s.requests.at(-1)?.messages)
+        expect(reopened).toContain("original-tail-0")
+        expect(reopened).not.toContain("original-tail-1")
+        expect(reopened).toContain("[Folded actions")
+        expect(reopened).toContain("L2")
+        expect(reopened).not.toContain(topic.nodeID)
+        expect((yield* search(movement.task.id)).actions[0]?.path).toBeUndefined()
+      }),
+  )
+
+  memory.effect("remembers a short tool step and the reported result in a later session without folding", () =>
+    Effect.gen(function* () {
+      const { s, search } = yield* setupMemory
+      yield* s.llm.push(
+        TestLLM.toolCall("call-echo", "echo", { text: "analog input" }),
+        TestLLM.text("Kept the original stick intensity. Gamepad check pending.", "text-result"),
+      )
+      const request = yield* s.runPrompt("Fix PlayerMove.Move")
+      expect(s.requests).toHaveLength(2)
+      expect(s.requests[0]?.tools.map((tool) => tool.name)).toContain(TodoTool.name)
+      const { actions } = yield* search("PlayerMove.Move")
+      expect(actions).toHaveLength(1)
+      expect(actions[0]).toMatchObject({
+        sessionID,
+        goalID: request.id,
+        goal: "Fix PlayerMove.Move",
+        steps: [
+          { tool: "echo", status: "completed", result: "analog input" },
+          {
+            tool: "assistant",
+            status: "reported",
+            result: "Kept the original stick intensity. Gamepad check pending.",
+          },
+        ],
+      })
+    }),
+  )
+
+  memory.effect("recalls the failed check behind a completed todo after reopening it in a later turn", () =>
+    Effect.gen(function* () {
+      const { s, search, recall } = yield* setupMemory
+      const plan = (stick: TodoTool.Info["status"], camera: TodoTool.Info["status"]) =>
+        TestLLM.toolCall(`plan-${stick}-${camera}`, "todowrite", {
+          todos: [
+            { content: "Check stick intensity", status: stick },
+            { content: "Check camera tracking", status: camera },
           ],
         })
-      }),
+      yield* s.llm.push(
+        plan("in_progress", "pending"),
+        TestLLM.toolCall("call-stick", "defect", {}),
+        plan("completed", "in_progress"),
+        TestLLM.toolCall("call-camera", "echo", { text: "Camera follows player" }),
+        plan("completed", "completed"),
+        TestLLM.stop(),
+      )
+      yield* s.runPrompt("Verify the controller")
+
+      const { actions } = yield* search("Check")
+      expect(actions).toHaveLength(2)
+      const stick = actions.find((action) => action.task?.content === "Check stick intensity")
+      if (!stick?.task || !stick.steps[0]) throw new Error("Missing stick check")
+      expect(stick).toMatchObject({
+        sessionID,
+        task: { status: "completed" },
+        steps: [{ tool: "defect", status: "failed", result: "unexpected tool defect" }],
+      })
+      expect(actions.find((action) => action.task?.content === "Check camera tracking")).toMatchObject({
+        task: { status: "completed" },
+        steps: [{ tool: "echo", status: "completed", result: "Camera follows player" }],
+      })
+
+      yield* s.llm.push(
+        plan("in_progress", "completed"),
+        TestLLM.toolCall("call-recheck", "echo", { text: "Stick intensity: 0.5" }),
+        TestLLM.text("Manual verification pending.", "text-recheck"),
+      )
+      yield* s.runPrompt("Reopen the stick check")
+
+      const reopened = yield* search(stick.task.id)
+      expect(reopened.actions).toMatchObject([
+        {
+          sessionID,
+          task: { ...stick.task, status: "in_progress" },
+          steps: [
+            { messageID: stick.steps[0].messageID, tool: "defect", status: "failed" },
+            { tool: "echo", status: "completed", result: "Stick intensity: 0.5" },
+            { tool: "assistant", status: "reported", result: "Manual verification pending." },
+          ],
+        },
+      ])
+      const original = yield* recall(stick.sessionID, stick.steps[0].messageID)
+      expect(original.session.sessionID).toBe(sessionID)
+      expect(original.messages).toMatchObject([
+        { messageID: stick.task.source, calls: [{ name: "todowrite", status: "completed" }] },
+        {
+          messageID: stick.steps[0].messageID,
+          calls: [{ name: "defect", status: "error", error: "unexpected tool defect" }],
+        },
+        { calls: [{ name: "todowrite", status: "completed" }] },
+      ])
+    }),
   )
 
   scenario("runs the session idle hook only once the session would go idle", function* (s) {
@@ -8425,6 +8631,7 @@ describe("SessionRunnerLLM", () => {
         Stream.fromIterable([
           StreamEvent.textStart({ id: "text" }),
           StreamEvent.textDelta({ id: "text", text: "Hel" }),
+          StreamEvent.textDelta({ id: "text", text: "lo" }),
         ]),
         Stream.fromEffect(Deferred.succeed(paused, undefined)).pipe(Stream.flatMap(() => Stream.never)),
       ),
@@ -8432,17 +8639,17 @@ describe("SessionRunnerLLM", () => {
     const running = yield* s.resume.pipe(Effect.forkScoped)
     yield* Deferred.await(paused)
 
-    // Deltas are broadcast in batches; before the batch, a read matches what clients received.
+    // The leading delta is broadcast at once and later ones in batches; a read matches what clients received.
     expect((yield* s.messages).findLast((message) => message.type === "assistant")).toMatchObject({
       type: "assistant",
-      content: [{ type: "text", text: "" }],
+      content: [{ type: "text", text: "Hel" }],
     })
     yield* TestClock.adjust("100 millis")
 
     // A client that opens the session now reads the text streamed so far before the part ends.
     expect((yield* s.messages).findLast((message) => message.type === "assistant")).toMatchObject({
       type: "assistant",
-      content: [{ type: "text", text: "Hel" }],
+      content: [{ type: "text", text: "Hello" }],
     })
     yield* Fiber.interrupt(running)
   })

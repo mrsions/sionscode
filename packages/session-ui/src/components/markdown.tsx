@@ -12,8 +12,10 @@ import {
   For,
   onCleanup,
   type Setter,
+  Show,
   splitProps,
   untrack,
+  useContext,
 } from "solid-js"
 import { isServer, render } from "solid-js/web"
 import { Icon } from "@opencode/ui/icon"
@@ -73,7 +75,9 @@ import { mediaExperiment } from "../media/experiment"
 import { useTurnShownMedia } from "../media/turn-shown"
 import { mediaLabels } from "../media/labels"
 import { createImagePreview } from "./image-preview"
-import { createDiagramPreview } from "./diagram-preview"
+import { createDiagramPreview, inlineDiagramTarget } from "./diagram-preview"
+import { DiagramActionMenu } from "./diagram-actions"
+import { DiagramActionsContext } from "../context/diagram-actions"
 import { setupFragmentLinks } from "./markdown-fragment-links"
 import { markSessionLinks, sessionReferenceClipboardText, setupSessionLinks } from "./markdown-session-links"
 import { markdownClipboardHtml } from "./markdown-clipboard"
@@ -920,6 +924,8 @@ export function Markdown(
   const markdown = useMarkdown()
   const previewImages = createImagePreview()
   const previewDiagrams = createDiagramPreview()
+  const diagramActions = useContext(DiagramActionsContext)
+  const [hasDiagram, setHasDiagram] = createSignal(false)
   const wrapDefault = () => !!markdown?.codeWrap
   const [root, setRoot] = createSignal<HTMLDivElement>()
   const owner = createUniqueId()
@@ -1230,6 +1236,7 @@ export function Markdown(
       disposeCodeHosts(container)
       disposeRenderedMarkdown(container)
       container.innerHTML = ""
+      setHasDiagram(false)
       images?.update(container)
       renderedEvent.pendingChecks = 0
       dispatchPhase(renderedEvent)
@@ -1330,6 +1337,7 @@ export function Markdown(
     if (!linkCleanup) linkCleanup = setupLocalLinks(container, () => markdown?.openLocalFile)
 
     if (!diagramCleanup) diagramCleanup = previewDiagrams(container)
+    setHasDiagram(!!container.querySelector('[data-component="markdown-code"][data-language="mermaid" i]'))
 
     if (!sessionLinkCleanup)
       sessionLinkCleanup = setupSessionLinks(
@@ -1377,19 +1385,25 @@ export function Markdown(
   })
 
   return (
-    <div
-      data-component="markdown"
-      data-streaming={local.streaming ? "" : undefined}
-      data-code-wrap={wrapDefault() ? "" : undefined}
-      dir="auto"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
-      ref={setRoot}
-      onCopy={copySelection}
-      {...others}
-    />
+    <>
+      <div
+        data-component="markdown"
+        data-streaming={local.streaming ? "" : undefined}
+        data-code-wrap={wrapDefault() ? "" : undefined}
+        data-diagram-actions={diagramActions() && hasDiagram() ? "" : undefined}
+        dir="auto"
+        classList={{
+          ...local.classList,
+          [local.class ?? ""]: !!local.class,
+        }}
+        ref={setRoot}
+        onCopy={copySelection}
+        {...others}
+      />
+      <Show when={diagramActions() && hasDiagram() ? root() : undefined} keyed>
+        {(surface) => <DiagramActionMenu surface={() => surface} target={inlineDiagramTarget} />}
+      </Show>
+    </>
   )
 }
 

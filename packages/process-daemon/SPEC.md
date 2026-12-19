@@ -284,8 +284,8 @@ socket uses a fixed-length hash of the canonical runtime path
 under a private per-user `/tmp` directory to stay below platform path limits.
 
 Every command requires `--name NAME`; the runtime directory is `DIR/NAME`,
-where `--runtime-dir DIR` defaults to OpenCode's state directory,
-`${XDG_STATE_HOME:-~/.local/state}/opencode/pty`. A name is one path component
+where `--runtime-dir DIR` defaults to Sionscode's state directory,
+`${XDG_STATE_HOME:-~/.local/state}/sionscode/pty`. A name is one path component
 of letters, digits, `.`, `_`, or `-`. Registration defaults to a temporary directory only when no home
 directory can be found: macOS deletes regular files there that are unaccessed for three
 days, even while the daemon runs. Temporary cleaners skip sockets, so the

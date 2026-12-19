@@ -90,7 +90,7 @@ test.concurrent.each([
   })
   const [, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
   if (args.includes("worker")) expect(stderr).toContain("Invalid machine invitation")
-  const directory = path.join(root.path, "data", "opencode", "log")
+  const directory = path.join(root.path, "data", "sionscode", "log")
   const log = (
     await Promise.all((await fs.readdir(directory)).map((file) => Bun.file(path.join(directory, file)).text()))
   ).join("")
@@ -256,7 +256,7 @@ test("saved service environment cannot move the registration's state directory",
   }
 })
 
-test.skipIf(process.platform === "win32" || !Bun.which("lsof"))("port owner names the listening process", async () => {
+test.skipIf(process.platform !== "win32" && !Bun.which("lsof"))("port owner names the listening process", async () => {
   using listener = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() })
   using wildcard = Bun.serve({ hostname: "0.0.0.0", port: 0, fetch: () => new Response() })
   const describe = (port: number | undefined, hostname?: string) =>
@@ -286,7 +286,78 @@ test.skipIf(process.platform === "win32")("port owner gives up on a lookup that 
   }
 })
 
-test.skipIf(process.platform === "win32")("port owner is unknown for a free port", async () => {
+test.skipIf(process.platform !== "win32")(
+  "port owner reads localized Windows reservations for the selected address family",
+  async () => {
+    const run = Effect.gen(function* () {
+      const process = yield* AppProcess.Service
+      const lookup = (port: number, hostname: string, family: string) =>
+        PortOwner.reserved(port, hostname).pipe(
+          Effect.provideService(
+            AppProcess.Service,
+            AppProcess.Service.of({
+              ...process,
+              run: (command) => {
+                expect(command).toMatchObject({
+                  command: "netsh",
+                  args: ["interface", family, "show", "excludedportrange", "protocol=tcp"],
+                })
+                return Effect.succeed({
+                  command: "netsh",
+                  exitCode: 0,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdout: Buffer.from("시작 포트  끝 포트\r\n 19405  19504  *\r\n 20123  20123\r\n"),
+                  stderr: Buffer.alloc(0),
+                })
+              },
+            }),
+          ),
+        )
+
+      expect(yield* lookup(19504, "127.0.0.1", "ipv4")).toBe("19405-19504")
+      expect(yield* lookup(20123, "[::1]", "ipv6")).toBe("20123")
+      expect(yield* lookup(19505, "127.0.0.1", "ipv4")).toBeUndefined()
+    })
+    await Effect.runPromise(run.pipe(Effect.provide(LayerNode.compile(AppProcess.node))))
+  },
+)
+
+test.skipIf(process.platform !== "win32")(
+  "port conflict identifies the holder and keeps the fork's recovery command",
+  () => {
+    const message = (owner?: string, locale = "en") =>
+      PortOwner.conflictMessage({ port: 28894, hostname: "127.0.0.1", owner }, locale)
+    for (const image of ["scode.exe", "opencode-cli.exe"]) {
+      expect(message(`PID 20788 (${image})`)).toContain("If this service stopped responding")
+      expect(message(`PID 20788 (${image})`)).toContain("taskkill /PID 20788 /F")
+    }
+    for (const owner of ["PID 20788 (bun.exe)", "PID 20788"]) {
+      expect(message(owner)).toContain("If you confirm this PID")
+      expect(message(owner)).toContain("taskkill /PID 20788 /F")
+    }
+    expect(message()).toContain("scode.exe")
+    expect(message("PID 4 (System)")).not.toContain("taskkill")
+    expect(message("PID 20788 (scode.exe)", "ko-KR")).toContain("작업 관리자")
+    expect(message("PID 4 (System)")).toContain("scode service set port <port>")
+  },
+)
+
+test("reserved port messages give the range and the local CLI command in either language", () => {
+  const input = { port: 19405, hostname: "::1", range: "19405-19504" }
+  for (const [locale, expected] of [
+    ["en", "Windows reserves"],
+    ["ko-KR", "Windows 예약 범위"],
+  ]) {
+    const message = PortOwner.conflictMessage(input, locale)
+    expect(message).toContain(expected)
+    expect(message).toContain("19405-19504")
+    expect(message).toContain("scode service set port <port>")
+    expect(message).not.toContain("taskkill")
+  }
+})
+
+test("port owner is unknown for a free port", async () => {
   const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() })
   const port = free.port ?? 0
   free.stop(true)
@@ -418,7 +489,7 @@ test.concurrent("concurrent service processes elect one server", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-election-"))
   const env = serviceEnv(root)
   const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   const port = await availablePort()
   const config = path.join(root, "config", "sionscode", "service-local.json")
   await fs.mkdir(path.join(root, "config", "sionscode"), { recursive: true })
@@ -453,7 +524,7 @@ test.concurrent("concurrent service processes elect one server", async () => {
       hostname: os.hostname(),
       urls: [info.url],
       // The server reports the canonical tmp directory; Windows os.tmpdir() can be an 8.3 short name.
-      paths: { tmp: await fs.realpath(path.join(os.tmpdir(), "opencode")) },
+      paths: { tmp: await fs.realpath(path.join(os.tmpdir(), "sionscode")) },
       capabilities: { persistentPty: true },
     })
     const contender = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
@@ -511,7 +582,7 @@ test.concurrent("configured managed service port overrides the channel default",
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-port-"))
   const port = await availablePort()
   const env = serviceEnv(root)
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   const config = path.join(root, "config", "sionscode", "service-local.json")
   await fs.mkdir(path.join(root, "config", "sionscode"), { recursive: true })
   await fs.writeFile(config, JSON.stringify({ port, password: "" }))
@@ -545,7 +616,7 @@ test.concurrent.each([
   async ({ args, origins }) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-cors-"))
     const config = path.join(root, "config", ServiceConfig.filename())
-    const registration = path.join(root, "state", "opencode", ServiceConfig.filename())
+    const registration = path.join(root, "state", "sionscode", ServiceConfig.filename())
     const cors = ["http://192.0.2.10:3001", "https://configured.example.com"]
     await fs.mkdir(path.dirname(config), { recursive: true })
     await fs.writeFile(config, JSON.stringify({ cors }))
@@ -593,7 +664,7 @@ test("the original managed service contender binds when the occupied port is rel
   })
   const port = listener.port
   if (port === undefined) throw new Error("Server did not bind a port")
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   await fs.mkdir(path.join(root, "config"), { recursive: true })
   await fs.mkdir(path.dirname(registration), { recursive: true })
   await fs.writeFile(path.join(root, "config", "service-local.json"), JSON.stringify({ port }))
@@ -667,7 +738,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
       )
     },
   })
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   const config = path.join(root, "config", "sionscode", "service-local.json")
   await fs.mkdir(path.dirname(config), { recursive: true })
   await fs.writeFile(config, JSON.stringify({ port: listener.port }))
@@ -712,7 +783,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
 
 test.concurrent("service registration replaces a stale owner with the bound address", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-stale-"))
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   await fs.mkdir(path.dirname(registration), { recursive: true })
   await fs.writeFile(
     registration,
@@ -751,7 +822,7 @@ test.concurrent("a failed service stays registered and owns the selected port un
   await fs.writeFile(path.join(root, "config", "sionscode", "service-local.json"), JSON.stringify({ port }))
   const env = { ...serviceEnv(root), OPENCODE_DB: database }
   const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   const owner = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
 
   try {
@@ -876,7 +947,7 @@ function serviceEnv(root: string, content = "{}") {
 async function startManagedService(prefix: string, failBoot = false, content = "{}") {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
   const port = await availablePort()
-  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const registration = path.join(root, "state", "sionscode", "service-local.json")
   await fs.mkdir(path.join(root, "config", "sionscode"), { recursive: true })
   if (failBoot) await fs.mkdir(path.join(root, "database"))
   await fs.writeFile(path.join(root, "config", "sionscode", "service-local.json"), JSON.stringify({ port }))

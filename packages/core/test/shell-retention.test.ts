@@ -1,18 +1,25 @@
+import path from "node:path"
 import { expect } from "bun:test"
-import { Deferred, Effect, Exit, Fiber, Layer, Queue, Scope, Sink, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer, Option, Queue, Scope, Sink, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { ExitCode, makeHandle, ProcessId } from "effect/process/ChildProcessSpawner"
+import { App } from "@opencode/core/app"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Config } from "@opencode/core/config"
 import { Environment } from "@opencode/core/environment/index"
 import { Location } from "@opencode/core/location"
+import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { AbsolutePath } from "@opencode/core/schema"
+import { SessionEnvironment } from "@opencode/core/session/environment"
+import { SessionSchema } from "@opencode/core/session/schema"
 import { Shell } from "@opencode/core/shell"
 import { Workspace } from "@opencode/core/workspace"
+import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { disabledPersistentPtyLayer } from "./fixture/persistent-pty"
 import { daemonShells, until } from "./fixture/shell-daemon"
+import { withEnv } from "./fixture/env"
 import { hostEnvironmentLayer } from "./fixture/environment"
 import { tempGlobalLayer } from "./fixture/global"
 import { location, tempLocationLayer } from "./fixture/location"
@@ -111,11 +118,7 @@ it.live("does not inherit host process.env when creating a shell in a workspace-
     let capturedEnv: Record<string, string | undefined> | undefined
     yield* Effect.gen(function* () {
       const shell = yield* Shell.Service
-      const info = yield* shell.create({ shell: "/bin/sh", command: "printf ok", timeout: 0 }, (invocation) =>
-        Effect.sync(() => {
-          capturedEnv = { ...invocation.env }
-        }),
-      )
+      const info = yield* shell.create({ shell: "/bin/sh", command: "printf ok", timeout: 0 })
       expect(yield* shell.result(info)).toMatchObject({
         info: { status: "exited" },
       })
@@ -136,6 +139,7 @@ it.live("does not inherit host process.env when creating a shell in a workspace-
             ),
           ),
           Global.node.replace(tempGlobalLayer),
+          App.node.replace(App.layer({ channel: "dev" })),
           Config.node.replace(Config.testLayer()),
           Environment.node.replace(
             Layer.effect(
@@ -146,6 +150,11 @@ it.live("does not inherit host process.env when creating a shell in a workspace-
                   ...host,
                   id: Environment.ID.make("wrk_workspace"),
                   local: false,
+                  spawnToFile: (input) =>
+                    Effect.sync(() => {
+                      capturedEnv = { ...input.env }
+                      return { pid: 1, exit: Effect.succeed({ code: 0, bytes: 0 }), kill: () => Effect.void }
+                    }),
                 })
               }),
             ).pipe(Layer.provide(hostEnvironmentLayer)),
@@ -156,10 +165,120 @@ it.live("does not inherit host process.env when creating a shell in a workspace-
 
     expect(process.env.PATH).toBeDefined()
     expect(capturedEnv).toEqual({
-      TERM: "xterm-256color",
+      TERM: "dumb",
+      NO_COLOR: "1",
+      COLORTERM: "",
+      PAGER: "cat",
+      GIT_PAGER: "cat",
+      GH_PAGER: "cat",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_EDITOR: "false",
+      GIT_SEQUENCE_EDITOR: "false",
+      DEBIAN_FRONTEND: "noninteractive",
+      CARGO_TERM_PROGRESS_WHEN: "never",
+      PIP_NO_INPUT: "1",
+      PIP_PROGRESS_BAR: "off",
       OPENCODE_TERMINAL: "1",
     })
   }),
+)
+
+it.live("applies non-interactive defaults over process and session env while allowing hook overrides", () =>
+  withEnv({ TERM: "xterm-256color", COLORTERM: "truecolor", PAGER: "less -R" }, () =>
+    Effect.gen(function* () {
+      const env = yield* daemonShells()
+      const configLayer = Config.testLayer()
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const shell = yield* Shell.Service
+          const environments = yield* SessionEnvironment.Service
+          const hooks = yield* PluginHooks.Service
+          const config = yield* Config.Test
+          const sessionID = SessionSchema.ID.create()
+
+          yield* shell.create({ shell: "/bin/sh", command: "printf ok", timeout: 0 })
+
+          expect(env.created()[0]?.env).toMatchObject({ TERM: "xterm-256color", PAGER: "less -R" })
+          yield* config.setEntries([
+            Option.getOrThrow(Config.parseInline('{"experimental":{"shell_noninteractive":true}}')),
+          ])
+          yield* shell.create({ shell: "/bin/sh", command: "printf ok", timeout: 0 })
+
+          yield* environments.set(sessionID, {
+            TERM: "screen-256color",
+            COLORTERM: "24bit",
+            PAGER: "most",
+            GIT_PAGER: "delta",
+            OPENCODE_CUSTOM_SESSION_VAR: "preserved",
+          })
+          yield* shell.create({
+            shell: "/bin/sh",
+            command: "printf ok",
+            timeout: 0,
+            metadata: { sessionID },
+          })
+
+          const workspace = path.join(env.directory, ".sionscode", "TEMP", "sessions", sessionID)
+          expect(env.created()[2]?.env).toMatchObject({ TEMP: workspace, TMP: workspace, TMPDIR: workspace })
+          yield* config.setEntries([
+            Option.getOrThrow(
+              Config.parseInline('{"experimental":{"workspace_temp":false,"shell_noninteractive":true}}'),
+            ),
+          ])
+          yield* hooks.register("shell", "create.before", (invocation) =>
+            Effect.sync(() => {
+              invocation.env.TERM = "xterm-256color"
+              invocation.env.PAGER = "less"
+              delete invocation.env.NO_COLOR
+            }),
+          )
+          yield* shell.create({
+            shell: "/bin/sh",
+            command: "printf ok",
+            timeout: 0,
+            metadata: { sessionID },
+          })
+
+          const [, fromProcess, fromSession, fromHook] = env.created()
+          expect(fromProcess?.env).toMatchObject({ TERM: "dumb", COLORTERM: "", PAGER: "cat" })
+          expect(fromSession?.env).toMatchObject({
+            OPENCODE_CUSTOM_SESSION_VAR: "preserved",
+            TERM: "dumb",
+            COLORTERM: "",
+            PAGER: "cat",
+            GIT_PAGER: "cat",
+          })
+          expect(fromHook?.env).toMatchObject({
+            OPENCODE_CUSTOM_SESSION_VAR: "preserved",
+            TERM: "xterm-256color",
+            PAGER: "less",
+            GIT_PAGER: "cat",
+          })
+          const global = yield* Global.Service
+          expect(fromHook?.env).toMatchObject({ TEMP: path.join(global.tmp, "sessions", sessionID) })
+          expect(fromHook?.env).not.toHaveProperty("NO_COLOR")
+        }).pipe(
+          Effect.provide(
+            AppNodeBuilder.build(
+              LayerNode.group([Shell.node, PluginHooks.node, SessionEnvironment.node, Global.node]),
+              [
+                Location.node.replace(
+                  Layer.succeed(
+                    Location.Service,
+                    Location.Service.of(location(Location.Ref.make({ directory: AbsolutePath.make(env.directory) }))),
+                  ),
+                ),
+                Global.node.replace(env.global),
+                Config.node.replace(configLayer),
+                Environment.node.replace(hostEnvironmentLayer),
+                PersistentPty.node.replace(Layer.succeed(PersistentPty.Service, env.pty)),
+              ],
+            ).pipe(Layer.provideMerge(configLayer)),
+          ),
+        ),
+      )
+    }),
+  ),
 )
 
 // A suspended Code Mode call or a call waiting across a restart has not read its command's result yet, so the

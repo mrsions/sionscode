@@ -14,7 +14,7 @@ import { records } from "../lib/records"
 
 type State = Parameters<typeof canonicalToolPart>[1]
 
-const output = new URL("../fixtures/U.5/tool-info.json", import.meta.url).pathname
+const output = new URL("../fixtures/U.5/tool-info.json", import.meta.url)
 const directory = "/work/project"
 const text = (value: string) => [{ type: "text" as const, text: value }]
 const completed = (input: Record<string, unknown>, metadata: Record<string, unknown> = {}, content = text("")) => ({

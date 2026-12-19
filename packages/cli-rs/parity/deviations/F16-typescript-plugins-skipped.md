@@ -31,7 +31,7 @@ opencode-native installs and fetches nothing. TS's client prepares a `cli.json` 
 installed one as it is (`packages/util/src/npm.ts:263-268`), and a server plugin's TUI part with `Npm.resolve`
 (`npm.ts:358-366`), then loads `Host.resolve(target).tui` (`packages/tui/src/plugin/context.tsx:652-671`). The Rust
 loader (`crates/plugin/src/loader/npm.rs`) finds the package as `Npm.resolve` does: under
-`<cache>/npm/<key>` (`npm.ts:148`, `<cache>` the global cache, `$XDG_CACHE_HOME/opencode` else `~/.cache/opencode`),
+`<cache>/npm/<key>` (`npm.ts:148`, `<cache>` the global cache, `$XDG_CACHE_HOME/sionscode` else `~/.cache/sionscode`),
 the key being the spec's text and not a version it resolves to (`npm.ts:60-97`: `<name>@<spec>` for a version, range or
 tag, `<name>@latest` for a bare name, `git-<slug>-<hash>` for a git spec, else the spec), in the generation with the
 largest number (`npm.ts:149-162`), as `node_modules/<name>` (`installedName`, `npm.ts:173-183`); so the same spec
@@ -84,7 +84,7 @@ removal by spec or path too can only withdraw a vouch, so the client errs toward
 refolds them at once.
 - **Package:** it is named by an entry that is its spec exactly as written, which is the text TS's server reports as
   `source.target` (`core/src/config/plugin/source.ts` `parse`, `plugin/module.ts` `source`). The same package at
-  another version, or one named only by the project's configuration (`opencode.json`, `.opencode/opencode.json`),
+  another version, or one named only by the project's configuration (`opencode.json`, `.sionscode/opencode.json`),
   waits for approval. A managed, explicit (`OPENCODE_CONFIG`) or `OPENCODE_CONFIG_CONTENT` layer vouches for
   nothing.
 - **`cli.json`'s version of a package wins.** A server part for a package that a `cli.json` entry names, by its npm
@@ -128,7 +128,7 @@ its directory's `package.json` where there is one, else by its target, with the 
 whose TUI part TS loads and Rust, with `OPENCODE_PLUGIN_JS=0`, lists as skipped, with the notice.
 
 What runs on the JS host differs from TS as `F16-v2-compat-layer` says, and one found in a project's
-`.opencode/plugins` waits for the user's approval first (`F16-project-plugin-approval`). It is a second timing tier: a
+`.sionscode/plugins` waits for the user's approval first (`F16-project-plugin-approval`). It is a second timing tier: a
 tree, an effect and a read arrive a paint late or more; a node's layout (`getLayout()`, R1 to R3) is what the host laid
 out, a frame late (`F16-v2-compat-layer`, "Layout reads"); and a handler that throws fails the plugin with none of its
 effects (as `F16-plugin-panic-no-effects` does in process), where TS keeps them and the plugin. A key reaches a handler

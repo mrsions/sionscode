@@ -1,0 +1,167 @@
+/* Keep upload progress above the touch bar in both drafts and sessions.
+   Draft errors and reattachment instructions need the same clearance. */
+body:has([data-slot="composer-touch-bar"]) .toast-v2-region[data-y-position="bottom"]:has([data-component="upload-list"]),
+body:has([data-component="new-session"]):has([data-slot="composer-touch-bar-mount"] [data-slot="composer-touch-bar"])
+  .toast-v2-region[data-y-position="bottom"] {
+  --draft-obscured: max(0px, 100dvh - var(--keyboard-viewport-height, 100dvh) - var(--keyboard-viewport-top, 0px));
+  --draft-bottom: calc(4rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  bottom: calc(var(--draft-obscured) + var(--draft-bottom));
+
+  /* Long filenames must leave the title and dismiss button above the keyboard. */
+  [data-description] {
+    max-height: max(20px, var(--keyboard-viewport-height, 100dvh) - var(--draft-bottom) - 56px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+[data-component="new-session"] {
+  container: draft / size;
+}
+
+[data-action="prompt-project"] .new-session-location-tag {
+  max-width: min(60%, 180px);
+}
+
+/* Let the server use the project button's full width. Keep one row above
+   a landscape keyboard and reserve space for the checkout button. */
+@container draft (width < 560px) and (height >= 332px) {
+  .new-session-project-trigger:has(.new-session-location-tag) {
+    flex-shrink: 0;
+    max-width: calc(100% - 72px);
+  }
+
+  [data-action="prompt-project"]:has(.new-session-location-tag) {
+    display: grid;
+    min-width: 94px;
+    height: auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+
+  [data-action="prompt-project"] .new-session-location-tag {
+    max-width: 100%;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Give an existing worktree its own line when the branch and path cannot
+   share one. A branch name alone may identify more than one checkout. */
+[data-slot="new-session-location"][data-stacked] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-block: 4px;
+
+  > :first-child {
+    padding-block: 0;
+  }
+
+  [data-slot="new-session-location-path"] {
+    overflow-x: auto;
+    scrollbar-width: none;
+    color: var(--v2-text-text-muted);
+    line-height: 16px;
+  }
+}
+
+@container draft (height >= 600px) {
+  [data-slot="new-session-content"] {
+    --draft-start: 25.375%;
+    top: var(--draft-start);
+  }
+}
+
+/* Use the space left after shell chrome and the touch bar, not device height. */
+@container draft (height < 600px) {
+  [data-slot="new-session-content"] {
+    inset-block: 0;
+    align-items: safe center;
+    overflow-y: auto;
+    padding-block: 4px;
+  }
+}
+
+@container draft (332px <= height < 600px) {
+  [data-slot="new-session-content"]:has(~ * [data-component="new-session-tip"]) {
+    --draft-footer: 48px;
+    padding-bottom: var(--draft-footer);
+  }
+}
+
+@container draft (height < 460px) {
+  [data-component="new-session-wordmark"] {
+    display: none;
+  }
+
+  [data-slot="new-session-prompt"] {
+    margin-top: 0;
+  }
+}
+
+@container draft (height < 332px) {
+  [data-component="new-session-tip"] {
+    display: none;
+  }
+
+  /* Leave room for the composer controls, location row and focus rings.
+     Long prompts scroll inside the editor rather than pushing the project out. */
+  [data-slot="composer-content"]:not([data-history-preview]) [data-component="composer-scroll"] {
+    max-height: clamp(44px, 100cqh - var(--draft-controls-height, 100px), 180px);
+  }
+
+  [data-slot="new-session-composer"]:has([data-stacked]) {
+    --draft-controls-height: 112px;
+  }
+}
+
+/* On desktop a shortcut sits 4px above the card. Keep its 24px label
+   inside the panel, even when a long draft fills the space above the location. */
+@media (hover: hover) and (min-width: 768px) {
+  @container draft (height < 460px) {
+    [data-slot="new-session-content"] {
+      padding-top: 32px;
+    }
+  }
+
+  @container draft (height < 600px) {
+    [data-slot="composer-content"]:not([data-history-preview]) {
+      display: flex;
+      flex-direction: column;
+      /* Toolbar and location (44px each), plus the panel's top and bottom clearance. */
+      max-height: max(44px, 100cqh - 88px - var(--draft-top, 32px) - var(--draft-footer, 4px));
+    }
+  }
+
+  @container draft (height >= 600px) {
+    /* Grow upward instead of letting the location row cover the provider tip. */
+    [data-slot="new-session-content"]:has(~ * [data-component="new-session-tip"]) {
+      max-height: calc(100% - var(--draft-start) - 48px);
+      align-items: end;
+    }
+  }
+
+  @container draft (460px <= height < 600px) {
+    /* The wordmark and its margin already make space for the shortcut. */
+    [data-slot="new-session-content"] {
+      --draft-top: 136px;
+    }
+  }
+}
+
+/* A landscape keyboard can leave just one editor line above the controls. */
+@container draft (height < 156px) {
+  [data-slot="new-session-content"]:has([data-stacked]) {
+    padding-block: 1px;
+  }
+
+  [data-slot="new-session-composer"]:has([data-stacked]) {
+    gap: 1px;
+  }
+
+  [data-slot="new-session-location"][data-stacked] {
+    padding-block: 0;
+  }
+}

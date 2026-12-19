@@ -584,6 +584,7 @@ export type ExperimentalSessionExportOperation<E = never> = (
 export type ExperimentalSessionFoldsInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionFoldsOutput = {
   readonly enabled: boolean
+  readonly hierarchyInactive?: boolean | undefined
   readonly preparing?: boolean
   readonly decision?: {
     readonly apply: boolean
@@ -608,6 +609,11 @@ export type ExperimentalSessionFoldsOutput = {
   readonly lastMessageID?: SessionMessage.ID
   readonly protectedFrom?: SessionMessage.ID
   readonly folds: ReadonlyArray<{
+    readonly nodeID?: string | undefined
+    readonly level?: number | undefined
+    readonly children?: ReadonlyArray<string> | undefined
+    readonly hold?: "minimum" | "draft" | undefined
+    readonly generationUSD?: number | undefined
     readonly goalID?: SessionMessage.ID
     readonly goal?: string
     readonly sourceIDs: ReadonlyArray<SessionMessage.ID>
@@ -3423,6 +3429,34 @@ export interface ExperimentalUsageApi<E = never> {
   readonly limits: ExperimentalUsageLimitsOperation<E>
 }
 
+export type ExperimentalMarketplaceListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMarketplaceListOutput = ReadonlyArray<{
+  readonly id: string
+  readonly type: "skill" | "plugin" | "mcp"
+  readonly title: string
+  readonly description: string
+  readonly installed: boolean
+}>
+export type ExperimentalMarketplaceListOperation<E = never> = (
+  input?: ExperimentalMarketplaceListInput,
+) => Effect.Effect<ExperimentalMarketplaceListOutput, E>
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id: string
+}
+export type ExperimentalMarketplaceInstallOutput = void
+export type ExperimentalMarketplaceInstallOperation<E = never> = (
+  input: ExperimentalMarketplaceInstallInput,
+) => Effect.Effect<ExperimentalMarketplaceInstallOutput, E>
+
+export interface ExperimentalMarketplaceApi<E = never> {
+  readonly list: ExperimentalMarketplaceListOperation<E>
+  readonly install: ExperimentalMarketplaceInstallOperation<E>
+}
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type ExperimentalFlagGetOutput = {
   readonly location: Location.PublicRef
@@ -3435,6 +3469,15 @@ export type ExperimentalFlagGetOperation<E = never> = (
 export interface ExperimentalFlagApi<E = never> {
   readonly get: ExperimentalFlagGetOperation<E>
 }
+
+export type ExperimentalSettingsBootOutput = { readonly enabled: boolean; readonly disabled: boolean } | null
+export type ExperimentalSettingsBootOperation<E = never> = () => Effect.Effect<ExperimentalSettingsBootOutput, E>
+
+export type ExperimentalSettingsSetBootInput = { readonly enabled: boolean }
+export type ExperimentalSettingsSetBootOutput = { readonly enabled: boolean; readonly disabled: boolean }
+export type ExperimentalSettingsSetBootOperation<E = never> = (
+  input: ExperimentalSettingsSetBootInput,
+) => Effect.Effect<ExperimentalSettingsSetBootOutput, E>
 
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -3500,6 +3543,8 @@ export type ExperimentalSettingsApplyOperation<E = never> = (
 ) => Effect.Effect<ExperimentalSettingsApplyOutput, E>
 
 export interface ExperimentalSettingsApi<E = never> {
+  readonly boot: ExperimentalSettingsBootOperation<E>
+  readonly setBoot: ExperimentalSettingsSetBootOperation<E>
   readonly labs: ExperimentalSettingsLabsOperation<E>
   readonly setLab: ExperimentalSettingsSetLabOperation<E>
   readonly catalog: ExperimentalSettingsCatalogOperation<E>
@@ -3791,6 +3836,7 @@ export interface AppApi<E = never> {
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
+    readonly marketplace: ExperimentalMarketplaceApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly settings: ExperimentalSettingsApi<E>
     readonly config: ExperimentalConfigApi<E>

@@ -3,6 +3,7 @@ import fs from "fs/promises"
 import path from "path"
 import { Bus } from "@opencode/core/bus"
 import { Environment } from "@opencode/core/environment/index"
+import { Flag } from "@opencode/core/flag"
 import { Generate } from "@opencode/core/generate"
 import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
@@ -11,10 +12,12 @@ import { PluginHost } from "@opencode/core/plugin/host"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionEvent } from "@opencode/core/session/event"
+import { SessionTemp } from "@opencode/core/session/temporary"
 import { Tool } from "@opencode/core/tool"
 import { ImageGenerateTool } from "@opencode/core/tool/plugin/image-generate"
 import { VideoGenerateTool } from "@opencode/core/tool/plugin/video-generate"
 import { type ImageRequest, type ImageResult } from "@opencode/schema/generate"
+import { Global } from "@opencode/util/global"
 import { Effect, Layer, Schedule, Stream } from "effect"
 import { advance } from "./lib/clock"
 import { elsewhere, machineOptions } from "./fixture/target-environment"
@@ -191,29 +194,69 @@ describe("generate_image", () => {
 })
 
 describe("generate_video", () => {
-  it.effect("reads its input and saves its output in the resolved target's environment, not the session's", () =>
-    withTempDir((tmp) => {
-      const other = elsewhere(tmp.path)
-      const input = path.join(tmp.path, "first.png")
-      const output = path.join(tmp.path, "kite.mp4")
-      const starts: Generate.VideoInput[] = []
+  for (const workspaceTemp of [false, true]) {
+    it.effect(`reads and saves in the target environment with workspace_temp=${workspaceTemp}`, () =>
+      withTempDir((tmp) => {
+        const other = elsewhere(tmp.path)
+        const input = path.join(tmp.path, "first.png")
+        const output = path.join(tmp.path, "kite.mp4")
+        const starts: Generate.VideoInput[] = []
 
-      return Effect.gen(function* () {
-        yield* videoModel("test", "director")
-        yield* other.environment.files.write(input, Buffer.from(PNG, "base64"))
-        yield* Effect.promise(() => fs.writeFile(output, "session\n"))
-        const { run, notice, notices } = yield* setup()
+        return Effect.gen(function* () {
+          yield* videoModel("test", "director")
+          yield* other.environment.files.write(input, Buffer.from(PNG, "base64"))
+          yield* Effect.promise(() => fs.writeFile(output, "session\n"))
+          const { run, notice, notices, session } = yield* setup()
+          const global = yield* Global.Service
+          expect(yield* Flag.enabled("workspace_temp")).toBe(workspaceTemp)
+          // Completion wakes the session, whose environment instruction prepares this directory independently of
+          // the media target. Prepare it before the call so the filesystem assertion cannot race that initialization.
+          const temporary = yield* SessionTemp.resolve(global, workspaceTemp ? tmp.path : undefined, session.id)
+          if (temporary === undefined) return yield* Effect.die("session temp directory was not prepared")
+          expect(temporary).toBe(
+            path.join(workspaceTemp ? path.join(tmp.path, ".sionscode", "TEMP") : global.tmp, "sessions", session.id),
+          )
+          const entries = [
+            "kite.mp4",
+            ...(workspaceTemp
+              ? [
+                  ".sionscode",
+                  path.join(".sionscode", "TEMP"),
+                  path.join(".sionscode", "TEMP", ".gitignore"),
+                  path.join(".sionscode", "TEMP", "sessions"),
+                  path.join(".sionscode", "TEMP", "sessions", session.id),
+                ]
+              : []),
+          ].sort()
+          expect((yield* Effect.promise(() => fs.readdir(tmp.path, { recursive: true }))).sort()).toEqual(entries)
 
-        const result = yield* run(VideoGenerateTool.name, { prompt: "x", start: "first.png", path: "kite.mp4" })
-        expect(result.status).toBe("completed")
-        expect(starts[0]?.start?.source).toMatchObject({ type: "bytes", mediaType: "image/png" })
-        // The server polls the provider every five seconds; advance the clock instead of waiting for it.
-        yield* advance(() => notices.some((item) => item.metadata?.jobID === result.metadata?.jobID))
-        expect(yield* notice(result)).toContain(`Saved video: ${output}`)
-        expect(new Uint8Array((yield* other.environment.files.read(output)).bytes)).toEqual(Uint8Array.of(...MP4, 0))
-        expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
-        expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual(["kite.mp4"])
-      }).pipe(Effect.provide(makePluginTestLayer(undefined, videoProvider(starts), other.replacements)))
-    }),
-  )
+          const result = yield* run(VideoGenerateTool.name, { prompt: "x", start: "first.png", path: "kite.mp4" })
+          expect(result.status).toBe("completed")
+          expect(starts[0]?.start?.source).toMatchObject({ type: "bytes", mediaType: "image/png" })
+          expect(starts[0]?.start?.source).toMatchObject({ data: Uint8Array.from(Buffer.from(PNG, "base64")) })
+          // The server polls the provider every five seconds; advance the clock instead of waiting for it.
+          yield* advance(() => notices.some((item) => item.metadata?.jobID === result.metadata?.jobID))
+          expect(yield* notice(result)).toContain(`Saved video: ${output}`)
+          expect(new Uint8Array((yield* other.environment.files.read(output)).bytes)).toEqual(Uint8Array.of(...MP4, 0))
+          expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
+          // No media inputs, extra outputs, or payloads may leak into the session's managed temp tree either.
+          expect((yield* Effect.promise(() => fs.readdir(tmp.path, { recursive: true }))).sort()).toEqual(entries)
+          expect(yield* Effect.promise(() => fs.readdir(temporary))).toEqual([])
+          if (workspaceTemp)
+            expect(
+              yield* Effect.promise(() => fs.readFile(path.join(tmp.path, ".sionscode", "TEMP", ".gitignore"), "utf8")),
+            ).toBe("*\n")
+        }).pipe(
+          Effect.provide(
+            makePluginTestLayer(undefined, videoProvider(starts), [
+              ...other.replacements,
+              Flag.node.replace(
+                Flag.testLayer([], { overrides: workspaceTemp ? "workspace_temp" : "-workspace_temp" }),
+              ),
+            ]),
+          ),
+        )
+      }),
+    )
+  }
 })

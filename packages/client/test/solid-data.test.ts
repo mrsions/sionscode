@@ -686,6 +686,47 @@ test("revalidates after an event overtakes an active session read", async () => 
   }
 })
 
+test("a saved title survives older tab and family reads without masking later server changes", async () => {
+  const release = Promise.withResolvers<void>()
+  const original = { ...session(0), title: "Original" }
+  const child = { ...session(0), id: "ses_child", parentID: original.id, title: "Child" }
+  let reads = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      if (!request.url.endsWith(`/api/session/${original.id}`)) return Response.json({ data: [child], cursor: {} })
+      const title = ++reads <= 2 ? original.title : "Later server title"
+      await release.promise
+      return Response.json({ data: { ...original, title, cost: 42 } })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    dispose,
+  }))
+
+  try {
+    const sessions = setup.data.session
+    const tab = sessions.sync(original.id)
+    const family = sessions.sync(original.id, { children: true })
+    await wait(() => reads === 2)
+    sessions.remember({ ...original, title: "Saved" }, { renamed: true })
+    sessions.remember({ ...child, title: "Saved child" }, { renamed: true })
+    release.resolve()
+    await Promise.all([tab, family])
+
+    expect(sessions.get(original.id)).toMatchObject({ title: "Saved", cost: 42 })
+    expect(sessions.get(child.id)?.title).toBe("Saved child")
+    sessions.invalidate(original.id)
+    await sessions.sync(original.id)
+    expect(sessions.get(original.id)?.title).toBe("Later server title")
+  } finally {
+    release.resolve()
+    setup.dispose()
+  }
+})
+
 test("preserves a live session rename across concurrent session and family reads", async () => {
   const family = Promise.withResolvers<void>()
   const renamed = Promise.withResolvers<void>()

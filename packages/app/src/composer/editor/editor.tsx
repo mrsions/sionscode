@@ -30,6 +30,7 @@ import { Keybind } from "@opencode/ui/keybind"
 import { Menu } from "@opencode/ui/menu"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { Tooltip } from "@opencode/ui/tooltip"
+import { ComposerShortcutTooltip } from "../shortcut-tooltip"
 import { AttachmentCard } from "@opencode/session-ui/attachment-card"
 import { useMarkdown } from "@opencode/session-ui/context/markdown"
 import { ProgressCircle } from "@opencode/ui/progress-circle"
@@ -50,13 +51,15 @@ import type {
   ComposerSuggestion,
 } from "../types"
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
-import { isAttachment, promptLength } from "../prompt-parts"
+import { attachmentHints, isAttachment, promptLength } from "../prompt-parts"
 import {
   activeSuggestionOptionID,
   deleteInlineBlockBackward,
+  editorBreakAfter,
   editorMatchesPrompt,
   getCursorPosition,
   isEditorDomBlank,
+  isEmptyEditorBlock,
   isPromptInlineBlank,
   selectInlineBlock,
   suggestionOptionID,
@@ -133,6 +136,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const state = props.controller.state
   const view = props.controller.view
   const suggestionsID = createUniqueId()
+  const hints = createMemo(() => attachmentHints(props.controller.parts()))
 
   // Command and mention suggestions keep focus in the editor, which points at the active row; history has its own input.
   const suggestionsOpen = () =>
@@ -154,10 +158,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const touch = platform.platform === "desktop" ? () => false : createMediaQuery("(hover: none) and (pointer: coarse)")
   // The shell's slot at the bottom of the screen; without one (a page), the touch bar stays under the composer.
   const [dock, setDock] = createSignal<HTMLElement>()
-  // The touch bar shows while the user is composing and hides when focus leaves the composer, so reading a reply with
-  // the keyboard down gets the screen back. Stop stays reachable either way, since the bar is the only place a touch
-  // device can stop a run.
-  const touchBar = () => touch() && (props.controller.composing() || view.submit.stopping())
+
+  // The bar is the only way to attach, send or stop on touch. Dismissing the keyboard hides it only for an idle,
+  // empty composer. A draft still needs its actions even when sending is temporarily disabled.
+  const touchBar = () =>
+    touch() && (props.controller.composing() || props.controller.hasDraft() || view.submit.stopping())
 
   onMount(() => {
     const leave = (event: FocusEvent) => {
@@ -200,6 +205,31 @@ export function ComposerEditor(props: ComposerEditorProps) {
   // The bottom fade shrinks with the remaining scroll so the last line ends clear of it.
   const [fadeBottom, setFadeBottom] = createSignal(0)
 
+  const revealCaret = () => {
+    const selection = window.getSelection()
+
+    if (!editor || !viewport || !selection?.focusNode || !editor.contains(selection.focusNode)) return
+    // Measure the moving end without changing the selection or its direction.
+    const range = document.createRange()
+    range.setStart(selection.focusNode, selection.focusOffset)
+    range.collapse(true)
+    const caret = range.getBoundingClientRect()
+
+    // After attaching a file the selection can sit after the last block, with no text rect.
+    if (!caret.height) {
+      if (selection.focusNode === editor && selection.focusOffset === editor.childNodes.length)
+        viewport.scrollTop = viewport.scrollHeight
+
+      return
+    }
+
+    const bounds = viewport.getBoundingClientRect()
+
+    // Matches the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
+    if (caret.bottom > bounds.bottom - 16) viewport.scrollTop += caret.bottom - bounds.bottom + 16
+    else if (caret.top < bounds.top + 16) viewport.scrollTop += caret.top - bounds.top - 16
+  }
+
   const updateScroll = () => {
     const scroller = historyHeight() !== undefined ? content : viewport
 
@@ -212,10 +242,26 @@ export function ComposerEditor(props: ComposerEditorProps) {
     observer.observe(controlsViewport)
     observer.observe(controlsContent)
     updateOverflow()
-    // Typing and width changes both resize the editor, so it is the only element that needs watching.
-    const scrollObserver = new ResizeObserver(updateScroll)
+    // A narrower viewport can wrap the active line out of view even as its height grows.
+    let previous: DOMRectReadOnly | undefined
+
+    const scrollObserver = new ResizeObserver((entries) => {
+      const size = entries.find((entry) => entry.target === viewport)?.contentRect
+
+      if (size) {
+        const shrank = previous && (size.height < previous.height || size.width < previous.width)
+        previous = size
+
+        if (shrank && editor === document.activeElement && historyHeight() === undefined) revealCaret()
+      }
+
+      updateScroll()
+    })
 
     if (editor) scrollObserver.observe(editor)
+
+    if (viewport) scrollObserver.observe(viewport)
+
     onCleanup(() => {
       observer.disconnect()
       scrollObserver.disconnect()
@@ -223,6 +269,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   })
   let sync = INITIAL_EDITOR_SYNC_STATE
   let firstFocus = true
+  let returnCode: string | undefined
   // A press puts the caret where it lands, and focus follows in the same task.
   let pressed = false
   let pressTimer: ReturnType<typeof setTimeout> | undefined
@@ -352,6 +399,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             </Show>
             <ComposerAttachments
               attachments={props.controller.attachments()}
+              hints={hints()}
               uploads={props.controller.uploads()}
               comments={props.controller.comments()}
               files={props.controller.files()}
@@ -467,7 +515,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 // also reports Shift on Return whenever autocapitalization arms it, which used to flip Return
                 // between sending and a newline. Only a hardware keyboard (an iPad's) has Cmd or Ctrl, and
                 // Cmd+Return sends there.
-                if (touch() && event.key === "Enter" && !event.metaKey && !event.ctrlKey) return
+                if (touch() && event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+                  // Focus can return from an upload cancel button while Enter is still held.
+                  // Only repeat a line break that started in this editor.
+                  if (event.isComposing || event.keyCode === 229) return
+
+                  if (!event.repeat) returnCode = event.code
+                  else if (returnCode !== event.code) event.preventDefault()
+
+                  return
+                }
 
                 // Capture the opening footprint before the controller applies its first history preview.
                 const height =
@@ -517,27 +574,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 event.preventDefault()
                 document.execCommand("insertLineBreak")
               }}
-              onKeyUp={updateCursor}
+              onKeyUp={(event) => {
+                if (event.code === returnCode) returnCode = undefined
+
+                updateCursor()
+              }}
               onPointerUp={updateCursor}
               onPaste={(event) => {
                 props.controller.onPaste(event)
                 // Programmatic multiline insertion does not reliably reveal the caret.
-                requestAnimationFrame(() => {
-                  const selection = window.getSelection()
-
-                  if (!editor || !viewport || !selection?.isCollapsed || !selection.rangeCount) return
-
-                  if (!editor.contains(selection.anchorNode)) return
-                  const caret = selection.getRangeAt(0).getBoundingClientRect()
-
-                  if (!caret.height) return
-                  const bounds = viewport.getBoundingClientRect()
-
-                  // Matches the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
-                  if (caret.bottom > bounds.bottom - 16) viewport.scrollTop += caret.bottom - bounds.bottom + 16
-
-                  if (caret.top < bounds.top + 16) viewport.scrollTop += caret.top - bounds.top - 16
-                })
+                requestAnimationFrame(revealCaret)
               }}
               onPointerDown={() => {
                 pressed = true
@@ -545,6 +591,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 pressTimer = setTimeout(() => (pressed = false))
               }}
               onFocus={() => {
+                returnCode = undefined
+
                 // A request dock can replace the editor. Focus on the new editor that no press caused must keep the
                 // draft's caret.
                 if (firstFocus && !pressed) props.controller.restoreCaret()
@@ -875,11 +923,12 @@ function parseComposerEditor(editor: HTMLDivElement) {
     Array.from(node.childNodes).forEach(visit)
   }
 
-  Array.from(editor.childNodes).forEach((node, index, nodes) => {
-    visit(node)
+  for (let node = editor.firstChild; node; node = node.nextSibling) {
+    if (!isEmptyEditorBlock(node)) visit(node)
 
-    if (node instanceof HTMLElement && ["DIV", "P"].includes(node.tagName) && index < nodes.length - 1) buffer += "\n"
-  })
+    if (editorBreakAfter(node)) buffer += "\n"
+  }
+
   flush()
 
   if (
@@ -894,8 +943,34 @@ function parseComposerEditor(editor: HTMLDivElement) {
   return [{ type: "text" as const, content: "", start: 0, end: 0 }]
 }
 
+function commentDescription(comment: ComposerComment) {
+  if (comment.type === "file") return comment.path
+
+  if (comment.type === "note") return comment.label
+
+  return quoteTooltip(comment)
+}
+
+function AttachmentRemoveButton(props: { label: string; description: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      data-slot="composer-attachment-remove"
+      aria-label={props.label}
+      aria-description={props.description}
+      onClick={() => props.onRemove()}
+      class="absolute -top-1 -end-1 flex size-4 items-center justify-center rounded-full hover-reveal group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none"
+    >
+      <span class="flex size-4 items-center justify-center rounded-full border border-v2-icon-icon-contrast bg-v2-icon-icon-muted text-v2-icon-icon-contrast">
+        <Icon name="close" />
+      </span>
+    </button>
+  )
+}
+
 function ComposerAttachments(props: {
   attachments: ComposerAttachment[]
+  hints: ReadonlyMap<string, string>
   uploads?: Upload[]
   comments?: ComposerComment[]
   // Files attached without a mention, such as one restored from a prompt another client sent.
@@ -952,6 +1027,12 @@ function ComposerAttachments(props: {
       <div data-component="composer-attachments" data-slot="composer-attachments" data-focus-scope class="relative">
         <div
           data-slot="composer-attachments-scroll"
+          data-scrollable
+          onFocusIn={(event) => {
+            // Tab can leave a partially visible thumbnail or remove button clipped.
+            if (event.target.matches(":focus-visible"))
+              event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
+          }}
           class="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar px-2 pt-2 pb-1"
         >
           <For each={props.comments ?? []}>
@@ -982,14 +1063,11 @@ function ComposerAttachments(props: {
                     }}
                   />
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onCommentRemove?.(comment)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={commentDescription(comment)}
+                  onRemove={() => props.onCommentRemove?.(comment)}
+                />
               </div>
             )}
           </For>
@@ -1009,14 +1087,11 @@ function ComposerAttachments(props: {
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onSecretRemove?.(secret.name)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={secret.name}
+                  onRemove={() => props.onSecretRemove?.(secret.name)}
+                />
               </div>
             )}
           </For>
@@ -1038,19 +1113,18 @@ function ComposerAttachments(props: {
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onFileRemove?.(file)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={props.removeLabel}
+                  description={file.name ?? file.path}
+                  onRemove={() => props.onFileRemove?.(file)}
+                />
               </div>
             )}
           </For>
           <For each={props.attachments}>
             {(attachment) => {
+              const hint = () => props.hints.get(attachment.id)
+              const description = () => (hint() ? `${attachment.filename} · ${hint()}` : attachment.filename)
               const image = attachment.mime.startsWith("image/")
               // Restored drafts and history carry image ids only, and path attachments carry no bytes; both load when shown.
               const [url] = createResource(() => image && attachment, props.preview)
@@ -1060,6 +1134,7 @@ function ComposerAttachments(props: {
               const active = () => props.activeAttachmentID === attachment.id
               const dimmed = () => !!props.activeAttachmentID && props.activeAttachmentID !== attachment.id
               let tile: HTMLDivElement | undefined
+              let thumbnail: HTMLImageElement | undefined
 
               createEffect(() => {
                 if (active()) tile?.scrollIntoView({ block: "nearest", inline: "nearest" })
@@ -1077,9 +1152,9 @@ function ComposerAttachments(props: {
                   }}
                 >
                   <Tooltip
-                    value={attachment.type === "path" ? attachment.path : attachment.filename}
+                    value={image ? description() : attachment.type === "path" ? attachment.path : attachment.filename}
                     placement="top"
-                    contentClass="break-all"
+                    contentClass="max-w-[min(300px,calc(100vw-32px))] break-all"
                   >
                     <Show
                       when={image && !missing()}
@@ -1095,20 +1170,23 @@ function ComposerAttachments(props: {
                           }}
                         >
                           <AttachmentCard title={attachment.filename} active={active()}>
-                            {typeLabel(attachment.filename, attachment.mime, i18n.t("ui.common.file"))}
+                            <span data-slot="attachment-card-label" dir="auto">
+                              {hint() ?? typeLabel(attachment.filename, attachment.mime, i18n.t("ui.common.file"))}
+                            </span>
                           </AttachmentCard>
                         </div>
                       }
                     >
                       <Show when={src()} fallback={<div class="w-[78px] h-[52px]" />}>
                         {(value) => (
-                          <img
-                            src={value()}
-                            data-image-preview-item
-                            alt={attachment.filename}
-                            class="w-[78px] h-[52px] rounded-[6px] object-cover"
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            aria-description={i18n.t("ui.imagePreview.alt")}
+                            class="block rounded-[6px]"
                             onMouseDown={(event) => {
-                              if (event.altKey) event.preventDefault()
+                              // Keep the editor focused until the preview captures its selection.
+                              if (event.button === 0) event.preventDefault()
                             }}
                             onClick={(event) => {
                               if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
@@ -1118,9 +1196,18 @@ function ComposerAttachments(props: {
                                 return
                               }
 
-                              props.onAttachmentClick?.(attachment, event.currentTarget)
+                              if (thumbnail) props.onAttachmentClick?.(attachment, thumbnail)
                             }}
-                          />
+                          >
+                            <img
+                              ref={thumbnail}
+                              src={value()}
+                              data-image-preview-item
+                              alt={description()}
+                              class="h-[52px] rounded-[6px] object-cover"
+                              classList={{ "w-[78px]": !hint(), "w-[140px]": !!hint() }}
+                            />
+                          </button>
                         )}
                       </Show>
                       <div
@@ -1131,14 +1218,16 @@ function ComposerAttachments(props: {
                       />
                     </Show>
                   </Tooltip>
-                  <button
-                    type="button"
-                    onClick={() => props.onAttachmentRemove(attachment)}
-                    class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                    aria-label={props.removeLabel}
-                  >
-                    <Icon name="close" class="text-v2-icon-icon-contrast" />
-                  </button>
+                  <Show when={image && !missing() && hint()}>
+                    <span class="block max-w-[140px] truncate text-11-regular text-v2-text-text-muted" dir="auto">
+                      {hint()}
+                    </span>
+                  </Show>
+                  <AttachmentRemoveButton
+                    label={props.removeLabel}
+                    description={description()}
+                    onRemove={() => props.onAttachmentRemove(attachment)}
+                  />
                 </div>
               )
             }}
@@ -1150,18 +1239,17 @@ function ComposerAttachments(props: {
                   <AttachmentCard title={upload.filename}>
                     <span class="inline-flex items-center gap-1">
                       <ProgressCircle percentage={percent(upload)} />
-                      {i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
+                      {upload.waiting
+                        ? i18n.t("ui.promptInput.uploadWaiting")
+                        : i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
                     </span>
                   </AttachmentCard>
                 </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onUploadCancel?.(upload)}
-                  class="absolute -top-1 -end-1 size-4 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center hover-reveal group-hover:opacity-100"
-                  aria-label={i18n.t("ui.promptInput.cancelUpload")}
-                >
-                  <Icon name="close" class="text-v2-icon-icon-contrast" />
-                </button>
+                <AttachmentRemoveButton
+                  label={i18n.t("ui.promptInput.cancelUpload")}
+                  description={upload.filename}
+                  onRemove={() => props.onUploadCancel?.(upload)}
+                />
               </div>
             )}
           </For>
@@ -1232,15 +1320,7 @@ function ComposerEditorAddMenu(props: {
   const focus = pointerFocusReturn()
 
   return (
-    <Tooltip
-      placement="top"
-      value={
-        <>
-          {props.title}
-          <Keybind keys={props.keybind ?? []} variant="neutral" />
-        </>
-      }
-    >
+    <ComposerShortcutTooltip title={props.title} keybind={props.keybind}>
       <Menu gutter={6} modal={false} placement="top-start">
         <Menu.Trigger
           {...focus.trigger}
@@ -1280,7 +1360,7 @@ function ComposerEditorAddMenu(props: {
           </Menu.Content>
         </Menu.Portal>
       </Menu>
-    </Tooltip>
+    </ComposerShortcutTooltip>
   )
 }
 
@@ -1385,16 +1465,7 @@ function ComposerEditorSelect(props: {
   )
 
   return (
-    <Tooltip
-      inactive={props.mobileDrawer && mobile()}
-      placement="top"
-      value={
-        <>
-          {props.title}
-          <Keybind keys={props.keybind ?? []} variant="neutral" />
-        </>
-      }
-    >
+    <ComposerShortcutTooltip title={props.title} keybind={props.keybind} inactive={mobile()}>
       <Show
         when={props.mobileDrawer && mobile()}
         fallback={
@@ -1480,7 +1551,7 @@ function ComposerEditorSelect(props: {
           </Suspense>
         </Show>
       </Show>
-    </Tooltip>
+    </ComposerShortcutTooltip>
   )
 }
 

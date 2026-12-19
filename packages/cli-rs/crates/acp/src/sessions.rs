@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use futures_util::StreamExt;
 use opencode_api::client::Client;
 use opencode_api::generated::{
-    AgentID, ExperimentalMcpAddInput, ExperimentalMcpAddInputConfig, LocationQueryInput, ModelRef, SessionID,
+    AgentID, ExperimentalMcpAddInput, ExperimentalMcpRegisterInputConfig, LocationQueryInput, ModelRef, SessionID,
     SessionInfo, SessionSwitchAgentInput, SessionSwitchModelInput,
 };
 use opencode_util::lock;
@@ -349,7 +349,7 @@ impl Sessions {
                     .experimental_mcp_add(&ExperimentalMcpAddInput {
                         server: name.clone(),
                         location: Some(LocationQueryInput { directory: Some(cwd) }),
-                        config: ExperimentalMcpAddInputConfig::Unknown(config),
+                        config: ExperimentalMcpRegisterInputConfig::Unknown(config),
                     })
                     .await;
                 (name, check(result))

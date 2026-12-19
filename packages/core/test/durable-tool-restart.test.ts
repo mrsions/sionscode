@@ -1736,6 +1736,9 @@ describe("Code Mode scripts across a graceful restart", () => {
         yield* Plugin.Service.use((plugins) => plugins.awaitActivation).pipe(Effect.provide(located))
         yield* sessions.prompt({ sessionID: session.id, text: "run both" })
         yield* waitFor(() => sessions.list({ parentID: session.id }).pipe(Effect.map((list) => list.data.length === 2)))
+        // Creating the children precedes their first model request. Restart only once both are in flight, so the
+        // resumed child's reply comes from its second turn rather than entering the first turn's never stream.
+        yield* until(() => childTurns.get("A") === 1 && childTurns.get("B") === 1)
         const parentRuns = runs(yield* toolParts(sessions, session.id))
         const runA = parentRuns.find((run) => run.code?.includes("Check A"))
         const runB = parentRuns.find((run) => run.code?.includes("Check B"))

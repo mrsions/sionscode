@@ -29,19 +29,16 @@ import automationEventPosition from "@opencode/core/database/migration/202611161
 import automationActiveIndex from "@opencode/core/database/migration/20261116213417_automation_active_index"
 import artifactMigration from "@opencode/core/database/migration/20261125001949_artifact"
 import artifactProviderMigration from "@opencode/core/database/migration/20261125002931_artifact-provider"
+import actionMigration from "@opencode/core/database/migration/20261215080919_action_memory"
+import actionPlansMigration from "@opencode/core/database/migration/20261216133748_action_plans"
 import { Global } from "@opencode/util/global"
+import { testEffect } from "./lib/effect"
 
-const run = <A, E>(
-  effect: Effect.Effect<A, E, SqlClient.SqlClient | Global.Service>,
-  global = Global.make({ data: path.join(process.cwd(), ".test-data") }),
-) =>
-  Effect.runPromise(
-    effect.pipe(
-      Effect.provideService(Global.Service, global),
-      Effect.provide(SqliteClient.layer({ filename: ":memory:", disableWAL: true })),
-      Effect.scoped,
-    ),
-  )
+const databaseLayer = (global = Global.make({ data: path.join(process.cwd(), ".test-data") })) =>
+  Layer.merge(SqliteClient.layer({ filename: ":memory:", disableWAL: true }), Layer.succeed(Global.Service, global))
+
+const run = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient | Global.Service>, global?: Global.Interface) =>
+  Effect.runPromise(effect.pipe(Effect.provide(databaseLayer(global)), Effect.scoped))
 
 const makeDb = EffectDrizzleSqlite.makeWithDefaults()
 
@@ -81,6 +78,41 @@ describe("DatabaseMigration", () => {
       }
     }
   })
+
+  testEffect(databaseLayer()).effect(
+    "upgrades old request evidence without turning plan updates into searchable attempts",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* makeDb
+        yield* db.run(sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY)`)
+        yield* db.run(sql`CREATE TABLE session_message (id TEXT PRIMARY KEY, data TEXT)`)
+        yield* db.run(sql`INSERT INTO session_v2 VALUES ('session')`)
+        yield* db.run(
+          sql`INSERT INTO session_message VALUES ('goal', '{"text":"Handle movement"}'), ('plan','{}'), ('mixed','{}'), ('read','{}')`,
+        )
+        yield* DatabaseMigration.applyOnly(db, [actionMigration])
+        const todo = { tool: "todowrite", status: "completed", result: "unused title" }
+        const failure = { tool: "shell", status: "failed", exit: 7, result: "lost intensity", index: 1 }
+        const read = { tool: "read", status: "completed" }
+        yield* db.run(sql`INSERT INTO session_action VALUES
+          ('session','goal','plan',1,'',${JSON.stringify([todo])},'unused title'),
+          ('session','goal','mixed',2,'',${JSON.stringify([todo, failure])},'unused title'),
+          ('session','goal','read',3,'Move.cs',${JSON.stringify([read])},'move.cs')`)
+        yield* DatabaseMigration.applyOnly(db, [actionPlansMigration])
+        const rows = yield* db.all(sql`SELECT message_id, part, evidence, terms FROM session_action ORDER BY seq`)
+        expect(rows).toEqual([
+          {
+            message_id: "mixed",
+            part: -1,
+            evidence: JSON.stringify([failure]),
+            terms: expect.stringContaining("lost intensity"),
+          },
+          { message_id: "read", part: -1, evidence: JSON.stringify([read]), terms: "move.cs" },
+        ])
+        expect(rows[0]).toMatchObject({ terms: expect.stringContaining("handle movement") })
+        expect(JSON.stringify(rows)).not.toContain("unused title")
+      }),
+  )
 
   test("defaults missing workspace names while preserving legacy workspace data", async () => {
     await run(

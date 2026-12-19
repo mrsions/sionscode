@@ -136,8 +136,17 @@ for (const direction of ["ltr", "rtl"] as const) {
 
     await options.click()
     const actions = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: "Rename", exact: true }) })
-    await expect(actions.getByRole("menuitem")).toHaveText(["Rename", "Regenerate title", "Export…", "Archive", "Delete…"])
-    await expect(actions.locator("svg")).toHaveCount(0)
+    await expect(actions.getByRole("menuitem")).toHaveText([
+      "Rename",
+      "Regenerate title",
+      "Export…",
+      "Move to another project",
+      "Archive",
+      "Delete…",
+    ])
+    // Only the submenu has a trailing chevron.
+    await expect(actions.locator("svg")).toHaveCount(1)
+    await expect(actions.getByRole("menuitem", { name: "Move to another project" }).locator("svg")).toHaveCount(1)
     await actions.getByRole("menuitem", { name: "Rename", exact: true }).click()
     await expect(header.getByRole("textbox")).toBeFocused()
     await header.getByRole("textbox").press("Escape")
@@ -686,6 +695,30 @@ test.describe("location", () => {
 
   test.describe("touch", () => {
     test.use({ hasTouch: true })
+
+    test("finds text from the mobile location bar and returns to the project", async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 })
+      const text = "Compare the first draft with the final draft."
+      await openSession(page, {
+        name: "Notes",
+        pageMessages: () => ({ items: [{ id: "msg_find", type: "user", text, time: { created: 1 } }] }),
+      })
+      await expect(page.getByText(text, { exact: true })).toBeVisible()
+      const bar = page.locator('[data-slot="session-location-bar"]')
+      const find = bar.getByRole("button", { name: "Find in conversation" })
+      await find.tap()
+      const search = bar.getByRole("searchbox")
+      await expect(search).toBeFocused()
+      await search.fill("missing")
+      await expect(bar.getByRole("status")).toHaveText("No matches")
+      await search.fill("draft")
+      await expect(bar.getByRole("status")).toHaveText("1/2")
+      await bar.getByRole("button", { name: "Next match" }).tap()
+      await expect(bar.getByRole("status")).toHaveText("2/2")
+      await bar.getByRole("button", { name: "Close search" }).tap()
+      await expect(find).toBeFocused()
+      await expect(bar.getByText("Notes", { exact: true })).toBeVisible()
+    })
 
     test("shows the location bar under the mobile view tabs and opens path actions on tap", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })

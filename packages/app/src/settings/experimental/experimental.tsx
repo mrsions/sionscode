@@ -1,15 +1,17 @@
 import { InteractiveCompaction } from "./interactive-compaction"
 import { For, Show, type Component } from "solid-js"
 import type { ServerSDK } from "@/runtime/server/client"
-import { OtherTabSettings } from "../configuration/other-tab-settings"
+import { Button } from "@opencode/ui/button"
+import { useSettingsSurface } from "../surface"
 import { LabGroups } from "./server-labs"
 import { Switch } from "@opencode/ui/switch"
 import { Select } from "@opencode/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useNativePathsSupported } from "@/runtime/platform/native-paths"
 import { useSettings } from "@/settings/model"
 import { settingsScroller } from "@/settings/scroller"
-import { webInteractions } from "@/settings/web-interactions"
+import { conversationInteractions, webInteractions } from "@/settings/web-interactions"
 import { useWebSettingsProfiles } from "@/settings/profiles/state"
 import { LabRow, LabSwitch } from "./lab-row"
 import { Schema } from "effect"
@@ -101,11 +103,15 @@ function createNavigationMigration() {
   }
 }
 
-export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: boolean }> = (props) => {
+export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: boolean; configuration?: boolean }> = (
+  props,
+) => {
   const language = useLanguage()
   const settings = useSettings()
+  const surface = useSettingsSurface()
   const profiles = useWebSettingsProfiles()
   const platform = usePlatform()
+  const nativePaths = useNativePathsSupported()
   const mcpApps = createMcpAppsController()
   let header: HTMLDivElement | undefined
 
@@ -143,7 +149,12 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
           <h2 class="settings-tab-title">
             {language.t(props.recommended ? "settings.features.title" : "settings.tab.experimental")}
           </h2>
-          <Show when={platform.platform === "web"}>
+          <Show when={!props.recommended}>
+            <Button size="small" variant="neutral" onClick={() => surface.select("features")}>
+              {language.t("settings.features.title")}
+            </Button>
+          </Show>
+          <Show when={props.recommended && platform.platform === "web"}>
             <div class="settings-lab-options">
               <Switch
                 data-action="settings-lab-previews"
@@ -175,19 +186,6 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
           recommended={props.recommended}
           sdk={props.sdk}
           controls={{
-            configuration: !props.recommended && (
-              <LabRow
-                origin="sionscode"
-                title={language.t("settings.configuration.showOtherTabs")}
-                description={language.t("settings.configuration.showOtherTabs.description")}
-                example="showOtherTabs"
-                checked={settings.general.showOtherTabSettings()}
-              >
-                <div data-action="settings-show-other-tabs">
-                  <OtherTabSettings hideLabel />
-                </div>
-              </LabRow>
-            ),
             navigation: (
               <>
                 <Show when={!props.recommended && settings.general.newNavigationAvailable}>
@@ -202,15 +200,17 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                   />
                 </Show>
                 <Show when={!settings.general.newNavigation()}>
-                  <LabSwitch
-                    origin="opencode"
-                    title={language.t("settings.experimental.row.tabGroups.title")}
-                    description={language.t("settings.experimental.row.tabGroups.description")}
-                    example="tabGroups"
-                    action="settings-tab-groups"
-                    checked={settings.general.tabGroups()}
-                    onChange={settings.general.setTabGroups}
-                  />
+                  <Show when={props.recommended}>
+                    <LabSwitch
+                      origin="opencode"
+                      title={language.t("settings.experimental.row.tabGroups.title")}
+                      description={language.t("settings.experimental.row.tabGroups.description")}
+                      example="tabGroups"
+                      action="settings-tab-groups"
+                      checked={settings.general.tabGroups()}
+                      onChange={settings.general.setTabGroups}
+                    />
+                  </Show>
                   <Show when={!props.recommended}>
                     <LabRow
                       origin="opencode"
@@ -231,42 +231,60 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                     </LabRow>
                   </Show>
                 </Show>
-                <LabSwitch
-                  origin="sionscode"
-                  title={language.t("settings.experimental.row.closeAllSideTabs.title")}
-                  description={language.t("settings.experimental.row.closeAllSideTabs.description")}
-                  example="closeAllSideTabs"
-                  action="settings-close-all-side-tabs"
-                  checked={settings.general.closeAllSideTabs()}
-                  onChange={settings.general.setCloseAllSideTabs}
-                />
-              </>
-            ),
-            conversation: (
-              <>
-                <Show when={!props.recommended}>
+                <Show when={props.recommended}>
                   <LabSwitch
-                    origin="opencode"
-                    title={language.t("settings.experimental.row.newTimeline.title")}
-                    description={language.t("settings.experimental.row.newTimeline.description")}
-                    nested="parent"
-                    example="newTimeline"
-                    action="settings-new-timeline"
-                    checked={settings.general.newTimeline()}
-                    onChange={settings.general.setNewTimeline}
-                  />
-                  <LabSwitch
-                    origin="opencode"
-                    title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
-                    description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
-                    nested="child"
-                    disabled={!settings.general.newTimeline()}
-                    example="newCodeModeTimeline"
-                    action="settings-new-code-mode-timeline"
-                    checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
-                    onChange={settings.general.setNewCodeModeTimeline}
+                    origin="sionscode"
+                    title={language.t("settings.experimental.row.closeAllSideTabs.title")}
+                    description={language.t("settings.experimental.row.closeAllSideTabs.description")}
+                    example="closeAllSideTabs"
+                    action="settings-close-all-side-tabs"
+                    checked={settings.general.closeAllSideTabs()}
+                    onChange={settings.general.setCloseAllSideTabs}
                   />
                 </Show>
+              </>
+            ),
+            conversation: !props.recommended ? (
+              <>
+                <Show when={platform.platform === "web"}>
+                  <For each={conversationInteractions.filter((key) => key !== "sessionFolder" || nativePaths())}>
+                    {(key) => (
+                      <LabSwitch
+                        origin="sionscode"
+                        title={language.t(`webInteraction.${key}.title`)}
+                        description={language.t(`webInteraction.${key}.description`)}
+                        example={key}
+                        action={`settings-web-${key}`}
+                        checked={settings.general.webInteraction(key)}
+                        onChange={(value) => settings.general.setWebInteraction(key, value)}
+                      />
+                    )}
+                  </For>
+                </Show>
+                <LabSwitch
+                  origin="opencode"
+                  title={language.t("settings.experimental.row.newTimeline.title")}
+                  description={language.t("settings.experimental.row.newTimeline.description")}
+                  nested="parent"
+                  example="newTimeline"
+                  action="settings-new-timeline"
+                  checked={settings.general.newTimeline()}
+                  onChange={settings.general.setNewTimeline}
+                />
+                <LabSwitch
+                  origin="opencode"
+                  title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
+                  description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
+                  nested="child"
+                  disabled={!settings.general.newTimeline()}
+                  example="newCodeModeTimeline"
+                  action="settings-new-code-mode-timeline"
+                  checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
+                  onChange={settings.general.setNewCodeModeTimeline}
+                />
+              </>
+            ) : (
+              <>
                 <LabSwitch
                   origin="opencode"
                   title={language.t("settings.experimental.row.questionComposer.title")}
@@ -276,32 +294,33 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                   checked={settings.general.questionComposer()}
                   onChange={settings.general.setQuestionComposer}
                 />
-                <InteractiveCompaction />
+                <Show when={!props.configuration}>
+                  <InteractiveCompaction />
+                </Show>
               </>
             ),
-            models: (
-              <>
-                <LabSwitch
-                  origin="opencode"
-                  title={language.t("settings.experimental.row.modelPresets.title")}
-                  description={language.t("settings.experimental.row.modelPresets.description")}
-                  example="modelPresets"
-                  action="settings-model-presets"
-                  checked={settings.general.modelPresets() !== "off"}
-                  onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
-                />
-                <LabSwitch
-                  origin="opencode"
-                  title={language.t("settings.experimental.row.modelRoles.title")}
-                  description={language.t("settings.experimental.row.modelRoles.description")}
-                  example="modelRoles"
-                  action="settings-model-roles"
-                  checked={settings.general.modelRoles()}
-                  onChange={settings.general.setModelRoles}
-                />
-              </>
+            models: props.recommended ? (
+              <LabSwitch
+                origin="opencode"
+                title={language.t("settings.experimental.row.modelPresets.title")}
+                description={language.t("settings.experimental.row.modelPresets.description")}
+                example="modelPresets"
+                action="settings-model-presets"
+                checked={settings.general.modelPresets() !== "off"}
+                onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
+              />
+            ) : (
+              <LabSwitch
+                origin="opencode"
+                title={language.t("settings.experimental.row.modelRoles.title")}
+                description={language.t("settings.experimental.row.modelRoles.description")}
+                example="modelRoles"
+                action="settings-model-roles"
+                checked={settings.general.modelRoles()}
+                onChange={settings.general.setModelRoles}
+              />
             ),
-            media: (
+            media: props.recommended && (
               <LabSwitch
                 origin="opencode"
                 title={language.t("settings.experimental.row.transcriptMedia.title")}
@@ -312,7 +331,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                 onChange={settings.general.setTranscriptMedia}
               />
             ),
-            web: platform.platform === "web" && (
+            web: props.recommended && platform.platform === "web" && (
               <>
                 <Show when={profiles}>
                   {(profile) => (

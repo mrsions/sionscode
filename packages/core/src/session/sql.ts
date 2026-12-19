@@ -4,6 +4,7 @@ import { directoryColumn, pathColumn } from "../database/path.js"
 import { ProjectTable } from "../project/sql.js"
 import { BlobV2Table } from "../blob-store/sql.js"
 import type { BlobStore } from "@opencode/schema/blob-store"
+import type { TodoTimeline } from "./todo-timeline.js"
 import type { ActionEvidence } from "./action-evidence.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionInbox } from "./inbox.js"
@@ -124,14 +125,42 @@ export const SessionActionTable = sqliteTable(
       .notNull()
       .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
     seq: integer().notNull(),
+    // Legacy rows have no part boundary and continue to use the request.
+    part: integer().notNull().default(-1),
+    boundary: integer(),
     target: text().notNull(),
     evidence: text({ mode: "json" }).$type<ActionEvidence.Entry[]>().notNull(),
     terms: text().notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.message_id, table.target] }),
+    primaryKey({ columns: [table.message_id, table.target, table.part] }),
     index("session_action_goal_target_seq_idx").on(table.goal_id, table.target, table.seq),
     index("session_action_session_seq_idx").on(table.session_id, table.seq),
+  ],
+)
+
+/** One row per successful Todo snapshot, including empty lists. A prefix of
+ * this index is sufficient to resolve the visible state after a revert. */
+export const SessionActionPlanTable = sqliteTable(
+  "session_action_plan",
+  {
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    message_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    seq: integer().notNull(),
+    part: integer().notNull(),
+    items: text({ mode: "json" }).$type<TodoTimeline.Task[]>().notNull(),
+    owner: text(),
+    terms: text(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.message_id, table.part] }),
+    uniqueIndex("session_action_plan_session_seq_part_idx").on(table.session_id, table.seq, table.part),
   ],
 )
 
@@ -139,8 +168,14 @@ export const SessionActionTable = sqliteTable(
 export const SessionFoldTable = sqliteTable(
   "session_fold",
   {
-    session_id: text().$type<SessionSchema.ID>().notNull().references(() => SessionTable.id, { onDelete: "cascade" }),
-    first_id: text().$type<SessionMessage.ID>().notNull().references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    first_id: text()
+      .$type<SessionMessage.ID>()
+      .notNull()
+      .references(() => SessionMessageTable.id, { onDelete: "cascade" }),
     source_ids: text({ mode: "json" }).$type<readonly SessionMessage.ID[]>().notNull(),
     fingerprint: text().notNull(),
     replacement: text().notNull(),
@@ -149,6 +184,27 @@ export const SessionFoldTable = sqliteTable(
     time_applied: integer(),
   },
   (table) => [primaryKey({ columns: [table.session_id, table.first_id] })],
+)
+
+/** Derived cache. The last source is the projection anchor, so truncating any
+ * child also deletes the parent. Never traverse persisted links directly. */
+export const SessionFoldNodeTable = sqliteTable(
+  "session_fold_node",
+  {
+    session_id: text().$type<SessionSchema.ID>().notNull().references(() => SessionTable.id, { onDelete: "cascade" }),
+    node_id: text().notNull(),
+    anchor_id: text().$type<SessionMessage.ID>().notNull().references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    level: integer().notNull(),
+    topic: text().notNull(),
+    children: text().notNull(),
+    fingerprint: text().notNull(),
+    replacement: text().notNull(),
+    original_tokens: integer().notNull(),
+    replacement_tokens: integer().notNull(),
+    time_applied: integer(),
+    generation_cost: real(),
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.node_id] })],
 )
 
 export const SessionPartTable = sqliteTable(

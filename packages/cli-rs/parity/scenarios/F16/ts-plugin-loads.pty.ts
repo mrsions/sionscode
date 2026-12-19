@@ -22,7 +22,7 @@ export default definePty({
   rows: 30,
   server: { fallback: "tui", routes: [] },
   setup: async (root) => {
-    const config = path.join(root, "home/.config/opencode")
+    const config = path.join(root, "home/.config/sionscode")
     await mkdir(path.join(config, "plugins/energy"), { recursive: true })
     await writeFile(path.join(config, "plugins/energy/tui.ts"), plugin)
     const cli = { experimental: { "new-designs": true }, animations: false, debug: { devtools: false } }

@@ -5,7 +5,8 @@ import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
-import { GitLabPlugin } from "@opencode/core/plugin/provider/gitlab"
+import { CallbackListener, GitLabPlugin } from "@opencode/core/plugin/provider/gitlab"
+import { OauthLoopback } from "@opencode/core/oauth/loopback"
 import { ProviderPlugins } from "@opencode/core/plugin/provider"
 import { withEnv } from "../fixture/env"
 import { testEffect } from "../lib/effect"
@@ -14,6 +15,15 @@ import { PluginTestLayer } from "./fixture"
 const it = testEffect(PluginTestLayer)
 const integrationID = Integration.ID.make("gitlab")
 const methodID = Integration.MethodID.make("pkce")
+const released = Effect.fn(function* (callback: URL) {
+  const outcome = yield* Effect.promise(() =>
+    fetch(callback, { headers: { Connection: "close" }, signal: AbortSignal.timeout(3000) }).then(
+      (response) => `listening (${response.status})`,
+      (error: unknown) => (error instanceof Error && error.name === "TimeoutError" ? "timed out" : "closed"),
+    ),
+  )
+  expect(outcome).toBe("closed")
+})
 const bundledClientID = "fd180700a8f9c5d5557aca231632dd0611a1135a3bb510a741d5a988a3394fa7"
 const legacyClientID = "1d89f9fdb23ee96d4e603201f6861dab6e143c5c3c00469a018a2d94bdc03d4e"
 const renewal = () =>
@@ -73,7 +83,9 @@ const fixture = Effect.fn(function* () {
         Effect.timeout("3 seconds"),
       )
   const connect = Effect.gen(function* () {
-    const attempt = yield* integrations.oauth.connect({ integrationID, methodID, label: "GitLab login" })
+    const attempt = yield* integrations.oauth
+      .connect({ integrationID, methodID, label: "GitLab login" })
+      .pipe(Effect.provideService(CallbackListener, { callbackPort: 0 }))
     const url = new URL(attempt.url)
     const callback = new URL(url.searchParams.get("redirect_uri") ?? "")
     callback.searchParams.set("state", url.searchParams.get("state") ?? "")
@@ -84,6 +96,12 @@ const fixture = Effect.fn(function* () {
 })
 
 describe("GitLabPlugin OAuth", () => {
+  it.effect("keeps the registered GitLab callback port by default", () =>
+    Effect.gen(function* () {
+      expect((yield* CallbackListener).callbackPort).toBe(8080)
+    }),
+  )
+
   it.effect("is registered alongside the other provider plugins", () =>
     Effect.gen(function* () {
       expect(ProviderPlugins).toContain(GitLabPlugin)
@@ -134,9 +152,9 @@ describe("GitLabPlugin OAuth", () => {
           scope: "api",
           code_challenge_method: "S256",
         })
-        expect(login.url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:8080/callback")
+        expect(login.callback.protocol).toBe("http:")
         expect(login.callback.hostname).toBe("127.0.0.1")
-        expect(login.callback.port).toBe("8080")
+        expect(Number(login.callback.port)).toBeGreaterThan(0)
         expect(login.callback.pathname).toBe("/callback")
 
         const now = Date.now()
@@ -147,6 +165,7 @@ describe("GitLabPlugin OAuth", () => {
         expect(page.status).toBe(200)
         expect(yield* Effect.promise(() => page.text())).toContain("Authorization successful")
         expect((yield* test.status(login.attempt.attemptID)).status).toBe("complete")
+        yield* released(login.callback)
 
         const exchange = test.requests[0]
         expect(exchange.url).toBe("https://gitlab.com/oauth/token")
@@ -156,7 +175,7 @@ describe("GitLabPlugin OAuth", () => {
           grant_type: "authorization_code",
           client_id: bundledClientID,
           code: "auth-code",
-          redirect_uri: "http://127.0.0.1:8080/callback",
+          redirect_uri: login.url.searchParams.get("redirect_uri"),
         })
         expect(login.url.searchParams.get("code_challenge")).toBe(
           Buffer.from(
@@ -181,11 +200,13 @@ describe("GitLabPlugin OAuth", () => {
     withEnv({ GITLAB_OAUTH_CLIENT_ID: "self-managed-client" }, () =>
       Effect.gen(function* () {
         const test = yield* fixture()
-        const attempt = yield* test.integrations.oauth.connect({
-          integrationID,
-          methodID,
-          answer: { instanceUrl: "https://example.com/gitlab/" },
-        })
+        const attempt = yield* test.integrations.oauth
+          .connect({
+            integrationID,
+            methodID,
+            answer: { instanceUrl: "https://example.com/gitlab/" },
+          })
+          .pipe(Effect.provideService(CallbackListener, { callbackPort: 0 }))
         const url = new URL(attempt.url)
         expect(url.origin + url.pathname).toBe("https://example.com/gitlab/oauth/authorize")
         const callback = new URL(url.searchParams.get("redirect_uri") ?? "")
@@ -194,9 +215,14 @@ describe("GitLabPlugin OAuth", () => {
         test.replies.push(
           Response.json({ access_token: "access-token", refresh_token: "refresh-token", expires_in: 3600 }),
         )
-        yield* Effect.promise(() => fetch(callback, { headers: { Connection: "close" } }))
+        const page = yield* Effect.promise(() => fetch(callback, { headers: { Connection: "close" } }))
+        expect(page.status).toBe(200)
+        yield* Effect.promise(() => page.text())
         expect((yield* test.status(attempt.attemptID)).status).toBe("complete")
+        yield* released(callback)
         expect(test.requests[0]?.url).toBe("https://example.com/gitlab/oauth/token")
+        const form = new URLSearchParams(yield* Effect.promise(() => test.requests[0].text()))
+        expect(form.get("redirect_uri")).toBe(url.searchParams.get("redirect_uri"))
         const saved = (yield* test.credentials.list(integrationID))[0]
         expect(saved?.value.metadata).toEqual({
           instanceUrl: "https://example.com/gitlab",
@@ -383,6 +409,7 @@ describe("GitLabPlugin OAuth", () => {
         })
         expect(test.requests).toHaveLength(0)
         expect(yield* test.credentials.list(integrationID)).toEqual([])
+        yield* released(login.callback)
       }),
     )
   }
@@ -412,6 +439,10 @@ describe("GitLabPlugin OAuth", () => {
         expect(page.status).toBe(400)
         const text = yield* Effect.promise(() => page.text())
         expect(text).toContain(response.contains)
+        if (response.status === 400)
+          expect(text).toContain(`redirect_uri sent: ${login.url.searchParams.get("redirect_uri")}`)
+        expect((yield* test.status(login.attempt.attemptID)).status).toBe("failed")
+        yield* released(login.callback)
         expect(yield* test.credentials.list(integrationID)).toEqual(saved)
         expect(yield* test.integrations.connection.active(integrationID)).toEqual(previous)
       }),
@@ -420,15 +451,36 @@ describe("GitLabPlugin OAuth", () => {
 
   it.live("reports EADDRINUSE with a clear message when the callback port is occupied", () =>
     Effect.gen(function* () {
-      const { createServer } = yield* Effect.promise(() => import("node:http"))
-      const { EventEmitter } = yield* Effect.promise(() => import("node:events"))
-      const blocker = createServer()
-      yield* Effect.tryPromise(() => EventEmitter.once(blocker.listen(8080, "127.0.0.1"), "listening"))
-      yield* Effect.addFinalizer(() => Effect.sync(() => blocker.close()))
       const test = yield* fixture()
-      const error = yield* test.integrations.oauth.connect({ integrationID, methodID }).pipe(Effect.flip)
-      expect(error.message).toContain("port 8080")
-      expect(error.message).toContain("already in use")
+      const port = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { port } = yield* OauthLoopback.listenLoopback({
+            port: 0,
+            host: "127.0.0.1",
+            handler: (_request, response) => response.writeHead(200).end("occupied"),
+          })
+          const error = yield* test.integrations.oauth
+            .connect({ integrationID, methodID })
+            .pipe(Effect.provideService(CallbackListener, { callbackPort: port }), Effect.flip)
+          expect(error.message).toContain(`port ${port}`)
+          expect(error.message).toContain("already in use")
+          return port
+        }),
+      )
+      yield* released(new URL(`http://127.0.0.1:${port}/callback`))
+      expect(test.requests).toHaveLength(0)
+      expect(yield* test.credentials.list(integrationID)).toEqual([])
+    }),
+  )
+
+  it.live("releases the callback listener when a login is cancelled", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture()
+      const login = yield* test.connect
+      yield* test.integrations.oauth.cancel({ integrationID, attemptID: login.attempt.attemptID })
+      yield* released(login.callback)
+      expect(test.requests).toHaveLength(0)
+      expect(yield* test.credentials.list(integrationID)).toEqual([])
     }),
   )
 
@@ -439,8 +491,11 @@ describe("GitLabPlugin OAuth", () => {
         const login = yield* test.connect
         expect(login.url.searchParams.get("client_id")).toBe("custom-client-id")
         test.replies.push(Response.json({ access_token: "a", refresh_token: "r", expires_in: 3600 }))
-        yield* Effect.promise(() => fetch(login.callback, { headers: { Connection: "close" } }))
+        const page = yield* Effect.promise(() => fetch(login.callback, { headers: { Connection: "close" } }))
+        expect(page.status).toBe(200)
+        yield* Effect.promise(() => page.text())
         expect((yield* test.status(login.attempt.attemptID)).status).toBe("complete")
+        yield* released(login.callback)
         const form = new URLSearchParams(yield* Effect.promise(() => test.requests[0]?.text() ?? Promise.resolve("")))
         expect(form.get("client_id")).toBe("custom-client-id")
       }),

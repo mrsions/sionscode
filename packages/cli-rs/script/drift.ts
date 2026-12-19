@@ -9,7 +9,9 @@
 // `--all` adds the two generators, `--recordings` adds the P-COMP and P-APP recordings.
 //
 // Run it on a clean tree. Files already dirty before the run count only if the run changes them again.
-const root = new URL("..", import.meta.url).pathname
+import { fileURLToPath } from "node:url"
+
+const root = fileURLToPath(new URL("..", import.meta.url))
 const parity = `${root}parity/`
 const all = process.argv.includes("--all")
 const recordings = process.argv.includes("--recordings")
@@ -19,6 +21,7 @@ const before = await snapshot()
 const started = performance.now()
 
 for (const script of Array.from(new Bun.Glob("script/gen/*.ts").scanSync({ cwd: root }))
+  .map((script) => script.replaceAll("\\", "/"))
   .sort()
   .filter((script) => all || !slow.has(script)))
   run(["bun", "run", script], root)
@@ -38,6 +41,7 @@ if (recordings) {
   for (const script of Array.from(new Bun.Glob("component/*.tsx").scanSync({ cwd: parity })).sort())
     run(["bun", "run", script], parity)
   for (const scenario of Array.from(new Bun.Glob("scenarios/*/*.app.ts").scanSync({ cwd: parity }))
+    .map((file) => file.replaceAll("\\", "/"))
     .sort()
     .map((file) => file.slice("scenarios/".length, -".app.ts".length)))
     run(["bun", "test", "./app/scenarios.test.tsx"], parity, { PARITY_SCENARIO: scenario })
@@ -63,16 +67,18 @@ function run(command: string[], cwd: string, env: Record<string, string> = {}) {
   if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1)
 }
 
-// Maps every changed or untracked path under packages/cli-rs to a hash of its content. Porcelain paths are
-// relative to the repository root.
+function git(...args: string[]) {
+  const proc = Bun.spawnSync(["git", ...args], { cwd: root })
+  if (proc.exitCode !== 0) throw new Error(proc.stderr.toString() || `git ${args[0]} failed`)
+  return proc.stdout.toString()
+}
+
+// Use the content diff, not porcelain status: a generator may only have rewritten CRLF as LF.
 async function snapshot() {
-  const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { cwd: root }).stdout.toString().trim()
-  const proc = Bun.spawnSync(["git", "status", "--porcelain", "-z", "--untracked-files=all", "--", "."], { cwd: root })
-  const files = proc.stdout
-    .toString()
-    .split("\0")
-    .filter((entry) => entry.length > 3)
-    .map((entry) => entry.slice(3))
+  const top = git("rev-parse", "--show-toplevel").trim()
+  const tracked = git("diff", "--name-only", "--no-renames", "-z", "HEAD", "--", ".")
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ".")
+  const files = (tracked + untracked).split("\0").filter(Boolean)
   return new Map(
     await Promise.all(
       files.map(async (file) => {

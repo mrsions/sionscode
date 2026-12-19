@@ -34,6 +34,24 @@ macro_rules! command {
 }
 
 #[test]
+fn fork_commands_keep_the_typescript_grammar_and_delegate() {
+    let cases: &[&[&str]] = &[
+        &["import", "codex", "--dry-run"],
+        &["recall", "ref", "1"],
+        &["proxy", "gemini", "--", "--model", "gemini"],
+        &["worker", "join", "invitation", "--replace"],
+        &["worker", "run"],
+        &["worker", "service", "status"],
+    ];
+    for args in cases {
+        assert!(matches!(parse(args).unwrap().cli.command, Some(Command::Fork)), "{args:?}");
+    }
+    assert!(error(&["import", "unknown"]).contains("source"));
+    assert!(error(&["recall", "ref"]).contains("number"));
+    assert!(error(&["worker", "service", "unknown"]).contains("action"));
+}
+
+#[test]
 fn negation_sets_a_boolean_to_false() {
     assert_eq!(command!(&["mini", "--no-replay"], Command::Mini(args) => args.replay()), Some(false));
     assert_eq!(command!(&["mini", "--replay"], Command::Mini(args) => args.replay()), Some(true));

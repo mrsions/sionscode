@@ -19,13 +19,9 @@ import { ProviderRefresh } from "./refresh.js"
 
 const clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
 const issuer = "https://auth.openai.com"
-const callbackPort = 1455
-const callbackFallbackPort = 1457
 const callbackBindAttempts = 10
-const callbackBindRetryDelay = 200
-
-export const CallbackBindRetryDelay = Context.Reference<number>("@opencode/OpenAI/CallbackBindRetryDelay", {
-  defaultValue: () => callbackBindRetryDelay,
+export const CallbackListener = Context.Reference("@opencode/OpenAI/CallbackListener", {
+  defaultValue: () => ({ callbackPort: 1455, callbackFallbackPort: 1457, retryDelay: 200 }),
 })
 const pollingSafetyMargin = 3000
 const codexBaseURL = "https://chatgpt.com/backend-api/codex"
@@ -120,7 +116,7 @@ const browser = (app: App.Info) =>
   }) satisfies IntegrationOAuthMethodRegistration
 
 function listen(server: Server) {
-  return Effect.flatMap(CallbackBindRetryDelay, (retryDelay) =>
+  return Effect.flatMap(CallbackListener, ({ callbackPort, callbackFallbackPort, retryDelay }) =>
     bind(server, callbackPort).pipe(
       Effect.as(callbackPort),
       Effect.catchIf(addressInUse, () =>
@@ -158,12 +154,17 @@ function bindWithRetry(server: Server, port: number, attempts: number, retryDela
 
 function bind(server: Server, port: number) {
   return Effect.callback<void, Error>((resume) => {
-    const onError = (error: Error) => resume(Effect.fail(error))
-    server.once("error", onError)
-    server.listen(port, "localhost", () => {
+    const onError = (error: Error) => {
+      server.off("listening", onListening)
+      resume(Effect.fail(error))
+    }
+    const onListening = () => {
       server.off("error", onError)
       resume(Effect.void)
-    })
+    }
+    server.once("error", onError)
+    server.once("listening", onListening)
+    server.listen(port, "localhost")
   })
 }
 

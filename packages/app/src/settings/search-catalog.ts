@@ -12,7 +12,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: "mcps" | "plugins" | "skills" | "lsps" | "marketplace"
   available?:
     | "desktop"
     | "web"
@@ -46,14 +46,14 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "about", label: "settings.tab.about", keywords: "version license credits" },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.showPreviews",
     target: "settings-lab-previews",
     keywords: "preview compare before after",
     available: "web",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.showOrigins",
     target: "settings-lab-origins",
     keywords: "opencode sionscode",
@@ -66,12 +66,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     section: "settings.general.section.general",
     target: "settings-native-paths",
     keywords: "native_paths local files folders mapping SMB machine",
-  },
-  {
-    tab: "experimental",
-    label: "settings.configuration.showOtherTabs",
-    description: "settings.configuration.showOtherTabs.description",
-    target: "settings-show-other-tabs",
   },
   { tab: "general", label: "settings.general.row.language.title", target: "settings-language" },
   {
@@ -90,7 +84,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     available: "web",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.profiles.title",
     description: "settings.profiles.labs.description",
     section: "settings.experimental.group.web",
@@ -98,9 +92,36 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "profile sync browser overrides 동기화 브라우저",
     available: "web",
   },
+  {
+    tab: "experimental",
+    label: "webInteraction.mobileFind.title",
+    description: "webInteraction.mobileFind.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-mobileFind",
+    keywords: "mobile search transcript ctrl f 모바일 검색 대화 찾기",
+    available: "web",
+  },
+  {
+    tab: "experimental",
+    label: "webInteraction.sessionMove.title",
+    description: "webInteraction.sessionMove.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-sessionMove",
+    keywords: "move to another project 다른 프로젝트로 이동 프로젝트간 세션 이동",
+    available: "web",
+  },
+  {
+    tab: "experimental",
+    label: "webInteraction.sessionFolder.title",
+    description: "webInteraction.sessionFolder.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-sessionFolder",
+    keywords: "open folder explorer worktree 폴더 열기 탐색기 워크트리",
+    available: "web",
+  },
   ...webInteractions.map(
     (key): Entry<SettingsRootTab> => ({
-      tab: "experimental",
+      tab: "features",
       label: `webInteraction.${key}.title`,
       description: `webInteraction.${key}.description`,
       section: "settings.experimental.group.web",
@@ -109,7 +130,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     }),
   ),
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.webAppIcons.title",
     description: "settings.experimental.row.webAppIcons.description",
     section: "settings.experimental.group.web",
@@ -244,7 +265,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     section: "settings.general.section.general",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.modelPresets.title",
     target: "settings-model-presets",
     description: "settings.experimental.row.modelPresets.description",
@@ -320,20 +341,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
       ]
     : []),
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.closeAllSideTabs.title",
     description: "settings.experimental.row.closeAllSideTabs.description",
     target: "settings-close-all-side-tabs",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.transcriptMedia.title",
     target: "settings-transcript-media",
     description: "settings.experimental.row.transcriptMedia.description",
     keywords: "media images video audio gallery screenshots timeline transcript",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.questionComposer.title",
     target: "settings-question-composer",
     description: "settings.experimental.row.questionComposer.description",
@@ -355,7 +376,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "roles subagents general explore title model overrides",
   },
   {
-    tab: "experimental",
+    tab: "features",
     label: "settings.experimental.row.tabGroups.title",
     target: "settings-tab-groups",
     description: "settings.experimental.row.tabGroups.description",
@@ -541,6 +562,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     label: "settings.extensions.tab.plugins",
     keywords: "extension gui built-in",
   },
+  { tab: "extensions", subtab: "marketplace", label: "settings.extensions.tab.marketplace", keywords: "marketplace" },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
   {
     tab: "servers",

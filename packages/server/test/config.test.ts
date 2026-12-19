@@ -447,7 +447,8 @@ it.live(
       expect(raw).not.toContain("Authorization")
       const document = Schema.decodeUnknownSync(Schema.fromJsonString(Settings.Inspection))(raw)
       expect(document.effective["compaction.auto"]).toBe(true)
-      expect(document.effective.snapshots).toBe(false)
+      expect(document.sources.some((source) => source.path === legacy)).toBe(false)
+      expect(document.effective.snapshots).toBeUndefined()
       expect(document.effective.warming).toEqual({ interval: "auto", duration: "15 minutes" })
       expect(document.flags?.web_settings).toEqual({ enabled: true, source: "config" })
       const declarations = document.sources.find((source) => source.path === file)?.keys
@@ -1032,7 +1033,7 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
     yield* Effect.promise(() =>
       fs.writeFile(
         file,
-        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "catalog_discovery": false}\n}',
+        '{\n // keep\n "experimental": {"web_settings": false, "todo": false, "todo_memory": false, "catalog_discovery": false}\n}',
       ),
     )
     const server = yield* startServer(global)
@@ -1066,7 +1067,56 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
       expect(discovery.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(true)
       const restored = await read(await set("catalog_discovery", false, discovery.revision))
       expect(restored.switches.find((item) => item.key === "catalog_discovery")?.enabled).toBe(false)
+      expect(restored.switches.find((item) => item.key === "todo_memory")).toMatchObject({
+        enabled: false,
+        writable: true,
+      })
+      const grouped = await read(await set("todo_memory", true, restored.revision))
+      expect(grouped.switches.find((item) => item.key === "todo_memory")?.enabled).toBe(true)
+      expect(grouped.switches.find((item) => item.key === "action_memory")?.enabled).toBe(false)
+      expect(grouped.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
+      const ungrouped = await read(await set("todo_memory", false, grouped.revision))
+      expect(ungrouped.switches.find((item) => item.key === "todo_memory")?.enabled).toBe(false)
     })
+  }),
+)
+
+it.live("startup registration belongs to the authenticated host and the restart switch follows server settings", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-startup-")))
+    let registered = false
+    const server = yield* startServer(tmp.path, async (enabled) => {
+      registered = enabled ?? registered
+      return { enabled: registered, disabled: false }
+    })
+    const boot = new URL("/api/experimental/settings/boot", server.base)
+    const labs = new URL("/api/experimental/settings/labs", server.base)
+    const headers = { ...server.headers, "content-type": "application/json" }
+    const set = (key: string, enabled: boolean) => Effect.promise(async () => {
+      const { revision } = Schema.decodeUnknownSync(Settings.Labs)(await (await fetch(labs, { headers })).json())
+      const response = await fetch(labs, { method: "PATCH", headers, body: JSON.stringify({ key, enabled, revision }) })
+      expect(response.status).toBe(200)
+    })
+    const change = (enabled: boolean) => fetch(boot, { method: "PATCH", headers, body: JSON.stringify({ enabled }) })
+    yield* Effect.promise(async () => {
+      expect((await fetch(boot, { method: "PATCH", body: '{"enabled":true}' })).status).toBe(401)
+      const catalog = await fetch(new URL("/api/experimental/settings/catalog", server.base), { headers })
+      expect(await catalog.json()).toContainEqual(expect.objectContaining({ key: "service.startOnBoot", access: "existing" }))
+      expect(await (await fetch(boot, { headers })).json()).toEqual({ enabled: false, disabled: false })
+      expect(await (await change(true)).json()).toEqual({ enabled: true, disabled: false })
+      expect(registered).toBe(true)
+    })
+    expect(yield* server.restartAfterUpdate).toBe(true)
+    yield* set("restart_after_update", false)
+    expect(yield* server.restartAfterUpdate).toBe(false)
+    yield* set("restart_after_update", true)
+    expect(yield* server.restartAfterUpdate).toBe(true)
+    yield* set("web_settings", false)
+    expect((yield* Effect.promise(() => change(false))).status).toBe(503)
+    expect(registered).toBe(true)
+    yield* set("web_settings", true)
+    expect((yield* Effect.promise(() => change(false))).status).toBe(200)
+    expect(registered).toBe(false)
   }),
 )
 

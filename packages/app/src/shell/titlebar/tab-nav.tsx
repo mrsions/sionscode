@@ -17,7 +17,9 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { showToast } from "@/shell/notifications/toast"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
@@ -181,7 +183,7 @@ export function TabNavItem(
     const ctx = serverCtx()
     const current = ctx?.data.session.get(sessionID) ?? (props.session?.id === sessionID ? props.session : undefined)
 
-    if (current) ctx?.data.session.remember({ ...current, title })
+    if (current) ctx?.data.session.remember({ ...current, title }, { renamed: true })
   }
 
   // A pointer resting on a row usually clicks it next, so its transcript loads during the dwell. Passing over loads nothing.
@@ -547,6 +549,18 @@ export function TabNavItem(
         aria-current={props.active ? "page" : undefined}
         href={props.href}
         draggable={false}
+        on:keydown={(event) => {
+          if (event.key !== "ContextMenu" && (event.key !== "F10" || !event.shiftKey)) return
+
+          if (event.defaultPrevented || editing() || props.dragging) return
+
+          // Open the tab's menu before the document-level link menu handles the shortcut.
+          event.preventDefault()
+          const { left, bottom } = event.currentTarget.getBoundingClientRect()
+          event.currentTarget.dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 12, clientY: bottom }),
+          )
+        }}
         onDragStart={(event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -621,53 +635,55 @@ export function TabNavItem(
             <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
           </Show>
         </span>
-        <Show when={props.session}>
-          {(session) => <SessionKindIndicators server={props.server} session={session()} />}
-        </Show>
-        <span
-          ref={(el) => {
-            titleEl = el
-            titleEl.textContent = title() ?? ""
-          }}
-          data-slot="tab-title"
-          data-titlebar-tab-title
-          dir="auto"
-          class="min-w-0 flex-1 outline-none leading-4"
-          classList={{
-            "overflow-hidden text-clip whitespace-nowrap": !editing(),
-            "select-text": editing(),
-          }}
-          contenteditable={editing() ? "plaintext-only" : undefined}
-          onDblClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            startRename("pointer")
-          }}
-          onKeyDown={(event) => {
-            event.stopPropagation()
-
-            if (event.key === "Enter") {
+        <span data-slot="tab-heading" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          <Show when={props.session}>
+            {(session) => <SessionKindIndicators server={props.server} session={session()} />}
+          </Show>
+          <span
+            ref={(el) => {
+              titleEl = el
+              titleEl.textContent = title() ?? ""
+            }}
+            data-slot="tab-title"
+            data-titlebar-tab-title
+            dir="auto"
+            class="min-w-0 flex-1 outline-none leading-4"
+            classList={{
+              "overflow-hidden text-clip whitespace-nowrap": !editing(),
+              "select-text": editing(),
+            }}
+            contenteditable={editing() ? "plaintext-only" : undefined}
+            onDblClick={(event) => {
               event.preventDefault()
-              endRename("edit.submit")
+              event.stopPropagation()
+              startRename("pointer")
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation()
 
-              return
-            }
+              if (event.key === "Enter") {
+                event.preventDefault()
+                endRename("edit.submit")
 
-            if (event.key !== "Escape") return
-            event.preventDefault()
-            dispatchRename({ type: "edit.cancel" })
-          }}
-          onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
-          onBlur={() => endRename("edit.blur")}
-          onPointerDown={(event) => {
-            if (!editing()) return
-            event.stopPropagation()
-          }}
-          onClick={(event) => {
-            if (!editing()) return
-            event.preventDefault()
-          }}
-        />
+                return
+              }
+
+              if (event.key !== "Escape") return
+              event.preventDefault()
+              dispatchRename({ type: "edit.cancel" })
+            }}
+            onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
+            onBlur={() => endRename("edit.blur")}
+            onPointerDown={(event) => {
+              if (!editing()) return
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              if (!editing()) return
+              event.preventDefault()
+            }}
+          />
+        </span>
       </Menu.Context.Trigger>
       <Show when={props.activity || props.label}>
         <span
@@ -777,8 +793,10 @@ export function TabNavItem(
               </Menu.Item>
               <Show when={props.contextMenuExtra}>{(extra) => extra()()}</Show>
               <SessionArchiveMenuItem server={props.server} session={props.session} />
+              <SessionMoveMenu server={props.server} session={props.session} />
               <SessionReadMenuItem server={props.server} session={props.session} />
               <Menu.Separator />
+              <SessionFolderMenuItem server={props.server} session={props.session} />
               <SessionCopyMenu server={props.server} session={props.session} />
               <Menu.Item
                 disabled={!props.session || exporter.exporting({ server: props.server, sessionID: props.session.id })}

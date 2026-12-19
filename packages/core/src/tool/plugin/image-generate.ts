@@ -5,6 +5,9 @@ import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { Document, Entry } from "@opencode/schema/config"
 import { Identifier } from "@opencode/schema/identifier"
+import { Flag } from "../../flag.js"
+import { Location } from "../../location.js"
+import { SessionTemp } from "../../session/temporary.js"
 import { Global } from "@opencode/util/global"
 import { Duration, Effect, Schema, Scope, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -80,6 +83,8 @@ export const Plugin = {
     const environment = yield* Environment.Service
     const generate = yield* Generate.Service
     const global = yield* Global.Service
+    const flags = yield* Flag.Service
+    const location = yield* Location.Service
     const http = yield* HttpClient.HttpClient
     const config = yield* Config.Service
     const jobs = yield* Job.Service
@@ -278,7 +283,17 @@ export const Plugin = {
                     0,
                     target.absolute.length - target.environment.path.extname(target.absolute).length,
                   )
-                : path.join(global.tmp, "images", context.sessionID, `image_${Identifier.create(false)}`)
+                : path.join(
+                    (yield* SessionTemp.resolve(
+                      global,
+                      !location.workspaceID && (yield* flags.enabled("workspace_temp"))
+                        ? location.project.directory
+                        : undefined,
+                      context.sessionID,
+                      "images",
+                    )) ?? global.tmp,
+                    `image_${Identifier.create(false)}`,
+                  )
               const base = target ? FileAccess.parent(target) : undefined
               const stemProbe =
                 target && base ? yield* access.resolve({ path: `${stem}.png`, base, kind: "file" }) : undefined

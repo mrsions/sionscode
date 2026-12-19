@@ -4,6 +4,7 @@ import { timelinePresets } from "@opencode/session-ui/timeline/detail"
 import { draftHref, expectPath, holdRoute, NO_PROVIDER, project, provider, seed, sessionHref, T0 } from "../utils/app"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import {
+  mockRemoteServer,
   newSessionBaseBranch,
   newSessionLocation,
   newSessionWorktree,
@@ -32,6 +33,455 @@ const headers = { "access-control-allow-origin": "*" }
 const editor = (page: Page) => page.locator('[data-component="composer-editor"]')
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
+
+test.describe("mobile draft", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 704 } })
+
+  async function openServerDraft(page: Page, filename = "notes.txt") {
+    const directory = "C:/OpenCode/Atlas"
+
+    const remote = "http://apollo.test:4096"
+
+    const created: unknown[] = []
+    const uploads: { path: string; body: string }[] = []
+    const prompts: unknown[] = []
+
+    await mockRemoteServer(page, {
+      name: "apollo",
+      server: remote,
+      directory,
+      provider: provider({
+        id: "test",
+        name: "Test",
+        capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+      }),
+      onFileWrite: (write) => void uploads.push(write),
+      onPrompt: ({ body }) => void prompts.push(body),
+      project: project({ id: "proj_atlas", directory }),
+      onSessionCreate: (body) => void created.push({ server: remote, location: body.location }),
+    })
+
+    const view = await openDraft(page, {
+      name: "Atlas",
+      hostname: "studio",
+      onFileWrite: () => undefined,
+      seed: { usedProjects: { local: ["proj_atlas"], [remote]: ["proj_atlas"] } },
+      onSessionCreate: (body) => void created.push({ server: "studio", location: body.location }),
+    })
+
+    const trigger = newSessionLocation(page)
+    await expect(trigger.getByText("studio", { exact: true })).toBeInViewport({ ratio: 1 })
+    await page.locator('input[type="file"]').setInputFiles({
+      name: filename,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Deployment notes"),
+    })
+
+    const attachment = page.locator('[data-component="composer-attachments"]').getByText(filename, { exact: true })
+    await expect(attachment).toBeVisible()
+    await expect(page.locator('[data-component="upload-progress"]')).toHaveCount(0)
+
+    const switchServer = async () => {
+      await trigger.tap()
+      await page.getByRole("option").filter({ hasText: "apollo" }).filter({ hasText: directory }).tap()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      await expect(trigger.getByText("apollo", { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(trigger).toHaveAccessibleName(/Atlas.*apollo/)
+    }
+
+    return { view, trigger, attachment, switchServer, created, uploads, prompts, remote, directory }
+  }
+
+  test("the draft identifies the receiving server when project paths match", async ({ page }) => {
+    const { view, switchServer, created, uploads, prompts, remote, directory } = await openServerDraft(page)
+    await switchServer()
+    await view.editor.fill("Check the deployment target")
+    expect(uploads).toHaveLength(0)
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ server: remote, location: { directory } }])
+    await expect.poll(() => prompts.length).toBe(1)
+    expect(uploads).toMatchObject([{ body: "Deployment notes", directory }])
+    expect(prompts[0]).toMatchObject({
+      metadata: { attachments: [{ name: "notes.txt", path: uploads[0]!.path }] },
+    })
+  })
+
+  test("switching servers preserves the draft selection and attachment for the return trip", async ({ page }) => {
+    const { view, trigger, attachment, switchServer, created, uploads, directory } = await openServerDraft(page)
+    await view.editor.fill("Deploy Alpha")
+    await view.editor.press("End")
+
+    for (const _ of "Alpha") await view.editor.press("Shift+ArrowLeft")
+
+    const selection = () => view.editor.evaluate((editor) => {
+      const range = window.getSelection()
+
+      return editor.contains(range?.anchorNode ?? null) ? range?.toString() : ""
+    })
+
+    await expect.poll(selection).toBe("Alpha")
+    await switchServer()
+    await expect(view.editor).toBeFocused()
+    await expect.poll(selection).toBe("Alpha")
+    await expect(attachment).toBeVisible()
+    await trigger.tap()
+    await page.getByRole("option").filter({ hasText: directory, hasNotText: "apollo" }).tap()
+    await expect(trigger).toContainText("studio")
+    await expect(view.editor).toBeFocused()
+    await expect(attachment).toBeVisible()
+    await page.keyboard.insertText("Beta")
+    await expect(view.editor).toHaveText("Deploy Beta")
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ server: "studio", location: { directory } }])
+    expect(uploads).toHaveLength(0)
+  })
+
+  test("the last draft edit survives an immediate reload after switching servers", async ({ page }) => {
+    const filename = "deployment-notes-".repeat(12) + "final.txt"
+    const { view, switchServer, trigger, attachment } = await openServerDraft(page, filename)
+    await view.editor.fill("Deploy Alpha")
+    await switchServer()
+    await expect(view.editor).toBeFocused()
+    await expect(view.editor).toHaveText("Deploy Alpha")
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    })
+
+    const preview = page.getByRole("img", { name: "diagram.png" })
+    await expect(preview).toBeVisible()
+    await view.editor.fill("Deploy Beta")
+    await page.reload()
+    await expect(trigger).toContainText("apollo")
+    await expect(attachment).toBeVisible()
+    await expect(preview).toBeVisible()
+    await expect(view.editor).toHaveText("Deploy Beta")
+    await view.editor.focus()
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: 220 })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await submit(page).tap()
+
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Reattach file" })
+    await expect(notice).toContainText(filename)
+    const bar = page.locator('[data-slot="composer-touch-bar"]')
+    await expect.poll(async () => {
+      const bottom = await notice.evaluate((el) => el.getBoundingClientRect().bottom)
+
+      return bottom <= (await bar.evaluate((el) => el.getBoundingClientRect().top))
+    }).toBe(true)
+    await expect(notice).toBeInViewport({ ratio: 1 })
+    await notice.getByRole("button", { name: "Dismiss" }).tap()
+    await expect(notice).toHaveCount(0)
+    await expect(view.editor).toHaveText("Deploy Beta")
+  })
+
+  test("picking a missing file again keeps its mention and the selected text", async ({ page }) => {
+    const { view, switchServer, attachment, uploads, prompts } = await openServerDraft(page)
+    await view.editor.fill("Deploy Alpha")
+    await view.editor.press("End")
+    await page.keyboard.insertText(" @notes")
+    await page.locator('[data-suggestion-id^="attachment:"]').tap()
+
+    const mention = view.editor.locator('[data-mention="attachment"]')
+    await expect(mention).toHaveText("@notes.txt")
+    await switchServer()
+    await expect(mention).toHaveText("@notes.txt")
+    await page.reload()
+    await expect(newSessionLocation(page)).toContainText("apollo")
+    await expect(mention).toHaveText("@notes.txt")
+    await view.editor.press("Control+Home")
+
+    for (const _ of "Deploy ") await view.editor.press("ArrowRight")
+
+    for (const _ of "Alpha") await view.editor.press("Shift+ArrowRight")
+
+    await submit(page).tap()
+    await expect(page.getByText("Reattach file")).toBeVisible()
+
+    const picker = page.waitForEvent("filechooser")
+    await page.locator('[data-slot="composer-touch-bar"] [data-action="composer-attach-file"]').tap()
+    await (await picker).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Updated notes") })
+    await expect.poll(() => uploads.length).toBe(1)
+    await expect(page.locator('[data-component="upload-progress"]')).toHaveCount(0)
+    await expect(attachment).toHaveCount(1)
+    await expect(view.editor).toBeFocused()
+    await page.keyboard.insertText("Beta")
+    await expect(view.editor).toHaveText("Deploy Beta @notes.txt")
+    await expect(mention).toHaveText("@notes.txt")
+    await submit(page).tap()
+    await expect.poll(() => prompts.length).toBe(1)
+    expect(uploads[0]!.body).toBe("Updated notes")
+    expect(prompts[0]).toMatchObject({
+      metadata: {
+        attachments: [
+          { name: "notes.txt", path: uploads[0]!.path, mentions: [{ start: 12, end: 22, text: "@notes.txt" }] },
+        ],
+      },
+    })
+  })
+
+  test("same-name files keep separate mentions when a reattachment is cancelled and retried", async ({ page }) => {
+    const { view, switchServer, attachment, uploads, prompts, remote } = await openServerDraft(page)
+    const file = (text: string) => ({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(text) })
+    await page.locator('input[type="file"]').setInputFiles(file("Second file"))
+    await expect(attachment).toHaveCount(2)
+    await view.editor.fill("Compare")
+    await view.editor.press("End")
+
+    for (const alias of ["notes-2.txt", "notes.txt"]) {
+      await page.keyboard.insertText(" @notes")
+      await page.locator('[data-suggestion-id^="attachment:"]').getByText(alias, { exact: true }).tap()
+      await expect(view.editor).toContainText("@" + alias)
+    }
+
+    await switchServer()
+    await page.reload()
+    await expect(newSessionLocation(page)).toContainText("apollo")
+
+    const cards = page.locator('[data-slot="composer-attachment"]')
+    await expect(cards).toContainText(["1/2 · @notes.txt", "2/2 · @notes-2.txt"])
+    await expect(cards.last().getByRole("button")).toHaveAccessibleDescription(/@notes-2\.txt/)
+
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Reattach file" })
+
+    const choose = async (body: string) => {
+      const picker = page.waitForEvent("filechooser")
+      await page.locator('[data-slot="composer-touch-bar"] [data-action="composer-attach-file"]').tap()
+      const dialog = await picker
+      expect(dialog.isMultiple()).toBe(false)
+      await dialog.setFiles(file(body))
+    }
+
+    await submit(page).tap()
+    await expect(notice).toContainText("1/2 · @notes.txt")
+    await choose("First update")
+    await expect(notice).toHaveCount(0)
+    await submit(page).tap()
+    await expect(notice).toContainText("2/2 · @notes-2.txt")
+
+    const gate = await holdRoute(page, remote + "/api/experimental/fs/write?*", { method: "POST" })
+    const pending = page.locator('[data-slot="composer-upload"]')
+
+    try {
+      await choose("Cancelled")
+      await gate.arrived
+      await expect(pending.getByRole("button")).toHaveAccessibleDescription(/@notes-2\.txt/)
+      await choose("Duplicate attempt")
+      await pending.getByRole("button").tap()
+      expect(gate.requests).toHaveLength(1)
+      await expect(pending).toHaveCount(0)
+    } finally {
+      gate.release()
+    }
+
+    await choose("Second update")
+    await expect(notice).toHaveCount(0)
+    await expect(attachment).toHaveCount(2)
+    await expect(view.editor.locator('[data-mention="attachment"]')).toHaveText(["@notes-2.txt", "@notes.txt"])
+    await submit(page).tap()
+    await expect.poll(() => prompts.length).toBe(1)
+    const first = uploads.find((entry) => entry.body === "First update")
+    const second = uploads.find((entry) => entry.body === "Second update")
+    expect(prompts[0]).toMatchObject({
+      metadata: {
+        attachments: [
+          { name: "notes.txt", path: first!.path, mentions: [{ text: "@notes.txt" }] },
+          { name: "notes.txt", path: second!.path, mentions: [{ text: "@notes-2.txt" }] },
+        ],
+      },
+    })
+  })
+
+  test("same-named projects keep their distinguishing folders when filtering the location picker", async ({ page }) => {
+    const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })
+
+    const alpha = project({ id: "proj_alpha", directory: "C:/Users/developer/Documents/Alpha/shared/review" })
+
+    const beta = project({ id: "proj_beta", directory: "C:/Users/developer/Documents/Beta/shared/review" })
+
+    const created: unknown[] = []
+
+    const view = await openDraft(page, {
+      name: "Studio",
+      projects: () => [studio, alpha, beta],
+      seed: { usedProjects: { local: [studio.id, alpha.id, beta.id] } },
+      onSessionCreate: (body) => void created.push(body.location),
+    })
+
+    await newSessionLocation(page).tap()
+    const dialog = page.getByRole("dialog")
+    const search = dialog.getByRole("combobox")
+    const alphaRow = dialog.getByRole("option").filter({ hasText: alpha.worktree })
+    const betaRow = dialog.getByRole("option").filter({ hasText: beta.worktree })
+    await expect(alphaRow.getByText("Alpha/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await search.fill("review")
+    await expect(alphaRow.getByText("Alpha/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(betaRow.getByText("Beta/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await search.fill("Beta")
+    await expect(alphaRow).toHaveCount(0)
+    await expect(betaRow.getByText("Beta/shared", { exact: true })).toBeInViewport({ ratio: 1 })
+    await betaRow.tap()
+    await expect(newSessionLocation(page)).toContainText("review")
+    const path = page.locator('[data-slot="new-session-location-path"]')
+    await expect(path).toBeInViewport({ ratio: 1 })
+    await expect(path).toContainText("Beta/shared/review")
+    await expect.poll(() => path.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(newSessionLocation(page)).toHaveAccessibleDescription(`Choose project: ${beta.worktree}`)
+    await view.editor.fill("Check the selected project")
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ directory: beta.worktree }])
+  })
+
+  test("the draft shows which worktree will receive the prompt when branch labels match", async ({ page }) => {
+    const root = "C:/OpenCode/Studio"
+
+    const alpha = "C:/Users/developer/Documents/Worktrees/Alpha/shared/review"
+
+    const beta = "C:/Users/developer/Documents/Worktrees/Beta/shared/review"
+
+    const created: unknown[] = []
+
+    const view = await openDraft(page, {
+      name: "Studio",
+      vcs: (directory) => ({ current: directory === root ? "dev" : undefined, default: "main" }),
+      worktrees: () => [
+        { directory: root },
+        { directory: alpha, strategy: "git" },
+        { directory: beta, strategy: "git" },
+      ],
+      onSessionCreate: (body) => void created.push(body.location),
+    })
+
+    const trigger = newSessionWorktree(page)
+    await view.editor.fill("Review the latest changes")
+
+    for (const [directory, parent] of [
+      [alpha, "Alpha/shared"],
+      [beta, "Beta/shared"],
+    ]) {
+      await trigger.tap()
+      const option = page.getByRole("option", { name: `review ${directory}`, exact: true })
+      const hint = option.getByText(parent, { exact: true })
+      await expect(hint).toBeInViewport({ ratio: 1 })
+      await page.getByRole("combobox").fill(parent)
+      await expect(page.getByRole("option")).toHaveCount(1)
+      await expect(hint).toBeInViewport({ ratio: 1 })
+      await option.tap()
+      await expect(trigger).toHaveText("No branch")
+      await expect(page.locator('[data-slot="new-session-location-path"]')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByText(directory, { exact: true })).toBeInViewport()
+      await expect(trigger).toHaveAccessibleDescription(`Choose worktree: ${directory}`)
+    }
+
+    await submit(page).tap()
+    await expect.poll(() => created).toEqual([{ directory: beta }])
+  })
+
+  test("typing with the keyboard open keeps the project and worktree reachable", async ({ page }) => {
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
+    const input = editor(page)
+    const project = newSessionLocation(page)
+    const tip = page.locator('[data-component="new-session-tip"]')
+    await expect(tip).toBeVisible()
+    await input.tap()
+    await expect(input).toBeFocused()
+
+    // The mobile keyboard resizes the layout viewport on browsers using resizes-content.
+    await page.setViewportSize({ width: 390, height: 340 })
+    await page.keyboard.insertText("Review the mobile search results")
+    await expect(project).toBeInViewport({ ratio: 1 })
+    await expect(newSessionWorktree(page)).toBeInViewport({ ratio: 1 })
+
+    await page.keyboard.insertText("\n" + "Check the draft.\n".repeat(10))
+    await expect(input).toBeFocused()
+    await expect(page.locator('[data-component="composer-scroll"]')).toBeInViewport({ ratio: 1 })
+    await expect(project).toBeInViewport({ ratio: 1 })
+    await expect(newSessionWorktree(page)).toBeInViewport({ ratio: 1 })
+    await project.tap()
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await page.setViewportSize({ width: 390, height: 704 })
+    await expect(input).toContainText("Review the mobile search results")
+    await expect(tip).toBeInViewport({ ratio: 1 })
+  })
+
+  test("project search keeps Back and the active result visible when the keyboard opens", async ({ page }) => {
+    const studio = project({ id: "proj_studio", directory: "C:/OpenCode/Studio" })
+
+    const designs = Array.from({ length: 24 }, (_, index) =>
+      project({
+        id: "proj_design_" + index,
+        directory: "C:/OpenCode/Design-" + String(index + 1).padStart(2, "0"),
+        time: { created: T0, updated: T0, active: T0 - index },
+      }),
+    )
+
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER, projects: () => [studio, ...designs] })
+    await newSessionLocation(page).tap()
+    const dialog = page.getByRole("dialog")
+    const search = dialog.getByRole("combobox")
+    const other = dialog.getByRole("option", { name: /Other projects/ })
+    const back = dialog.getByRole("button", { name: "Back to projects" })
+    await other.tap()
+    await expect(search).toBeFocused()
+    await search.fill("Design")
+    await search.press("ArrowUp")
+    const last = dialog.getByRole("option", { name: /Design-24/, selected: true })
+    await expect(last).toBeInViewport({ ratio: 1 })
+
+    // The keyboard can pan the visual viewport after a result is already selected.
+    const top = 90
+    const height = 340
+    await page.evaluate(
+      ({ top, height }) => {
+        const viewport = window.visualViewport!
+        Object.defineProperty(viewport, "height", { configurable: true, value: height })
+        viewport.dispatchEvent(new Event("resize"))
+        Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+        viewport.dispatchEvent(new Event("scroll"))
+      },
+      { top, height },
+    )
+
+    await expect.poll(() => back.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+    await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await back.tap()
+    await expect(other).toBeVisible()
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("")
+  })
+
+  test("a visual-only keyboard resize keeps the send button and project tap above the keyboard", async ({ page }) => {
+    await openDraft(page, { name: "Studio", provider: NO_PROVIDER })
+    const input = editor(page)
+    await input.tap()
+    await expect(input).toBeFocused()
+    await page.keyboard.insertText("Keep this draft")
+
+    // Simulate the WebKit keyboard: only the visible area shrinks; the layout viewport stays tall.
+    const height = 290
+    await page.evaluate((height) => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: height })
+      viewport.dispatchEvent(new Event("resize"))
+    }, height)
+
+    await expect
+      .poll(() => submit(page).evaluate((button) => button.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(height)
+    // Moving focus from the editor must not move the project button between pointerdown and click.
+    await newSessionLocation(page).tap()
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused()
+  })
+})
 
 test("new-session project picker and provider tip show keyboard focus", async ({ page }) => {
   await openDraft(page, { name: "DraftFocus", provider: NO_PROVIDER })
@@ -79,6 +529,83 @@ test.use({
   serviceWorkers: "block",
   viewport: { width: 1280, height: 900 },
   permissions: ["clipboard-read", "clipboard-write"],
+})
+
+test("modified arrows edit the search at either edge without changing the location step", async ({ page }) => {
+  await openDraft(page, {
+    name: "Design Studio",
+    worktrees: () => [{ directory: "C:/OpenCode/Design Studio" }, { directory: "C:/OpenCode/Review", strategy: "git" }],
+  })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const projects = dialog.getByRole("combobox", { name: "Search projects" })
+  const worktrees = dialog.getByRole("combobox", { name: "Search worktrees" })
+  await projects.fill("Design Studio")
+  await projects.press("End")
+  await projects.press("Shift+ArrowRight")
+  await expect(projects).toHaveValue("Design Studio")
+  await projects.press("Control+ArrowRight")
+  await expect(projects).toBeFocused()
+
+  await projects.press("ArrowRight")
+  await expect(worktrees).toBeFocused()
+  await worktrees.fill("Review")
+  await expect(dialog.getByRole("option", { name: /Review/ })).toBeVisible()
+  await worktrees.press("Home")
+  await worktrees.press("Control+ArrowLeft")
+  await expect(worktrees).toHaveValue("Review")
+  await worktrees.press("Shift+ArrowLeft")
+  await expect(worktrees).toBeFocused()
+
+  await worktrees.press("ArrowLeft")
+  await expect(projects).toHaveValue("Design Studio")
+  await expect(projects).toBeFocused()
+})
+
+test("project and worktree search leave candidate keys to the IME", async ({ page }) => {
+  const existing = "C:/OpenCode/한글-검색"
+  await openDraft(page, {
+    name: "Hangul",
+    project: { name: "한글편집기" },
+    worktrees: () => [{ directory: "C:/OpenCode/Hangul" }, { directory: existing, strategy: "git" }],
+  })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const projects = dialog.getByRole("combobox", { name: "Search projects" })
+  const worktrees = dialog.getByRole("combobox", { name: "Search worktrees" })
+  const active = dialog.locator('[role="option"][data-active]')
+
+  // Some keyboards send the confirming key after compositionend with only keyCode 229.
+  const compose = async (search: Locator, arrow: string) => {
+    for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+      for (const key of [arrow, "ArrowDown", "Enter", "Escape"]) {
+        const allowed = await search.evaluate(
+          (input, init) => input.dispatchEvent(new KeyboardEvent("keydown", init)),
+          { key, ...composition, bubbles: true, cancelable: true },
+        )
+
+        expect(allowed, key).toBe(true)
+      }
+    }
+
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("한글")
+    await expect(active).toContainText("한글편집기")
+  }
+
+  await projects.fill("한글")
+  await expect(active).toContainText("한글편집기")
+  await compose(projects, "ArrowRight")
+  await projects.press("ArrowRight")
+  await expect(worktrees).toBeFocused()
+  await worktrees.fill("한글")
+  await expect(dialog.getByRole("option", { name: /한글-검색/ })).toBeVisible()
+  await worktrees.press("Home")
+  await compose(worktrees, "ArrowLeft")
+  await worktrees.press("ArrowDown")
+  await expect(active).toContainText("한글-검색")
+  await worktrees.press("Enter")
+  await expect(page.locator('[data-slot="new-session-location-path"]')).toHaveText(existing)
 })
 
 test("the location shortcuts choose worktrees from every state and keep cycling", async ({ page }) => {
@@ -313,7 +840,7 @@ test("picker scrollbars overlay full-width rows and support dragging", async ({ 
 for (const row of [
   {
     name: "POSIX",
-    directory: "/Users/alice/.local/share/opencode/worktree/123456/my-project",
+    directory: "/Users/alice/.local/share/sionscode/worktree/123456/my-project",
     pattern: /^\/Users\/.*…\/123456\/my-project$/,
   },
   {
@@ -1449,6 +1976,70 @@ test("the location dialog separates added projects from server projects and tags
   await options.filter({ hasText: "apollo" }).click()
   await expect(page.getByRole("button", { name: "Select folder", exact: true })).toBeEnabled()
   await expect.poll(() => files.length).toBeGreaterThan(0)
+})
+
+test("worktree search distinguishes a failed list from no matches and retries the current query", async ({ page }) => {
+  let fail = true
+  const existing = "C:/OpenCode/Review"
+  await openDraft(page, {
+    name: "Studio",
+    worktrees: () => [{ directory: "C:/OpenCode/Studio" }, { directory: existing, strategy: "git" }],
+    worktreeListFailures: () => fail,
+  })
+  const list = await holdRoute(page, /\/api\/worktree\?/, { method: "GET" })
+  await newSessionWorktree(page).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  const retry = dialog.getByRole("button", { name: "Try again" })
+  const empty = dialog.getByText("No results found", { exact: true })
+  await list.arrived
+  await search.fill("Rev")
+  await expect(dialog.getByRole("status")).toHaveText("Loading worktrees…")
+  await expect(empty).toHaveCount(0)
+  list.release()
+  await expect(dialog.getByRole("alert")).toHaveText("Could not load worktrees")
+  await expect(empty).toHaveCount(0)
+  await search.fill("Review")
+  await search.press("Tab")
+  await expect(retry).toBeFocused()
+  fail = false
+  await retry.press("Enter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("Review")
+  await expect(dialog.getByRole("option", { name: /Review/ })).toBeVisible()
+  await expect(retry).toHaveCount(0)
+
+  await search.fill("missing")
+  await expect(empty).toBeVisible()
+  await search.fill("Review")
+  await search.press("Enter")
+  await expect(page.locator('[data-slot="new-session-location-path"]')).toHaveText(existing)
+})
+
+test("an unmatched project search keeps Enter in the search and offers Add project separately", async ({ page }) => {
+  await openDraft(page, { name: "Studio", fileList: () => [] })
+  await newSessionLocation(page).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox", { name: "Search projects" })
+  const empty = dialog.getByText("No results found", { exact: true })
+  await search.fill("missing")
+  await search.press("Enter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("missing")
+  await expect(empty).toBeVisible()
+  await expect(dialog.getByRole("option")).toHaveCount(0)
+  await expect(search).not.toHaveAttribute("aria-activedescendant")
+
+  await search.fill("Stud")
+  await expect(empty).toHaveCount(0)
+  await expect(dialog.getByRole("option", { selected: true })).toContainText("Studio")
+  await search.fill("missing")
+  await expect(empty).toBeVisible()
+  await search.press("Tab")
+  const add = dialog.getByRole("button", { name: /^Add project/ })
+  await expect(add).toBeFocused()
+  await add.press("Enter")
+  await expect(page.getByRole("button", { name: "Select folder", exact: true })).toBeEnabled()
 })
 
 for (const binding of ["mod+alt+p", "none"]) {

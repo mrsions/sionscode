@@ -5,7 +5,6 @@ import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import {
-  CLI_NAME,
   OPENCODE_ARTIFACT,
   OPENCODE_CHANNEL,
   OPENCODE_VERSION,
@@ -19,8 +18,10 @@ import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
 import { Env } from "./env"
 import { PortOwner } from "./services/port-owner"
+import { ServiceBoot } from "./services/service-boot"
 import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
+import { ServiceRestart } from "./services/service-restart"
 import { ServiceRegistration } from "./services/service-registration"
 import { RemoteTunnel } from "./services/remote-tunnel"
 import { Updater } from "./services/updater"
@@ -109,8 +110,22 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
       const remote = { urls: [] as ReadonlyArray<string> }
+      const context = yield* Effect.context<Global.Service | FileSystem.FileSystem>()
+      const serviceBoot = Effect.fnUntraced(function* (enabled?: boolean) {
+        const disabled = (yield* ServiceConfig.read()).disabled === true
+        const filename = ServiceConfig.filename()
+        if (enabled && disabled) return yield* Effect.fail(new Error("Service is disabled"))
+        if (enabled !== undefined) {
+          yield* ServiceBoot.configure(filename, enabled ? "enable" : "disable", "web")
+        }
+        const registered = yield* ServiceBoot.configure(filename, "get")
+        if (enabled !== undefined && registered !== enabled)
+          return yield* Effect.fail(new Error("Startup registration did not change"))
+        return { enabled: registered, disabled }
+      })
       const launch = start(
         {
+          serviceBoot: registrationFile ? (enabled) => Effect.runPromiseWith(context)(serviceBoot(enabled)) : undefined,
           hostSettings: async () => {
             const { hostSettings } = await import("./config/settings-catalog")
             return hostSettings()
@@ -207,10 +222,11 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               if (server !== undefined) return server
             }
             const owner = port === undefined ? undefined : yield* PortOwner.describe(port, hostname)
+            const range =
+              port === undefined || owner !== undefined ? undefined : yield* PortOwner.reserved(port, hostname)
             return yield* Effect.fail(
               new Error(
-                `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  `Configure another port with \`${CLI_NAME} service set port <port>\` and start the service again.`,
+                PortOwner.conflictMessage({ port, hostname, owner, range }),
                 { cause: error },
               ),
             )
@@ -220,7 +236,6 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       if (server === undefined) return
       if (registrationFile !== undefined && SIONS_RELEASE) {
         const updater = yield* Updater.Service
-        const context = yield* Effect.context<Global.Service | FileSystem.FileSystem>()
         const ready = ServiceConfig.read().pipe(
           Effect.provide(context),
           Effect.map((settings) =>
@@ -235,7 +250,13 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           ),
         )
         yield* updater
-          .schedule({ ready, available: server.updateAvailable, installed: server.updated })
+          .schedule({
+            ready,
+            available: server.updateAvailable,
+            installed: server.updated,
+            restartEnabled: server.restartAfterUpdate,
+            restart: (version) => ServiceRestart.afterUpdate(instanceID, version),
+          })
           .pipe(Effect.forkScoped)
       }
       if (registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {

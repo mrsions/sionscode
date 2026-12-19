@@ -77,19 +77,6 @@ function flow(off: Step[], on: Step[]): Sketch {
 
 // These are inert illustrations. Neither side reads real sessions or starts the feature it depicts.
 const sketches = {
-  showOtherTabs: (on, t) => (
-    <div class="lab-menu">
-      <Line icon="settings-gear">{t("settings.configuration.title")}</Line>
-      <Line icon="code">
-        <code dir="ltr">model</code>
-      </Line>
-      {on && (
-        <Line icon="models" accent>
-          {t("settings.models.titleModel.title")}
-        </Line>
-      )}
-    </div>
-  ),
   newNavigation: (on, t) => (
     <div class="lab-menu">
       <Line icon="sidebar">{t(on ? "navigation.page.title" : "settings.tab.experimental")}</Line>
@@ -285,6 +272,18 @@ const sketches = {
       )}
     </div>
   ),
+  diagramActions: (on, t) => (
+    <div class="lab-menu">
+      {on ? (
+        <>
+          <Line icon="copy">{t("ui.diagramPreview.copyText")}</Line>
+          <Line icon="download">{t("ui.diagramPreview.saveImage")}</Line>
+        </>
+      ) : (
+        <Landscape />
+      )}
+    </div>
+  ),
   sessionDrag: (on, t) => (
     <div class="lab-stack">
       <Line icon={on ? "handle" : "prompt"}>{t("settings.experimental.preview.login")}</Line>
@@ -298,6 +297,34 @@ const sketches = {
         )}
         <Icon name="arrow-up" size="small" />
       </div>
+    </div>
+  ),
+  mobileFind: (on) => (
+    <Line icon="folder">
+      <bdi dir="ltr">web</bdi>
+      {on && <Icon name="magnifying-glass" size="small" />}
+    </Line>
+  ),
+  sessionFolder: (on, t) => (
+    <div class="lab-menu">
+      <Line>{t("common.open")}</Line>
+      {on && (
+        <Line icon="folder" accent>
+          {t("project.settings.folder.open")}
+        </Line>
+      )}
+      <Line>{t("session.copy")}</Line>
+    </div>
+  ),
+  sessionMove: (on, t) => (
+    <div class="lab-menu">
+      <Line icon="prompt">{t("settings.experimental.preview.login")}</Line>
+      {on && (
+        <Line icon="folder" accent>
+          {t("session.move.project")}
+        </Line>
+      )}
+      <Line>{t("common.archive")}</Line>
     </div>
   ),
   webAppIcons: (on) => (
@@ -351,6 +378,8 @@ const sketches = {
       )}
     </div>
   ),
+  shell_noninteractive: flow([icon("terminal"), icon("clock")], [icon("terminal"), icon("check")]),
+  restart_after_update: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   web_settings: (on, t) => (
     <div class="lab-menu">
       <Line icon="flask">{t("settings.tab.experimental")}</Line>
@@ -405,6 +434,11 @@ const sketches = {
   todo: flow([icon("prompt"), icon("outline-text")], [icon("prompt"), icon("checklist")]),
   console_watches: flow([icon("github"), icon("clock")], [icon("github"), icon("notifications"), icon("prompt")]),
   mcp_apps: flow([icon("mcp"), icon("outline-text")], [icon("mcp"), icon("window-cursor")]),
+  workspace_temp: flow([icon("folder")], [icon("folder"), icon("folder")]),
+  session_temp_cleanup: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
+  archive_temp_compaction: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
+  close_worktree: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
+  marketplace: flow([icon("extensions")], [icon("magnifying-glass"), icon("extensions"), icon("check")]),
   catalog_discovery: flow([icon("brain"), icon("mcp")], [icon("brain"), icon("magnifying-glass"), icon("mcp")]),
   artifacts: flow([icon("code"), icon("file-document")], [icon("code"), icon("cube"), icon("share")]),
   media_blob: flow([icon("photo"), icon("copy"), icon("photo")], [icon("photo"), icon("link"), icon("server")]),
@@ -416,6 +450,8 @@ const sketches = {
     [icon("prompt"), icon("prompt"), icon("prompt")],
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
+  hierarchical_action_memory: flow([icon("checklist"), icon("brain")], [icon("brain"), icon("brain")]),
+  todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(
     [icon("file-document"), icon("circle-ban-sign")],
     [icon("file-document"), { code: "import" }, icon("prompt")],

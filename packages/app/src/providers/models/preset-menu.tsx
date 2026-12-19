@@ -5,7 +5,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { ComposerShortcutTooltip } from "@/composer/shortcut-tooltip"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
@@ -295,16 +295,7 @@ export function ModelPresetControl(props: {
 
   return (
     <Popover open={state.open} onOpenChange={setOpen} placement="top-start" gutter={6}>
-      <Tooltip
-        inactive={state.open}
-        placement="top"
-        value={
-          <>
-            {props.title}
-            <Keybind keys={props.keybind} variant="neutral" />
-          </>
-        }
-      >
+      <ComposerShortcutTooltip title={props.title} keybind={props.keybind} inactive={state.open}>
         <Popover.Trigger
           as={Button}
           ref={(element: HTMLButtonElement) => {
@@ -333,7 +324,7 @@ export function ModelPresetControl(props: {
             <Icon name="chevron-down" />
           </span>
         </Popover.Trigger>
-      </Tooltip>
+      </ComposerShortcutTooltip>
       <Popover.Portal>
         <Popover.Content
           data-component="menu-v2-content"

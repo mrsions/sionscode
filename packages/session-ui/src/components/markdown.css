@@ -26,6 +26,13 @@
   font-family: var(--font-family-mono);
 }
 
+[data-diagram-actions] [data-component="markdown-mermaid"],
+[data-slot="diagram-preview-canvas"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Pele colors a diagram from these, in a message and maximized. */
 :is([data-component="markdown-mermaid"], [data-component="diagram-preview"]) {
   --pele-bg: var(--v2-background-bg-layer-02);

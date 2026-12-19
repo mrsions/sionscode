@@ -2,6 +2,7 @@
 @import "@opencode/session-ui/styles";
 @import "@opencode/ui/styles/tokens";
 @import "tw-animate-css";
+@import "./new-session/view.css";
 
 /* Set on the timeline viewport and changed on every frame while the composer region grows. Neither inherits, so a change
    restyles the viewport alone instead of every row inside it. */
@@ -231,6 +232,13 @@
 @property --panel-hold-width {
   syntax: "*";
   inherits: false;
+}
+
+/* Some mobile keyboards shrink and pan only the visual viewport. Move the
+   shell with it so the conversation, editor and docked actions stay together. */
+#root:has([data-component="new-session"], [data-slot="composer-touch-bar"]) {
+  max-height: var(--keyboard-viewport-height, none);
+  margin-block-start: var(--keyboard-viewport-top, 0px);
 }
 
 @media (display-mode: standalone) {

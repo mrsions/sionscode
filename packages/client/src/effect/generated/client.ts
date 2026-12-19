@@ -405,8 +405,15 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalMarketplaceListInput,
+  ExperimentalMarketplaceListOutput,
+  ExperimentalMarketplaceInstallInput,
+  ExperimentalMarketplaceInstallOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsBootOutput,
+  ExperimentalSettingsSetBootInput,
+  ExperimentalSettingsSetBootOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2548,12 +2555,47 @@ const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   limits: EndpointExperimentalUsageLimits(raw),
 })
 
+const EndpointExperimentalMarketplaceList =
+  (raw: RawClient["server.marketplace"]) => (input?: ExperimentalMarketplaceListInput) =>
+    preserveEffect<ExperimentalMarketplaceListOutput>()(
+      raw["experimental.marketplace.list"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalMarketplaceInstall =
+  (raw: RawClient["server.marketplace"]) => (input: ExperimentalMarketplaceInstallInput) =>
+    preserveEffect<ExperimentalMarketplaceInstallOutput>()(
+      raw["experimental.marketplace.install"]({
+        query: { location: input["location"] },
+        payload: { id: input["id"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalMarketplace = (raw: RawClient["server.marketplace"]) => ({
+  list: EndpointExperimentalMarketplaceList(raw),
+  install: EndpointExperimentalMarketplaceInstall(raw),
+})
+
 const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: ExperimentalFlagGetInput) =>
   preserveEffect<ExperimentalFlagGetOutput>()(
     raw["experimental.flag.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
 const adaptGroupExperimentalFlag = (raw: RawClient["server.flag"]) => ({ get: EndpointExperimentalFlagGet(raw) })
+
+const EndpointExperimentalSettingsBoot = (raw: RawClient["server.settings"]) => () =>
+  preserveEffect<ExperimentalSettingsBootOutput>()(
+    raw["experimental.settings.boot"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalSettingsSetBoot =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsSetBootInput) =>
+    preserveEffect<ExperimentalSettingsSetBootOutput>()(
+      raw["experimental.settings.setBoot"]({ payload: { enabled: input["enabled"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
 
 const EndpointExperimentalSettingsLabs =
   (raw: RawClient["server.settings"]) => (input?: ExperimentalSettingsLabsInput) =>
@@ -2625,6 +2667,8 @@ const EndpointExperimentalSettingsApply =
     )
 
 const adaptGroupExperimentalSettings = (raw: RawClient["server.settings"]) => ({
+  boot: EndpointExperimentalSettingsBoot(raw),
+  setBoot: EndpointExperimentalSettingsSetBoot(raw),
   labs: EndpointExperimentalSettingsLabs(raw),
   setLab: EndpointExperimentalSettingsSetLab(raw),
   catalog: EndpointExperimentalSettingsCatalog(raw),
@@ -2676,6 +2720,7 @@ const adaptClient = (raw: RawClient) => {
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
+      marketplace: adaptGroupExperimentalMarketplace(raw["server.marketplace"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       settings: adaptGroupExperimentalSettings(raw["server.settings"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),

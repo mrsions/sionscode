@@ -290,7 +290,7 @@ for (const [tabLayout, direction, label] of [
       sessions: [a, b, c],
       seed: {
         tabs: [a.id, { draft: "draft_bulk_close", directory: "C:/OpenCode/Tabs" }, b.id, c.id],
-        settings: { appearance: { tabLayout } },
+        settings: { appearance: { tabLayout }, general: { tabGroups: false } },
       },
     })
     await openWithDirection(page, sessionHref(a.id), direction)
@@ -336,7 +336,10 @@ for (const [tabLayout, direction, label] of [
       "Rename",
       "Regenerate title",
       "Archive",
+      "Move to another project",
+      "Open folder",
       "Copy",
+      "Open in browser",
       "Export…",
       "Close tab",
       "Close other tabs",
@@ -726,6 +729,30 @@ test("a long press archives a session from the mobile tab drawer", async ({ page
   await expect(tab).toHaveCount(0)
 })
 
+test("mobile drawer keeps branch icons clear of activity times", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await openSession(page, {
+    name: "Tabs",
+    vcs: { current: "feature", default: "main" },
+    sessions: [{ ...a, created: T0 }, b],
+    seed: { locale: "ko" },
+  })
+  await page.locator('[data-slot="mobile-tabs-trigger"]').click()
+  const drawer = page.locator('[data-slot="mobile-tabs-drawer"]')
+  const row = drawer.locator("[data-titlebar-tab]").filter({ hasText: a.title })
+  const branch = row.getByRole("img", { name: /feature/ })
+  const time = row.locator('[data-slot="tab-details"]')
+  await expect(branch).toBeVisible()
+  await expect(time).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [icon, stamp] = await Promise.all([branch.boundingBox(), time.boundingBox()])
+
+      return icon && stamp && icon.x + icon.width < stamp.x
+    })
+    .toBe(true)
+})
+
 test("mobile drawer keeps tabs sorted by activity until manual ordering is restored", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 })
 
@@ -926,8 +953,11 @@ test("an unread tab whose run failed shows the failed dot, as the inbox does", a
     "Rename",
     "Regenerate title",
     "Archive",
+    "Move to another project",
     "Mark as unread",
+    "Open folder",
     "Copy",
+    "Open in browser",
     "Export…",
     "Close tab",
     "Close other tabs",
@@ -2741,13 +2771,16 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
     "Rename",
     "Regenerate title",
     "Pin",
+    "Move to another project",
     "Mark as read",
+    "Open folder",
     "Copy",
+    "Open in browser",
     "Export…",
     "Archive",
     "Delete…",
   ])
-  // One separator before Copy and Export, and one before Archive and Delete.
+  // One separator before folder, copy and export actions, and one before Archive and Delete.
   await expect(page.getByRole("menu").getByRole("separator")).toHaveCount(2)
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click()
 

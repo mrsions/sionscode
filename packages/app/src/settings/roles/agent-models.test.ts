@@ -48,7 +48,7 @@ describe("agent model selection", () => {
       document({
         general: { description: "Custom general description" },
       }),
-      directory("/project/.opencode"),
+      directory("/project/.sionscode"),
       document({
         explore: { model: { providerID: "project", model: "ignored" } },
         projectOnly: { mode: "subagent", description: "Should not appear globally" },

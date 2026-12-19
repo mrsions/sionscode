@@ -5,6 +5,9 @@ import { Media, ToolFailure, VideoAspectRatio } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { Document, Entry } from "@opencode/schema/config"
 import type { VideoID } from "@opencode/schema/generate"
+import { Flag } from "../../flag.js"
+import { Location } from "../../location.js"
+import { SessionTemp } from "../../session/temporary.js"
 import { Global } from "@opencode/util/global"
 import { Effect, Schema, Scope, Stream } from "effect"
 import { toolFailure } from "../runtime.js"
@@ -230,6 +233,8 @@ export const Plugin = {
     const videos = yield* VideoGeneration.Service
     const blobs = yield* BlobStore.Service
     const global = yield* Global.Service
+    const flags = yield* Flag.Service
+    const location = yield* Location.Service
     const jobs = yield* Job.Service
     const scope = yield* Scope.Scope
     const sessions = yield* Session.Service
@@ -404,7 +409,19 @@ export const Plugin = {
                 },
               )
               const id = started.id
-              const file = target?.absolute ?? path.join(global.tmp, "videos", context.sessionID, `${id}.mp4`)
+              const file =
+                target?.absolute ??
+                path.join(
+                  (yield* SessionTemp.resolve(
+                    global,
+                    !location.workspaceID && (yield* flags.enabled("workspace_temp"))
+                      ? location.project.directory
+                      : undefined,
+                    context.sessionID,
+                    "videos",
+                  )) ?? global.tmp,
+                  `${id}.mp4`,
+                )
               yield* track({
                 jobs,
                 sessions,

@@ -916,29 +916,53 @@ fn a_theme_change_keeps_every_surface_mounted() {
         };
         harness.wait_for_all(names);
         settle(&harness);
-        // The startup's reads land when they do, some not yet sent, and each change batch views every claim: the
-        // store's changes wait while the switch runs, so the views and widgets after it are the switch's.
+        // Keep every shown claim's widgets and ancestors, not just its surface generation: a view can replace
+        // its tree without remounting the surface. Other built-ins may still build their startup trees later.
+        let handles = || {
+            harness.app.render();
+            names
+                .iter()
+                .map(|name| {
+                    let (x, y) = harness.find(name);
+                    std::iter::successors(harness.app.app().widget_at(x, y), |widget| widget.parent())
+                        .map(|widget| widget.id())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let before_handles = handles();
+        // Hold the store's changes, but deliberately leave a local notice pending: hold_sync does not hold it.
+        // Only the synchronous theme change must call just the palette; later notices may view the same mounts.
         harness.tui.hold_sync(true);
+        opencode_tui::plugins::host::local_changed(&harness.tui);
         let seen = RESTYLE.with(|log| log.borrow().clone());
         let work = reconcile::work();
         assert!(harness.tui.theme.borrow_mut().set_mode(Some(opencode_ui::theme::ThemeMode::Light), false));
         harness.tui.theme_changed();
-        settle(&harness);
         let done = reconcile::work().since(work);
+        let switched = RESTYLE.with(|log| log.borrow()[seen.len()..].to_vec());
+        settle(&harness);
+        let after_handles = handles();
         let after = RESTYLE.with(|log| log.borrow()[seen.len()..].to_vec());
         harness.tui.hold_sync(false);
         let palette = seen.iter().rev().find(|(name, _)| *name == "pal").map(|(_, generation)| *generation);
         assert!(
-            after.iter().all(|(name, generation)| *name == "pal" && Some(*generation) == palette),
-            "{route:?}: views after the switch {after:?}, before {seen:?}"
+            switched.iter().all(|(name, generation)| *name == "pal" && Some(*generation) == palette),
+            "{route:?}: views during the switch {switched:?}, before {seen:?}"
         );
+        for (name, generation) in &after {
+            let previous = seen.iter().rev().find(|(before, _)| before == name).map(|(_, generation)| generation);
+            assert_eq!(Some(generation), previous, "{route:?}: {name} remounted after the switch");
+        }
+        assert!(after.len() > switched.len(), "{route:?}: the pending local notice called no views");
         assert_eq!((done.created, done.removed), (0, 0), "{route:?}: {done:?}");
+        assert_eq!(after_handles, before_handles, "{route:?}: surface widgets changed after the switch");
         let page = harness.tui.page();
         for name in names.iter().filter(|name| **name != "pal box") {
             assert_eq!(cell_of(&harness, name).fg, page.text.muted, "{route:?}: {name}");
         }
         if route == Route::Home {
-            assert_eq!(after.len(), 1, "the palette's surface was not called once");
+            assert_eq!(switched.len(), 1, "the palette's surface was not called once");
             let modes = PAL_MODES.with(|modes| modes.borrow().clone());
             assert_eq!(modes.last().map(String::as_str), Some("Light"), "{modes:?}");
             assert_eq!(cell_of(&harness, "pal box").bg, page.background.raised.base);

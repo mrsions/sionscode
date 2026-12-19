@@ -51,11 +51,10 @@ import { Agent } from "@opencode/core/agent"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
-import type { Document } from "@opencode/schema/config"
 import { Money } from "@opencode/schema/money"
 import { Skill } from "@opencode/schema/skill"
 import { Shell } from "@opencode/schema/shell"
-import { DateTime, Deferred, Effect, Fiber, Layer, Option, Schema, Stream, Tracer } from "effect"
+import { Clock, DateTime, Deferred, Effect, Fiber, Layer, Option, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq, inArray, sql } from "drizzle-orm"
 import { testEffect } from "./lib/effect"
@@ -63,6 +62,7 @@ import { testEffect } from "./lib/effect"
 let requests: LLMRequest[] = []
 /** Runs before a request's response streams; tests hold it back to keep a background summary in flight. */
 let beforeResponse: Effect.Effect<void> = Effect.void
+let draftResponse: string | undefined
 let reject: ((request: LLMRequest) => boolean) | undefined
 const model = LanguageModel.make({
   id: "summary-model",
@@ -93,7 +93,7 @@ const client = TestAI.layer({
       Stream.drain,
       Stream.concat(
         Stream.make(
-          StreamEvent.textDelta({ id: "summary", text: "## Objective\n- manual summary" }),
+          StreamEvent.textDelta({ id: "summary", text: draftResponse ?? "## Objective\n- manual summary" }),
           StreamEvent.finish({
             reason: "stop",
             usage: {
@@ -116,62 +116,65 @@ const resolved = SessionRunnerModel.resolved(model, {
   cost,
   limit: { context: 200_000, output: 32_000 },
 })
-const buildLayer = (config?: Document) => AppNodeBuilder.build(
-  LayerNode.group([
-    Database.node,
-    Bus.node,
-    Job.node,
-    SessionProjector.node,
-    SessionStore.node,
-    SessionFolds.node,
-    SessionCompaction.node,
-    SessionModelRequest.node,
-    PluginHooks.node,
-  ]),
-  [
-    Bus.node.replace(Bus.configured({ persist: true })),
-    aiClient.replace(client),
-    Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
-    ...(config ? [Config.node.replace(Config.testLayer([config]))] : []),
-  ],
-)
+const buildLayer = (config?: ReturnType<typeof Config.testLayer>) =>
+  AppNodeBuilder.build(
+    LayerNode.group([
+      Database.node,
+      Bus.node,
+      Job.node,
+      SessionProjector.node,
+      SessionStore.node,
+      SessionFolds.node,
+      SessionCompaction.node,
+      SessionModelRequest.node,
+      PluginHooks.node,
+    ]),
+    [
+      Bus.node.replace(Bus.configured({ persist: true })),
+      aiClient.replace(client),
+      Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
+      ...(config ? [Config.node.replace(config)] : []),
+    ],
+  )
 const layer = buildLayer()
 const it = testEffect(layer)
 const flagged = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "compaction_jobs"))))
 
 testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))).effect(
   "a range preview matches the next model request; reads, warming and compaction never mutate the original tools",
-  () => Effect.gen(function* () {
-    const session = yield* insertSession(Session.ID.make("ses_fold_projection"))
-    const folds = yield* SessionFolds.Service
-    const store = yield* SessionStore.Service
-    const old = movementAction()
-    const initial = textUser("Why does Move stall?")
-    const tail = [1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`))
-    yield* storeMessages(session.id, [initial, old, ...tail])
-    const history = yield* store.context(session.id)
-    const before = yield* folds.inspect(session.id, history)
-    expect(before.protectedFrom).toBe(tail[0]!.id)
-    expect(before.folds).toMatchObject([{ status: "candidate", sourceIDs: [old.id] }])
-    expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(history)
-    const sent = yield* folds.project(session.id, history, "primary")
-    const replacement = before.folds[0]!.replacement
-    expect(replacement).toContain("PlayerMove.cs")
-    expect(JSON.stringify(toLLMMessages(sent.messages, resolved.ref))).toContain("Folded actions")
-    expect(sent.messages).toMatchObject([initial, { type: "synthetic", id: old.id, text: replacement }, ...tail])
-    expect((yield* folds.inspect(session.id, history)).folds).toMatchObject([{ status: "applied", replacement }])
-    expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(sent.messages)
-    expect((yield* store.message(old.id))?.message).toEqual(old)
-    const revised = history.map((message) => message.id === old.id ? { ...old, content: [] } : message)
-    expect((yield* folds.project(session.id, revised, "replay")).messages).toEqual(revised)
-    expect((yield* folds.inspect(session.id, [completedSummary("Later checkpoint")])).folds)
-      .toMatchObject([{ status: "archived", replacement, sourceIDs: [old.id] }])
-    const reverted = history.slice(0, 2)
-    expect((yield* folds.project(session.id, reverted, "primary")).messages).toEqual(reverted)
-  }),
+  () =>
+    Effect.gen(function* () {
+      const session = yield* insertSession(Session.ID.make("ses_fold_projection"))
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const old = movementAction()
+      const initial = textUser("Why does Move stall?")
+      const tail = [1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`))
+      yield* storeMessages(session.id, [initial, old, ...tail])
+      const history = yield* store.context(session.id)
+      const before = yield* folds.inspect(session.id, history)
+      expect(before.protectedFrom).toBe(tail[0]!.id)
+      expect(before.folds).toMatchObject([{ status: "candidate", sourceIDs: [old.id] }])
+      expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(history)
+      const sent = yield* folds.project(session.id, history, "primary")
+      const replacement = before.folds[0]!.replacement
+      expect(replacement).toContain("PlayerMove.cs")
+      expect(JSON.stringify(toLLMMessages(sent.messages, resolved.ref))).toContain("Folded actions")
+      expect(sent.messages).toMatchObject([initial, { type: "synthetic", id: old.id, text: replacement }, ...tail])
+      expect((yield* folds.inspect(session.id, history)).folds).toMatchObject([{ status: "applied", replacement }])
+      expect((yield* folds.project(session.id, history, "replay")).messages).toEqual(sent.messages)
+      expect((yield* store.message(old.id))?.message).toEqual(old)
+      const revised = history.map((message) => (message.id === old.id ? { ...old, content: [] } : message))
+      expect((yield* folds.project(session.id, revised, "replay")).messages).toEqual(revised)
+      expect((yield* folds.inspect(session.id, [completedSummary("Later checkpoint")])).folds).toMatchObject([
+        { status: "archived", replacement, sourceIDs: [old.id] },
+      ])
+      const reverted = history.slice(0, 2)
+      expect((yield* folds.project(session.id, reverted, "primary")).messages).toEqual(reverted)
+    }),
 )
 
-function movementAction(path = "PlayerMove.cs", rows = 2000) {
+function toolAction(name: string, input: Record<string, unknown>, text: string, metadata?: Record<string, unknown>) {
   return Schema.decodeUnknownSync(SessionMessage.Assistant)({
     id: SessionMessage.ID.create(),
     type: "assistant",
@@ -181,11 +184,12 @@ function movementAction(path = "PlayerMove.cs", rows = 2000) {
       {
         type: "tool",
         id: "call_move",
-        name: "read",
+        name,
         state: {
           status: "completed",
-          input: { path },
-          content: [{ type: "text", text: "Move\n".repeat(rows) + "exact final line" }],
+          input,
+          ...(metadata && { metadata }),
+          content: [{ type: "text", text }],
         },
         time: { created: 0 },
       },
@@ -193,6 +197,76 @@ function movementAction(path = "PlayerMove.cs", rows = 2000) {
     time: { created: 0, completed: 1 },
   })
 }
+
+function movementAction(path = "PlayerMove.cs", rows = 2000) {
+  return toolAction("read", { path }, "Move\n".repeat(rows) + "exact final line")
+}
+
+function todoSnapshot(...todos: [string, "pending" | "in_progress" | "completed" | "cancelled"][]) {
+  return toolAction("todowrite", { todos: todos.map(([content, status]) => ({ content, status })) }, "Updated plan")
+}
+
+function checkAction(exit: number) {
+  return toolAction(
+    "shell",
+    { command: "bun test movement" },
+    (exit ? "Assertion failed\n" : "All checks passed\n") + "log\n".repeat(2000),
+    { exit },
+  )
+}
+
+function cachedTurn(created = 0) {
+  const end = measured("Completed turn", 2500, created)
+  if (!end.tokens) throw new Error("Expected usage on the measured turn")
+  return { ...end, tokens: { ...end.tokens, cache: { read: 24_000, write: 100 } } }
+}
+
+test("a resumed task folds its attempts across requests in order, leaving other tasks and the latest plan intact", () => {
+  const start = todoSnapshot(["Movement", "in_progress"], ["Camera", "pending"])
+  const first = checkAction(1)
+  const swap = todoSnapshot(["Camera", "in_progress"], ["Movement", "completed"])
+  const other = movementAction("Camera.cs")
+  const resume = todoSnapshot(["Movement", "in_progress"], ["Camera", "cancelled"])
+  const last = movementAction()
+  const finish = todoSnapshot(["Movement", "completed"], ["Camera", "cancelled"], ["Review", "pending"])
+  const recent = textUser("Next request")
+  const history = [textUser("Repair"), start, first, swap, other, textUser("Retry"), resume, last]
+  const policy = { todo_memory: true, protect_messages: 1 }
+  const open = FoldPlan.plan([...history, recent], [], policy)
+  expect(open.ranges.map(({ fold }) => fold.sourceIDs)).toEqual([[other.id]])
+  expect(open.ranges[0]?.fold.replacement).toContain("plan status: cancelled")
+  const messages = [...history, finish, recent]
+  const { ranges } = FoldPlan.plan(messages, [], policy)
+  expect(ranges.map(({ fold }) => fold.sourceIDs)).toEqual([[first.id, last.id], [other.id]])
+  expect(ranges[0]?.fold).toMatchObject({ goalID: start.id, goal: "Movement" })
+  const note = ranges[0]?.fold.replacement
+  expect(note).toContain("plan status: completed, not evidence of success")
+  expect(note).toContain("bun test movement → failed (exit 1): Assertion failed")
+  expect(note).toContain("Attempt 2: read PlayerMove.cs")
+  expect(note).not.toContain("Camera.cs")
+  expect(FoldPlan.replace(messages, ranges)).toMatchObject([
+    messages[0],
+    start,
+    swap,
+    { type: "synthetic", id: other.id },
+    messages[5],
+    resume,
+    { type: "synthetic", id: last.id, text: note },
+    finish,
+    recent,
+  ])
+})
+
+test("ambiguous work, mixed ownership and the latest plan survive even outside the recent window", () => {
+  const parallel = todoSnapshot(["One", "in_progress"], ["Two", "in_progress"])
+  const ambiguous = movementAction()
+  const start = todoSnapshot(["One", "in_progress"], ["Two", "pending"])
+  const finish = todoSnapshot(["One", "completed"], ["Two", "pending"])
+  const mixed = { ...start, content: [...movementAction().content, ...start.content, ...movementAction().content] }
+  const latest = { ...finish, content: [...movementAction().content, ...finish.content] }
+  const messages = [textUser("Both"), parallel, ambiguous, mixed, latest, textUser("Next")]
+  expect(FoldPlan.plan(messages, [], { todo_memory: true, protect_messages: 1 }).ranges).toEqual([])
+})
 
 test("Code Mode folds group a repeated target from recorded calls and actual file changes", () => {
   const execute = (metadata: Record<string, unknown>) =>
@@ -333,17 +407,508 @@ test("warm memory compares one cache rewrite to forecast reuse, with explicit ov
   })
 })
 
-const draftLayer = buildLayer(
+const draftSettings = (experimental: { action_memory?: boolean; todo_memory?: boolean } = {}) =>
   Option.getOrThrow(
     Config.parseInline(
       JSON.stringify({
+        experimental: { action_memory: true, todo: true, todo_memory: true, ...experimental },
         compaction: {
           action_memory: { precompute: true, max_output_tokens: 96, instruction: "Describe the movement fix." },
         },
       }),
     ),
-  ),
-).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "action_memory")))
+  )
+const draftConfig = Config.testLayer([draftSettings()])
+const draftLayer = Layer.merge(draftConfig, buildLayer(draftConfig)).pipe(
+  Layer.provide(Layer.succeed(Flag.Overrides, "")),
+)
+
+testEffect(draftLayer).effect(
+  "only promotes valid child versions after expiry and restores the visible cut when policy changes",
+  () =>
+    Effect.gen(function* () {
+      const session = yield* insertSession(Session.ID.create())
+      const sessionID = session.id
+      const config = yield* Config.Test
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const configure = (enabled: boolean, options: Record<string, unknown> = {}) =>
+        config.setEntries([
+          Option.getOrThrow(
+            Config.parseInline(
+              JSON.stringify({
+                experimental: {
+                  action_memory: true,
+                  todo: true,
+                  todo_memory: true,
+                  hierarchical_action_memory: enabled,
+                },
+                compaction: {
+                  action_memory: {
+                    precompute: true,
+                    min_saved_tokens: 1,
+                    apply_when: "cold",
+                    levels: { 2: { instruction: "Only controller changes." } },
+                    ...options,
+                  },
+                },
+              }),
+            ),
+          ),
+        ])
+      const move = "Fix character controls movement"
+      const jump = "Fix character controls jump"
+      const finish = todoSnapshot([move, "completed"], [jump, "completed"])
+      const gap = textUser("Keep this independent observation")
+      const first = movementAction("character/controls.ts")
+      const second = movementAction("character/controls.ts")
+      yield* storeMessages(sessionID, [
+        textUser("Controls"),
+        todoSnapshot([move, "in_progress"], [jump, "pending"]),
+        first,
+        checkAction(7),
+        gap,
+        todoSnapshot([move, "completed"], [jump, "in_progress"]),
+        second,
+        checkAction(0),
+        finish,
+        textUser("one"),
+        textUser("two"),
+        textUser("three"),
+        cachedTurn(),
+      ])
+      const messages = yield* store.context(sessionID)
+      const context = loaded(session, messages)
+      const draft = folds.prepareDraft(Effect.succeed(context))
+      const project = folds.project(sessionID, messages, "primary", context)
+      const replay = folds.project(sessionID, messages, "replay")
+      const inspect = folds.inspect(sessionID, messages, { model: resolved })
+      yield* configure(false, { apply_when: "immediate" })
+      const flat = yield* project
+      expect(flat.messages.filter((m) => m.type === "synthetic")).toHaveLength(2)
+      yield* configure(true, { levels: { 2: { min_saved_tokens: 1000 } } })
+      expect((yield* inspect).folds.at(-1)).toMatchObject({ level: 2, hold: "minimum" })
+      requests = []
+      yield* draft
+      expect(requests).toHaveLength(0)
+      yield* configure(true)
+      const candidate = (yield* inspect).folds.at(-1)
+      if (candidate?.children?.length !== 2) throw new Error("Missing two task summaries")
+      const stage = bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      const clear = bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      const reply = JSON.stringify(candidate.children.map((id) => ({ id, summary: "Check recorded." })))
+      reject = () => true
+      yield* draft
+      expect((yield* replay).messages).toEqual(flat.messages)
+      reject = undefined
+      draftResponse = JSON.stringify([{ id: "unknown", summary: "Everything passed" }])
+      yield* draft
+      expect((yield* replay).messages).toEqual(flat.messages)
+      expect((yield* inspect).folds.at(-1)?.status).toBe("candidate")
+      draftResponse = reply
+      beforeResponse = stage.pipe(Effect.asVoid)
+      yield* draft
+      yield* clear
+      expect((yield* inspect).folds.at(-1)?.status).toBe("candidate")
+      beforeResponse = Effect.void
+      requests = []
+      yield* Effect.all([draft, draft], { concurrency: "unbounded" })
+      yield* draft
+      expect(requests).toHaveLength(1)
+      const prompt = JSON.stringify(requests[0]?.messages)
+      expect(prompt).toContain("Only controller changes.")
+      expect(prompt).not.toContain(gap.text)
+      const prepared = yield* inspect
+      const parent = prepared.folds.at(-1)
+      expect(parent).toMatchObject({ status: "prepared", level: 2 })
+      const childSum = prepared.folds.filter((fold) => fold.level === 1).reduce((sum, fold) => sum + fold.replacementTokens, 0)
+      expect(parent?.originalTokens).toBe(childSum)
+      expect(prepared.decision).toMatchObject({
+        apply: false,
+        reason: "expiry",
+        savedTokens: childSum - (parent?.replacementTokens ?? 0),
+      })
+      expect((yield* project).messages).toEqual(flat.messages)
+      yield* TestClock.adjust("5 minutes")
+      const sent = yield* project
+      const notes = sent.messages.filter((m) => m.type === "synthetic")
+      expect(notes).toHaveLength(1)
+      expect(notes[0]?.text).toContain("failed exit 7")
+      expect(notes[0]?.text).toContain("completed exit 0")
+      expect(notes[0]?.text).toContain("Check recorded.")
+      expect(sent.messages.findIndex((m) => m.id === gap.id)).toBeLessThan(sent.messages.indexOf(notes[0]!))
+      expect(sent.messages).toContainEqual(gap)
+      expect((yield* replay).messages).toEqual(sent.messages)
+      for (const options of [{ max_depth: 1 }, { group_by_goal: false }]) {
+        yield* configure(true, options)
+        expect((yield* replay).messages).toEqual(flat.messages)
+      }
+      yield* configure(false)
+      expect((yield* replay).messages).toEqual(flat.messages)
+      yield* configure(true)
+      expect((yield* replay).messages).toEqual(sent.messages)
+      yield* stage
+      expect((yield* inspect).folds.some((fold) => fold.level === 2)).toBe(false)
+      expect((yield* replay).messages).not.toContainEqual(notes[0])
+      yield* clear
+      expect((yield* replay).messages).toEqual(sent.messages)
+      yield* stage
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: finish.id })
+      const committed = yield* store.context(sessionID)
+      expect((yield* folds.inspect(sessionID, committed)).folds.some((fold) => fold.level === 2)).toBe(false)
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          reject = undefined
+          draftResponse = undefined
+          beforeResponse = Effect.void
+        }),
+      ),
+    ),
+)
+
+testEffect(draftLayer).effect("discards a draft if grouping changes before its response arrives", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const config = yield* Config.Test
+    const messages = [
+      textUser("Repair"),
+      todoSnapshot(["Movement", "in_progress"]),
+      checkAction(1),
+      todoSnapshot(["Movement", "completed"]),
+      textUser("one"),
+      textUser("two"),
+      textUser("three"),
+      cachedTurn(),
+    ]
+    yield* storeMessages(session.id, messages)
+    // The persisted setting can change before the flag-change notification is delivered.
+    beforeResponse = config.setEntries([draftSettings({ todo_memory: false })])
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, messages)))
+    expect(requests).toHaveLength(1)
+    expect((yield* folds.inspect(session.id, messages)).folds[0]?.goal).toBe("Repair")
+    yield* config.setEntries([draftSettings()])
+    expect((yield* folds.inspect(session.id, messages)).folds).toMatchObject([
+      { status: "candidate", goal: "Movement" },
+    ])
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
+)
+
+testEffect(draftLayer).effect("request summaries keep standalone and mixed plan snapshots out of attempts", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const config = yield* Config.Test
+    yield* config.setEntries([draftSettings({ todo_memory: false })])
+    const request = textUser("Repair")
+    const plan = todoSnapshot(["Movement", "in_progress"])
+    const old = checkAction(1)
+    const mixed = { ...old, content: [...old.content, ...todoSnapshot(["Movement", "completed"]).content] }
+    const check = checkAction(0)
+    const recent = [textUser("one"), textUser("two"), textUser("three")]
+    const messages = [request, plan, mixed, check, ...recent, cachedTurn()]
+    yield* storeMessages(session.id, messages)
+    // A saved request fold covered this message before it contained a plan.
+    const previous = [request, old, check, ...recent, textUser("four")]
+    yield* folds.project(session.id, previous, "primary")
+    expect((yield* folds.inspect(session.id, previous)).folds).toMatchObject([
+      { status: "applied", sourceIDs: [old.id, check.id] },
+    ])
+    const preview = yield* folds.inspect(session.id, messages)
+    expect(preview.folds).toMatchObject([{ status: "candidate", goalID: request.id, sourceIDs: [check.id] }])
+    expect(preview.folds[0]?.replacement).toContain("Attempt 1: shell")
+    expect(preview.folds[0]?.replacement).not.toContain("todowrite")
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, messages)))
+    const prompt = JSON.stringify(requests[0]?.messages.at(-1))
+    expect(prompt).toContain(check.id)
+    expect(prompt).not.toContain("todowrite")
+    yield* TestClock.adjust("5 minutes")
+    const applied = yield* folds.project(session.id, messages, "primary")
+    expect(applied.messages.slice(1, 4)).toMatchObject([plan, mixed, { type: "synthetic", id: check.id }])
+  }),
+)
+
+testEffect(draftLayer).effect(
+  "reverting a Todo closure hides archived request results even when the boundary is missing",
+  () =>
+    Effect.gen(function* () {
+      const { id: sessionID } = yield* insertSession(Session.ID.create())
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const config = yield* Config.Test
+      const finish = todoSnapshot(["Movement", "completed"])
+      const hidden = toolAction(
+        "shell",
+        { command: "bun test camera" },
+        "HIDDEN REQUEST RESULT\n" + "log\n".repeat(2000),
+      )
+      yield* storeMessages(sessionID, [
+        textUser("Repair"),
+        todoSnapshot(["Movement", "in_progress"]),
+        checkAction(1),
+        finish,
+        textUser("Check the camera"),
+        hidden,
+        ...[1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`)),
+      ])
+      const messages = yield* store.context(sessionID)
+      yield* folds.project(sessionID, messages, "primary")
+      const applied = (yield* folds.inspect(sessionID, messages)).folds
+      expect(applied).toMatchObject([{ status: "applied" }, { status: "applied", sourceIDs: [hidden.id] }])
+      const replacement = applied[1]?.replacement
+      expect(replacement).toContain("HIDDEN REQUEST RESULT")
+      const compacted = [completedSummary("Later checkpoint")]
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      for (const flags of [{}, { todo_memory: false }, { action_memory: false }]) {
+        yield* config.setEntries([draftSettings(flags)])
+        expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+        expect((yield* folds.inspect(sessionID, compacted)).folds).toEqual([])
+        expect((yield* folds.project(sessionID, messages, "replay")).messages).toEqual(messages.slice(0, 3))
+        expect((yield* folds.project(sessionID, compacted, "replay")).messages).toEqual([])
+      }
+      yield* config.setEntries([draftSettings()])
+      yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      expect((yield* folds.inspect(sessionID, compacted)).folds).toMatchObject([
+        { status: "archived", sourceIDs: [hidden.id], replacement },
+      ])
+    }),
+)
+
+testEffect(draftLayer).effect(
+  "a committed revert drops folds that lose a later source but retains older archives",
+  () =>
+    Effect.gen(function* () {
+      const { id: sessionID } = yield* insertSession(Session.ID.create())
+      const folds = yield* SessionFolds.Service
+      const bus = yield* Bus.Service
+      const earlier = movementAction()
+      const first = checkAction(1)
+      const second = checkAction(0)
+      const messages = [
+        textUser("Read movement"),
+        earlier,
+        textUser("Verify"),
+        first,
+        second,
+        ...[1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`)),
+      ]
+      yield* storeMessages(sessionID, messages)
+      yield* folds.project(sessionID, messages, "primary")
+      expect((yield* folds.inspect(sessionID, messages)).folds).toMatchObject([
+        { status: "applied", sourceIDs: [earlier.id] },
+        { status: "applied", sourceIDs: [first.id, second.id] },
+      ])
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: second.id } })
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: second.id })
+      const archived = yield* folds.inspect(sessionID, [completedSummary("Later checkpoint")])
+      expect(archived.folds).toMatchObject([{ status: "archived", sourceIDs: [earlier.id] }])
+    }),
+)
+
+testEffect(draftLayer).effect(
+  "staged reverts hide the task closure from candidates, drafts and replay until cleared or committed",
+  () =>
+    Effect.gen(function* () {
+      requests = []
+      const session = yield* insertSession(Session.ID.create())
+      const sessionID = session.id
+      const folds = yield* SessionFolds.Service
+      const store = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const finish = todoSnapshot(["Movement", "completed"])
+      const boundary = measured("Still working", 50)
+      const before = [
+        textUser("Repair"),
+        todoSnapshot(["Movement", "in_progress"]),
+        checkAction(1),
+        ...[1, 2, 3].map(() => measured("Still working", 50)),
+        boundary,
+      ]
+      yield* storeMessages(sessionID, [
+        ...before,
+        finish,
+        textUser("one"),
+        textUser("two"),
+        textUser("three"),
+        cachedTurn(),
+      ])
+      const messages = yield* store.context(sessionID)
+      const context = loaded(session, messages)
+      const stage = bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: finish.id } })
+      const clear = bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+      expect((yield* folds.inspect(sessionID, messages)).folds[0]?.status).toBe("candidate")
+      yield* stage
+      expect(yield* store.context(sessionID)).toEqual(messages)
+      expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+      yield* folds.prepareDraft(Effect.succeed(context))
+      expect(requests).toHaveLength(0)
+      yield* clear
+      yield* folds.prepareDraft(Effect.succeed(context))
+      expect((yield* folds.inspect(sessionID, messages)).folds[0]?.status).toBe("prepared")
+      yield* stage
+      expect((yield* folds.inspect(sessionID, messages)).folds).toEqual([])
+      yield* clear
+      yield* TestClock.adjust("5 minutes")
+      const applied = yield* folds.project(sessionID, messages, "primary", context)
+      expect(applied.messages[2]).toMatchObject({ type: "synthetic" })
+      yield* stage
+      const staged = yield* store.context(sessionID)
+      expect((yield* folds.inspect(sessionID, staged)).folds).toEqual([])
+      const replay = yield* folds.project(sessionID, staged, "replay")
+      expect(replay.messages).toEqual(messages.slice(0, before.length))
+      expect(replay.invalidateMeasurement).toBe(true)
+      // A compacted view can omit the boundary while still containing the hidden closure.
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: boundary.id } })
+      expect((yield* folds.project(sessionID, staged, "replay")).messages).toEqual(staged.slice(0, before.length - 1))
+      const missing = staged.filter((m) => m.id !== boundary.id)
+      expect((yield* folds.inspect(sessionID, missing)).folds).toEqual([])
+      expect((yield* folds.project(sessionID, missing, "replay")).messages).toEqual([])
+      yield* clear
+      expect((yield* folds.project(sessionID, messages, "replay")).messages).toEqual(applied.messages)
+      yield* stage
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: finish.id })
+      const committed = yield* store.context(sessionID)
+      expect(committed).toEqual(messages.slice(0, before.length))
+      expect((yield* folds.inspect(sessionID, committed)).folds).toEqual([])
+      expect((yield* folds.project(sessionID, committed, "replay")).messages).toEqual(committed)
+    }),
+)
+
+testEffect(draftLayer).effect(
+  "a task draft retains failed and passing checks; reopening invalidates both drafts and applied notes",
+  () =>
+    Effect.gen(function* () {
+      requests = []
+      const session = yield* insertSession(Session.ID.create())
+      const folds = yield* SessionFolds.Service
+      const start = todoSnapshot(["Movement", "in_progress"])
+      const finish = todoSnapshot(["Movement", "completed"])
+      const fail = checkAction(1)
+      const pass = checkAction(0)
+      const warm = [
+        textUser("Repair"),
+        start,
+        fail,
+        pass,
+        finish,
+        textUser("one"),
+        textUser("two"),
+        textUser("three"),
+        cachedTurn(),
+      ]
+      yield* storeMessages(session.id, warm)
+      const context = loaded(session, warm)
+      yield* folds.prepareDraft(Effect.succeed(context))
+      expect(requests).toHaveLength(1)
+      const prompt = JSON.stringify(requests[0]?.messages.at(-1))
+      expect(prompt).toContain("plan status: completed")
+      expect(prompt).toContain("not evidence")
+      expect(prompt).toContain("failed (exit 1)")
+      expect(prompt).toContain("completed (exit 0)")
+      const [prepared] = (yield* folds.inspect(session.id, warm)).folds
+      if (!prepared) return yield* Effect.die("Expected a prepared task fold")
+      expect(prepared).toMatchObject({ status: "prepared", goal: "Movement", sourceIDs: [fail.id, pass.id] })
+      expect(prepared.replacement).toContain("manual summary")
+      expect(prepared.replacement).toContain("not evidence of success")
+      expect(prepared.replacement).toContain("failed (exit 1): Assertion failed")
+      expect(prepared.replacement).toContain("completed (exit 0): All checks passed")
+
+      const reopened = [...warm, todoSnapshot(["Movement", "in_progress"])]
+      expect((yield* folds.inspect(session.id, reopened)).folds).toEqual([])
+      yield* TestClock.adjust("5 minutes")
+      const applied = yield* folds.project(session.id, warm, "primary", context)
+      expect(applied.messages[2]).toMatchObject({ type: "synthetic", id: pass.id, text: prepared.replacement })
+      expect((yield* folds.inspect(session.id, reopened)).folds).toEqual([])
+      expect(yield* folds.project(session.id, reopened, "replay")).toEqual({
+        messages: reopened,
+        invalidateMeasurement: true,
+      })
+      const cancelled = [...reopened, todoSnapshot(["Movement", "cancelled"])]
+      const next = (yield* folds.inspect(session.id, cancelled)).folds
+      expect(next).toHaveLength(1)
+      expect(next[0]?.status).toBe("candidate")
+      expect(next[0]?.replacement).toContain("plan status: cancelled")
+      expect(next[0]?.replacement).not.toContain("manual summary")
+      const refreshed = [...cancelled, cachedTurn(yield* Clock.currentTimeMillis)]
+      const retry = Effect.succeed(loaded(session, refreshed))
+      yield* folds.prepareDraft(retry)
+      yield* folds.prepareDraft(retry)
+      expect(requests).toHaveLength(2)
+      const [draft] = (yield* folds.inspect(session.id, refreshed)).folds
+      expect(draft).toMatchObject({ status: "prepared", sourceIDs: [fail.id, pass.id] })
+      expect(draft?.replacement).toContain("plan status: cancelled")
+      expect(draft?.replacement).toContain("manual summary")
+    }),
+)
+
+testEffect(draftLayer).effect("a replacement draft cannot overwrite a newer primary application", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.create())
+    const folds = yield* SessionFolds.Service
+    const first = checkAction(1)
+    const second = checkAction(0)
+    const closed = [
+      textUser("Repair"),
+      todoSnapshot(["Movement", "in_progress"]),
+      first,
+      todoSnapshot(["Movement", "completed"]),
+      ...[1, 2, 3, 4].map((i) => textUser(`Follow-up ${i}`)),
+    ]
+    const cancelled = [
+      ...closed,
+      todoSnapshot(["Movement", "in_progress"]),
+      todoSnapshot(["Movement", "cancelled"]),
+      cachedTurn(),
+    ]
+    const newer = [
+      ...cancelled,
+      todoSnapshot(["Movement", "in_progress"]),
+      second,
+      todoSnapshot(["Movement", "cancelled"]),
+      ...[1, 2, 3, 4].map((i) => textUser(`Later ${i}`)),
+    ]
+    yield* storeMessages(session.id, newer)
+    yield* folds.project(session.id, closed, "primary")
+    expect((yield* folds.inspect(session.id, closed)).folds).toMatchObject([
+      { status: "applied", sourceIDs: [first.id] },
+    ])
+    beforeResponse = folds.project(session.id, newer, "primary").pipe(Effect.asVoid)
+    yield* folds.prepareDraft(Effect.succeed(loaded(session, cancelled)))
+    expect(requests).toHaveLength(1)
+    expect((yield* folds.inspect(session.id, newer)).folds).toMatchObject([
+      { status: "applied", sourceIDs: [first.id, second.id] },
+    ])
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
+)
+
+for (const flags of ["action_memory,-todo,todo_memory", "action_memory,todo,-todo_memory"]) {
+  testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, flags)))).effect(
+    `request folding remains available with ${flags}`,
+    () =>
+      Effect.gen(function* () {
+        const session = yield* insertSession(Session.ID.create())
+        const folds = yield* SessionFolds.Service
+        const request = textUser("Find code")
+        const action = movementAction()
+        const messages = [
+          request,
+          todoSnapshot(["Movement", "in_progress"]),
+          action,
+          ...[1, 2, 3, 4].map((n) => textUser(String(n))),
+        ]
+        expect((yield* folds.inspect(session.id, messages)).folds).toMatchObject([
+          { goalID: request.id, goal: request.text, sourceIDs: [action.id] },
+        ])
+      }),
+  )
+}
+
 testEffect(draftLayer).effect(
   "a prepared summary survives warm primary requests until the first primary after cache expiry",
   () =>

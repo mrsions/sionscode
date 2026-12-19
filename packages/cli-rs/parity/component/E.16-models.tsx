@@ -5,6 +5,7 @@
 // render in UTC here; the Rust test shifts each `resetsAt` by its local offset.
 process.env.TZ = "UTC"
 
+import { fileURLToPath } from "node:url"
 import { setRendererCapabilities } from "@opentui/core/testing"
 import { testRender } from "@opentui/solid"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -148,7 +149,7 @@ export const preferences = {
   variant: {},
 }
 
-const out = (name: string) => new URL(`../fixtures/E.16/${name}`, import.meta.url).pathname
+const out = (name: string) => fileURLToPath(new URL(`../fixtures/E.16/${name}`, import.meta.url))
 await Bun.write(out("server.json"), JSON.stringify({ routes: server, preferences }, null, 2) + "\n")
 
 type Setup = Awaited<ReturnType<typeof testRender>>

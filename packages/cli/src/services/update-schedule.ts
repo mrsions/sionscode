@@ -35,6 +35,8 @@ export const run = Effect.fnUntraced(function* (options: {
   install: (version: string) => Effect.Effect<boolean, Error>
   available: (version: string) => Effect.Effect<void>
   installed: (version: string) => Effect.Effect<void>
+  restartEnabled: Effect.Effect<boolean>
+  restart: (version: string) => Effect.Effect<void, Error>
 }) {
   let announced: string | undefined
   const cycle = Effect.gen(function* () {
@@ -48,6 +50,15 @@ export const run = Effect.fnUntraced(function* (options: {
     for (let tick = 0; tick < 40; tick++) {
       if ((yield* options.ready) && (yield* options.install(offer.version))) {
         yield* options.installed(offer.version)
+        // Work may have begun or the window may have closed during installation.
+        // Keep the installed version pending without attempting another install.
+        while (yield* options.restartEnabled) {
+          if (yield* options.ready) {
+            yield* options.restart(offer.version)
+            break
+          }
+          yield* Effect.sleep("15 seconds")
+        }
         return yield* Effect.sleep("10 minutes")
       }
       yield* Effect.sleep("15 seconds")

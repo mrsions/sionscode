@@ -32,7 +32,7 @@ import {
 
 type DialogElement = () => JSX.Element
 
-export type FocusReturn = { element: HTMLElement; visible: boolean; range?: Range }
+export type FocusReturn = { element: HTMLElement; visible: boolean; range?: Range; backward?: boolean }
 
 /** What an open mounts: its content, the owner it renders under, and who hears that it closed. */
 type DialogRequest = { element: DialogElement; owner: Owner; onClose?: () => void }
@@ -151,6 +151,14 @@ function init(container: () => HTMLElement | undefined) {
     const within = container()
 
     if (within && event.target instanceof Node && !within.contains(event.target)) return
+
+    // Keep candidate cancellation native. Kobalte also dismisses on Escape at
+    // document bubble, so returning alone would still close the dialog.
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopPropagation()
+
+      return
+    }
 
     // A control that cancels its own edit on Escape, such as an inline rename, keeps the dialog open.
     if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return
@@ -287,7 +295,13 @@ function captureFocus(): FocusReturn | undefined {
     return { element, visible }
   }
 
-  return { element, visible, range: selection.getRangeAt(0).cloneRange() }
+  // A Range orders its endpoints, but Shift+Arrow extends from the selection's focus.
+  const range = selection.getRangeAt(0).cloneRange()
+
+  const backward =
+    !range.collapsed && selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset
+
+  return { element, visible, range, backward }
 }
 
 /** Kobalte only returns focus to a dialog trigger, and these dialogs open without one. */
@@ -301,10 +315,19 @@ function returnFocus(focus: FocusReturn | undefined, layer: HTMLElement | undefi
 
   focus.element.focus({ preventScroll: true, focusVisible: focus.visible })
 
-  if (!focus.range || !focus.element.contains(focus.range.commonAncestorContainer)) return
+  const range = focus.range
+
+  if (!range || !focus.element.contains(range.commonAncestorContainer)) return
   const selection = document.getSelection()
+
+  if (focus.backward) {
+    selection?.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset)
+
+    return
+  }
+
   selection?.removeAllRanges()
-  selection?.addRange(focus.range)
+  selection?.addRange(range)
 }
 
 /**

@@ -166,6 +166,34 @@ describe("session target resolver", () => {
     expect(result).toEqual({ root: worktree, directory: path.join(worktree, "packages", "cli") })
   })
 
+  test.each([
+    {
+      project: "/project",
+      worktree: "/worktrees/pr-12",
+      directory: "/project/packages/cli",
+      expected: "/worktrees/pr-12/packages/cli",
+    },
+    {
+      project: "C:\\project",
+      worktree: "C:\\worktrees\\pr-12",
+      directory: "C:\\project\\packages\\cli",
+      expected: "C:\\worktrees\\pr-12\\packages\\cli",
+    },
+  ])("uses the server's path syntax for $project", async ({ project, worktree, directory, expected }) => {
+    const client = OpenCode.make({ baseUrl: "https://opencode.test" })
+    const get = spyOn(client.location, "get").mockImplementation(async (input) => ({
+      directory: input?.location?.directory ?? directory,
+      project: { id: "project", directory: project, canonical: project },
+    }))
+    spyOn(client.worktree, "create").mockResolvedValue({ directory: worktree })
+
+    expect(await createWorktreeLocation({ client, location: { directory } })).toEqual({
+      root: worktree,
+      directory: expected,
+    })
+    expect(get).toHaveBeenLastCalledWith({ location: { directory: expected } })
+  })
+
   test("uses the worktree root when the subfolder is not in the worktree", async () => {
     const client = OpenCode.make({ baseUrl: "https://opencode.test" })
     const project = path.resolve("/project")

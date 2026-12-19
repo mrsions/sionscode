@@ -31,9 +31,12 @@ import { showToast } from "@/shell/notifications/toast"
 import { createSessionActivityLabel } from "@/shell/time"
 import { sessionLabel } from "@/session/title"
 import { SessionKindIndicators } from "@/session/session-kind-icons"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
+import { focusHomeRow, homeRowNavigation } from "../row-navigation"
 import { shouldOpenSessionInBackground } from "./open"
 import { createAltHold } from "./alt-hold"
 import "./view.css"
@@ -56,6 +59,8 @@ import {
   type HomeSessionRowEvent,
   type HomeSessionRowState,
 } from "./row-machine"
+
+const SESSION_BUTTON = '[data-component="home-session-row"]:enabled'
 
 const HOME_SECTION_LABEL = "text-v2-text-text-muted [font-weight:440]"
 
@@ -96,10 +101,10 @@ export type HomeSessionsViewProps = {
   searchValue: string
   searchPlaceholder: string
   searchOpen: boolean
-  searchLoading: boolean
+  searchStatus: "loading" | "failed" | "ready"
   searchResults: HomeSessionRecord[]
   searchActive: string
-  searchNoResultsLabel: string
+  onSearchRetry: () => void
   titleOpacity: (id: HomeSessionGroup["id"]) => number
   isOpenTab: (record: HomeSessionRecord) => boolean
   onCreateSession: () => void
@@ -142,6 +147,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   // Session store updates and date-group moves recreate row components, so the menu, long press and rename live here,
   // keyed by session ID.
   const [rowState, setRowState] = createSignal(INITIAL_HOME_SESSION_ROW_STATE)
+  const [restoringFocus, setRestoringFocus] = createSignal(false)
   const [hover, setHover] = createStore<{ sessionID: string | undefined }>({ sessionID: undefined })
   const activityLabel = createSessionActivityLabel(props.language.t, props.language.intl)
   const showLocations = createAltHold(props.desktop, props.onRevealLocations)
@@ -153,6 +159,39 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   const skeleton = () =>
     (props.listView.status === "loading" && props.listView.skeleton) ||
     (props.listView.status === "ready" && props.listView.revealing)
+
+  // Inline matches are real session buttons. Enter the rendered list at either edge
+  // and let the same keyboard navigation as the unfiltered list take over.
+  const navigateSearch: JSX.EventHandler<HTMLElement, KeyboardEvent> = (event) => {
+    if (!props.searchInline || !props.searchValue.trim() || event.defaultPrevented) return
+
+    if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return
+
+    const target = event.target
+
+    if (event.key === "Escape" && target instanceof HTMLButtonElement && target.matches(SESSION_BUTTON)) {
+      if (target.getAttribute("aria-expanded") === "true") return
+      event.preventDefault()
+      event.stopPropagation()
+      props.onSearchFocus()
+      // Enter in the field opens the first result, even when returning from the last.
+      event.currentTarget.querySelector<HTMLButtonElement>(SESSION_BUTTON)?.scrollIntoView({ block: "nearest" })
+
+      return
+    }
+
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+
+    if (!(target instanceof HTMLInputElement) || !target.closest('[data-slot="home-session-search-field"]')) return
+    const rows = event.currentTarget.querySelectorAll<HTMLButtonElement>(SESSION_BUTTON)
+    const row = rows[event.key === "ArrowDown" ? 0 : rows.length - 1]
+
+    if (!row) return
+    event.preventDefault()
+    event.stopPropagation()
+    focusHomeRow(row)
+  }
 
   const dispatchRow = (event: HomeSessionRowEvent) =>
     untrack(() => {
@@ -214,9 +253,17 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     const active = document.activeElement
 
     if (effect.ifOwned && active !== document.body && !document.querySelector(row)?.contains(active)) return
+
+    // Escape can close a menu before it takes focus. A deferred restore would undo the next keystroke.
+    if (effect.type === "focus.row" && active?.matches(`${row} [data-component="home-session-row"]`)) return
+
+    // Focus rescue may reach the remounted row before our animation frame does.
+    if (effect.type === "focus.row") setRestoringFocus(true)
+
     requestAnimationFrame(() => {
       if (effect.type === "focus.row") {
         document.querySelector<HTMLButtonElement>(`${row} [data-component="home-session-row"]`)?.focus()
+        setRestoringFocus(false)
 
         return
       }
@@ -237,6 +284,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   return (
     <section
       ref={props.onSetHoverTarget}
+      onKeyDown={navigateSearch}
       class="min-h-0 min-w-0 flex-1 flex flex-col"
       aria-label={props.language.t("sidebar.project.recentSessions")}
     >
@@ -276,9 +324,14 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div
         data-slot="home-sessions-list"
         data-focus-scope
+        onKeyDown={homeRowNavigation(SESSION_BUTTON)}
+        data-suppress-link-tooltip={restoringFocus() || undefined}
         data-reveal={skeleton() || undefined}
         class="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-96px)]"
-        aria-busy={props.listView.status === "loading"}
+        aria-busy={
+          props.listView.status === "loading" ||
+          (props.searchInline && !!props.searchValue.trim() && props.searchStatus === "loading")
+        }
       >
         <Show when={skeleton()}>
           <HomeSessionSkeleton
@@ -313,14 +366,11 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
             when={
               props.searchInline &&
               props.searchValue.trim() &&
-              !props.searchLoading &&
               props.listView.status === "ready" &&
               props.groups.length === 0
             }
           >
-            <div class={`px-2 pt-6 text-[13px] leading-[var(--line-height-compact)] ${HOME_SECTION_LABEL}`}>
-              {props.searchNoResultsLabel}
-            </div>
+            <HomeSearchFeedback {...props} />
           </Match>
           <Match when={props.listView.status === "ready" && props.groups.length === 0}>
             <HomeSessionsEmpty
@@ -329,7 +379,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
             />
           </Match>
           <Match when={props.listView.status === "ready"}>
-            <div ref={props.onSetContent} class="flex flex-col pt-1 pr-3 pb-16 md:pt-3">
+            <div ref={props.onSetContent} class="flex flex-col pt-1 pr-3 pb-3 md:pt-3">
               {/* Index keeps group subtrees mounted when the group arrays are
                   rebuilt, so store updates cannot recreate rows mid-gesture. */}
               <Index each={props.groups}>
@@ -432,6 +482,42 @@ function HomeSessionLeading(props: { record: HomeSessionRecord; open: boolean; u
   )
 }
 
+function HomeSearchFeedback(
+  props: Pick<HomeSessionsViewProps, "searchStatus" | "searchValue" | "onSearchRetry" | "language">,
+) {
+  return (
+    <div
+      class={`flex min-w-0 flex-wrap items-center gap-2 px-4 py-3 text-[13px] leading-text-compact ${HOME_SECTION_LABEL}`}
+    >
+      <Switch>
+        <Match when={props.searchStatus === "loading"}>
+          <div role="status" class="flex items-center gap-2">
+            <Loader class="size-4" />
+            {props.language.t("home.sessions.search.loading")}
+          </div>
+        </Match>
+        <Match when={props.searchStatus === "failed"}>
+          <span role="alert">{props.language.t("home.sessions.search.failed")}</span>
+          <Button variant="neutral" size="small" onClick={props.onSearchRetry}>
+            {props.language.t("common.retry")}
+          </Button>
+        </Match>
+        <Match when={props.searchStatus === "ready"}>
+          <div role="status" class="min-w-0 [overflow-wrap:anywhere]">
+            {props.language.rich("home.sessions.search.noResults", {
+              query: (
+                <bdi dir="auto" class="inline-block max-w-[min(40ch,40%)] truncate align-bottom text-v2-text-text-base">
+                  {props.searchValue.trim()}
+                </bdi>
+              ),
+            })}
+          </div>
+        </Match>
+      </Switch>
+    </div>
+  )
+}
+
 function HomeSessionSearch(
   props: HomeSessionsViewProps & {
     activityLabel: ReturnType<typeof createSessionActivityLabel>
@@ -466,54 +552,35 @@ function HomeSessionSearch(
             }}
           >
             <div class="flex flex-col pt-9">
-              <div id={HOME_SESSION_SEARCH_RESULTS_ID} role="listbox" class="flex flex-col gap-4 pt-4">
-                <Show
-                  when={!props.searchLoading}
-                  fallback={
-                    <div class="flex items-center justify-center px-4 py-3 text-v2-text-text-muted [font-weight:440]">
-                      <Loader class="size-4" />
-                    </div>
-                  }
-                >
-                  <Show
-                    when={props.searchResults.length > 0}
-                    fallback={
-                      <p
-                        class={`
-                          my-1.5 px-4 pb-2 text-[13px] leading-4 tracking-[-0.04px]
-                          text-v2-text-text-muted [font-weight:440]
-                        `}
-                      >
-                        {props.searchNoResultsLabel}
-                      </p>
-                    }
+              <Show
+                when={props.searchStatus === "ready" && props.searchResults.length > 0}
+                fallback={<HomeSearchFeedback {...props} />}
+              >
+                <div id={HOME_SESSION_SEARCH_RESULTS_ID} role="listbox" class="flex flex-col pt-4">
+                  <p
+                    class={`
+                      my-1.5 ps-[18px] pe-6 text-[13px] leading-4 tracking-[-0.04px]
+                      text-v2-text-text-muted [font-weight:440]
+                    `}
                   >
-                    <div class="flex flex-col">
-                      <p
-                        class={`
-                          my-1.5 pl-[18px] pr-6 text-[13px] leading-4 tracking-[-0.04px]
-                          text-v2-text-text-muted [font-weight:440]
-                        `}
-                      >
-                        {props.language.t("home.sessions.search.sessions")}
-                      </p>
-                      <MenuScroll class="max-h-[min(20rem,40dvh)]" viewportRef={props.onSetSearchList}>
-                        <div class="flex flex-col gap-px pb-2">
-                          <For each={props.searchResults}>
-                            {(record) => (
-                              <HomeSessionSearchResultRow
-                                {...props}
-                                record={record}
-                                selected={props.searchActive === homeSessionSearchKey(record)}
-                              />
-                            )}
-                          </For>
-                        </div>
-                      </MenuScroll>
+                    {props.language.t("home.sessions.search.sessions")}
+                  </p>
+                  <MenuScroll class="max-h-[min(20rem,40dvh)]" viewportRef={props.onSetSearchList}>
+                    <div class="flex flex-col gap-px pb-2">
+                      {/* Preserve the hovered or selected row when the server refreshes local matches. */}
+                      <Key each={props.searchResults} by={homeSessionSearchKey}>
+                        {(record) => (
+                          <HomeSessionSearchResultRow
+                            {...props}
+                            record={record()}
+                            selected={props.searchActive === homeSessionSearchKey(record())}
+                          />
+                        )}
+                      </Key>
                     </div>
-                  </Show>
-                </Show>
-              </div>
+                  </MenuScroll>
+                </div>
+              </Show>
             </div>
           </div>
         </Show>
@@ -536,7 +603,11 @@ function HomeSessionSearch(
             placeholder={props.searchPlaceholder}
             aria-label={props.searchPlaceholder}
             aria-expanded={props.searchOpen}
-            aria-controls={HOME_SESSION_SEARCH_RESULTS_ID}
+            aria-controls={
+              props.searchOpen && props.searchStatus === "ready" && props.searchResults.length
+                ? HOME_SESSION_SEARCH_RESULTS_ID
+                : undefined
+            }
             aria-autocomplete="list"
             aria-activedescendant={
               props.searchActive && props.searchOpen ? `home-session-search-option-${props.searchActive}` : undefined
@@ -544,6 +615,8 @@ function HomeSessionSearch(
             onFocus={() => props.onSearchFocus()}
             onInput={(event) => props.onSearchInput(event.currentTarget.value)}
             onKeyDown={(event) => {
+              if (event.isComposing || event.keyCode === 229) return
+
               if (event.key === "Escape") {
                 event.preventDefault()
                 props.onSearchClose()
@@ -552,7 +625,7 @@ function HomeSessionSearch(
                 return
               }
 
-              if (props.searchInline && event.key === "Enter" && !event.isComposing && props.searchResults.length > 0) {
+              if (props.searchInline && event.key === "Enter" && props.searchResults.length > 0) {
                 event.preventDefault()
                 props.onSearchSelectActive()
 
@@ -577,7 +650,7 @@ function HomeSessionSearch(
                 return
               }
 
-              if (event.key === "Enter" && !event.isComposing) {
+              if (event.key === "Enter") {
                 event.preventDefault()
                 props.onSearchSelectActive()
               }
@@ -592,7 +665,7 @@ function HomeSessionSearch(
               icon={
                 <Icon name="close" size={props.searchInline ? "normal" : "large"} class="text-v2-icon-icon-muted" />
               }
-              aria-label={props.searchPlaceholder}
+              aria-label={props.language.t("home.sessions.search.clear")}
               onClick={() => {
                 props.onSearchClose()
                 props.onSearchFocus()
@@ -643,15 +716,19 @@ function HomeSessionSearchResultRow(
       class={`
         flex h-10 w-full shrink-0 cursor-default items-center border-0 py-3 pl-[18px] pr-6 text-left text-v2-text-text-muted
         transition-[background-color] duration-[120ms] ease-in-out
-        hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none
+        focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none
       `}
       classList={{
         "bg-v2-overlay-simple-overlay-hover": props.selected,
         "gap-1.5": props.desktop,
         "gap-2": !props.desktop,
       }}
-      onMouseEnter={() => {
+      onMouseMove={(event) => {
+        // Restoring or scrolling the list under a stationary pointer can fire mouseenter.
+        if (props.selected || (!event.movementX && !event.movementY)) return
         props.onSearchHighlight(props.record)
+      }}
+      onMouseEnter={() => {
         props.onHoverSession(props.record.session.id)
         props.onRevealLocations(props.record)
       }}
@@ -741,6 +818,7 @@ function HomeSessionRow(
   const sessionID = () => props.record.session.id
   const menu = () => selectRowMenu(props.rowState, sessionID())
   const editor = () => selectRowEditor(props.rowState, sessionID())
+  const saving = () => editor()?.status === "renaming"
 
   const openMenu = (element: HTMLElement, clientX: number, clientY: number) => {
     const bounds = element.getBoundingClientRect()
@@ -776,8 +854,8 @@ function HomeSessionRow(
                 dir="auto"
                 value={editor()?.draft ?? ""}
                 // Read-only rather than disabled keeps focus here while saving, so Escape can cancel the save.
-                readOnly={editor()?.status === "renaming"}
-                aria-busy={editor()?.status === "renaming" || undefined}
+                readOnly={saving()}
+                aria-busy={saving() || undefined}
                 class={`
                 block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-base
                 [font-weight:530] field-sizing-content outline-none focus:outline-none focus-visible:outline-none
@@ -815,10 +893,36 @@ function HomeSessionRow(
                 }}
                 onBlur={() => props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "blur" })}
               />
-              <Show when={showProjectName()}>
-                <HomeSessionProjectName name={props.record.projectName} />
-              </Show>
+              <div class={showProjectName() ? "flex min-w-0 items-center gap-1.5 md:contents" : "contents"}>
+                <Show when={showProjectName()}>
+                  <HomeSessionProjectName name={props.record.projectName} />
+                </Show>
+                <Show when={saving()}>
+                  <span
+                    role="status"
+                    class="ms-auto flex max-w-[50%] shrink-0 items-center gap-1.5 text-12-regular text-v2-text-text-muted"
+                  >
+                    <Loader class="size-3.5 shrink-0" />
+                    <span class="truncate">{props.language.t("common.saving")}</span>
+                  </span>
+                </Show>
+              </div>
             </div>
+            <Show when={saving()}>
+              <Button
+                size="large"
+                class="shrink-0"
+                onClick={() => props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "button" })}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key !== "Escape") return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  props.onRowEvent({ type: "editor.cancel", sessionID: sessionID(), reason: "escape" })
+                }}
+              >
+                {props.language.t("common.cancel")}
+              </Button>
+            </Show>
           </div>
         }
       >
@@ -836,7 +940,9 @@ function HomeSessionRow(
           `}
           classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop }}
           onMouseDown={(event) => {
-            if (event.button === 1) event.preventDefault()
+            // A touch release synthesizes mousedown before click. Moving focus back to the row would
+            // dismiss the long-press menu before the click guard below runs.
+            if (event.button === 1 || menu()?.suppressClick) event.preventDefault()
           }}
           onMouseEnter={() => {
             props.onHoverSession(props.record.session.id)
@@ -879,7 +985,7 @@ function HomeSessionRow(
               return
             }
 
-            props.onOpenSession(props.record.session, { background: isBackgroundOpen(event) })
+            props.onOpenSession(props.record.session, { background: isBackgroundOpen(event), keyboard: event.detail === 0 })
           }}
           onAuxClick={(event) => {
             if (!isBackgroundOpen(event)) return
@@ -949,6 +1055,9 @@ function HomeSessionRow(
             <Menu.Separator />
             <Menu.Item
               disabled={props.isRegeneratingSessionTitle(props.server, props.record.session)}
+              // Selecting on pointerup removes this item before touchend bubbles to the document.
+              // Cancel the tap's synthetic mouse events here so they can't focus or open the row underneath.
+              on:touchend={(event: TouchEvent) => event.preventDefault()}
               onSelect={() => props.onRowEvent({ type: "rename.start", sessionID: sessionID(), title: title() })}
             >
               {props.language.t("common.rename")}
@@ -962,8 +1071,10 @@ function HomeSessionRow(
               {props.language.t("common.regenerateTitle")}
             </Menu.Item>
             <SessionArchiveMenuItem server={props.server} session={props.record.session} />
+            <SessionMoveMenu server={props.server} session={props.record.session} />
             <SessionReadMenuItem server={props.server} session={props.record.session} />
             <Menu.Separator />
+            <SessionFolderMenuItem server={props.server} session={props.record.session} />
             <SessionCopyMenu server={props.server} session={props.record.session} />
             <Menu.Item
               disabled={props.isExportingSession(props.server, props.record.session)}

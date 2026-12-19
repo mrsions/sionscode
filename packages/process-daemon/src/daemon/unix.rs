@@ -188,7 +188,7 @@ fn resolve_socket_root(directory: Option<PathBuf>, uid: u32) -> Result<PathBuf> 
     };
     // Sockets live in a dedicated child so the 0700 permission change never
     // applies to a caller-chosen directory.
-    Ok(base.join(format!("opencode-pty-{uid}")))
+    Ok(base.join(format!("sionscode-pty-{uid}")))
 }
 
 fn socket_file(root: &Path, canonical_directory: &Path) -> PathBuf {
@@ -258,7 +258,7 @@ mod tests {
     fn socket_root_preserves_default_uid_directory() {
         assert_eq!(
             resolve_socket_root(None, 12345).unwrap(),
-            PathBuf::from("/tmp/opencode-pty-12345")
+            PathBuf::from("/tmp/sionscode-pty-12345")
         );
     }
 
@@ -266,7 +266,7 @@ mod tests {
     fn socket_root_uses_dedicated_child_of_explicit_directory() {
         assert_eq!(
             resolve_socket_root(Some(PathBuf::from("/private/tmp/task-owned-pty")), 12345).unwrap(),
-            PathBuf::from("/private/tmp/task-owned-pty/opencode-pty-12345")
+            PathBuf::from("/private/tmp/task-owned-pty/sionscode-pty-12345")
         );
     }
 

@@ -313,6 +313,8 @@ fn verbs_in_one_call_see_the_earlier_ones() {
     };
     let (h, _memory, _root) = home_on(160, json!({ "tabs": { "enabled": true } }), catalog());
     h.wait_for("p0b w160 ");
+    // The plugin can draw before the catalogs arrive; set_model ignores models it does not list yet.
+    h.wait("the model and agent catalogs", || h.tui.local.catalog_ready() && h.tui.local.agent().is_some());
     let selected = || h.tui.local.selection().map(|selection| (selection.model.model_id, selection.variant));
     h.tui.keymap.dispatch("p0b.script", Some("model p/a"));
     h.wait_for("p0b script1 -");

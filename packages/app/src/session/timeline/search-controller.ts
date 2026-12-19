@@ -111,11 +111,15 @@ type TimelineSearchInput = {
   pauseAutoScroll: () => void
 }
 
-export function createTimelineSearchController(input: TimelineSearchInput) {
+export function createTimelineSearchController(input: TimelineSearchInput & { enabled: () => boolean }) {
   const command = useCommand()
   const data = useData()
 
   const controller = createTranscriptSearch({ ...input, messages: (id) => data.session.message.list(id) })
+
+  createEffect(() => {
+    if (!input.enabled()) controller.query.close()
+  })
 
   command.register("session.search", () => [
     {
@@ -123,6 +127,7 @@ export function createTimelineSearchController(input: TimelineSearchInput) {
       title: controller.query.placeholder(),
       keybind: "mod+f",
       hidden: true,
+      disabled: !input.enabled(),
       onSelect: controller.query.open,
     },
   ])
@@ -223,13 +228,18 @@ export function createTranscriptSearch(
   function run(effect: TimelineSearchEffect) {
     if (effect.type === "focus-input") {
       cancelFocusFrame()
-      focusFrame = requestAnimationFrame(() => {
+
+      // Keep focus inside the tap gesture so mobile browsers can open the keyboard.
+      const focus = () => {
         focusFrame = undefined
 
         if (!inputEl?.isConnected) return
-        inputEl.focus()
+        inputEl.focus({ preventScroll: true })
         inputEl.select()
-      })
+      }
+
+      if (inputEl?.isConnected) focus()
+      else focusFrame = requestAnimationFrame(focus)
 
       return
     }
@@ -343,6 +353,7 @@ export function createTranscriptSearch(
       value: () => view().value,
       placeholder: () => language.t("session.search.placeholder"),
       noResults: () => language.t("session.search.noResults"),
+      closeLabel: () => language.t("ui.fileSearch.close"),
       open,
       close: () => dispatch({ type: "close" }),
       setValue,

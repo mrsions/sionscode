@@ -136,6 +136,38 @@ export function attachmentMentionLabels(
   )
 }
 
+/** Match duplicate cards and transfer messages to the aliases in the @ picker.
+ * The position stays visible even when the filename's suffix is clipped. */
+export function attachmentHints(prompt: Prompt) {
+  const attachments = prompt.filter(isAttachment)
+  const hints = new Map<string, string>()
+
+  if (!attachments.length) return hints
+  const totals = new Map<string, number>()
+  const positions = new Map<string, number>()
+  const labels = attachmentMentionLabels(attachments, prompt.filter((part) => part.type === "attachment"))
+
+  for (const { filename } of attachments) totals.set(filename, (totals.get(filename) ?? 0) + 1)
+
+  for (const { id, filename } of attachments) {
+    const label = labels.get(id) ?? filename
+    const total = totals.get(filename) ?? 1
+
+    if (total === 1) {
+      // A surviving pill retains its alias after a sibling is removed.
+      if (label !== filename) hints.set(id, `@${label}`)
+
+      continue
+    }
+
+    const position = (positions.get(filename) ?? 0) + 1
+    positions.set(filename, position)
+    hints.set(id, `${position}/${total} · @${label}`)
+  }
+
+  return hints
+}
+
 /** Inserts an inline mention for `attachment` at `cursor` (or replaces `range`), adding spaces only where needed. */
 export function insertAttachmentMention(
   prompt: Prompt,

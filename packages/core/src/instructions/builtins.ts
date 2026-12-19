@@ -4,6 +4,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { Global } from "@opencode/util/global"
 import { Location } from "../location.js"
+import { SessionTemp } from "../session/temporary.js"
 import { Instructions } from "./index.js"
 
 /** A session's working directory as the model writes it, when one is set. */
@@ -16,7 +17,11 @@ export interface Cwd {
 
 export interface Interface {
   /** Loads the built-in instructions, with the session's working directory when it has one. */
-  readonly load: (input?: { readonly cwd?: Cwd }) => Effect.Effect<Instructions.List>
+  readonly load: (input?: {
+    readonly cwd?: Cwd
+    readonly sessionID?: string
+    readonly workspaceTemp?: boolean
+  }) => Effect.Effect<Instructions.List>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/InstructionBuiltIns") {}
@@ -42,15 +47,23 @@ const layer = Layer.effect(
             Instructions.make({
               key: Instructions.Key.make("core/environment"),
               codec: Schema.toCodecJson(Schema.String),
-              read: Effect.sync(() =>
-                environment(input?.cwd, {
+              read: Effect.gen(function* () {
+                const tmp =
+                  input?.sessionID && !input.cwd?.machine
+                    ? yield* SessionTemp.resolve(
+                        global,
+                        input.workspaceTemp && !location.workspaceID ? location.project.directory : undefined,
+                        input.sessionID,
+                      )
+                    : undefined
+                return environment(input?.cwd, {
                   directory: location.directory,
                   projectDirectory: location.project.directory,
                   git: location.vcs?.type === "git" ? "yes" : "no",
                   platform: process.platform,
-                  temporary: global.tmp,
-                }),
-              ),
+                  temporary: tmp ?? global.tmp,
+                })
+              }),
               render: {
                 initial: (environment) =>
                   ["Here is some useful information about the environment you are running in:", environment].join("\n"),

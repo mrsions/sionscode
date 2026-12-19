@@ -24,7 +24,7 @@ type SearchFields = {
  * has focus and text.
  */
 export type HomeSessionSearchState =
-  | (SearchFields & { readonly status: "idle" })
+  | (SearchFields & { readonly status: "idle" | "failed" })
   | (SearchFields & { readonly status: "looking-up"; readonly attempt: number; readonly sessionID: string })
   | (SearchFields & { readonly status: "found"; readonly exact: HomeSessionRecord })
   | { readonly status: "disposed" }
@@ -38,6 +38,7 @@ export type HomeSessionSearchEvent =
   | { readonly type: "input.changed"; readonly value: string }
   | { readonly type: "highlight.changed"; readonly key: string }
   | { readonly type: "lookup.resolved"; readonly attempt: number; readonly record: HomeSessionRecord | undefined }
+  | { readonly type: "lookup.retry" }
   | { readonly type: "lookup.failed"; readonly attempt: number }
   | { readonly type: "lookup.timed-out"; readonly attempt: number }
   /** The pause after typing `query` ended. */
@@ -107,6 +108,12 @@ export function transitionHomeSessionSearch(
 
   if (event.type === "scope.changed") return rescope(state, event)
 
+  if (event.type === "lookup.retry") {
+    if (state.status !== "failed" || !state.connected) return unchanged(state)
+
+    return settle(state, fields(state))
+  }
+
   if (event.type === "remote.due") {
     if (event.query !== state.value.trim() || event.query === state.remote) return unchanged(state)
 
@@ -115,10 +122,13 @@ export function transitionHomeSessionSearch(
 
   if (state.status !== "looking-up" || state.attempt !== event.attempt) return unchanged(state)
 
-  if (event.type === "lookup.resolved" && event.record)
-    return changed({ ...fields(state), status: "found", exact: event.record })
+  if (event.type === "lookup.resolved") {
+    if (!event.record) return changed({ ...fields(state), status: "idle" })
 
-  return { state: { ...fields(state), status: "idle" }, effects: event.type === "lookup.timed-out" ? ABORT : NONE }
+    return changed({ ...fields(state), status: "found", exact: event.record })
+  }
+
+  return { state: { ...fields(state), status: "failed" }, effects: event.type === "lookup.timed-out" ? ABORT : NONE }
 }
 
 export function selectSearchValue(state: HomeSessionSearchState) {
@@ -135,6 +145,10 @@ export function selectSearchOpen(state: HomeSessionSearchState) {
 
 export function selectSearchLookingUp(state: HomeSessionSearchState) {
   return state.status === "looking-up"
+}
+
+export function selectSearchFailed(state: HomeSessionSearchState) {
+  return state.status === "failed"
 }
 
 export function selectSearchExact(state: HomeSessionSearchState) {
@@ -163,7 +177,8 @@ function rescope(state: LiveState, event: Extract<HomeSessionSearchEvent, { type
   if (event.scope !== state.scope)
     return settle(state, { ...fields(state), scope: event.scope, connected: event.connected, highlighted: "" })
 
-  if (event.connected && state.status === "idle") return settle(state, { ...fields(state), connected: true })
+  if (event.connected && (state.status === "idle" || state.status === "failed"))
+    return settle(state, { ...fields(state), connected: true })
 
   if (!event.connected && state.status === "looking-up")
     return { state: { ...fields(state), connected: false, status: "idle" as const }, effects: ABORT }

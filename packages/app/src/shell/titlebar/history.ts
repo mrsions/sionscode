@@ -1,5 +1,6 @@
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
+import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js"
 import { useLocation, useNavigate } from "@solidjs/router"
+import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { tabHref, useTabs } from "@/shell/tabs/tabs"
@@ -13,7 +14,8 @@ import {
 /** The titlebar's own Back and Forward history, across tab switches and in-app navigation. */
 export function createTitlebarHistory() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const location = useLocation<object>()
+  const layout = useLayout()
   const projectNavigation = useProjectNavigation()
 
   const settings = useSettingsSurface()
@@ -47,6 +49,18 @@ export function createTitlebarHistory() {
     const current = { url: path(), state: location.state }
     untrack(() => dispatch({ type: "location.changed", current }))
   })
+
+  // The app's Back command traverses its own stack, independent of browser history.
+  createEffect(
+    on(
+      layout.home.sessionPosition,
+      (homeSession) => {
+        const current = { url: path(), state: { ...location.state, homeSession } }
+        dispatch({ type: "location.changed", current })
+      },
+      { defer: true },
+    ),
+  )
 
   onCleanup(() => dispatch({ type: "disposed" }))
 

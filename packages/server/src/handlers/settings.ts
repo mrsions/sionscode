@@ -45,6 +45,15 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
     const global = yield* Global.Service
     const locations = yield* LocationServiceMap.Service
 
+    const boot = Effect.gen(function* () {
+      const host = yield* ServerInfo.Service
+      if (!host.serviceBoot) return
+      const ref = Location.Ref.make({ directory: AbsolutePath.make(global.config) })
+      const enabled = yield* Flag.enabled("web_settings").pipe(Effect.provide(locations.get(ref)), locationErrors)
+      if (enabled) return host.serviceBoot
+    })
+    const bootError = () => new ServiceUnavailableError({ service: "settings", message: "Startup registration unavailable" })
+
     // The server defaults belong to its configuration directory, independently of the process working directory.
     function atSource(
       ctx: {
@@ -98,6 +107,20 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
     })
 
     return handlers
+      .handle("experimental.settings.boot", () =>
+        Effect.gen(function* () {
+          const configure = yield* boot
+          if (!configure) return null
+          return yield* Effect.tryPromise(() => configure()).pipe(Effect.mapError(bootError))
+        }),
+      )
+      .handle("experimental.settings.setBoot", ({ payload }) =>
+        Effect.gen(function* () {
+          const configure = yield* boot
+          if (!configure) return yield* bootError()
+          return yield* Effect.tryPromise(() => configure(payload.enabled)).pipe(Effect.mapError(bootError))
+        }),
+      )
       .handle("experimental.settings.labs", (ctx) =>
         labs(!!explicitDirectory(ctx.request, ctx.query.location)).pipe(Effect.map((result) => result.view), atSource(ctx)),
       )
@@ -121,8 +144,18 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
           yield* editor
           const fields = SettingsCatalog.list(yield* Flag.enabled("compaction_jobs"))
           const host = yield* ServerInfo.Service
-          if (explicitDirectory(ctx.request, ctx.query.location) || !host.hostSettings) return fields
-          return [...fields, ...(yield* Effect.tryPromise(host.hostSettings).pipe(Effect.mapError(unavailable)))]
+          if (explicitDirectory(ctx.request, ctx.query.location)) return fields
+          const catalog = [...fields]
+          if (host.serviceBoot)
+            catalog.push(new Settings.Field({
+              key: "service.startOnBoot",
+              access: "existing",
+              paths: [],
+              description: "Start the service before sign-in at system startup. Windows requires administrator approval.",
+            }))
+          if (host.hostSettings)
+            catalog.push(...(yield* Effect.tryPromise(host.hostSettings).pipe(Effect.mapError(unavailable))))
+          return catalog
         }).pipe(atSource(ctx)),
       )
       .handle("experimental.settings.inspect", (ctx) =>

@@ -28,7 +28,7 @@ export function WebLinkActions() {
       if (event instanceof PointerEvent && event.pointerType === "touch") return
       const link = findWebLink(event.target)
 
-      if (!link || menu()) return hide()
+      if (!link || menu() || link.element.closest("[data-suppress-link-tooltip]")) return hide()
 
       if (hover()?.link.element === link.element) return
       const box = link.element.getBoundingClientRect()

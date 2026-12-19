@@ -1,6 +1,6 @@
 import os from "os"
 import { App } from "../../app.js"
-import { Clock, Deferred, Effect, Equal, Exit, Option, Schema, Semaphore } from "effect"
+import { Clock, Context, Deferred, Effect, Equal, Exit, Option, Schema, Semaphore } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Form } from "@opencode/schema/form"
@@ -31,6 +31,9 @@ const oauthScope = "api"
 const callbackHost = "127.0.0.1"
 const callbackPort = 8080
 const redirectURI = `http://${callbackHost}:${callbackPort}/callback`
+export const CallbackListener = Context.Reference("@opencode/GitLab/CallbackListener", {
+  defaultValue: () => ({ callbackPort }),
+})
 
 const Token = Schema.Struct({
   access_token: Schema.NonEmptyString,
@@ -200,9 +203,9 @@ export const GitLabPlugin = define({
               )
             const flow = yield* OauthLoopback.codeFlow({
               provider: "GitLab",
-              port: callbackPort,
+              port: (yield* CallbackListener).callbackPort,
               host: callbackHost,
-              // GitLab matches redirect_uri exactly, so the port cannot be ephemeral.
+              // The default stays fixed to match the registered GitLab redirect URI.
               inUse: (port) =>
                 `GitLab login needs local port ${port}, but it is already in use. Stop the process using that port and try again.`,
             })
@@ -211,7 +214,7 @@ export const GitLabPlugin = define({
               mode: "auto" as const,
               url: `${instanceUrl}/oauth/authorize?${new URLSearchParams({
                 client_id: clientID,
-                redirect_uri: redirectURI,
+                redirect_uri: flow.redirect,
                 response_type: "code",
                 state: flow.state,
                 scope: oauthScope,
@@ -227,10 +230,10 @@ export const GitLabPlugin = define({
                   {
                     grant_type: "authorization_code",
                     code: received.code,
-                    redirect_uri: redirectURI,
+                    redirect_uri: flow.redirect,
                     code_verifier: flow.verifier,
                   },
-                  describeGrantFailure,
+                  (detail, clientID) => describeGrantFailure(detail, clientID, flow.redirect),
                 ).pipe(Effect.flatMap((tokens) => credential(instanceUrl, clientID, tokens))),
               ),
               submit: flow.submit,
@@ -361,13 +364,13 @@ function describeClient(clientID: string) {
 // GitLab returns one generic `invalid_grant` for a reused/expired code, a PKCE
 // verifier mismatch, a redirect-URI mismatch, and a missing client-secret alike.
 // Surface enough context to tell those apart without leaking the verifier/code.
-function describeGrantFailure(detail: string, clientID: string) {
+function describeGrantFailure(detail: string, clientID: string, redirect: string) {
   const custom = clientID !== bundledClientID
   const hints = [
     "the authorization code was already used, or came from an older login attempt. Codes are" +
       " single-use and bound to one PKCE verifier, so a stale browser tab or a reloaded callback" +
       " page fails here. Start a completely fresh login.",
-    `redirect_uri sent: ${redirectURI} — the application must register this exactly`,
+    `redirect_uri sent: ${redirect} — the application must register this exactly`,
     describeClient(clientID),
   ]
   if (custom) {

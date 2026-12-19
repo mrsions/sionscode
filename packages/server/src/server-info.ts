@@ -7,6 +7,7 @@ export class Service extends Context.Service<
   {
     readonly urls: () => ReadonlyArray<string>
     readonly app: NonNullable<ServerOptions["app"]>
+    readonly serviceBoot?: ServerOptions["serviceBoot"]
     readonly hostSettings?: ServerOptions["hostSettings"]
     readonly paths: { readonly tmp: string }
   }
@@ -17,8 +18,9 @@ export function layer(
   tmp: string,
   app: ServerOptions["app"] = {},
   hostSettings?: ServerOptions["hostSettings"],
+  serviceBoot?: ServerOptions["serviceBoot"],
 ) {
-  return Layer.succeed(Service, Service.of({ urls, app, paths: { tmp }, hostSettings }))
+  return Layer.succeed(Service, Service.of({ urls, app, paths: { tmp }, hostSettings, serviceBoot }))
 }
 
 export function connectionURLs(value: string, requestedHostname?: string) {

@@ -18,7 +18,7 @@ export default definePty({
   // channel and Rust has no devtools bar.
   env: { OPENCODE_CLI_CONFIG_CONTENT: JSON.stringify({ debug: { devtools: false } }) },
   setup: async (root) => {
-    const directory = path.join(root, "home/.config/opencode/plugins/hello")
+    const directory = path.join(root, "home/.config/sionscode/plugins/hello")
     await mkdir(directory, { recursive: true })
     for (const file of await readdir(example)) await copyFile(path.join(example, file), path.join(directory, file))
     await copyFile(path.join(parityRoot, "plugins/script-hello/tui.tsx"), path.join(directory, "tui.tsx"))

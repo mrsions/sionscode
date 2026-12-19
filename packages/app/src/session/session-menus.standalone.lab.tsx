@@ -278,10 +278,10 @@ function HomeRowLab(props: { session: SessionInfo }) {
         searchValue=""
         searchPlaceholder=""
         searchOpen={false}
-        searchLoading={false}
+        searchStatus="ready"
+        onSearchRetry={noop}
         searchResults={[]}
         searchActive=""
-        searchNoResultsLabel=""
         titleOpacity={() => 1}
         isOpenTab={() => false}
         onCreateSession={noop}

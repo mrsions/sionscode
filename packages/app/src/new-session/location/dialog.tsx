@@ -1,8 +1,9 @@
-import { Badge } from "@opencode/ui/badge"
+import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
+import { Loader } from "@opencode/ui/loader"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import {
   displayName,
@@ -15,15 +16,23 @@ import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { createTypeahead } from "@opencode/ui/typeahead"
 import { createEventListener } from "@solid-primitives/event-listener"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { getFilename, sameDirectory } from "@opencode/util/path"
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
-import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
-import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
+import {
+  type PromptProject,
+  type PromptProjectController,
+  type PromptServer,
+  serverIcon,
+  ServerTag,
+} from "@/new-session/project/selector"
+import type { NewSessionWorkspaceController, WorktreeInventory } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useCommand } from "@/shell/commands/command"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { workspaceSelectionDirectories } from "@/workspaces/paths"
 import "@/shell/commands/dialog.css"
 import "@/shell/palette-menu.css"
@@ -56,8 +65,8 @@ export function useNewSessionLocationDialog(input: {
           project={input.project}
           drilled={options?.project}
           current={(project) => (input.project.isSelected(project) ? input.workspace.selection.value() : undefined)}
-          onWorkspace={(project, value) => {
-            if (input.project.isSelected(project)) input.workspace.selection.set(value)
+          onWorkspace={(project, value, inventory) => {
+            if (input.project.isSelected(project)) input.workspace.selection.set(value, inventory)
 
             if (!input.project.isSelected(project)) input.project.select(project, value)
             options?.onWorkspace?.(value)
@@ -93,7 +102,7 @@ function NewSessionLocationDialog(props: {
   /** The project's chosen destination, marked with a check. */
   current?: (project: PromptProject) => string | undefined
   omit?: string
-  onWorkspace: (project: PromptProject, value: string) => void
+  onWorkspace: (project: PromptProject, value: string, inventory?: WorktreeInventory) => void
 }) {
   const dialog = useDialog()
   const language = useLanguage()
@@ -127,15 +136,22 @@ function NewSessionLocationDialog(props: {
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined
   }
 
-  const [listed, listedActions] = createResource(drilled, async (project) => ({
-    projectID: project.id,
-    items:
-      (await context(project)
-        ?.sdk.api.worktree.list({ projectID: project.id! })
-        .catch(() => undefined)) ??
-      project.worktrees ??
-      [],
-  }))
+  const [listed, listedActions] = createResource(drilled, async (project) => {
+    if (!project.id) return
+    const client = context(project)
+
+    if (!client) throw new Error(language.t("session.new.workspace.search.loadFailed"))
+
+    return { projectID: project.id, items: await client.sdk.api.worktree.list({ projectID: project.id }) }
+  })
+
+  const listStatus = createMemo(() => {
+    if (!drilled()) return
+
+    if (listed.loading) return "loading"
+
+    if (listed.state === "errored") return "failed"
+  })
 
   // `latest` only skips Suspense once the resource has resolved at least once. Before that it behaves like a plain
   // read, which suspends the dialog and makes it flash on the first drill into a project.
@@ -143,7 +159,7 @@ function NewSessionLocationDialog(props: {
     if (listed.state !== "ready" && listed.state !== "refreshing") return project.worktrees ?? []
     const loaded = listed.latest
 
-    return loaded?.projectID === project.id ? loaded.items : (project.worktrees ?? [])
+    return loaded && loaded.projectID === project.id ? loaded.items : (project.worktrees ?? [])
   }
 
   onCleanup(
@@ -178,19 +194,19 @@ function NewSessionLocationDialog(props: {
     const others = step().type === "others"
     const query = step().query.trim()
 
-    return [
-      ...projects()
-        .filter((project) => (others ? !project.used : project.used || !!query))
-        // Remote projects also match their server's name, which their tag shows.
-        .filter((project) => matches(displayName(project), project.worktree, tagged(project.server)?.name))
-        .map((project) => ({ id: projectEntryID(project), type: "project" as const, project })),
-      ...(!others
-        ? [
-            ...(!query && otherCount() ? [{ id: "other", type: "other" as const }] : []),
-            { id: "add", type: "add" as const },
-          ]
-        : []),
-    ]
+    const results: LocationEntry[] = projects()
+      .filter((project) => (others ? !project.used : project.used || !!query))
+      // Remote projects also match their server's name, which their tag shows.
+      .filter((project) => matches(displayName(project), project.worktree, tagged(project.server)?.name))
+      .map((project) => ({ id: projectEntryID(project), type: "project", project }))
+
+    // Never make Add project the default Enter action for an unmatched query.
+    if (others || (query && !results.length)) return results
+
+    if (!query && otherCount()) results.push({ id: "other", type: "other" })
+    results.push({ id: "add", type: "add" })
+
+    return results
   })
 
   const firstOther = createMemo(
@@ -203,16 +219,24 @@ function NewSessionLocationDialog(props: {
       .map((server) => ({ id: `server:${server.key}`, type: "server" as const, server })),
   )
 
+  const worktreeDirectories = createMemo(() => {
+    const project = drilled()
+
+    return project ? workspaceSelectionDirectories(project, listedItems(project)) : []
+  })
+
+  // Filtering down to one result must not remove the very parent the user searched for.
+  const worktreeHints = createMemo(() => directoryHints(worktreeDirectories(), getFilename, (path) => path))
+
   const workspaceEntries = createMemo<LocationEntry[]>(() => {
     const project = drilled()
 
     if (!project) return []
-    const directories = workspaceSelectionDirectories(project, listedItems(project))
 
     return [
       { id: "main", type: "workspace" as const, project, value: "main", directory: project.worktree },
       { id: "create", type: "workspace" as const, project, value: "create", directory: project.worktree },
-      ...directories.map((directory) => ({
+      ...worktreeDirectories().map((directory) => ({
         id: `worktree:${directory}`,
         type: "workspace" as const,
         project,
@@ -283,12 +307,19 @@ function NewSessionLocationDialog(props: {
   let resultsRef: HTMLDivElement | undefined
   let inputRef: HTMLInputElement | undefined
 
+  const revealActive = () => resultsRef?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" })
+
+  // The keyboard can shrink the list without changing the active project.
+  let previousHeight = 0
+  createResizeObserver(() => resultsRef, ({ height }) => {
+    if (height < previousHeight) revealActive()
+    previousHeight = height
+  })
+
   createEffect(() => {
     if (!activeEntry()) return
 
-    const frame = requestAnimationFrame(() =>
-      resultsRef?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }),
-    )
+    const frame = requestAnimationFrame(revealActive)
 
     onCleanup(() => cancelAnimationFrame(frame))
   })
@@ -327,7 +358,7 @@ function NewSessionLocationDialog(props: {
       }
 
       if (effect.type === "workspace.select") {
-        props.onWorkspace(effect.project, effect.value)
+        props.onWorkspace(effect.project, effect.value, listed.state === "ready" ? listed.latest : undefined)
       }
 
       dialog.close()
@@ -345,7 +376,18 @@ function NewSessionLocationDialog(props: {
 
   const back = () => dispatch({ type: "back" })
 
+  const retryWorktrees = () => {
+    inputRef?.focus({ preventScroll: true })
+    void listedActions.refetch()
+  }
+
   const handleKeyDown = (event: KeyboardEvent) => {
+    // Candidate keys belong to the IME, including a confirming key after compositionend.
+    if (event.isComposing || event.keyCode === 229) return
+
+    // At the edges only plain arrows change steps. Leave selection and word movement to the input.
+    if (event.key.startsWith("Arrow") && (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)) return
+
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement
     const active = activeEntry()
@@ -368,7 +410,12 @@ function NewSessionLocationDialog(props: {
   }
 
   return (
-    <Dialog class="command-palette new-session-location" size="large" fit>
+    <Dialog
+      class="command-palette new-session-location"
+      containerClass="new-session-location-container"
+      size="large"
+      fit
+    >
       <DialogBody class="command-palette-body">
         <div class="palette-menu-search">
           <TextInput
@@ -410,7 +457,12 @@ function NewSessionLocationDialog(props: {
           viewportClass="command-palette-scroll"
           viewportRef={(el) => (resultsRef = el)}
         >
-          <div id={typeahead.listID} class="command-palette-results" role="listbox">
+          <div
+            id={typeahead.listID}
+            class="command-palette-results"
+            role="listbox"
+            aria-busy={listStatus() === "loading"}
+          >
             <div
               class="command-palette-group"
               role={title() ? "group" : undefined}
@@ -424,11 +476,10 @@ function NewSessionLocationDialog(props: {
                 )}
               </Show>
               <Show
-                when={entries().length > 0}
+                when={entries().length > 0 || listStatus()}
                 fallback={
-                  // The worktree list may still be loading; hold the row's height without flashing a label.
-                  <div class="command-palette-state" classList={{ invisible: !!drilled() && listed.loading }}>
-                    {language.t("palette.empty")}
+                  <div class="command-palette-state">
+                    <span role="status">{language.t("palette.empty")}</span>
                   </div>
                 }
               >
@@ -480,6 +531,7 @@ function NewSessionLocationDialog(props: {
                               <ProjectRow
                                 project={item().project}
                                 path={item().project.worktree}
+                                hint={props.project?.projectHint(item().project)}
                                 onDrill={drillable(item().project) ? () => drill(item().project) : undefined}
                                 drillLabel={language.t("session.new.location.worktrees")}
                               />
@@ -538,6 +590,7 @@ function NewSessionLocationDialog(props: {
                                   <WorkspaceRow
                                     title={workspaceTitle(item().project, item().value)}
                                     value={item().value}
+                                    hint={worktreeHints().get(item().value)}
                                     description={
                                       item().value === "create"
                                         ? language.t("session.new.workspace.new.tooltip")
@@ -550,6 +603,7 @@ function NewSessionLocationDialog(props: {
                                   project={item().project}
                                   branch={checkout(item().project)}
                                   path={item().directory}
+                                  hint={props.project?.projectHint(item().project)}
                                   drillLabel={language.t("session.new.location.worktrees")}
                                 />
                               </Show>
@@ -566,14 +620,55 @@ function NewSessionLocationDialog(props: {
               </Show>
             </div>
           </div>
+          <Show when={step().type === "projects" && !projectEntries().length}>
+            <div class="flex justify-center px-2 pb-4">
+              <Button variant="neutral" icon="plus" onClick={() => choose({ id: "add", type: "add" })}>
+                {language.t("session.new.project.add")}
+                <Show when={command.keybindParts("project.open").length}>
+                  <Keybind keys={command.keybindParts("project.open")} variant="neutral" />
+                </Show>
+              </Button>
+            </div>
+          </Show>
         </MenuScroll>
+        <Show when={listStatus()}>
+          <div class="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-2 px-3 py-2 text-[13px] leading-text-compact text-v2-text-text-muted">
+            <Show
+              when={listStatus() === "failed"}
+              fallback={
+                <span role="status" class="flex items-center gap-2">
+                  <Loader class="size-4" />
+                  {language.t("session.new.workspace.search.loading")}
+                </span>
+              }
+            >
+              <span role="alert">{language.t("session.new.workspace.search.loadFailed")}</span>
+              <Button variant="neutral" onClick={retryWorktrees}>
+                {language.t("common.retry")}
+              </Button>
+            </Show>
+          </div>
+        </Show>
       </DialogBody>
     </Dialog>
   )
 }
 
+function DirectoryHint(props: { value?: string }) {
+  return (
+    <Show when={props.value}>
+      {(hint) => (
+        <bdi class="new-session-location-hint" dir="ltr" aria-hidden="true">
+          {hint()}
+        </bdi>
+      )}
+    </Show>
+  )
+}
+
 function ProjectRow(props: {
   project: PromptProject
+  hint?: string
   branch?: string
   path: string
   onDrill?: () => void
@@ -592,7 +687,8 @@ function ProjectRow(props: {
         <div class="command-palette-row-text">
           <span class="new-session-location-name">
             <span class="command-palette-title palette-menu-title">{displayName(props.project)}</span>
-            <ServerTag server={props.project.server} />
+            <DirectoryHint value={props.hint} />
+            <ServerTag server={tagged(props.project.server)} />
             <Show when={props.branch}>
               {(branch) => (
                 <span class="new-session-location-branch">
@@ -628,20 +724,6 @@ function DrillButton(props: { label: string; onDrill: () => void }) {
   )
 }
 
-/** The server a project lives on; projects on the current server have none. */
-function ServerTag(props: { server?: PromptServer }) {
-  return (
-    <Show when={tagged(props.server)}>
-      {(server) => (
-        <Badge class="new-session-location-tag" variant="subtle" title={server().label}>
-          <Icon name={serverIcon(server())} />
-          <span>{server().name}</span>
-        </Badge>
-      )}
-    </Show>
-  )
-}
-
 function workspaceIcon(value: string) {
   if (value === "main") return "monitor"
 
@@ -650,13 +732,16 @@ function workspaceIcon(value: string) {
   return "outline-worktree"
 }
 
-function WorkspaceRow(props: { title: string; value: string; description: string }) {
+function WorkspaceRow(props: { title: string; value: string; description: string; hint?: string }) {
   return (
     <>
       <div class="command-palette-row-main">
         <Icon name={workspaceIcon(props.value)} class="command-palette-row-icon" />
         <div class="command-palette-row-text">
-          <span class="command-palette-title palette-menu-title">{props.title}</span>
+          <span class="new-session-location-worktree-title">
+            <span class="command-palette-title palette-menu-title">{props.title}</span>
+            <DirectoryHint value={props.hint} />
+          </span>
           <span class="command-palette-description" dir="ltr">
             {props.description}
           </span>
@@ -668,10 +753,4 @@ function WorkspaceRow(props: { title: string; value: string; description: string
 
 function tagged(server?: PromptServer) {
   return server?.kind === "current" ? undefined : server
-}
-
-function serverIcon(server: PromptServer) {
-  if (server.kind === "current") return "monitor"
-
-  return server.kind === "plugin" ? "terminal" : "globe"
 }

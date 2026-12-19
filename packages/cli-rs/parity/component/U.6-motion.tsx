@@ -6,6 +6,7 @@
 //
 // Instants of the stepped spinners are multiples of their interval: OpenTUI ticks a spinner on any frame within
 // half an interval of a due time, Rust exactly at it (parity/deviations/T20-spinner-tick-phase.md).
+import { fileURLToPath } from "node:url"
 import { RGBA, type OptimizedBuffer } from "@opentui/core"
 import { ManualClock } from "@opentui/core/testing"
 import { testRender } from "@opentui/solid"
@@ -125,7 +126,7 @@ for (const item of cases) {
 await Bun.write(path("instants"), JSON.stringify(instants, null, 2) + "\n")
 
 function path(name: string) {
-  return new URL(`../fixtures/U.6/${name}.json`, import.meta.url).pathname
+  return fileURLToPath(new URL(`../fixtures/U.6/${name}.json`, import.meta.url))
 }
 
 // Row 0 of every frame, as one fixture whose styles are renumbered across frames.

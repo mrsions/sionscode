@@ -255,6 +255,7 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.get("configShells", "/api/config/shell", { success: Json }))
+  .add(HttpApiEndpoint.get("settingsBoot", "/api/experimental/settings/boot", { success: Schema.Null }))
   .add(HttpApiEndpoint.get("settingsCatalog", "/api/experimental/settings/catalog", { success: Json }))
   .add(
     HttpApiEndpoint.post("spaceSync", "/api/experimental/space/sync", {
@@ -360,6 +361,7 @@ const Group = HttpApiGroup.make("mock")
     HttpApiEndpoint.get("worktreeList", "/api/worktree", {
       query: Schema.Struct({ projectID: Schema.String }),
       success: Json,
+      error: MockInternal.pipe(HttpApiSchema.status(500)),
     }),
   )
   .add(
@@ -516,6 +518,14 @@ const Group = HttpApiGroup.make("mock")
     HttpApiEndpoint.delete("sessionRemove", "/api/session/:sessionID", {
       params: SessionParams,
       success: NoContent,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("sessionMove", "/api/session/:sessionID/move", {
+      params: SessionParams,
+      payload: Schema.Struct({ directory: Schema.String }),
+      success: NoContent,
+      error: [MockNotFound.pipe(HttpApiSchema.status(404)), MockBadRequest.pipe(HttpApiSchema.status(400))],
     }),
   )
   .add(

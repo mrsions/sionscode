@@ -249,24 +249,27 @@ describe.concurrent("Worktree", () => {
     }),
   )
 
-  it.live("defaults to the TUI worktree directory and suffixes duplicate names", () =>
+  it.live("defaults to .worktrees in the primary checkout and suffixes duplicate names", () =>
     Effect.gen(function* () {
       const input = yield* setup()
       const worktree = yield* fixtureWorktree()
-      const global = yield* Global.Service
-      const parent = path.join(global.data, "worktree", "worktr")
+      const parent = path.join(input.sourceDirectory, ".worktrees")
 
       const created = yield* worktree.create({
         from: input.sourceDirectory,
         name: "task",
       })
       const duplicate = yield* worktree.create({
-        from: input.sourceDirectory,
+        from: created.directory,
         name: "task",
       })
 
       expect(created.directory).toBe(abs(path.join(parent, "task")))
       expect(duplicate.directory).toBe(abs(path.join(parent, "task-2")))
+      const status = yield* Effect.promise(() =>
+        $`git status --porcelain -- .worktrees`.cwd(input.sourceDirectory).quiet(),
+      )
+      expect(status.text()).toBe("")
       expect(yield* Effect.promise(() => Bun.file(path.join(created.directory, ".git")).exists())).toBe(true)
       yield* worktree.remove({ directory: created.directory, force: false })
       yield* worktree.remove({ directory: duplicate.directory, force: false })
@@ -740,9 +743,7 @@ describe.concurrent("Worktree", () => {
       })
       yield* registration.dispose
       const fallback = yield* worktrees.create({ name: "default" })
-      expect(fallback.directory).toBe(
-        abs(path.join(input.root.path, "worktree", input.projectID.slice(0, 6), "default")),
-      )
+      expect(fallback.directory).toBe(abs(path.join(input.sourceDirectory, ".worktrees", "default")))
     }),
   )
 
@@ -945,7 +946,7 @@ describe.concurrent("Worktree", () => {
       yield* bus.publish(Event.Updated, {})
       yield* Queue.take(reloaded)
       const third = yield* worktrees.create({ name: "three" })
-      expect(third.directory).toBe(abs(path.join(input.root.path, "worktree", input.projectID.slice(0, 6), "three")))
+      expect(third.directory).toBe(abs(path.join(input.sourceDirectory, ".worktrees", "three")))
     }),
   )
   it.live("resolves relative, absolute, and home global directory config from a linked checkout's subdirectory", () =>

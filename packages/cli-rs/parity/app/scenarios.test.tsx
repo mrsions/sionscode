@@ -8,6 +8,7 @@ import type { ServerWebSocket } from "bun"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { createAppFixture } from "../../../tui/test/fixture/app"
 import { createFetch, directory } from "../../../tui/test/fixture/tui-client"
 import { applyMasks, recordingText, withNewDesigns, type AppScenario, type Route, type Step } from "../lib/app"
@@ -16,9 +17,10 @@ import { installFakePty } from "../lib/pty-socket"
 
 // Session lists group by local date; UTC keeps the recorded cells the same on every machine.
 process.env.TZ = "UTC"
-const parity = new URL("..", import.meta.url).pathname
+const parity = fileURLToPath(new URL("..", import.meta.url))
 const only = process.env.PARITY_SCENARIO
 const files = Array.from(new Bun.Glob("scenarios/*/*.app.ts").scanSync({ cwd: parity }))
+  .map((file) => file.replaceAll("\\", "/"))
   .sort()
   .filter((file) => !only || file === `scenarios/${only}.app.ts`)
 

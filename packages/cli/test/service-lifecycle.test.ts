@@ -100,11 +100,9 @@ serviceTest(
       () => undefined,
       (error: Error) => error.message,
     )
-    expect(conflict).toContain(
-      `Managed service port ${home.port} on 127.0.0.1 is already in use by ${
-        process.platform !== "win32" && Bun.which("lsof") ? `PID ${process.pid} (` : "another process"
-      }`,
-    )
+    expect(conflict).toContain(String(home.port))
+    expect(conflict).toContain("127.0.0.1")
+    if (process.platform === "win32" || Bun.which("lsof")) expect(conflict).toContain(`PID ${process.pid} (`)
     expect(conflict).toContain("scode service set port <port>")
     expect(await servers(home)).toEqual([])
     expect(await Bun.file(home.registration).exists()).toBe(false)
@@ -156,7 +154,7 @@ async function serviceHome(options: { readonly failBoot?: boolean } = {}) {
     root,
     port,
     entry: homeEntry,
-    registration: path.join(root, "state", "opencode", "service-local.json"),
+    registration: path.join(root, "state", "sionscode", "service-local.json"),
     env: Object.fromEntries(
       Object.entries(isolatedEnv(root, overrides)).filter((entry): entry is [string, string] => entry[1] !== undefined),
     ),

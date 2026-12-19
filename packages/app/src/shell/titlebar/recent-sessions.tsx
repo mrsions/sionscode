@@ -6,6 +6,7 @@ import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { Key } from "@solid-primitives/keyed"
 import { createSessionArchiver, sessionArchiveAction } from "@/session/commands/archive-session"
 import { ArchiveMenuItem } from "@/session/session-archive-menu-item"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { Button } from "@opencode/ui/button"
 import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -26,6 +27,7 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { errorMessage } from "@/shell/layout/helpers"
@@ -1352,6 +1354,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
       >
         <Menu.Item onSelect={props.onUnpin}>{language.t("sidebar.recent.unpin")}</Menu.Item>
       </Show>
+      <SessionMoveMenu server={server()} session={item().session} />
       <SessionReadMenuItem server={server()} session={item().session} />
       <Menu.Item onSelect={() => global.sessionPreferences.update("muted", server(), item().session.id, !muted())}>
         {language.t(muted() ? "sidebar.recent.unmute" : "sidebar.recent.mute")}
@@ -1369,6 +1372,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
         </Menu.Item>
       </Show>
       <Menu.Separator />
+      <SessionFolderMenuItem server={server()} session={item().session} />
       <SessionCopyMenu server={server()} session={item().session} />
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…

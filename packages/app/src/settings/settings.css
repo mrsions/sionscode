@@ -2240,6 +2240,10 @@
   width: min(280px, 100%);
 }
 
+.settings-extensions-tabs[data-component="tabs-v2"][data-variant="pill"] > [data-slot="tabs-v2-list"]:has([data-value="marketplace"]) {
+  width: min(420px, 100%);
+}
+
 .settings-subtabs[data-component="tabs-v2"][data-variant="pill"] > [data-slot="tabs-v2-list"] {
   padding-inline: 0 !important;
 }

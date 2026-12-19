@@ -1,6 +1,12 @@
+import type { Page } from "@playwright/test"
 import { expect, test } from "../../lab/playwright/test"
 
+// The preset menu combines the model and variant. These cases exercise the separate controls.
+const separateModelControls = (page: Page) =>
+  page.addInitScript(() => localStorage.setItem("settings.v3", JSON.stringify({ general: { modelPresets: "off" } })))
+
 test("outsets the Send ring without changing the scrolling toolbar rings", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
 
   const send = component.locator('[data-action="composer-submit"]')
@@ -350,6 +356,8 @@ test("pins history search above the scrolling prompts", async ({ mount }) => {
 for (const direction of ["ltr", "rtl"]) {
   for (const alternate of ["none", "queue", "steer"]) {
     test(`scrolls overflowing controls beside fixed ${alternate} actions in ${direction}`, async ({ mount, page }) => {
+      await separateModelControls(page)
+
       const component = await mount("opencode-composer-flow--toolbar-overflow", {
         args: { alternate },
         globals: { direction },
@@ -487,6 +495,7 @@ test("does not mask or pad controls when they fit", async ({ mount }) => {
 })
 
 test("keeps toolbar focus rings whole and keyboard-only", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
   const controls = component.locator('[data-slot="composer-controls"]')
   const agent = controls.getByRole("button", { name: "Choose agent" })
@@ -680,6 +689,26 @@ for (const draft of ["empty-draft", "multiline-draft", "mixed-attachments"]) {
   })
 }
 
+test("keyboard focus reveals the attachment being removed before Enter", async ({ mount, page }) => {
+  const component = await mount("opencode-composer-flow--mixed-attachments")
+  const editor = component.getByRole("textbox", { name: "Prompt", exact: true })
+  const remove = component.getByRole("button", { name: "Remove attachment", exact: true })
+
+  await editor.press("Shift+Tab")
+  const selected = remove.and(page.locator(":focus-visible"))
+  await expect(selected).toHaveCSS("opacity", "1")
+  await expect(selected).toHaveAccessibleDescription("screenshot.png")
+  await page.keyboard.press("Shift+Tab")
+  await expect(component.getByRole("button", { name: "screenshot.png", exact: true })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(component.getByAltText("layout.png")).toBeVisible()
+  await expect(selected).toHaveAccessibleDescription("layout.png")
+  await expect(selected).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Enter")
+  await expect(component.getByAltText("layout.png")).toHaveCount(0)
+  await expect(component.getByAltText("screenshot.png")).toBeVisible()
+})
+
 test.describe("touch attachments", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -703,7 +732,12 @@ test.describe("touch attachments", () => {
     const remove = component.getByRole("button", { name: "Remove attachment", exact: true })
     await expect(remove).not.toHaveCount(0)
 
-    for (const button of await remove.all()) await expect(button).toHaveCSS("opacity", "1")
+    for (const button of await remove.all()) {
+      await expect(button).toHaveCSS("opacity", "1")
+      const box = await button.boundingBox()
+      expect(box?.width).toBeGreaterThanOrEqual(24)
+      expect(box?.height).toBeGreaterThanOrEqual(24)
+    }
 
     const count = await remove.count()
     await remove.first().tap()
@@ -712,6 +746,7 @@ test.describe("touch attachments", () => {
 })
 
 test("renders a draft once and supports editing, caret restoration, and failure recovery", async ({ mount, page }) => {
+  await separateModelControls(page)
   await page.addInitScript(() => {
     const replace = Element.prototype.replaceChildren
     Element.prototype.replaceChildren = function (this: Element, ...nodes) {
@@ -747,6 +782,7 @@ test("renders a draft once and supports editing, caret restoration, and failure 
 })
 
 test("shows thinking on composer hover or when a non-default variant is selected", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--model-and-variant")
   const composer = component.locator('[data-component="composer"]')
   const input = composer.getByRole("textbox", { name: "Prompt", exact: true })
@@ -792,6 +828,7 @@ test("shows thinking on composer hover or when a non-default variant is selected
 })
 
 test("keeps default thinking accessible by keyboard without composer hover", async ({ mount, page }) => {
+  await separateModelControls(page)
   const component = await mount("opencode-composer-flow--model-and-variant")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const control = component.getByRole("button", { name: "Choose model variant" })

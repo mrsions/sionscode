@@ -18,6 +18,34 @@ import {
 
 export interface ToastRegionProps extends ToasterProps {}
 
+// Sonner owns the description element. Handle it and custom scrollable text
+// at the portal so both follow the same wrapped lines.
+function scrollDescription(event: KeyboardEvent) {
+  if (event.defaultPrevented || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
+
+  const details = event.target
+
+  if (!(details instanceof HTMLElement) || !details.matches('[data-description], [data-scrollable="lines"]')) return
+
+  if (details.scrollHeight <= details.clientHeight) return
+
+  // A native arrow step can skip a whole line in a compact toast.
+  const line = Number.parseFloat(getComputedStyle(details).lineHeight)
+
+  if (!Number.isFinite(line) || line <= 0) return
+
+  // Realign after partial wheel scrolling, allowing for rounding at fractional zoom.
+  const next =
+    event.key === "ArrowDown"
+      ? Math.floor((details.scrollTop + 1) / line) + 1
+      : Math.ceil((details.scrollTop - 1) / line) - 1
+
+  event.preventDefault()
+  details.scrollTop = next * line
+}
+
 function ToastRegion(props: ToastRegionProps) {
   const i18n = useI18n()
   const [local, rest] = splitProps(props, ["class", "className", "style", "toastOptions", "swipeDirections"])
@@ -43,7 +71,11 @@ function ToastRegion(props: ToastRegionProps) {
     const observer = new MutationObserver(sync)
     observer.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-visible", "data-removed"] })
     sync()
-    onCleanup(() => observer.disconnect())
+    container.addEventListener("keydown", scrollDescription)
+    onCleanup(() => {
+      container.removeEventListener("keydown", scrollDescription)
+      observer.disconnect()
+    })
   }
 
   return (
@@ -186,6 +218,7 @@ export interface ToastAction {
 }
 
 export interface ToastOptions {
+  className?: string
   /** Called when the user closes or swipes away the toast. */
   onDismiss?: () => void
   title?: string
@@ -222,6 +255,7 @@ export function showToast(options: ToastOptions | string) {
   const opts = boundToastDescription(typeof options === "string" ? { description: options } : options)
 
   const key = JSON.stringify({
+    className: opts.className,
     title: opts.title,
     description: opts.description,
     variant: opts.variant,
@@ -256,7 +290,7 @@ function publishToast(id: number, options: ToastOptions) {
     action: createToastActions(id, options.actions),
     closeButton: true,
     duration: options.persistent ? Number.POSITIVE_INFINITY : options.duration,
-    className: `toast-v2 toast-v2--${options.variant ?? "default"}`,
+    className: ["toast-v2", `toast-v2--${options.variant ?? "default"}`, options.className].filter(Boolean).join(" "),
     testId: `toast-v2-${id}`,
     unstyled: true,
     onDismiss: () => {

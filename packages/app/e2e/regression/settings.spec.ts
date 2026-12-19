@@ -41,8 +41,8 @@ function open(page: Page, input: Partial<WorkspaceInput> = {}) {
     project: { icon: { color: "orange", override }, commands: { start: "echo setup" }, sandboxes },
     provider: NO_PROVIDER,
     configEntries: [
-      { type: "document", path: "/home/test/.config/opencode/opencode.jsonc", info: { shell: "/bin/zsh" } },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "document", path: "/home/test/.config/sionscode/opencode.jsonc", info: { shell: "/bin/zsh" } },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
     shells: [
       { path: "/bin/zsh", name: "zsh", acceptable: true },
@@ -103,7 +103,7 @@ test("settings has its own route and returns through app history", async ({ page
 })
 
 test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
-  const file = "/home/test/.config/opencode/opencode.jsonc"
+  const file = "/home/test/.config/sionscode/opencode.jsonc"
   const key = "agents.summary.system"
   const model = "agents.summary.model"
   const prompt = "Summarize completed work and pending decisions."
@@ -135,6 +135,11 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
     })
 
   const { settings } = await open(page, {
+    provider: {
+      all: [{ id: "test", name: "Test", models: { summary: { id: "summary", name: "Summary Model" } } }],
+      connected: ["test"],
+      default: { providerID: "test", modelID: "summary" },
+    },
     labs: {
       switches,
       setLab: ({ key, enabled }) => {
@@ -198,7 +203,8 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
     testInfo.attach(name, { body: await page.screenshot(), contentType: "image/png" })
 
   await tab(ko["settings.features.title"])
-  const mode = settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch").first()
+  const mode = settings.getByRole("switch", { name: ko["settings.configuration.key.experimental.full_codemode"], exact: true })
+  await expect(settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })).toHaveCount(0)
   await expect(mode).not.toBeChecked()
   await mode.press("Space")
   await expect(mode).toBeChecked()
@@ -207,8 +213,17 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await capture("codemode-ko")
   await mode.press("Space")
   await expect(mode).not.toBeChecked()
-  await tab(ko["settings.compaction.title"])
-  const field = (key: string) => settings.getByRole("button").filter({ hasText: key })
+  await tab(ko["settings.configuration.title"])
+  const links = settings.getByRole("switch", { name: ko["settings.configuration.showOtherTabs"] })
+  await expect(links).not.toBeChecked()
+  await links.press("Space")
+  const auto = settings.getByRole("listitem", { name: ko["settings.configuration.key.compaction.auto"], exact: true })
+  await expect(auto.getByRole("switch")).toHaveCount(0)
+  await auto.getByRole("button", { name: /이 설정 열기/ }).click()
+
+  const field = (id: "compaction.auto" | typeof model | typeof key) =>
+    settings.getByRole("listitem", { name: ko[`settings.configuration.key.${id}`], exact: true })
+
   await expect(field("compaction.auto")).toBeVisible()
   await expect(field(key)).toHaveCount(0)
   const interactive = settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })
@@ -218,36 +233,46 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(interactive).not.toBeChecked()
   await interactive.press("Space")
   await expect(interactive).toBeChecked()
-  await capture("compaction-ko")
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await capture("direct-compaction-ko")
   await tab(ko["settings.prompts.title"])
   await expect(field("compaction.auto")).toHaveCount(0)
-  const value = settings.getByRole("textbox", { name: ko["settings.configuration.value"] })
+  const value = field(key).getByRole("textbox")
 
   const save = async (remove = false) => {
-    await settings
-      .getByRole("button", {
-        name: ko[remove ? "settings.configuration.inherit" : "settings.configuration.preview"],
-        exact: true,
-      })
+    await field(key)
+      .getByRole("button", { name: ko[remove ? "settings.configuration.inherit" : "common.save"], exact: true })
       .click()
-    await settings.getByRole("button", { name: ko["common.save"], exact: true }).click()
     await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
   }
 
-  await field(model).click()
-  await value.fill("test/summary")
-  await save()
-  await field(key).click()
+  await expect(
+    settings.getByText(ko["settings.configuration.key.compaction.summary.model"], { exact: true }),
+  ).toHaveCount(0)
+  const picker = field(model).getByRole("button", { name: /모델 및 변형 선택/ })
+  await picker.click()
+  await page.getByRole("dialog").getByText("Summary Model", { exact: true }).click()
+  await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  await expect(picker).toContainText("test/summary")
+  await tab(ko["settings.compaction.title"])
+  await tab(ko["settings.prompts.title"])
+  await expect(picker).toContainText("test/summary")
+  await capture("direct-role-ko")
+  const help = field(model).getByRole("button", { name: /설명 보기/ })
+  await help.click()
+  await expect(field(model).getByText(model, { exact: true })).toBeVisible()
+  await help.click()
   await expect(value).toHaveValue(prompt)
   const custom = "한국어로 요약합니다.\n진행 중인 작업과 다음 단계를 포함합니다."
   await value.fill(custom)
   await save()
-  await field(key).click()
   await expect(value).toHaveValue(custom)
-  await capture("prompts-ko")
+  await capture("direct-prompts-ko")
   await save(true)
-  await field(key).click()
   await expect(value).toHaveValue(prompt)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(picker).toBeVisible()
+  await capture("direct-mobile-ko")
   expect(changes.map(({ key, value }) => [key, value])).toEqual([
     [model, "test/summary"],
     [key, custom],
@@ -255,8 +280,8 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   ])
 })
 
-test("project configuration previews an explicit off value before saving it to the shared file", async ({ page }) => {
-  const file = directory + "/.opencode/opencode.jsonc"
+test("project configuration saves switch and timing choices immediately to the shared file", async ({ page }) => {
+  const file = directory + "/.sionscode/opencode.jsonc"
   const key = "compaction.auto"
   const applied: Settings.Change[] = []
 
@@ -273,7 +298,7 @@ test("project configuration previews an explicit off value before saving it to t
         revision: String(applied.length),
         status: "ready",
         hidden: [],
-        values: applied.length ? { [key]: false } : {},
+        values: Object.fromEntries(applied.map(({ key, value }) => [key, value])),
       }),
     })
 
@@ -302,27 +327,27 @@ test("project configuration previews an explicit off value before saving it to t
   await openProject(page)
   await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
   await expect(settings.getByText(file, { exact: true })).toBeVisible()
-  const field = settings.getByRole("button", { name: /compaction\.auto/ })
-  await field.click()
-  await settings.getByRole("combobox", { name: "New value" }).selectOption({ label: "Off" })
-  await settings.getByRole("button", { name: "Preview change" }).click()
-  await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
-  await expect(settings.getByText("false", { exact: true })).toBeVisible()
-  expect(applied).toEqual([])
-  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  const auto = settings.getByRole("listitem", { name: "Automatically compact conversations" })
+  const toggle = auto.getByRole("switch")
+  await expect(toggle).toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).not.toBeChecked()
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([{ key, scope: "project", source: "project-file", revision: "0", value: false }])
-  await expect(field).toBeFocused()
+  await expect(toggle).toBeFocused()
 
-  const timing = settings.getByRole("button", { name: /compaction\.action_memory\.apply_when/ })
-  await timing.click()
-
-  const policy = settings.getByRole("combobox", { name: "New value" })
+  const timing = settings.getByRole("listitem", { name: "When to apply action summaries" })
+  const policy = timing.getByRole("combobox")
   await expect(policy).toHaveValue("economic")
   await policy.selectOption({ label: "Wait for cache expiry (cold)" })
-  await settings.getByRole("button", { name: "Preview change" }).click()
-  await expect(settings.getByText('"cold"', { exact: true })).toBeVisible()
-  expect(applied).toHaveLength(1)
+  await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
+  await expect(policy).toHaveValue("cold")
+  await expect
+    .poll(() => applied.map(({ key, revision, value }) => [key, revision, value]))
+    .toEqual([
+      [key, "0", false],
+      ["compaction.action_memory.apply_when", "1", "cold"],
+    ])
 })
 
 test("catalog settings pin individual tools from usage, keep offline IDs, and add usage notes", async ({ page }) => {
@@ -392,7 +417,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
     await checkbox.press("Space")
     await expect(checkbox).toBeChecked()
     await expect(settings.getByRole("textbox", { name: "New value" })).toHaveValue(expected.join("\n"))
-    await settings.getByRole("button", { name: "Preview change" }).click()
     await settings.getByRole("button", { name: "Save", exact: true }).click()
     await expect(field).toBeFocused()
   }
@@ -406,7 +430,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   await expect(pin).not.toBeChecked()
   await pin.press("Space")
   await settings.getByRole("checkbox", { name: "notes/archive", exact: true }).press("Space")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(pins).toBeFocused()
 
@@ -418,7 +441,6 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   await settings.getByRole("textbox", { name: "Usage note", exact: true }).fill("Search by book title.")
   await target.fill("offline/read")
   await expect(settings.getByRole("textbox", { name: "Usage note", exact: true })).toHaveValue("Keep this note")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(notes).toBeFocused()
 
@@ -430,7 +452,7 @@ test("catalog settings pin individual tools from usage, keep offline IDs, and ad
   ])
 })
 
-test("a new local reference keeps its dotted alias and explicit visibility through preview and save", async ({
+test("a new local reference keeps its dotted alias and explicit visibility on save", async ({
   page,
 }) => {
   const name = "design.docs"
@@ -477,14 +499,13 @@ test("a new local reference keeps its dotted alias and explicit visibility throu
   await settings.getByRole("textbox", { name: "Directory on the server" }).fill("./docs")
   await settings.getByRole("textbox", { name: "Description (optional)" }).fill("Design notes")
   await settings.getByRole("combobox", { name: "Hide from suggestions" }).selectOption("false")
-  await settings.getByRole("button", { name: "Preview change" }).click()
   await expect(settings.getByText(file, { exact: true }).last()).toBeVisible()
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(settings.getByText("Saved and configuration reloaded.")).toBeVisible()
   expect(applied).toMatchObject([
     { scope: "project", key, value: { path: "./docs", description: "Design notes", hidden: false } },
   ])
-  await expect(settings.getByRole("button", { name: /references\.design\.docs/ })).toBeFocused()
+  await expect(settings.getByRole("button", { name: `Help for ${name}` })).toBeFocused()
 })
 
 test("Ctrl+, opens settings as soon as the app loads", async ({ page }) => {
@@ -539,7 +560,7 @@ test("web settings profiles share saved changes and preserve each browser’s ov
     })
 
     const region = settings.getByRole("region", { name: "Web settings profiles" })
-    const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+    const labs = settings.getByRole("tab", { name: "Feature preferences", exact: true })
     const toggle = settings.getByRole("switch", { name: "Web settings profiles" })
     const preferences = settings.getByRole("tab", { name: "Preferences", exact: true })
     await expect(region).toBeVisible()
@@ -619,7 +640,7 @@ test("web app icon changes the tab and install icons and survives refresh", asyn
   await page.reload()
   await expect(picker).toHaveText("Blue Orbit")
   await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
   const toggle = settings.getByRole("switch", { name: "Custom web app icons" })
   await toggle.press("Space")
   await expect(favicon).toHaveAttribute("href", "/favicon.ico?v=sions")
@@ -629,7 +650,7 @@ test("web app icon changes the tab and install icons and survives refresh", asyn
   await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
   await expect(picker).toBeDisabled()
   await expect(picker).toHaveText("Classic S")
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
   await toggle.press("Space")
   await expect(favicon).toHaveAttribute("href", "/icons/orbit/favicon.png")
 })
@@ -1007,11 +1028,83 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
+test("Conversation preferences group temporary storage, deletion and archive cleanup", async ({ page }, testInfo) => {
+  const switches = (["workspace_temp", "session_temp_cleanup", "archive_temp_compaction"] as const).map((key) => ({
+    key,
+    description: ConfigFlag.registry[key],
+    enabled: key !== "archive_temp_compaction",
+    writable: true,
+  }))
+
+  const { settings } = await open(page, {
+    labs: {
+      switches,
+      setLab: (input) => {
+        const item = switches.find((item) => item.key === input.key)
+
+        if (item) item.enabled = input.enabled
+
+        return new Settings.Labs({ revision: "updated", switches })
+      },
+    },
+  })
+
+  await settings.locator('[data-action="settings-language"]').click()
+  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+
+  await expect(settings.getByText("workspace_temp", { exact: true })).toHaveCount(0)
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+
+  const conversation = settings.getByRole("region", { name: ko["settings.experimental.group.conversation"], exact: true })
+
+  const workspace = conversation.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.workspace_temp"],
+    exact: true,
+  })
+
+  await expect(workspace).toBeChecked()
+  await workspace.press("Space")
+  await expect(workspace).not.toBeChecked()
+  await workspace.press("Space")
+  await expect(workspace).toBeChecked()
+
+  const cleanup = conversation.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.session_temp_cleanup"],
+    exact: true,
+  })
+
+  const compact = conversation.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.archive_temp_compaction"],
+    exact: true,
+  })
+
+  await expect(cleanup).toBeChecked()
+  await expect(compact).not.toBeChecked()
+  await compact.press("Space")
+  await expect(compact).toBeChecked()
+  await expect(cleanup).toBeChecked()
+  await page.setViewportSize({ width: 1280, height: 1150 })
+  await conversation.scrollIntoViewIfNeeded()
+  await testInfo.attach("session-cleanup-ko", { body: await page.screenshot(), contentType: "image/png" })
+  await cleanup.press("Space")
+  await expect(cleanup).not.toBeChecked()
+})
+
 test("Labs groups server switches and omits graduated native paths", async ({ page }, testInfo) => {
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 
   const switches = [
-    ...(["native_paths", "machines", "full_codemode", "codemode_repl"] satisfies ConfigFlag.Key[]).map((key) => ({
+    ...(
+      [
+        "native_paths",
+        "machines",
+        "full_codemode",
+        "codemode_repl",
+        "todo_memory",
+        "hierarchical_action_memory",
+      ] satisfies ConfigFlag.Key[]
+    ).map((key) => ({
       key,
       description: ConfigFlag.registry[key],
       enabled: false,
@@ -1046,6 +1139,14 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
   await expect(page.locator("html")).toHaveAttribute("lang", "ko")
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
+  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
+  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
+  await expect(settings.getByRole("region", { name: "Code Mode", exact: true })).toHaveCount(0)
+  await testInfo.attach("experimental-only-ko", { body: await page.screenshot(), contentType: "image/png" })
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+  await expect(other).toHaveCount(0)
+  await expect(settings.getByRole("switch", { name: ko["settings.interactiveCompaction.title"] })).toBeVisible()
   const files = settings.getByRole("region", { name: ko["settings.experimental.group.files"], exact: true })
   const server = files.getByRole("group", { name: ko["settings.experimental.scope.server"], exact: true })
 
@@ -1061,13 +1162,59 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await expect(remote).not.toBeChecked()
   await expect(current).toContainText([ko["settings.experimental.preview.machines.off"]])
   await expect(settings.getByRole("region", { name: "Code Mode", exact: true }).getByRole("switch")).toHaveCount(2)
-  const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
-  await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
-  await expect(other.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toHaveCount(0)
   await remote.press("Space")
   await expect(remote).toBeChecked()
   await expect(current).toContainText([ko["settings.experimental.preview.machines.on"]])
   expect(updates).toEqual([{ key: "machines", enabled: true, revision: "mock" }])
+
+  const memory = settings.getByRole("region", { name: ko["settings.experimental.group.memory"], exact: true })
+
+  const grouping = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.todo_memory"],
+    exact: true,
+  })
+
+  const preview = memory.getByRole("listitem").filter({ hasText: ko["settings.experimental.preview.current"] })
+
+  await expect(memory.getByText(ko["settings.experimental.detail.todo_memory"], { exact: true })).toBeVisible()
+  await expect(grouping).not.toBeChecked()
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.off"], { exact: true })).toBeVisible()
+  await testInfo.attach("todo-memory-off-ko", { body: await memory.screenshot(), contentType: "image/png" })
+  await grouping.press("Space")
+  await expect(grouping).toBeChecked()
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.on"], { exact: true })).toBeVisible()
+  expect(updates).toEqual([
+    { key: "machines", enabled: true, revision: "mock" },
+    { key: "todo_memory", enabled: true, revision: "updated" },
+  ])
+  await testInfo.attach("todo-memory-on-ko", { body: await memory.screenshot(), contentType: "image/png" })
+
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+
+  const hierarchy = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.hierarchical_action_memory"],
+    exact: true,
+  })
+
+  await expect(hierarchy).not.toBeChecked()
+  await expect(
+    memory.getByText(ko["settings.experimental.detail.hierarchical_action_memory"], { exact: true }),
+  ).toBeVisible()
+
+  for (const enabled of [true, false]) {
+    await hierarchy.press("Space")
+    await expect(hierarchy).toBeChecked({ checked: enabled })
+    const state = enabled ? "on" : "off"
+    await expect(
+      preview.getByText(ko[`settings.experimental.preview.hierarchical_action_memory.${state}`], { exact: true }),
+    ).toBeVisible()
+    await testInfo.attach(`hierarchy-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
+  }
+
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+  await expect(grouping).toBeChecked()
   await settings.locator('[data-action="settings-server-select"]:visible').click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await expect(remote).toBeChecked()
@@ -1076,7 +1223,7 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await testInfo.attach("labs-grouped-desktop-ko", { body: await page.screenshot(), contentType: "image/png" })
   await page.setViewportSize({ width: 390, height: 844 })
   await settings
-    .getByRole("tabpanel", { name: ko["settings.tab.experimental"], exact: true })
+    .getByRole("tabpanel", { name: ko["settings.features.title"], exact: true })
     .evaluate((panel) => panel.scrollTo({ top: 0, behavior: "instant" }))
   await expect(remote).toBeVisible()
   expect(await files.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -1636,7 +1783,7 @@ test("project extensions link Console MCPs and skills and offer sign-in as the s
       },
     ],
     skills: [
-      { id: "review", name: "Code review", path: "/home/test/.config/opencode/skills/review/SKILL.md", content: "x" },
+      { id: "review", name: "Code review", path: "/home/test/.config/sionscode/skills/review/SKILL.md", content: "x" },
       { id: "funnel", name: "Funnel analytics", path: "skill://funnel/SKILL.md", content: "x" },
     ],
   })
@@ -2151,7 +2298,7 @@ test.describe("pages open before slow data", () => {
         },
         {
           type: "document",
-          path: "/home/test/.config/opencode/opencode.json",
+          path: "/home/test/.config/sionscode/opencode.json",
           info: { mcp: { servers: { linear: { type: "remote", url: "https://mcp.linear.app/mcp" } } } },
         },
       ],
@@ -2161,7 +2308,7 @@ test.describe("pages open before slow data", () => {
         {
           id: "review",
           name: "Code review",
-          path: "/home/test/.config/opencode/skills/review/SKILL.md",
+          path: "/home/test/.config/sionscode/skills/review/SKILL.md",
           content: "Review code",
         },
         { id: "opencode", name: "OpenCode", path: "skill://opencode/SKILL.md", content: "OpenCode help" },
@@ -3599,10 +3746,10 @@ test("roles: experiment enables Roles page to assign a subagent model with effor
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/sionscode/opencode.jsonc",
         info: { agents: { reviewer: { mode: "subagent", description: "Reviews pull requests" } } },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
   })
 
@@ -3657,7 +3804,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/sionscode/opencode.jsonc",
         info: {
           agents: {
             reviewer: {
@@ -3667,7 +3814,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
           },
         },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/sionscode" },
     ],
   })
 
@@ -4001,12 +4148,16 @@ test("Experimental previews follow the gallery switch and sidebar layout without
   await toggle.press("Space")
   await expect(current).toContainText(en["settings.experimental.preview.mediaGallery.on"])
 
+  await search.clear()
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await expect(gallery).toHaveCount(0)
   const sidebar = settings.getByRole("group", { name: "Organize vertical sidebar OpenCode", exact: true })
   const layout = sidebar.getByRole("listitem").filter({ hasText: "Current" })
   await expect(layout).toContainText("One list")
   await sidebar.locator('[data-action="settings-sidebar-organize"]').click()
   await page.getByRole("option", { name: "Customize", exact: true }).click()
   await expect(layout).toContainText("Customize")
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
 
   await page.reload()
   await expect(compare).toBeChecked()
@@ -4039,11 +4190,10 @@ test("Experimental shows the original project of each feature and remembers hidi
   await expect(origins).toBeChecked()
   await expect(lab("Task list tool OpenCode")).toBeVisible()
   await expect(lab("Import profiles and conversations Sionscode")).toBeVisible()
-  await expect(lab("newer_feature Unknown origin").getByRole("switch")).toBeDisabled()
+  await expect(lab("newer_feature Unknown origin")).toHaveCount(0)
   await expect(lab("Link address tooltips Sionscode")).toBeVisible()
   await expect(lab("Web settings profiles Sionscode")).toBeVisible()
   await expect(lab("Close all side panel tabs Sionscode")).toBeVisible()
-  await expect(lab("Show settings from other tabs Sionscode")).toBeVisible()
   await expect(lab("Media in the timeline OpenCode")).toBeVisible()
 
   await origins.press("Space")
@@ -4057,7 +4207,7 @@ test("Experimental shows the original project of each feature and remembers hidi
   await expect(lab("Link address tooltips Sionscode")).toBeVisible()
 })
 
-test("enables all four web interactions from Experimental and keeps them on reload", async ({ page }) => {
+test("enables web interactions from Feature preferences and keeps them on reload", async ({ page }) => {
   const { session } = await openSession(page, {
     name: "WebPreferences",
     fileContent: () =>
@@ -4073,13 +4223,23 @@ test("enables all four web interactions from Experimental and keeps them on relo
           content: [
             {
               type: "text",
-              text: "[Review site](https://example.org/)\n\n![First poster](first.svg) ![Second poster](second.svg)",
+              text: "[Review site](https://example.org/)\n\n![First poster](first.svg) ![Second poster](second.svg)\n\n```mermaid\nflowchart LR\n Client --> Server\n```",
             },
           ],
         },
       ],
     }),
-    seed: { settings: { general: { linkTooltips: false, linkMenu: false, mediaGallery: false, sessionDrag: false } } },
+    seed: {
+      settings: {
+        general: {
+          linkTooltips: false,
+          linkMenu: false,
+          mediaGallery: false,
+          diagramActions: false,
+          sessionDrag: false,
+        },
+      },
+    },
   })
 
   const tab = page.locator("[data-titlebar-tab-link]").filter({ hasText: "WebPreferences" })
@@ -4090,6 +4250,12 @@ test("enables all four web interactions from Experimental and keeps them on relo
   await site.click({ button: "right" })
   await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
+  const diagram = page.locator('[data-component="markdown-mermaid"] > svg')
+  const diagramMenu = page.getByRole("menu", { name: "Diagram actions" })
+  await expect(diagram).toContainText("Client")
+  await diagram.click({ button: "right" })
+  await expect(diagramMenu).toHaveCount(0)
+  await page.keyboard.press("Escape")
   const poster = page.getByRole("button", { name: "First poster" })
   await poster.click()
   const preview = page.locator('[data-component="image-preview"]')
@@ -4098,9 +4264,15 @@ test("enables all four web interactions from Experimental and keeps them on relo
   await preview.getByRole("button", { name: "Close", exact: true }).click()
   await page.goto("/settings")
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Experimental" }).click()
+  await settings.getByRole("tab", { name: "Feature preferences" }).click()
 
-  for (const name of ["Link address tooltips", "Link context menu", "Media gallery controls", "Drag session links"]) {
+  for (const name of [
+    "Link address tooltips",
+    "Link context menu",
+    "Media gallery controls",
+    "Mermaid diagram actions",
+    "Drag session links",
+  ]) {
     const toggle = settings.getByRole("switch", { name, exact: true })
     await expect(toggle).not.toBeChecked()
     await toggle.press("Space")
@@ -4113,6 +4285,10 @@ test("enables all four web interactions from Experimental and keeps them on relo
   await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveText("https://example.org/")
   await site.click({ button: "right" })
   await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(diagram).toContainText("Client")
+  await diagram.click({ button: "right" })
+  await expect(diagramMenu.getByRole("menuitem", { name: "Save image" })).toBeVisible()
   await page.keyboard.press("Escape")
   await poster.click()
   await expect(preview.locator('[data-slot="image-preview-next"]')).toBeVisible()

@@ -10,10 +10,13 @@ import type { Tool } from "@opencode/schema/tool"
 import { Database } from "../database/database.js"
 import { ActionEvidence } from "./action-evidence.js"
 import { ActionSearch } from "./action-search.js"
+import { FoldTree } from "./fold-tree.js"
+import { FoldPlan } from "./fold-plan.js"
+import type { FoldPolicy } from "./fold-policy.js"
 import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
 import { SessionSearchIndex } from "./search-index.js"
-import { SessionMessageTable, SessionTable } from "./sql.js"
+import { SessionFoldTable, SessionMessageTable, SessionTable } from "./sql.js"
 
 type DatabaseService = Database.Interface["db"]
 
@@ -147,6 +150,11 @@ export interface ReadInput {
 }
 
 export interface Interface {
+  readonly parents: (
+    caller: Session.ID,
+    id: Session.ID,
+    settings: FoldPolicy.Settings,
+  ) => Effect.Effect<FoldTree.Parent[]>
   readonly actions: (caller: Session.ID, input: typeof ActionSearch.Input.Type) => Effect.Effect<ActionSearch.Output>
   readonly recall: (
     caller: Session.ID,
@@ -176,6 +184,33 @@ export const layer = Layer.effect(
     return Service.of({
       search,
       read,
+      parents: (caller, id, settings) =>
+        db
+          .transaction(() =>
+            Effect.gen(function* () {
+              if (settings.depth < 2) return []
+              const session = yield* db
+                .select({ revert: SessionTable.revert })
+                .from(SessionTable)
+                .where(and(eq(SessionTable.id, id), ActionSearch.project(caller)))
+                .get()
+                .pipe(Effect.orDie)
+              if (!session) return []
+              const nodes = yield* FoldTree.load(db, id)
+              if (!nodes.length) return []
+              const history = yield* SessionHistory.load(db, id, "latest").pipe(Effect.orElseSucceed(() => []))
+              const visible = FoldPlan.visible(history, session.revert?.messageID)
+              const saved = yield* db
+                .select()
+                .from(SessionFoldTable)
+                .where(eq(SessionFoldTable.session_id, id))
+                .all()
+                .pipe(Effect.orDie)
+              const plan = FoldPlan.plan(visible, saved, settings.policy)
+              return FoldTree.build(id, visible, plan, settings, nodes).filter((node) => node.fold.status === "applied")
+            }),
+          )
+          .pipe(Effect.orDie),
       actions: (caller, input) => ActionSearch.search(db, caller, input),
       recall: (caller, input) => readSession(db, input, caller),
     })

@@ -6,7 +6,7 @@ import { dragDivider, measureDivider, type Divider } from "./fixtures/drag"
 import { cached } from "./fixtures/mock"
 import { openReview } from "./fixtures/review"
 import { scriptTools } from "./fixtures/scripts"
-import { composer, mockTimelineSession, oldestPrompt, timeline } from "./fixtures/timeline"
+import { composer, mockTimelineSession, oldestPrompt, timeline, timelineTitle } from "./fixtures/timeline"
 
 const find = '[data-component="timeline-search-bar"] input'
 
@@ -47,7 +47,7 @@ export default bench({
 
   targets: {
     web: web({
-      expect: { title: "OpenCode" },
+      expect: { title: timelineTitle },
       viewport: { width: 1366, height: 768 },
       prepare: async (ctx) =>
         mockTimelineSession(cached(ctx), {

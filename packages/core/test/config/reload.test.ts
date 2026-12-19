@@ -27,6 +27,7 @@ import { ShellSelect } from "@opencode/core/shell/select"
 import { Job } from "@opencode/core/job"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { Global } from "@opencode/util/global"
+import { FSUtil } from "@opencode/util/fs-util"
 import { Location } from "@opencode/core/location"
 import { Credential } from "@opencode/core/credential"
 import { WellKnown } from "@opencode/core/wellknown"
@@ -66,6 +67,11 @@ describe("config plugin reloads", () => {
               await fs.mkdir(path.join(project, "home"), { recursive: true })
               await fs.mkdir(path.join(project, "global"))
               await Bun.write(file, JSON.stringify({ shell: "initial" }))
+              // A deterministic stand-in for user skills above a Windows temp folder.
+              await Bun.write(
+                path.join(tmp.path, ".agents", "skills", "outside", "SKILL.md"),
+                "---\nname: outside\ndescription: Outside fixture\n---\nNot a project skill",
+              )
             })
             return yield* Effect.gen(function* () {
               const config = yield* Config.Service
@@ -126,7 +132,7 @@ describe("config plugin reloads", () => {
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
-          const root = path.join(tmp.path, ".opencode")
+          const root = path.join(tmp.path, ".sionscode")
           const parent = yield* Deferred.make<(update: Watcher.Update) => void>()
           const starting = yield* Deferred.make<void>()
           const release = yield* Deferred.make<void>()
@@ -167,8 +173,8 @@ describe("config plugin reloads", () => {
 
   for (const input of [
     { file: "opencode.json", empty: false },
-    { file: ".opencode/opencode.json", empty: false },
-    { file: "../.opencode/opencode.jsonc", empty: true },
+    { file: ".sionscode/opencode.json", empty: false },
+    { file: "../.sionscode/opencode.jsonc", empty: true },
   ]) {
     it.live(`loads references when ${input.file} is first created and keeps watching it`, () =>
       Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
@@ -213,7 +219,7 @@ describe("config plugin reloads", () => {
               )
 
               yield* Effect.promise(() =>
-                fs.rm(input.file.includes(".opencode/") ? path.dirname(target) : target, { recursive: true }),
+                fs.rm(input.file.includes(".sionscode/") ? path.dirname(target) : target, { recursive: true }),
               )
               yield* waitUntil(references.list().pipe(Effect.map((items) => items.length === 0)))
               yield* Effect.promise(async () => {
@@ -227,7 +233,7 @@ describe("config plugin reloads", () => {
               yield* waitUntil(
                 references.list().pipe(Effect.map((items) => items.length === 1 && items[0]?.name === "next")),
               )
-            }).pipe(Effect.provide(liveConfig(project)))
+            }).pipe(Effect.provide(liveConfig(project, undefined, undefined, tmp.path)))
           }),
         ),
       ),
@@ -480,8 +486,22 @@ describe("config plugin reloads", () => {
   )
 })
 
-function liveConfig(directory: string, native?: Watcher.NativeInterface, options: Config.Options = { global: false }) {
+function liveConfig(
+  directory: string,
+  native?: Watcher.NativeInterface,
+  options: Config.Options = { global: false },
+  root = directory,
+) {
+  // Temp folders can be descendants of the real user home on Windows. Keep real
+  // ancestor discovery inside the fixture, including its explicitly tested parent.
+  const filesystem = Layer.effect(
+    FSUtil.Service,
+    Effect.map(FSUtil.Service, (base) =>
+      FSUtil.Service.of({ ...base, up: (input) => base.up({ ...input, stop: root }) }),
+    ),
+  ).pipe(Layer.provide(AppNodeBuilder.build(FSUtil.node)))
   return AppNodeBuilder.build(LayerNode.group([Config.node, Bus.node, Reference.node, Global.node, Location.node]), [
+    FSUtil.node.replace(filesystem),
     Config.node.replace(Config.configured({ ...options, debounce: Duration.millis(5) })),
     Location.node.replace(
       Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(directory) }))),

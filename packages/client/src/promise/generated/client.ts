@@ -409,8 +409,15 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalMarketplaceListInput,
+  ExperimentalMarketplaceListOutput,
+  ExperimentalMarketplaceInstallInput,
+  ExperimentalMarketplaceInstallOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalSettingsBootOutput,
+  ExperimentalSettingsSetBootInput,
+  ExperimentalSettingsSetBootOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2482,6 +2489,33 @@ export function make(options: ClientOptions) {
             requestOptions,
           ),
       },
+      marketplace: {
+        list: (input?: ExperimentalMarketplaceListInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMarketplaceListOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/marketplace`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        install: (input: ExperimentalMarketplaceInstallInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMarketplaceInstallOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/marketplace/install`,
+              query: { location: input["location"] },
+              body: { id: input["id"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: true,
+            },
+            requestOptions,
+          ),
+      },
       flag: {
         get: (input?: ExperimentalFlagGetInput, requestOptions?: RequestOptions) =>
           request<ExperimentalFlagGetOutput>(
@@ -2497,6 +2531,29 @@ export function make(options: ClientOptions) {
           ),
       },
       settings: {
+        boot: (requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsBootOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/boot`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        setBoot: (input: ExperimentalSettingsSetBootInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsSetBootOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/settings/boot`,
+              body: { enabled: input["enabled"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
         labs: (input?: ExperimentalSettingsLabsInput, requestOptions?: RequestOptions) =>
           request<ExperimentalSettingsLabsOutput>(
             {

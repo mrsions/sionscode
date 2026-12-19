@@ -108,6 +108,100 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 })
 
+test("the Home provider tip leaves the session list usable and gives back its space on dismissal", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  await page.emulateMedia({ forcedColors: "active" })
+  await mockWorkspace(page, {
+    name: "ProviderFooter",
+    provider: NO_PROVIDER,
+    sessions: Array.from({ length: 24 }, (_, index) => ({
+      id: `ses_footer_${index}`,
+      title: `Review ${index + 1}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    })),
+    seed: { tabs: [] },
+  })
+  await page.goto("/")
+  const viewport = page.getByRole("main").getByRole("region", { name: "scrollable content", exact: true })
+  const connect = page.getByRole("button", { name: "Connect to 75+ providers", exact: true })
+  const last = row(page, "Review 24")
+  await expect(last).toBeVisible()
+  await expect(connect).toBeInViewport({ ratio: 1 })
+  const bottom = () => viewport.evaluate((element) => element.getBoundingClientRect().bottom)
+  const edge = await bottom()
+  expect(await connect.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(edge)
+
+  await row(page, "Review 12").press("End")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Tab")
+  await expect(connect).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(connect).toHaveCount(0)
+  await expect.poll(bottom).toBeGreaterThan(edge)
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
+test("Home opens the visible session after keyboard navigation through a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+
+  const sessions = Array.from({ length: 30 }, (_, index) => ({
+    id: `ses_walk_${index}`,
+    title: `Review ${String(index + 1).padStart(2, "0")}`,
+    time: { created: T0 - index, updated: T0 - index },
+  }))
+
+  await mockWorkspace(page, { name: "Keyboard", sessions, seed: { tabs: [] } })
+  await page.goto("/")
+  const first = row(page, "Review 01")
+  const last = row(page, "Review 30")
+  await expect(last).toBeVisible()
+  await page.locator('[data-action="home-new-session"]').press("Tab")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(row(page, "Review 02")).toBeFocused()
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+
+  await page.keyboard.press("Home")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("PageDown")
+  await expect(first).not.toBeFocused()
+  await expect(page.locator('[data-component="home-session-row"]:focus')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("PageUp")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Shift+F10")
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(last).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  const previous = row(page, "Review 29")
+  await expect(previous).toBeFocused()
+  const position = (await previous.boundingBox())!.y
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[28].id))
+  const composer = page.locator('[data-component="composer-editor"]')
+  await expect(composer).toBeEditable()
+
+  await page.goBack()
+  await expect(previous).toBeFocused()
+  await expect.poll(async () => (await previous.boundingBox())?.y).toBe(position)
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+
+  // The app's Back command has a separate history from the browser.
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[29].id))
+  await expect(composer).toBeEditable()
+  await page.keyboard.press("Control+[")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
 test("Home keeps the session list in every interface mode", async ({ page }) => {
   const earlier = { id: "ses_home_earlier", title: "Finished earlier" }
   await mockWorkspace(page, { name: "Home", sessions: [earlier] })
@@ -199,6 +293,106 @@ test("Home lists projects and sessions when stored state hides every server", as
   await expect(row(page, fixture.expected.targetTitle)).toBeVisible()
 })
 
+test("a long session name leaves the deletion prompt and both actions in view", async ({ page }) => {
+  await page.setViewportSize({ width: 810, height: 360 })
+  const title = "Archive " + "meeting notes and review comments ".repeat(45) + "final copy"
+  await mockWorkspace(page, { name: "Notes", sessions: [{ id: "ses_long_title", title }], seed: { tabs: [] } })
+  await page.goto("/")
+  const target = row(page, title)
+  await target.press("Shift+F10")
+  await page.getByRole("menuitem", { name: "Delete…" }).click()
+  const dialog = page.getByRole("dialog")
+  const cancel = dialog.getByRole("button", { name: "Cancel" })
+  await expect(cancel).toBeFocused()
+  await expect(dialog.getByRole("heading", { name: "Delete session" })).toBeInViewport({ ratio: 1 })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole("button", { name: "Delete session" })).toBeInViewport({ ratio: 1 })
+  await expect(dialog).toContainText(title)
+  await cancel.press("Enter")
+  await expect(dialog).toBeHidden()
+  await expect(target).toBeVisible()
+})
+
+test.describe("Home session touch menu", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
+
+  test("tapping Rename in a keyboard-opened menu edits the intended session, not the row underneath", async ({ page }) => {
+    const target = { id: "ses_rename_target", title: "Rename this session" }
+
+    // Other rows underneath the menu make a second click from the tap observable as navigation.
+    const others = [1, 2, 3].map((index) => ({
+      id: `ses_other_${index}`,
+      title: `Other session ${index}`,
+      time: { created: T0 - index, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, { name: "TouchRename", sessions: [target, ...others] })
+    await page.goto("/")
+    await row(page, target.title).press("Shift+F10")
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).tap()
+    const input = page.getByRole("textbox", { name: "Rename" })
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(target.title)
+    await page.keyboard.type("Edited title")
+    await expect(input).toHaveValue("Edited title")
+    await input.press("Enter")
+    await expect(row(page, "Edited title")).toBeFocused()
+    await expect(row(page, target.title)).toHaveCount(0)
+    await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+  })
+
+  test("a pending session rename shows its progress and can be cancelled by touch", async ({ page }) => {
+    const target = { id: "ses_touch_rename", title: "Original title" }
+    await mockWorkspace(page, { name: "TouchRename", sessions: [target] })
+    const save = await holdRoute(page, (url) => url.pathname === `/api/session/${target.id}`, { method: "PATCH" })
+    await page.goto("/")
+    const session = row(page, target.title)
+    await session.press("Shift+F10")
+    await page.getByRole("menuitem", { name: "Rename" }).press("Enter")
+    const title = page.getByRole("textbox", { name: "Rename" })
+    await expect(title).toBeFocused()
+    await title.fill("Pending change")
+    await title.press("Enter")
+    const request = await save.arrived
+    const status = page.getByRole("status").filter({ hasText: "Saving" })
+    await expect(status).toBeVisible()
+    await expect(title).toHaveValue("Pending change")
+    const aborted = page.waitForEvent("requestfailed", (event) => event === request)
+    await page.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await aborted
+    await expect(status).toHaveCount(0)
+    await expect(session).toBeFocused()
+    await expect(session).toContainText(target.title)
+    await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+    save.release()
+  })
+
+  test("lifting a long press leaves the session menu ready for the next tap", async ({ page }) => {
+    const target = { id: "ses_home_touch", title: "Touch session" }
+    await mockWorkspace(page, { name: "TouchHome", sessions: [target] })
+    await page.goto("/")
+    const session = row(page, target.title)
+    await session.tap({ trial: true })
+    const box = (await session.boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+    const rename = page.getByRole("menuitem", { name: "Rename", exact: true })
+    await expect(rename).toBeVisible()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(session).toHaveAttribute("aria-expanded", "true")
+    await rename.tap()
+    const input = page.getByRole("textbox", { name: "Rename" })
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(target.title)
+    await input.press("Escape")
+    await session.tap()
+    await expectPath(page, sessionHref(target.id))
+  })
+})
+
 test("the session context menu renames, exports, and deletes a Home session", async ({ page }) => {
   await openHome(page)
   const target = row(page, fixture.expected.targetTitle)
@@ -220,7 +414,10 @@ test("the session context menu renames, exports, and deletes a Home session", as
     "Rename",
     "Regenerate title",
     "Archive",
+    "Move to another project",
+    "Open folder",
     "Copy",
+    "Open in browser",
     "Export…",
     "Delete…",
   ])
@@ -324,18 +521,206 @@ test("a failed session list says so and loads again on Try again, instead of sho
   await expect(alert).toHaveCount(0)
 })
 
+test("inline session search distinguishes waiting, failure and no matches without losing the query", async ({
+  page,
+}) => {
+  await mockWorkspace(page, {
+    name: "Notes",
+    sessions: [{ id: "ses_notes", title: "Meeting notes" }],
+    seed: { settings: { navigation: { enabled: true, seeded: true, mode: "sessions" } } },
+  })
+  const request = /\/api\/session\?.*search=winter/
+  await page.route(request, (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }), { times: 1 })
+  const pending = await holdRoute(page, request)
+  await page.goto("/")
+  await expect(row(page, "Meeting notes")).toBeVisible()
+  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  const list = page.locator('[data-slot="home-sessions-list"]')
+  await search.fill("winter")
+  await pending.arrived
+
+  try {
+    await expect(list.getByText("Nothing here yet")).toHaveCount(0)
+    await expect(list.getByRole("status")).toHaveText("Searching sessions…")
+  } finally {
+    pending.release()
+  }
+
+  await expect(list.getByRole("alert")).toContainText("Couldn't search sessions")
+  await list.getByRole("button", { name: "Try again" }).click()
+  await expect(list.getByRole("status")).toHaveText("No sessions found for winter")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("winter")
+  await search.press("Escape")
+  await expect(row(page, "Meeting notes")).toBeVisible()
+})
+
+test("inline Home search enters results only after IME composition and returns to editing with Escape", async ({ page }) => {
+  const sessions = Array.from({ length: 24 }, (_, index) => ({
+    id: `ses_arrow_${index}`,
+    title: `디자인 검토 ${String(index + 1).padStart(2, "0")}`,
+    time: { created: T0 - 100, updated: T0 - index },
+  }))
+
+  await mockWorkspace(page, {
+    name: "Work",
+    sessions,
+    seed: { tabs: [], settings: { navigation: { enabled: true, seeded: true, mode: "sessions" } } },
+  })
+  await page.goto("/")
+  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  const first = row(page, "디자인 검토 01")
+  const last = row(page, "디자인 검토 24")
+  await expect(last).toBeVisible()
+  await search.fill("디자인")
+
+  for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+    for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+      await search.dispatchEvent("keydown", { key, ...composition, bubbles: true, cancelable: true })
+    }
+  }
+
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("디자인")
+  await page.keyboard.press("ArrowUp")
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('[data-component="web-link-tooltip"]')).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("디자인")
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(row(page, "디자인 검토 02")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expectPath(page, sessionHref(sessions[1].id))
+})
+
+for (const mode of ["inline", "panel"]) {
+  test(`editing Home's ${mode} search shows the first new match that Enter opens`, async ({ page }) => {
+    const inline = mode === "inline"
+
+    const sessions = Array.from({ length: 36 }, (_, index) => ({
+      id: `ses_filter_${index}`,
+      title: `Meeting ${index % 2 ? "notes" : "plan"} ${String(index + 1).padStart(2, "0")}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, {
+      name: "Work",
+      sessions,
+      seed: { tabs: [], settings: { navigation: { enabled: inline, seeded: true, mode: "sessions" } } },
+    })
+    await page.goto("/")
+    const search = page.getByRole("textbox", { name: /Search sessions/ })
+    const results = inline ? page.locator('[data-component="home-session-row"]') : page.getByRole("option")
+    await expect(row(page, "Meeting plan 01")).toBeVisible()
+    await search.fill("Meeting")
+    await expect(results).toHaveCount(sessions.length)
+
+    if (inline) {
+      await row(page, "Meeting plan 01").press("End")
+      await search.focus()
+    } else await search.press("ArrowUp")
+
+    const first = results.filter({ hasText: "Meeting notes 02" })
+    await expect(results.filter({ hasText: "Meeting notes 36" })).toBeInViewport({ ratio: 1 })
+    await expect(first).not.toBeInViewport()
+    await search.fill("Meeting notes")
+    await expect(results).toHaveCount(18)
+    await expect(search).toBeFocused()
+    await expect(first).toBeInViewport({ ratio: 1 })
+
+    if (!inline) await expect(first).toHaveAttribute("aria-selected", "true")
+    await search.press("Enter")
+    await expectPath(page, sessionHref(sessions[1].id))
+  })
+
+  test(`Back restores the query and selected result in Home's ${mode} search`, async ({ page }) => {
+    const inline = mode === "inline"
+
+    const sessions = Array.from({ length: 24 }, (_, index) => ({
+      id: `ses_match_${index}`,
+      title: `Meeting ${index + 1}`,
+      time: { created: T0 - 100, updated: T0 - index },
+    }))
+
+    await mockWorkspace(page, {
+      name: "Work",
+      sessions: [{ id: "ses_unrelated", title: "Other notes" }, ...sessions],
+      seed: { tabs: [], settings: { navigation: { enabled: inline, seeded: true, mode: "sessions" } } },
+    })
+    await page.goto("/")
+    const search = page.getByRole("textbox", { name: /Search sessions/ })
+    await expect(row(page, "Other notes")).toBeVisible()
+    await search.fill("Meeting")
+    const option = page.getByRole("option").filter({ hasText: "Meeting 23" })
+    const result = inline ? row(page, "Meeting 23") : option
+
+    if (inline) {
+      await expect(row(page, "Other notes")).toHaveCount(0)
+      await row(page, "Meeting 24").press("ArrowUp")
+      await expect(result).toBeFocused()
+    } else {
+      await expect(option).toBeVisible()
+      await search.press("ArrowUp")
+      await search.press("ArrowUp")
+      await expect(option).toHaveAttribute("aria-selected", "true")
+    }
+
+    await expect(result).toBeInViewport({ ratio: 1 })
+
+    const top = await result.evaluate((element) => element.getBoundingClientRect().top)
+
+    // A stationary pointer must not select a different row while the panel reopens.
+    if (!inline) await option.hover()
+    await page.keyboard.press("Enter")
+    await expectPath(page, sessionHref(sessions[22].id))
+    await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
+
+    if (inline) await page.goBack()
+    else await page.keyboard.press("Control+[")
+
+    await expect(search).toHaveValue("Meeting")
+    await expect(inline ? result : search).toBeFocused()
+
+    if (!inline) await expect(option).toHaveAttribute("aria-selected", "true")
+    await expect.poll(async () => (await result.boundingBox())?.y).toBe(top)
+    await page.keyboard.press("ArrowUp")
+    await page.keyboard.press("Enter")
+    await expectPath(page, sessionHref(sessions[21].id))
+  })
+}
+
 test("tabbing out of session search closes its results, and tabbing back reopens them", async ({ page }) => {
-  const earlier = { id: "ses_home_search_tab", title: "Finished earlier" }
-  await mockWorkspace(page, { name: "HomeSearch", sessions: [earlier] })
+  const sessions = Array.from({ length: 24 }, (_, i) => ({
+    id: `ses_home_search_tab_${i}`,
+    title: `Finished task ${i + 1}`,
+    time: { created: T0 - 100, updated: T0 - i },
+  }))
+
+  await mockWorkspace(page, { name: "HomeSearch", sessions, seed: { tabs: [] } })
   await page.goto("/")
   const search = page.getByRole("textbox", { name: /Search sessions/ })
   const panel = page.locator('[data-component="home-session-search-panel"]')
-  await expect(row(page, earlier.title)).toBeVisible()
+  const selected = panel.getByRole("option").filter({ hasText: "Finished task 23" })
+  await expect(row(page, "Finished task 23")).toBeVisible()
 
   await search.click()
   await page.keyboard.type("Finished")
-  await expect(panel.getByRole("option")).toHaveCount(1)
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(panel.getByRole("option")).toHaveCount(sessions.length)
+  await search.press("ArrowUp")
+  await search.press("ArrowUp")
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  const top = await selected.evaluate((element) => element.getBoundingClientRect().top)
+
+  await search.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })
+  await expect(search).toHaveValue("Finished")
+  await expect(search).toBeFocused()
 
   // The clear button is part of the search; the next stop is outside it.
   await page.keyboard.press("Tab")
@@ -348,7 +733,10 @@ test("tabbing out of session search closes its results, and tabbing back reopens
   await page.keyboard.press("Shift+Tab")
   await page.keyboard.press("Shift+Tab")
   await expect(search).toBeFocused()
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+
+  await expect.poll(async () => (await selected.boundingBox())?.y).toBe(top)
 
   // The results are active descendants, not independent Tab stops before the search input.
   await search.press("Shift+Tab")
@@ -358,7 +746,10 @@ test("tabbing out of session search closes its results, and tabbing back reopens
 
   await page.keyboard.press(`${modifier}+f`)
   await expect(search).toBeFocused()
-  await expect(panel.getByRole("option")).toContainText(earlier.title)
+  await expect(selected).toHaveAttribute("aria-selected", "true")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await search.press("Enter")
+  await expectPath(page, sessionHref(sessions[22].id))
 })
 
 test("picking a project from the picker in session search clears the search", async ({ page }) => {
@@ -384,6 +775,29 @@ test("picking a project from the picker in session search clears the search", as
   await expect(search).toHaveValue("")
   await expect(search).toHaveAttribute("placeholder", "Search sessions in HomeScope")
   await expect(row(page, earlier.title)).toBeVisible()
+})
+
+test("restoring focus after rename leaves the next session clear until a user visits a link", async ({ page }) => {
+  const target = { id: "ses_rename", title: "Team meeting" }
+  const next = { id: "ses_next", title: "Design review", time: { created: T0 - 1, updated: T0 - 1 } }
+  await mockWorkspace(page, { name: "Rename", sessions: [target, next] })
+  await page.goto("/")
+  const session = row(page, target.title)
+  const tooltip = page.locator('[data-component="web-link-tooltip"]')
+  await session.press("Shift+F10")
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter")
+  const input = page.getByRole("textbox", { name: "Rename" })
+  await input.hover()
+  await input.press("Escape")
+  await expect(session).toBeFocused()
+  await expect(tooltip).toHaveCount(0)
+
+  await page.keyboard.press("Tab")
+  await expect(row(page, next.title)).toBeFocused()
+  await expect(tooltip).toContainText(sessionHref(next.id))
+  await page.keyboard.press("Shift+Tab")
+  await expect(session).toBeFocused()
+  await expect(tooltip).toContainText(sessionHref(target.id))
 })
 
 test("Escape cancels an inline rename whose save does not answer", async ({ page }) => {
@@ -445,7 +859,7 @@ const entry = (name: string, active: number, id = `proj_${name}`) =>
     time: { created: T0, updated: T0, active: T0 + active },
   })
 
-async function homeProjects(page: Page, projects: unknown[]) {
+async function homeProjects(page: Page, projects: unknown[], sessions: ReturnType<typeof session>[] = []) {
   const directory = "C:/OpenCode/home"
 
   const server = await mockOpenCodeServer(page, {
@@ -453,12 +867,138 @@ async function homeProjects(page: Page, projects: unknown[]) {
     project: project({ id: "proj_home", directory }),
     projects: () => projects,
     provider: NO_PROVIDER,
-    sessions: [],
+    sessions,
     pageMessages: () => ({ items: [] }),
   })
 
   return { server, rows: page.locator('[data-component="home-project-row"] [data-slot="home-row-label"]') }
 }
+
+test("Home keeps each project's session list position across menu dismissal and project switches", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 670 })
+  const projects = [entry("Studio", 3), entry("Billing", 2), entry("Docs", 1)]
+  const others = Array.from({ length: 16 }, (_, i) => entry(`Other ${i}`, -i))
+
+  const sessions = projects.flatMap((project) =>
+    Array.from({ length: project.name === "Docs" ? 1 : 24 }, (_, index) =>
+      session({
+        id: `ses_${project.id}_${index}`,
+        projectID: project.id,
+        directory: project.worktree,
+        title: `${project.name} meeting ${index + 1}`,
+        time: { created: T0 - index, updated: T0 - index },
+      }),
+    ),
+  )
+
+  const list = [...projects, ...others]
+  await homeProjects(page, list, sessions)
+  await seed(page, { usedProjects: { local: list.map((project) => project.id) } })
+  await page.goto("/")
+  const pick = (name: string) => page.locator('[data-component="home-project-row"]').filter({ hasText: name })
+  const studio = pick("Studio")
+  await studio.press("Enter")
+  await expect(studio).toHaveAttribute("aria-current", "page")
+  const meeting = row(page, "Studio meeting 17")
+  await meeting.scrollIntoViewIfNeeded()
+  await meeting.press("Shift+F10")
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(meeting).toBeFocused()
+  await expect(meeting).toBeInViewport()
+  const position = (await meeting.boundingBox())!.y
+
+  // Moving focus in the sticky project column must not scroll the session list behind it.
+  await studio.press("End")
+  await expect(pick("Other 15")).toBeFocused()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
+  await page.keyboard.press("Home")
+  await expect(studio).toBeFocused()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
+
+  // A long list would inherit Studio's offset; a short one would then erase it.
+  await pick("Billing").press("Enter")
+  await expect(page.getByText("Billing meeting 1", { exact: true })).toBeInViewport()
+  await pick("Docs").press("Enter")
+  await expect(row(page, "Docs meeting 1")).toBeInViewport()
+  await studio.press("Enter")
+  await expect(studio).toBeFocused()
+  await expect(meeting).toBeInViewport()
+  await expect.poll(async () => (await meeting.boundingBox())?.y).toBe(position)
+})
+
+test("reopening the Home project picker focuses the selected project in a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 650 })
+  const projects = Array.from({ length: 24 }, (_, i) => entry(`Project ${i + 1}`, 24 - i))
+  await homeProjects(page, projects)
+  await seed(page, { usedProjects: { local: projects.map((project) => project.id) } })
+  await page.goto("/")
+  const picker = page.getByRole("button", { name: "Projects", exact: true })
+  const dialog = page.getByRole("dialog", { name: "Projects" })
+  const project = dialog.getByRole("button", { name: "Project 21", exact: true })
+  await picker.click()
+  await project.click()
+  await expect(picker).toContainText("Project 21")
+  await expect(dialog).toHaveCount(0)
+
+  await picker.press("Enter")
+  await expect(project).toBeFocused()
+  await expect(project).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Tab")
+  await expect(dialog.locator('[data-action="home-project-menu"]:focus')).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(project).toBeFocused()
+  await expect(project).toBeInViewport({ ratio: 1 })
+
+  await page.keyboard.press("Home")
+  const all = dialog.getByRole("button", { name: "All projects", exact: true })
+  await expect(all).toBeFocused()
+  await expect(all).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("ArrowDown")
+  await expect(dialog.getByRole("button", { name: "Project 1", exact: true })).toBeFocused()
+  await page.keyboard.press("End")
+  const last = dialog.getByRole("button", { name: "Project 24", exact: true })
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(project).toHaveAttribute("aria-current", "page")
+  await page.keyboard.press("ArrowUp")
+  await page.keyboard.press("Enter")
+  await expect(picker).toContainText("Project 23")
+  await expect(picker).toBeFocused()
+})
+
+test("Home distinguishes projects with the same name during and after a switch", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const studio = project({ id: "proj_studio", directory: "C:/Work/studio/services/api" })
+  const billing = project({ id: "proj_billing", directory: "C:/Work/billing/services/api" })
+  const docs = entry("docs", 1)
+  const view = await homeProjects(page, [studio, billing, docs])
+  await seed(page, { usedProjects: { local: [studio.id, billing.id, docs.id] } })
+  await page.goto("/")
+  const picker = page.getByRole("button", { name: "Projects", exact: true })
+  await picker.click()
+  const dialog = page.getByRole("dialog", { name: "Projects" })
+  const target = dialog.getByRole("button", { name: /api.*billing\/services/ })
+  await expect(dialog.getByRole("button", { name: /api.*studio\/services/ })).toBeVisible()
+  await expect(target).toHaveAccessibleDescription(billing.worktree)
+  await target.press("Enter")
+  await expect(picker).toContainText("billing/services")
+  await expect(picker).toHaveAccessibleDescription(billing.worktree)
+  await picker.click()
+  await expect(target).toHaveAttribute("aria-current", "page")
+
+  // Renaming the other project removes the ambiguity, including from the selected project.
+  await view.server.push([
+    { id: "evt_project_renamed", type: "project.updated", created: T0, data: { ...studio, name: "Studio" } },
+  ])
+  await expect(dialog.getByRole("button", { name: /Studio/ })).toBeVisible()
+  await expect(dialog.getByText("billing/services")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(picker).not.toContainText("billing/services")
+  await expect(picker).toContainText("api")
+})
 
 test("Home lists the used server projects by recent activity, hides them, and lists them again once used", async ({
   page,

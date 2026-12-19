@@ -20,7 +20,6 @@ import { OpenCodeTools } from "@opencode/core/tool/plugin/opencode"
 import { Document, Event, Info } from "@opencode/schema/config"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import type { ImageRequest, ImageResult } from "@opencode/schema/generate"
-import { Global } from "@opencode/util/global"
 import { Deferred, Effect, Layer, Schedule, Stream } from "effect"
 import { makeWorker } from "./fixture/machine-worker"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -296,13 +295,12 @@ describe("generate_image", () => {
     Effect.gen(function* () {
       yield* imageModel("test", "painter")
       const { run, notice, session, directory } = yield* setup()
-      const global = yield* Global.Service
       fixture.result = { images: [{ type: "image", data: JPEG, mime: "image/jpeg" }] }
 
       // The default path lives in the session temp folder and takes the real extension.
       const result = yield* run({ prompt: "a cat" })
       const stem = String(result.metadata?.path)
-      expect(path.dirname(stem)).toBe(path.join(global.tmp, "images", session.id))
+      expect(path.dirname(stem)).toBe(path.join(directory, ".sionscode", "TEMP", "images", session.id))
       const saved = `${stem}.jpg`
       expect(yield* notice(result)).toContain(
         `Image request finished. Saved image: ${saved} (test/painter).\nUse the read tool on this path to view the image.`,

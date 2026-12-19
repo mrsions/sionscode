@@ -11,7 +11,8 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.configuration-scope select {
+.configuration-scope select,
+.configuration-controls select {
   border: 1px solid var(--v2-border-border-base);
   border-radius: 6px;
   background: var(--v2-background-bg-base);
@@ -22,7 +23,6 @@
   outline: 2px solid var(--v2-border-border-focus);
   outline-offset: -2px;
 }
-.configuration-file,
 .configuration-detail,
 .configuration-preview {
   display: grid;
@@ -31,21 +31,20 @@
 }
 .configuration-fields {
   list-style: none;
-  padding: 0;
   margin: 0;
 }
-.configuration-fields > li {
+.configuration-fields > li:not(:last-child) {
   border-block-end: 1px solid var(--v2-border-border-base);
 }
 .configuration-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
+  flex-wrap: wrap;
   text-align: start;
   width: 100%;
   padding-block: 10px;
-  padding-inline: 4px;
 }
 .configuration-heading:disabled {
   cursor: wait;
@@ -69,7 +68,6 @@
 }
 .configuration-detail {
   padding-block: 4px 16px;
-  padding-inline: 4px;
 }
 .configuration summary {
   cursor: pointer;
@@ -111,4 +109,79 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+
+.configuration-name,
+.configuration-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.configuration-name {
+  overflow-wrap: anywhere;
+}
+.configuration-controls {
+  margin-inline-start: auto;
+}
+.configuration-controls > [data-component="input"] {
+  width: 12rem;
+  min-width: 0;
+}
+.configuration-controls :is(select, .configuration-model) {
+  max-width: 100%;
+  min-width: 0;
+}
+.configuration-model bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.configuration-help {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--v2-text-text-muted);
+  cursor: pointer;
+}
+.configuration-help:is(:hover, [aria-expanded="true"]),
+.configuration-info {
+  background: var(--v2-background-bg-base);
+  color: var(--v2-text-text-base);
+}
+.configuration-detail:empty {
+  display: none;
+}
+.configuration-file {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+}
+.configuration-section > .configuration-actions {
+  margin-inline-end: auto;
+}
+.configuration-file > code {
+  flex: 1 1 10rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.configuration-info {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.configuration-detail textarea[data-slot="input-input"] {
+  max-height: 8rem;
+  overflow-y: auto;
 }

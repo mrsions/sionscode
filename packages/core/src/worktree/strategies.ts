@@ -3,7 +3,6 @@ export * as WorktreeStrategies from "./strategies.js"
 import { Context, Effect, Layer } from "effect"
 import path from "path"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Global } from "@opencode/util/global"
 import { Worktree } from "@opencode/schema/worktree"
 import { AbsolutePath } from "../schema.js"
 import { Git } from "../git.js"
@@ -43,12 +42,11 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const location = yield* Location.Service
-    const global = yield* Global.Service
     const git = yield* WorktreeGit.make
     const state = State.create({
       name: "worktree",
       initial: () => ({
-        directory: AbsolutePath.make(path.join(global.data, "worktree", location.project.id.slice(0, 6))),
+        directory: AbsolutePath.make(path.join(location.project.canonical, ".worktrees")),
         strategies: new Map<Worktree.StrategyID, Strategy>([[git.id, git]]),
         selected: git.id,
       }),
@@ -70,5 +68,5 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Location.node, Global.node, Git.node, FSUtil.node],
+  deps: [Location.node, Git.node, FSUtil.node],
 })

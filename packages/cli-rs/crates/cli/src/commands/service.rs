@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use opencode_api::client::Client;
 use opencode_api::generated::{
-    ConfigEntry, ConfigEntryDocumentInfoPoliciesItemAction, ConfigEntryDocumentInfoPoliciesItemEffect, ConfigGetInput,
-    LocationQueryInput,
+    ConfigEntry, ConfigEntryDocumentInfoPoliciesItemEffect, ConfigGetInput, LocationQueryInput,
+    SettingsRuleExamplePolicyAction,
 };
 use opencode_api::transport::{Reqwest, Transport};
 use opencode_local::channel::Channels;
@@ -173,7 +173,7 @@ fn remote_denied(entries: &[ConfigEntry]) -> bool {
     });
     let policy = documents.find_map(|policies| {
         policies.iter().rev().find(|policy| {
-            policy.action == ConfigEntryDocumentInfoPoliciesItemAction::ExperimentalServerPair && any(&policy.resource)
+            policy.action == SettingsRuleExamplePolicyAction::ExperimentalServerPair && any(&policy.resource)
         })
     });
     policy.is_some_and(|policy| policy.effect == ConfigEntryDocumentInfoPoliciesItemEffect::Deny)

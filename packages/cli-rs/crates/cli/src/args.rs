@@ -311,7 +311,7 @@ const MCP_NAME: &str = "Name of the MCP server";
 const MACHINE_NAME: &str = "Name of the machine";
 const KEY: &str = "Service setting or env";
 
-pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
+pub static ROOT: Spec = Spec::new("scode", "scode command line interface")
     .globals(&[PRINT_LOGS])
     .params(&[
         Param::Flag(STANDALONE),
@@ -319,19 +319,34 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
         AUTO,
         YOLO,
         DANGEROUSLY,
-        Param::Arg(optional("directory", "Directory to start OpenCode in")),
+        Param::Arg(optional("directory", "Directory to start scode in")),
         CONTINUE,
         SESSION,
         PROMPT,
         NO_PLUGINS,
     ])
     .commands(&[
-        Spec::new("upgrade", "Upgrade OpenCode to the latest or a specific version").alias("update").params(&[
+        Spec::new("import", "Import legacy Sions configuration, an OpenCode profile, or local Claude Code / Codex conversations").params(&[
+            Param::Arg(Arg { kind: Kind::Choice(&["opencode", "sions", "claude", "codex"]), ..arg("source", "") }),
+            Param::Flag(string("from", "Required for OpenCode (source home) and Sions (legacy config directory); optional for Claude and Codex")),
+            Param::Flag(string("database", "OpenCode source SQLite file (default: opencode.db in the source data directory)")),
+            Param::Flag(string("directory", "Import Claude or Codex conversations under this directory instead of their recorded cwd")),
+            Param::Flag(boolean("dry-run", "Preview the import without saving it")),
+        ]),
+        Spec::new("recall", "Read a saved Gemini action reference in the current project directory").params(&[
+            Param::Arg(arg("reference", "")),
+            Param::Arg(Arg { kind: Kind::Int, ..arg("number", "") }),
+        ]),
+        Spec::new("proxy", "Start Gemini CLI with Sionscode's local model proxy").globals(SERVER_FLAGS).params(&[
+            Param::Arg(Arg { kind: Kind::Choice(&["gemini"]), ..arg("client", "") }),
+            Param::Arg(variadic("args", "Gemini CLI arguments (after --)", 0, None)),
+        ]),
+        Spec::new("upgrade", "Upgrade scode to the latest or a specific version").alias("update").params(&[
             Param::Arg(optional("target", "Version to upgrade to (with or without a leading v)")),
             Param::Flag(choice("method", "Installation method to use", UPGRADE_METHODS).alias(&["m"])),
             Param::Flag(boolean("check", "Only report whether a newer release exists").own()),
         ]),
-        Spec::new("uninstall", "Uninstall OpenCode, keeping session data, configuration, and state").params(&[
+        Spec::new("uninstall", "Uninstall scode, keeping session data, configuration, and state").params(&[
             Param::Flag(boolean("dry-run", "Show what would be removed without removing")),
             Param::Flag(boolean("force", "Skip confirmation prompts").alias(&["f"])),
         ]),
@@ -447,7 +462,7 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
             PROMPT,
             Param::Flag(boolean("demo", "").hidden()),
         ]),
-        Spec::new("run", "Run OpenCode with a message").globals(SERVER_FLAGS).params(&[
+        Spec::new("run", "Run scode with a message").globals(SERVER_FLAGS).params(&[
             Param::Arg(variadic("message", "Message to send", 0, None)),
             CONTINUE,
             SESSION,
@@ -510,6 +525,20 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                 .params(&[Param::Arg(arg("key", KEY)), Param::Arg(optional("name", "Environment variable name"))]),
         ]),
         Spec::new("reload", "Reload configuration").globals(SERVER_FLAGS),
+        Spec::new("worker", "Run this computer as a paired machine worker").commands(&[
+            Spec::new("join", "Save an invitation and pair with the home computer").params(&[
+                Param::Arg(arg("invitation", "")),
+                Param::Flag(string("directory", "Worker identity and state directory (default: the sionscode state directory/worker)")),
+                Param::Flag(boolean("replace", "Replace this worker's existing registration")),
+            ]),
+            Spec::new("run", "Run the worker in the foreground, reconnecting automatically").params(&[
+                Param::Flag(string("directory", "Worker identity and state directory (default: the sionscode state directory/worker)")),
+            ]),
+            Spec::new("service", "Manage the Linux systemd user service or macOS LaunchAgent").params(&[
+                Param::Arg(Arg { kind: Kind::Choice(&["install", "uninstall", "start", "stop", "status"]), ..arg("action", "") }),
+                Param::Flag(string("directory", "Worker identity and state directory (default: the sionscode state directory/worker)")),
+            ]),
+        ]),
         Spec::new("machine", "Manage remote machines").globals(SERVER_FLAGS).commands(&[
             Spec::new("add", "Add a machine and print a one-time join string").params(&[
                 Param::Arg(arg("name", MACHINE_NAME)),
@@ -659,6 +688,8 @@ impl PermissionFlags {
 
 #[derive(Debug)]
 pub enum Command {
+    /// Fork commands run through the installed TypeScript CLI, preserving the original arguments.
+    Fork,
     Upgrade(UpgradeArgs),
     Uninstall(UninstallArgs),
     Acp(AcpArgs),
@@ -1037,6 +1068,7 @@ fn permissions(values: &mut Values) -> PermissionFlags {
 fn command(path: &[&str], v: &mut Values) -> Option<Command> {
     Some(match path {
         [] => return None,
+        ["import" | "recall" | "proxy"] | ["worker", ..] => Command::Fork,
         ["upgrade"] => Command::Upgrade(UpgradeArgs {
             target: v.string("target"),
             method: v.string("method"),

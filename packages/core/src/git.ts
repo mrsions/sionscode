@@ -238,7 +238,7 @@ const layer = Layer.effect(
 
     // Covers linked worktrees (gitdir file + commondir), HEAD and the ref it points at,
     // loose/packed/reftable refs, repository/worktree/global/XDG/system config, and the
-    // cached `opencode` project id, so external `git init`, a first commit or `git remote`
+    // cached `sionscode` project id, so external `git init`, a first commit or `git remote`
     // edits change the stamp.
     const fingerprint = Effect.fn("Git.repo.fingerprint")(function* (dotGit: AbsolutePath) {
       const dot = yield* fs.stat(dotGit).pipe(Effect.orElseSucceed(() => undefined))
@@ -261,7 +261,7 @@ const layer = Layer.effect(
         path.join(gitDir, "config.worktree"),
         path.join(commonDir, "packed-refs"),
         path.join(commonDir, "reftable", "tables.list"),
-        path.join(commonDir, "opencode"),
+        path.join(commonDir, "sionscode"),
         ...(ref ? [path.join(commonDir, ref), path.join(gitDir, ref)] : []),
         process.env.GIT_CONFIG_GLOBAL || path.join(home, ".gitconfig"),
         path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git", "config"),

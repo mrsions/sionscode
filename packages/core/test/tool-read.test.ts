@@ -1110,6 +1110,7 @@ describe("ReadTool", () => {
         [
           AbsolutePath.make(path.join(process.cwd(), "src")),
           AbsolutePath.make(path.join(process.cwd(), "src", "AGENTS.md")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "SIONSCODE.md")),
           AbsolutePath.make(path.join(process.cwd(), "src", "CLAUDE.md")),
         ].toSorted(),
       )
@@ -1145,6 +1146,7 @@ describe("ReadTool", () => {
         [
           AbsolutePath.make(path.join(process.cwd(), "src")),
           AbsolutePath.make(path.join(process.cwd(), "src", "AGENTS.md")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "SIONSCODE.md")),
           AbsolutePath.make(path.join(process.cwd(), "src", "CLAUDE.md")),
         ].toSorted(),
       )

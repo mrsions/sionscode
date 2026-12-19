@@ -544,6 +544,14 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type MarketplaceItem = {
+  id: string
+  type: "skill" | "plugin" | "mcp"
+  title: string
+  description: string
+  installed: boolean
+}
+
 export type SettingsPreview = { path: string; before: JsonValue | null; after: JsonValue | null; changed: boolean }
 
 export type ConfigModelShort = string
@@ -648,6 +656,11 @@ export type SessionMessageCompactionRunning = {
 }
 
 export type ContextUsageFold = {
+  nodeID?: string
+  level?: number
+  children?: Array<string>
+  hold?: "minimum" | "draft"
+  generationUSD?: number
   goalID?: SessionMessageID
   goal?: string
   sourceIDs: Array<SessionMessageID>
@@ -1493,6 +1506,7 @@ export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: Autom
 
 export type ContextUsageInfo = {
   enabled: boolean
+  hierarchyInactive?: boolean
   preparing?: boolean
   decision?: ContextUsageDecision
   messageCount: number
@@ -3081,6 +3095,14 @@ export type ConfigEntry =
             max_output_tokens?: number
           }
           action_memory?: {
+            max_depth?: number
+            levels?: {
+              [x: string]: {
+                model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+                instruction?: string
+                min_saved_tokens?: number
+              }
+            }
             group_by_goal?: boolean
             apply_when?: "economic" | "cold" | "immediate"
             reuse_requests?: number
@@ -3204,11 +3226,20 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          workspace_temp?: boolean
+          session_temp_cleanup?: boolean
+          archive_temp_compaction?: boolean
+          close_worktree?: boolean
           profile_import?: boolean
           native_paths?: boolean
           action_memory?: boolean
+          todo_memory?: boolean
+          hierarchical_action_memory?: boolean
+          marketplace?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean
+          shell_noninteractive?: boolean
+          restart_after_update?: boolean
           web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
@@ -5969,9 +6000,28 @@ export type ExperimentalUsageLimitsInput = {
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
 
+export type ExperimentalMarketplaceListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceListOutput = Array<MarketplaceItem>
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id: string
+}
+
+export type ExperimentalMarketplaceInstallOutput = void
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
+
+export type ExperimentalSettingsBootOutput = { enabled: boolean; disabled: boolean } | null
+
+export type ExperimentalSettingsSetBootInput = { readonly enabled: boolean }
+
+export type ExperimentalSettingsSetBootOutput = { enabled: boolean; disabled: boolean }
 
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

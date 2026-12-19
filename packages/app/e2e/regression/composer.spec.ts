@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { NO_PROVIDER, SERVER, T0, expectPath, holdRoute, pageMessagesFrom, provider, sessionHref } from "../utils/app"
+import { assistantMessage, sessionID, textPart, userMessage } from "../utils/timeline"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
 import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-server"
 
@@ -479,7 +480,7 @@ for (const action of ["tray", "picker"] as const) {
 
     if (action === "picker") {
       await modelButton.click()
-      const picker = page.getByRole("dialog", { name: "Select model", exact: true })
+      const picker = page.getByRole("dialog", { name: "Favorite models", exact: true })
       await picker.getByRole("combobox", { name: "Search models", exact: true }).fill("Big Pickle")
       await picker.getByRole("option", { name: /Big Pickle/ }).click()
     }
@@ -1086,6 +1087,7 @@ test("a managed composer label follows direct connections, not picker filtering 
     }),
     onPrompt: (input) => void prompts.push(input.body),
     seed: {
+      settings: { general: { modelPresets: "off" } },
       storage: {
         "opencode.global.dat:model": {
           user: [
@@ -1256,8 +1258,365 @@ test("Enter that confirms an IME candidate never sends, even after Safari's earl
   await expect.poll(() => prompts.map((body) => body.text)).toEqual(["にほん"])
 })
 
+for (const view of ["draft", "session"]) {
+  test(`desktop shortcuts leave the ${view} header and caret visible when the window shrinks`, async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 640 })
+    const open = view === "draft" ? openDraft : openSession
+    const { editor } = await open(page, { name: "ShortWindow", onFileWrite: () => undefined })
+    const model = page.locator('[data-action="composer-model"]')
+    const header = page.locator(view === "draft" ? '[data-slot="titlebar-v2"]' : ".session-header-layout")
+    const composer = page.locator('[data-component="composer"]')
+    const tip = page.getByRole("tooltip")
+    const draft = "Confirm each item with the owner. ".repeat(24)
+
+    const caretVisible = () =>
+      editor.evaluate((el) => {
+        const cursor = window.getSelection()?.getRangeAt(0).getBoundingClientRect()
+        const port = el.closest('[data-component="composer-scroll"]')!.getBoundingClientRect()
+
+        return !!cursor && cursor.height > 0 && cursor.top >= port.top && cursor.bottom <= port.bottom
+      })
+
+    await editor.fill(draft)
+    await editor.press("Control+End")
+    await expect.poll(caretVisible).toBe(true)
+    await page.setViewportSize({ width: 768, height: 320 })
+    await model.hover()
+    await expect(tip).toContainText("Choose model")
+    await expect.poll(async () => {
+      const hint = await tip.boundingBox()
+      const bar = await header.boundingBox()
+      const form = await composer.boundingBox()
+
+      return !!hint && !!bar && !!form && hint.y >= bar.y + bar.height && hint.y + hint.height <= form.y
+    }).toBe(true)
+    await expect(editor).toBeFocused()
+    await expect.poll(caretVisible).toBe(true)
+
+    // A narrower text column beside the file can wrap the last line below the viewport.
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Meeting notes"),
+    })
+    const file = page.locator('[data-slot="composer-attachment"]')
+    await expect(file).toContainText("notes.txt")
+    await editor.press("Control+End")
+    await page.keyboard.insertText("Done.")
+    await expect.poll(caretVisible).toBe(true)
+    await page.setViewportSize({ width: 768, height: 280 })
+    await expect(file).toBeInViewport({ ratio: 1 })
+    await expect.poll(caretVisible).toBe(true)
+    await expect(editor).toHaveText(draft + "Done.")
+  })
+}
+
+test("upload progress stays above the draft and keeps the focused cancel button visible on resize", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 640 })
+  const { editor } = await openSession(page, { name: "UploadProgress" })
+  const draft = "Check the meeting schedule. ".repeat(24)
+  await editor.fill(draft)
+  const route = "**/api/experimental/fs/write?*"
+  const held = await holdRoute(page, route, { method: "POST" })
+
+  try {
+    const files = ["notes.txt", "agenda.txt", "report.txt"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(name),
+    }))
+
+    await page.locator('input[type="file"]').setInputFiles(files)
+    await expect.poll(() => held.requests.length).toBe(files.length)
+    // Only the extra file reaches the mock server, which rejects unhandled writes.
+    await page.unroute(route)
+    const filename = "annual-meeting-2026-12-19-agenda-revision-final-failed.txt"
+    await page.locator('input[type="file"]').setInputFiles({
+      name: filename,
+      mimeType: "text/plain",
+      buffer: Buffer.from("failed"),
+    })
+    const error = page.getByRole("alert").filter({ hasText: "Upload failed" })
+    await expect(error).toContainText(filename)
+    const cancel = page.getByRole("button", { name: "Cancel upload of report.txt" })
+    await cancel.focus()
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 768, height: 320 })
+    const progress = page.locator("[data-sonner-toast]").filter({ has: cancel })
+    const composer = page.locator('[data-component="composer"]')
+    await expect.poll(async () => {
+      const box = await progress.boundingBox()
+      const form = await composer.boundingBox()
+
+      return !!box && !!form && box.y + box.height <= form.y
+    }).toBe(true)
+    await expect(error).toBeInViewport({ ratio: 1 })
+    await expect(cancel).toBeFocused()
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Enter")
+    await expect(cancel).toHaveCount(0)
+    await expect(page.getByRole("progressbar", { name: "notes.txt" })).toHaveCount(1)
+    await expect(page.getByRole("progressbar", { name: "agenda.txt" })).toHaveCount(1)
+
+    // With room for one line, a native arrow step can skip part of the filename.
+    const details = error.locator('[data-slot="upload-error-details"]')
+    await error.getByRole("button", { name: "Dismiss upload errors" }).focus()
+    await page.keyboard.press("Shift+Tab")
+    await expect(details).toBeFocused()
+    const line = await details.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight))
+    const offset = () => details.evaluate((el) => el.scrollTop)
+    await page.keyboard.press("ArrowDown")
+    await expect.poll(offset).toBe(line)
+    await page.keyboard.press("ArrowUp")
+    await expect.poll(offset).toBe(0)
+    await expect(editor).toHaveText(draft)
+  } finally {
+    held.release()
+  }
+})
+
+test("a finished upload error leaves the draft and Send accessible in a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 320 })
+  const { editor } = await openDraft(page, { name: "UploadSummary" })
+  const draft = "Check the meeting schedule. ".repeat(24)
+  await editor.fill(draft)
+  // The mock server rejects writes without onFileWrite.
+  const filename = "annual-meeting-2026-12-19-budget-and-operations-planning-session-revised-agenda-for-all-attendees.txt"
+  await page.locator('input[type="file"]').setInputFiles({
+    name: filename,
+    mimeType: "text/plain",
+    buffer: Buffer.from("Meeting notes"),
+  })
+  const error = page.locator("[data-sonner-toast]").filter({ hasText: "Upload failed" })
+  await expect(error).toContainText(filename)
+  await expect(error).toContainText("HTTP 501")
+  const composer = page.locator('[data-component="composer"]')
+  await expect.poll(async () => {
+    const box = await error.boundingBox()
+    const form = await composer.boundingBox()
+
+    return !!box && !!form && box.y + box.height <= form.y
+  }).toBe(true)
+  await expect(error).toBeInViewport({ ratio: 1 })
+  await page.locator('[data-action="composer-submit"]').click({ trial: true })
+  await expect(error).toBeVisible()
+  const dismiss = error.getByRole("button", { name: "Dismiss" })
+  await dismiss.focus()
+  // Sonner puts the close button before the final, scrollable error text.
+  await page.keyboard.press("Tab")
+  const details = error.locator("[data-description]")
+  await expect(details).toBeFocused()
+  const line = await details.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight))
+  await page.keyboard.press("ArrowDown")
+  await expect.poll(() => details.evaluate((el) => el.scrollTop)).toBe(line)
+  await page.keyboard.press("Shift+Tab")
+  await expect(dismiss).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(error).toHaveCount(0)
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText(draft)
+})
+
+test("composer shortcuts stay clear of the draft on hover and keyboard focus", async ({ page }) => {
+  const { editor } = await openSession(page, {
+    name: "ComposerShortcuts",
+    seed: { settings: { general: { modelPresets: "group" } } },
+    provider: provider({ id: "paid", name: "Paid", cost: { input: 1, output: 1 } }),
+  })
+
+  const agent = page.getByRole("button", { name: "Choose agent", exact: true })
+  const model = page.locator('[data-action="composer-model"]')
+  const tip = page.getByRole("tooltip")
+  const draft = "Check the meeting notes and summarize the action items for next week."
+  const more = " Include the owner and deadline for each item.".repeat(5)
+
+  const checkShortcut = async (title: string) => {
+    await expect(tip).toContainText(title)
+    await expect(tip.locator('[data-component="keybind-v2"]')).toBeVisible()
+    await expect.poll(async () => {
+      const hint = await tip.boundingBox()
+      const text = await editor.boundingBox()
+
+      return !!hint && !!text && hint.y + hint.height <= text.y
+    }).toBe(true)
+  }
+
+  await expect(model).toHaveAttribute("data-control-type", "presets")
+  await editor.fill(draft)
+  await agent.hover()
+  await checkShortcut("Choose agent")
+
+  // The dock grows upward without moving the hovered control.
+  await editor.press("End")
+  await page.keyboard.insertText(more)
+  await expect(editor).toHaveText(draft + more)
+  await checkShortcut("Choose agent")
+
+  await page.mouse.move(0, 0)
+  await expect(tip).toBeHidden()
+  await agent.press("Tab")
+  await expect(model).toBeFocused()
+  await checkShortcut("Choose model")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+  await expect(model).toBeFocused()
+  await expect(editor).toHaveText(draft + more)
+})
+
 test.describe("touch keyboard", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  async function keyboardViewport(page: Page, height: number, top: number) {
+    await page.evaluate(
+      ({ height, top }) => {
+        const viewport = window.visualViewport!
+        Object.defineProperty(viewport, "height", { configurable: true, value: height })
+        viewport.dispatchEvent(new Event("resize"))
+        Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+        viewport.dispatchEvent(new Event("scroll"))
+      },
+      { height, top },
+    )
+  }
+
+  test("opening the keyboard keeps the latest reply visible without moving an earlier reading position", async ({ page }) => {
+    const reply = "Meeting notes.\n\n".repeat(36) + "See you on Thursday."
+
+    const { editor } = await openSession(page, {
+      name: "KeyboardFollow",
+      sessions: [{ id: sessionID, title: "Meeting" }],
+      pageMessages: () => ({
+        items: [userMessage(), assistantMessage([textPart("prt_notes", reply)], { completed: true })],
+      }),
+    })
+
+    const latest = page.getByText("See you on Thursday.", { exact: true })
+    const visible = page.locator('[data-slot="session-timeline-visible"]')
+    const scroll = page.locator('[data-slot="session-timeline-scroll"] > .scroll-view__viewport')
+    const offset = () => scroll.evaluate((el) => el.scrollTop)
+    const height = () => page.locator("#root").evaluate((el) => el.clientHeight)
+
+    const gap = () => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+
+    const replyVisible = async () => {
+      const area = await visible.boundingBox()
+      const line = await latest.boundingBox()
+
+      return !!area && !!line && line.y >= area.y && line.y + line.height <= area.y + area.height
+    }
+
+    await expect(latest).toBeInViewport()
+    await expect.poll(gap).toBeLessThanOrEqual(1)
+    await editor.tap()
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+    await expect.poll(replyVisible).toBe(true)
+    await page.keyboard.insertText("Thanks")
+    await page.keyboard.press("Enter")
+    await page.keyboard.insertText("See you there.")
+    await expect(editor).toHaveText("Thanks\nSee you there.")
+    await expect.poll(replyVisible).toBe(true)
+
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(height).toBe(844)
+    await expect.poll(gap).toBeLessThanOrEqual(1)
+    const end = await offset()
+
+    await scroll.hover({ position: { x: 80, y: 150 } })
+    await page.mouse.wheel(0, -250)
+    await expect.poll(offset).toBeLessThan(end - 200)
+    const reading = await offset()
+
+    await editor.tap()
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+    expect(await offset()).toBe(reading)
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(height).toBe(844)
+    expect(await offset()).toBe(reading)
+
+    await keyboardViewport(page, 390, 72)
+    await expect.poll(height).toBe(390)
+
+    const jump = page.getByRole("button", { name: "Jump to latest", exact: true })
+    await expect(jump).toBeInViewport()
+    const button = await jump.boundingBox()
+    const area = await visible.boundingBox()
+
+    expect(button!.y + button!.height).toBeLessThanOrEqual(area!.y)
+    await jump.tap()
+    await expect(editor).toBeFocused()
+    await expect.poll(replyVisible).toBe(true)
+    await expect(editor).toHaveText("Thanks\nSee you there.")
+  })
+
+  test("the session keeps the active line and Send above a panned keyboard", async ({ page }) => {
+    const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
+
+    const { editor } = await openSession(page, {
+      name: "SessionKeyboard",
+      onPrompt: ({ body }) => void prompts.push(body),
+    })
+
+    const send = page.locator('[data-slot="composer-touch-bar"] [data-action="composer-submit"]')
+    const draft = "Review notes\n".repeat(14) + "Keep this last line visible"
+    await editor.tap()
+    await page.keyboard.insertText(draft)
+    await expect(send).toBeEnabled()
+    const bottom = () => send.evaluate((button) => button.getBoundingClientRect().bottom)
+    const initial = await bottom()
+
+    const top = 72
+    const height = 320
+    await keyboardViewport(page, height, top)
+    await expect.poll(bottom).toBeLessThanOrEqual(top + height)
+    await expectCaretVisible(editor)
+    await page.keyboard.press("ControlOrMeta+Home")
+    await expectCaretVisible(editor)
+    await expect.poll(() => editor.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+
+    await keyboardViewport(page, 844, 0)
+    await expect.poll(bottom).toBe(initial)
+    await expect(editor).toBeFocused()
+    expect(await editor.innerText()).toBe(draft)
+    await send.tap()
+    await expect.poll(() => prompts.map((body) => body.text)).toEqual([draft])
+  })
+
+  test("mobile picker shortcuts stay off the draft and Escape returns to each button", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPickerFocus" })
+    await editor.tap()
+    await editor.fill("Summarize the meeting notes")
+
+    const agent = page.getByRole("button", { name: "Choose agent", exact: true })
+    const model = page.locator('[data-action="composer-model"]')
+    const drawer = page.locator('[data-slot="model-selector-drawer"]')
+
+    for (const [button, picker] of [
+      [agent, page.getByRole("menu")],
+      [model, drawer],
+    ]) {
+      await page.keyboard.press("Tab")
+      await expect(button).toBeFocused()
+      await expect(page.getByRole("tooltip")).toBeHidden()
+      await page.keyboard.press("Enter")
+      await expect(picker).toBeVisible()
+      await expect(button).not.toBeFocused()
+      await page.keyboard.press("Escape")
+      await expect(picker).toBeHidden()
+      await expect(button).toBeFocused()
+      await expect(button).toHaveCSS("outline-style", "solid")
+    }
+
+    await model.tap()
+    await expect(drawer).toBeVisible()
+    await expect(drawer).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(drawer).toBeHidden()
+    await expect(model).toBeFocused()
+    await expect(model).toHaveCSS("outline-style", "none")
+    await expect(editor).toHaveText("Summarize the meeting notes")
+  })
 
   test("Return only adds a line, even over suggestions; the touch bar and Cmd+Return send", async ({ page }) => {
     const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
@@ -1289,6 +1648,10 @@ test.describe("touch keyboard", () => {
     await expect.poll(() => view.editor.innerText()).toBe("first line\nsecond line")
     expect(prompts).toEqual([])
 
+    // Dismissing the keyboard with a draft must leave both actions within reach.
+    await view.editor.blur()
+    await expect(view.editor).not.toBeFocused()
+    await expect(bar.getByRole("button", { name: "Add images and files", exact: true })).toBeInViewport({ ratio: 1 })
     await bar.getByRole("button", { name: "Send", exact: true }).tap()
     await expect.poll(() => prompts.map((body) => body.text)).toEqual(["first line\nsecond line"])
     await expect(view.editor).toBeEmpty()
@@ -1347,6 +1710,266 @@ test.describe("touch keyboard", () => {
     await at.tap()
     await expect(suggestions).toBeHidden()
     await expect(view.editor).toHaveText("keep me now ")
+  })
+
+  test("cancel the first and last uploads above the touch keyboard", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerTouchUploads" })
+    const held = await holdRoute(page, "**/api/experimental/fs/write?*", { method: "POST" })
+
+    const files = Array.from({ length: 10 }, (_, index) => ({
+      name: `file-${index + 1}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from("notes"),
+    }))
+
+    await editor.tap()
+    await page.keyboard.insertText("Keep this draft")
+
+    try {
+      await page.locator('input[type="file"]').setInputFiles(files)
+      const first = page.getByRole("button", { name: "Cancel upload of file-1.txt", exact: true })
+      const last = page.getByRole("button", { name: "Cancel upload of file-10.txt", exact: true })
+      await expect(last).toBeVisible()
+
+      // Only the visual viewport shrinks and pans while the writes are pending.
+      const top = 72
+      const height = 268
+      await keyboardViewport(page, height, top)
+
+      const send = page.locator('[data-slot="composer-touch-bar"] [data-action="composer-submit"]')
+      await expect.poll(() => send.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+      await expect.poll(() => first.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+      await expect(first).toBeInViewport({ ratio: 1 })
+      await first.tap()
+      await expect(first).toHaveCount(0)
+      await last.scrollIntoViewIfNeeded()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+      await last.tap()
+      await expect(last).toHaveCount(0)
+      await expect(page.getByRole("progressbar", { name: /^file-\d+\.txt$/ })).toHaveCount(8)
+      await expect(editor).toHaveText("Keep this draft")
+    } finally {
+      held.release()
+    }
+  })
+
+  test("a file finishing during a tap cannot redirect cancellation to another upload", async ({ page }) => {
+    await openDraft(page, { name: "ComposerUploadTap", onFileWrite: () => undefined })
+    const route = "**/api/experimental/fs/write?*"
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const held = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
+      await expect.poll(() => held.requests.length).toBe(2)
+      await page.unroute(route)
+      const finishing = await holdRoute(page, route, { method: "POST" })
+
+      try {
+        await input.setInputFiles(file("done.txt"))
+        await finishing.arrived
+        const cancel = page.getByRole("button", { name: "Cancel upload of cancel.txt" })
+        await cancel.tap({ trial: true })
+        const box = (await cancel.boundingBox())!
+        const touch = await page.context().newCDPSession(page)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+        })
+
+        // As the bottom-aligned list shrinks, keep.txt would move under the finger.
+        finishing.release()
+        await expect(page.locator('[data-slot="composer-attachment"]')).toContainText("done.txt")
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        await expect(page.locator('[data-slot="composer-upload"]')).toHaveCount(1)
+        await expect(page.getByRole("progressbar", { name: "keep.txt" })).toBeVisible()
+        await expect(cancel).toHaveCount(0)
+      } finally {
+        finishing.release()
+      }
+    } finally {
+      held.release()
+    }
+  })
+
+  test("a failed upload names the file without covering other cancel buttons", async ({ page }) => {
+    await openDraft(page, { name: "ComposerPartialFailure" })
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const route = "**/api/experimental/fs/write?*"
+    const held = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles([file("keep.txt"), file("cancel.txt"), file("last.txt")])
+      await expect.poll(() => held.requests.length).toBe(3)
+      await page.unroute(route)
+      // The mock server rejects writes without onFileWrite. Only this file reaches it.
+      await input.setInputFiles(file("failed.txt"))
+      const error = page.getByRole("alert").filter({ hasText: "Upload failed" })
+      await expect(error).toContainText("failed.txt")
+      await expect(error).toContainText("HTTP 501")
+      const cancel = page.getByRole("button", { name: "Cancel upload of cancel.txt" })
+      await cancel.tap()
+      await expect(cancel).toHaveCount(0)
+      await expect(error).toBeVisible()
+      const dismiss = error.getByRole("button", { name: "Dismiss upload errors" })
+      await dismiss.focus()
+      // Holding Enter while closing the error must not activate the next button.
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await page.keyboard.press("Tab")
+      await expect(error).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "Cancel upload of last.txt" })).toBeFocused()
+      await page.keyboard.press("Shift+Tab")
+      const keep = page.getByRole("button", { name: "Cancel upload of keep.txt" })
+      await expect(keep).toBeFocused()
+      await expect(keep).toBeInViewport({ ratio: 1 })
+    } finally {
+      held.release()
+    }
+  })
+
+  test("a touch without a click cannot cancel an upload as another one finishes", async ({ page }) => {
+    await openDraft(page, { name: "ComposerScrollStop", onFileWrite: () => undefined })
+    const route = "**/api/experimental/fs/write?*"
+    const input = page.locator('input[type="file"]')
+    const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    const finishing = await holdRoute(page, route, { method: "POST" })
+
+    try {
+      await input.setInputFiles(file("done.txt"))
+      await finishing.arrived
+      await page.unroute(route)
+      const held = await holdRoute(page, route, { method: "POST" })
+
+      try {
+        await input.setInputFiles([file("keep.txt"), file("cancel.txt")])
+        const list = page.locator('[data-component="upload-list"]')
+        const last = list.getByRole("button", { name: "Cancel upload of cancel.txt" })
+        await expect(list.getByRole("progressbar")).toHaveCount(3)
+        await last.tap({ trial: true })
+
+        // Braking momentum produces touchend without a click. Suppress the compatibility
+        // click for one gesture so the test doesn't depend on Chromium's fling velocity.
+        await last.evaluate((button) => {
+          button.addEventListener("touchend", (event) => event.preventDefault(), { once: true, passive: false })
+        })
+        const touch = await page.context().newCDPSession(page)
+        const target = (await last.boundingBox())!
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2 }],
+        })
+        finishing.release()
+        await expect(page.locator('[data-slot="composer-attachment"]')).toContainText("done.txt")
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+
+        await expect(list.getByRole("progressbar", { name: "done.txt" })).toHaveCount(0)
+        await expect(list.getByRole("progressbar")).toHaveCount(2)
+        await last.tap()
+        await expect(last).toHaveCount(0)
+        await expect(list.getByRole("progressbar", { name: "keep.txt" })).toBeVisible()
+      } finally {
+        held.release()
+      }
+    } finally {
+      finishing.release()
+    }
+  })
+
+  test("holding Enter to cancel the last upload preserves the selected draft", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerCancelReturn" })
+    const held = await holdRoute(page, "**/api/experimental/fs/write?*", { method: "POST" })
+
+    try {
+      await editor.fill("Keep this draft")
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("notes"),
+      })
+      await held.arrived
+      await editor.press("End")
+      await page.keyboard.press("Shift+Home")
+      await page.getByRole("button", { name: "Cancel upload of notes.txt" }).focus()
+      await page.keyboard.down("Enter")
+      await expect(editor).toBeFocused()
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await expect(editor).toHaveText("Keep this draft")
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Keep this draft")
+
+      // Holding Return inside the editor still repeats line breaks.
+      await page.keyboard.press("End")
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await page.keyboard.insertText("Next line")
+      await expect.poll(() => editor.innerText()).toBe("Keep this draft\n\nNext line")
+    } finally {
+      held.release()
+    }
+  })
+
+  async function attachDiagram(page: Page) {
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    })
+    const thumbnail = page.getByRole("img", { name: "diagram.png", exact: true })
+    await expect(thumbnail).toBeVisible()
+
+    return thumbnail
+  }
+
+  test("Tab separates the image preview from removal and Escape returns to the thumbnail", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPreviewKeys", onFileWrite: () => undefined })
+    await attachDiagram(page)
+    await editor.fill("Review the diagram")
+    const remove = page.getByRole("button", { name: "Remove attachment", exact: true })
+    const open = page.getByRole("button", { name: "diagram.png", exact: true })
+
+    await page.keyboard.press("Shift+Tab")
+    await expect(remove).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(open).toBeFocused()
+    await expect(open).toHaveAccessibleDescription("Image preview")
+    await page.keyboard.press("Space")
+    const preview = page.locator('[data-component="image-preview"]')
+    await expect(preview.locator('[data-slot="image-preview-close"]')).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(preview).toHaveCount(0)
+    await expect(open).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(remove).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveText("Review the diagram")
+  })
+
+  test("closing an attachment preview keeps the draft selection and its direction", async ({ page }) => {
+    const { editor } = await openDraft(page, { name: "ComposerPreviewSelection", onFileWrite: () => undefined })
+    const thumbnail = await attachDiagram(page)
+    await editor.tap()
+    await page.keyboard.insertText("Review draft")
+    await page.keyboard.press("Shift+ArrowLeft")
+    await thumbnail.tap()
+    const preview = page.locator('[data-component="image-preview"]')
+    await preview.locator('[data-slot="image-preview-close"]').tap()
+    await expect(preview).toHaveCount(0)
+    await expect(editor).toBeFocused()
+
+    // The caret was on the left. Extending the selection must select "ft", not collapse it.
+    await page.keyboard.press("Shift+ArrowLeft")
+    await page.keyboard.insertText("wing")
+    await expect(editor).toHaveText("Review drawing")
   })
 
   test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
@@ -1497,6 +2120,59 @@ test("shows the dropzone and attaches a dropped file", async ({ page }) => {
   await expect(page.locator('[data-component="composer-attachments"]')).toContainText("dropzone.txt")
 })
 
+test("same-name files keep their selection order when the second upload finishes first", async ({ page }) => {
+  const writes: { path: string; body: string }[] = []
+  const prompts: unknown[] = []
+
+  const { editor } = await openDraft(page, {
+    name: "ComposerUploadOrder",
+    onFileWrite: (write) => void writes.push(write),
+    onPrompt: ({ body }) => void prompts.push(body),
+  })
+
+  const route = "**/api/experimental/fs/write?*"
+  const first = await holdRoute(page, route, { method: "POST" })
+  const file = (body: string) => ({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(body) })
+  await editor.fill("Compare")
+
+  try {
+    const input = page.locator('input[type="file"]')
+    await input.setInputFiles(file("First"))
+    await first.arrived
+    // Keep the first request in flight but let subsequent uploads through.
+    await page.unroute(route)
+    await input.setInputFiles(file("Second"))
+    await expect.poll(() => writes.map((write) => write.body)).toEqual(["Second"])
+    const pending = page.locator('[data-slot="composer-upload"]')
+    await expect(pending).toContainText(["1/2 · notes.txt", "2/2 · notes.txt"])
+    await expect(pending.last()).toContainText("Waiting for earlier file")
+    await expect(pending.first().getByRole("button")).toHaveAccessibleDescription("1/2 · notes.txt")
+  } finally {
+    first.release()
+  }
+
+  await expect(page.locator('[data-slot="composer-attachment"]')).toHaveCount(2)
+  await editor.press("End")
+
+  for (const alias of ["notes-2.txt", "notes.txt"]) {
+    await page.keyboard.insertText(" @notes")
+    await page.locator('[data-suggestion-id^="attachment:"]').getByText(alias, { exact: true }).click()
+    await expect(editor).toContainText("@" + alias)
+  }
+
+  await editor.press("Enter")
+  await expect.poll(() => prompts.length).toBe(1)
+  expect(writes.map((write) => write.body)).toEqual(["Second", "First"])
+  expect(prompts[0]).toMatchObject({
+    metadata: {
+      attachments: [
+        { name: "notes.txt", path: writes[1]!.path, mentions: [{ text: "@notes.txt" }] },
+        { name: "notes.txt", path: writes[0]!.path, mentions: [{ text: "@notes-2.txt" }] },
+      ],
+    },
+  })
+})
+
 test("an attachment pasted mid-sentence leaves the text and the caret where they were", async ({ page }) => {
   const { editor } = await openDraft(page, {
     name: "ComposerDraft",
@@ -1598,6 +2274,8 @@ test("keeps focus in a dialog that replaces the model dialog and returns it to t
 }) => {
   const { editor } = await openSession(page, {
     name: "ComposerDialogFocus",
+    // This flow replaces the full picker with Manage models, not the favorites menu.
+    seed: { settings: { general: { modelPresets: "off" } } },
     provider: provider({ id: "paid", name: "Paid", cost: { input: 1, output: 1 } }),
   })
 
@@ -1632,6 +2310,7 @@ test("lists OpenCode's free models in the model picker however old they are", as
   const year = { released: T0 - 365 * 24 * 60 * 60 * 1000 }
   await openSession(page, {
     name: "ComposerFreeModels",
+    seed: { settings: { general: { modelPresets: "off" } } },
     provider: provider(
       { id: "new-paid", name: "New Paid", cost: { input: 1, output: 1 }, time: { released: T0 } },
       { id: "old-paid", name: "Old Paid", cost: { input: 1, output: 1 }, time: year },
@@ -1960,6 +2639,7 @@ test("lists each Console provider as its own section under the name the server s
       default: { providerID: "opencode", modelID: "console-model" },
     },
     seed: {
+      settings: { general: { modelPresets: "off" } },
       storage: {
         "opencode.global.dat:model": {
           user: [

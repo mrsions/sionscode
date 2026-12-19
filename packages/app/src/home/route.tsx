@@ -1,8 +1,8 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
-import { useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
-import { useLayout } from "@/shell/state/layout"
+import { useLocation, useNavigate } from "@solidjs/router"
+import { createMemo, onMount, Show, untrack } from "solid-js"
+import { useLayout, type HomeSessionPosition } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
@@ -13,7 +13,7 @@ import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"
 import { HomeUtilityNav } from "./projects/view"
 import { HomeProjects } from "./projects/region"
-import { createHomeScrollController } from "./scroll"
+import { createHomeScrollController, type HomeSessionHistory } from "./scroll"
 import { createHomeSessionSearchController } from "./sessions/search"
 import { createHomeSessionsController } from "./sessions/controller"
 import { HomeSessions } from "./sessions/region"
@@ -34,6 +34,8 @@ export function Home() {
 
 function HomeOverview() {
   const layout = useLayout()
+  const location = useLocation<{ homeSession?: HomeSessionPosition }>()
+  const restore = untrack(() => location.state?.homeSession)
   const settings = useSettings()
   const home = createHomeController()
   const navigate = useNavigate()
@@ -43,17 +45,22 @@ function HomeOverview() {
   })
 
   const sessions = createHomeSessionsController(home)
-  const search = createHomeSessionSearchController(home, sessions, settings.appearance.homeSearch)
+  const history = { restore, save: layout.home.rememberSession }
+  const search = createHomeSessionSearchController(home, sessions, settings.appearance.homeSearch, history)
 
   onMount(() => {
-    // Without a search dialog, Home's search field starts focused.
-    if (layout.home.searchFocus.take() || settings.appearance.homeSearch()) search.query.focus()
+    if (layout.home.searchFocus.take()) return search.query.focus()
+
+    if (search.query.restore()) return
+
+    if ((!restore || restore.search) && settings.appearance.homeSearch()) search.query.focus()
   })
 
   return (
     <HomeView
       projects={projects}
       sessions={sessions}
+      sessionHistory={history}
       search={search}
       searchInline={settings.appearance.homeSearch()}
       // The sidebar already lists sessions in side tabs, List and Sessions, so Home drops its project column and picks
@@ -72,6 +79,7 @@ export function HomeView(props: {
   projectScope?: boolean
   /** Search filters the list in place rather than opening a results panel. */
   searchInline?: boolean
+  sessionHistory?: HomeSessionHistory
   providerTip?: boolean
 }) {
   const mobile = createMediaQuery("(max-width: 767px)")
@@ -79,7 +87,14 @@ export function HomeView(props: {
   const tablet = createMediaQuery("(min-width: 768px) and (max-width: 1023px)")
   const scoped = () => props.projectScope || tablet()
 
-  const scroll = createHomeScrollController(props.search.result.groups)
+  const scrollScope = createMemo(() => {
+    if (props.sessions.data.listView().status !== "ready") return
+
+    return props.search.query.scope()
+  })
+
+  const filter = () => (props.searchInline ? props.search.query.value() : "")
+  const scroll = createHomeScrollController(props.search.result.groups, scrollScope, filter, props.sessionHistory)
 
   return (
     <div
@@ -171,14 +186,5 @@ function HomeProviderTip() {
 function HomeProviderTipContent() {
   const tip = createProviderTip(() => undefined)
 
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        data-visible={tip.visible()}
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-v2-background-bg-base from-40% to-transparent opacity-0 transition-opacity duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] data-[visible=true]:opacity-100 motion-reduce:transition-none"
-      />
-      <ProviderTip tip={tip} />
-    </>
-  )
+  return <ProviderTip tip={tip} footer />
 }

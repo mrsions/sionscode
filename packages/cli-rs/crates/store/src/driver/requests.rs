@@ -708,7 +708,12 @@ impl Data {
         if let Some(request) = existing {
             return request;
         }
-        let input = SessionCompactInput { session_id: session.clone(), id: Some(id.clone()), delivery: None };
+        let input = SessionCompactInput {
+            session_id: session.clone(),
+            id: Some(id.clone()),
+            delivery: None,
+            experimental: None,
+        };
         let target = session.clone();
         self.send_admission(
             session,

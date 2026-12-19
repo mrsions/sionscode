@@ -27,12 +27,11 @@ import { importDatabase, prepare, snapshot } from "./database"
 type Roots = Pick<Global.Interface, "config" | "data" | "state">
 type File = { from: string; to: string; mode: number }
 
-export function openCodeRoots(home?: string): Roots {
-  if (!home) return Global.openCodePaths
+export function openCodeRoots(home: string): Roots {
   return {
-    config: path.resolve(home, ".config/opencode"),
-    data: path.resolve(home, ".local/share/opencode"),
-    state: path.resolve(home, ".local/state/opencode"),
+    config: path.resolve(home, ".config/sionscode"),
+    data: path.resolve(home, ".local/share/sionscode"),
+    state: path.resolve(home, ".local/state/sionscode"),
   }
 }
 
@@ -203,7 +202,7 @@ export async function importProfile({ source, target, database, dryRun }: Option
     const skipped: string[] = []
     let existing = 0
     let entries = 0
-    const names: readonly string[] = ["config.json", ...Global.projectConfigNames]
+    const names: readonly string[] = ["config.json", ...Global.projectConfigNames, ...Global.configNames]
     const configTarget = path.join(destRoots[0]!, Global.configNames.at(-1)!)
     async function walk(kind: keyof Roots, from: string, to: string, top: boolean) {
       const dest = await fileInfo(to)
@@ -266,12 +265,12 @@ export async function importProfile({ source, target, database, dryRun }: Option
       // Keep those rows available as a complete SQLite snapshot alongside the merged native data.
       let archive: string | undefined
       if (result?.archived.length && db?.original) {
-        const root = path.join(target.data, "imports", "opencode")
+        const root = path.join(target.data, "imports", "sionscode")
         const digest = createHash("sha256")
         for await (const chunk of createReadStream(db.original)) digest.update(chunk)
         archive = path.join(root, digest.digest("hex") + ".db")
         if (!dryRun && !(await fileInfo(archive))) {
-          if ((await physical(root)) !== path.join(destRoots[1]!, "imports", "opencode"))
+          if ((await physical(root)) !== path.join(destRoots[1]!, "imports", "sionscode"))
             throw new Error(`Archive directory is a symbolic link: ${root}`)
           await publish({ from: db.original, to: archive, mode: 0o600 })
         }

@@ -18,7 +18,9 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
+import { SessionFolderMenuItem } from "@/session/session-folder-menu-item"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { SessionMoveMenu } from "@/session/session-move-menu"
 import { SessionArchiveMenuItem } from "@/session/session-archive-menu-item"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { errorMessage } from "@/shell/layout/helpers"
@@ -424,6 +426,7 @@ export function PinnedSessionRow(props: {
         {language.t("sidebar.recent.unpin")}
       </Menu.Item>
       <SessionArchiveMenuItem server={props.item.server} session={props.item.session} />
+      <SessionMoveMenu server={props.item.server} session={props.item.session} />
       <SessionReadMenuItem server={props.item.server} session={props.item.session} />
       <Menu.Item
         onSelect={() => global.sessionPreferences.update("muted", props.item.server, props.item.session.id, !muted())}
@@ -431,6 +434,7 @@ export function PinnedSessionRow(props: {
         {language.t(muted() ? "sidebar.recent.unmute" : "sidebar.recent.mute")}
       </Menu.Item>
       <Menu.Separator />
+      <SessionFolderMenuItem server={props.item.server} session={props.item.session} />
       <SessionCopyMenu server={props.item.server} session={props.item.session} />
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…

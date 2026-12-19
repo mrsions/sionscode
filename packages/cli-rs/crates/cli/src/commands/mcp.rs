@@ -95,15 +95,14 @@ fn add(args: &McpAddArgs) -> error::Result<()> {
             json!({ "type": "local", "command": args.command, "environment": record(&args.env) })
         }
     };
-    let directory = if args.global {
+    let path = if args.global {
         // TS's `Global.Service` creates the config directory before the handler runs.
         let config = Paths::from_env()?.config;
         std::fs::create_dir_all(&config)?;
-        config
+        config.join("globalconfig.json")
     } else {
-        std::env::current_dir()?
+        config_path(&std::env::current_dir()?)
     };
-    let path = config_path(&directory);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => "{}".to_owned(),
@@ -118,15 +117,15 @@ fn add(args: &McpAddArgs) -> error::Result<()> {
     print(&format!("MCP server \"{}\" added to {}\n", args.name, path.display()))
 }
 
-/// `resolveConfigPath`: the first config file that exists, else `opencode.json` in `directory`.
+/// Match `resolveConfigPath`: write the highest priority existing file, otherwise `opencode.json`.
 fn config_path(directory: &Path) -> PathBuf {
     let candidates = [
         directory.join("opencode.json"),
         directory.join("opencode.jsonc"),
-        directory.join(".opencode").join("opencode.json"),
-        directory.join(".opencode").join("opencode.jsonc"),
+        directory.join(".sionscode").join("opencode.json"),
+        directory.join(".sionscode").join("opencode.jsonc"),
     ];
-    candidates.iter().find(|candidate| candidate.is_file()).unwrap_or(&candidates[0]).clone()
+    candidates.iter().rev().find(|candidate| candidate.is_file()).unwrap_or(&candidates[0]).clone()
 }
 
 fn auth(context: &Context, args: &McpAuthArgs) -> error::Result<()> {

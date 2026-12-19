@@ -125,7 +125,7 @@ test("search reveals server Labs switches even when the configuration editor is 
   await expect(settings.locator('[data-action="settings-native-server"]')).toBeVisible()
   await search.fill("experimental.todo")
   await results.getByRole("option", { name: /Task list tool/ }).click()
-  await expect(settings.getByRole("heading", { name: "Experimental", exact: true })).toBeVisible()
+  await expect(settings.getByRole("heading", { name: "Feature preferences", exact: true })).toBeVisible()
   const toggle = settings.getByRole("switch", { name: "Task list tool", exact: true })
   await expect(toggle).toBeChecked()
   await expect(settings.getByText("todo", { exact: true })).toBeInViewport()
@@ -150,9 +150,9 @@ test("Configuration hides settings owned by other tabs and search reveals the se
   })
 
   await settings.getByRole("tab", { name: "Configuration", exact: true }).click()
-  const toggle = settings.getByRole("switch", { name: "Show settings from other tabs" })
+  const toggle = settings.getByRole("switch", { name: "Show links to settings on other tabs" })
   const shell = settings.getByRole("button", { name: /Terminal shell/ })
-  const todo = settings.getByRole("button", { name: /experimental\.todo/ })
+  const todo = settings.getByRole("listitem", { name: "Task list tool", exact: true })
   await expect(settings.getByRole("button", { name: /Maximum subagent depth/ })).toBeVisible()
   await expect(toggle).not.toBeChecked()
   await expect(shell).toHaveCount(0)
@@ -590,10 +590,12 @@ test("project edits queued behind a save reach their project in order across jum
     .toEqual([{ name: "Renamed" }, { commands: { start: "bun dev" } }, { commands: { start: "bun start" } }])
 })
 
-test("IME confirmation does not activate a search result", async ({ page }) => {
+test("IME confirmation and cancellation leave settings search active", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")
   await expect(view.results.getByRole("option")).toHaveCount(3)
+  await view.search.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })
+  await expect(view.search).toHaveValue("font")
   await view.search.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })
   await expect(view.settings.getByRole("heading", { name: "Preferences", exact: true })).toBeVisible()
   await view.search.press("Enter")

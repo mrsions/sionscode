@@ -1,11 +1,13 @@
-import { createEffect, createRoot, createSignal, For, on, onCleanup, untrack } from "solid-js"
+import { batch, createEffect, createMemo, createRoot, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
-import { Toast, toaster } from "@opencode/ui/toast"
+import { Toast, toaster, showToast } from "@opencode/ui/toast"
 import { abort } from "@opencode/util/abort"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   INITIAL_UPLOAD_MACHINE_STATE,
+  isWaiting,
   selectUploadEntries,
   transitionUploads,
   uploadPercent,
@@ -13,6 +15,7 @@ import {
   type UploadScope,
   type UploadMachineEffect,
   type UploadMachineEvent,
+  type UploadMachineState,
 } from "./upload-machine"
 
 export type Upload = {
@@ -21,6 +24,7 @@ export type Upload = {
   mime: string
   size: number
   loaded: number
+  waiting: boolean
   cancel: () => void
 }
 
@@ -33,8 +37,18 @@ const [machineState, setMachineState] = createSignal(INITIAL_UPLOAD_MACHINE_STAT
 // Rows keep their identity while progress streams, so a cancel button under the pointer is not replaced.
 const [view, setView] = createStore<{ items: Upload[] }>({ items: [] })
 
+// A second toast would cover every cancel button. Keep failures with the
+// progress list until dismissed or the remaining uploads settle.
+const [failures, setFailures] = createSignal<string[]>([])
+
+export function reportUploadFailure(filename: string, reason: string) {
+  setFailures((items) => [...items, `${filename} · ${reason}`])
+}
+
 type Run = {
   work: UploadWork
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the composer formats the underlying upload error
+  onError?: (error: unknown, filename: string) => void
   result: PromiseWithResolvers<string | undefined>
   controller: AbortController
   timer?: ReturnType<typeof setTimeout>
@@ -43,24 +57,33 @@ type Run = {
 const runs = new Map<number, Run>()
 
 // Handed from `track` to the `upload.run` effect its start causes in the same dispatch.
-let starting: { work: UploadWork; result: PromiseWithResolvers<string | undefined> } | undefined
+let starting: Pick<Run, "work" | "result" | "onError"> | undefined
 
 function dispatch(event: UploadMachineEvent) {
   const previous = untrack(machineState)
   const next = transitionUploads(previous, event)
 
-  if (next.state !== previous) {
-    setMachineState(next.state)
-    setView("items", reconcile(selectUploadEntries(next.state).map(row), { key: "id" }))
-  }
+  // Publish the last failure together with the empty list so earlier failures
+  // and the final one produce a single summary.
+  batch(() => {
+    if (next.state !== previous) {
+      setMachineState(next.state)
+      setView("items", reconcile(selectUploadEntries(next.state).map(row), { key: "id" }))
+    }
 
-  next.effects.forEach(run)
+    next.effects.forEach((effect) => run(effect, previous))
+  })
+}
+
+function uploadLabel(entry: UploadEntry) {
+  return entry.order ? `${entry.order.position}/${entry.order.total} · ${entry.filename}` : entry.filename
 }
 
 function row(entry: UploadEntry): Upload {
   return {
     id: entry.id,
-    filename: entry.filename,
+    filename: uploadLabel(entry),
+    waiting: isWaiting(entry),
     mime: entry.mime,
     size: entry.size,
     loaded: entry.loaded,
@@ -68,7 +91,7 @@ function row(entry: UploadEntry): Upload {
   }
 }
 
-function run(effect: UploadMachineEffect) {
+function run(effect: UploadMachineEffect, previous: UploadMachineState) {
   const attempt = effect.attempt
 
   if (effect.type === "upload.run") {
@@ -103,7 +126,11 @@ function run(effect: UploadMachineEffect) {
   runs.delete(attempt)
 
   if (effect.type === "upload.resolve") return current.result.resolve(effect.path)
-  current.result.reject(effect.error)
+  const entry = selectUploadEntries(previous).find((item) => item.attempt === attempt)
+
+  if (!current.onError || !entry) return current.result.reject(effect.error)
+  current.result.resolve(undefined)
+  current.onError(effect.error, uploadLabel(entry))
 }
 
 export const uploads = {
@@ -114,10 +141,14 @@ export const uploads = {
 
     return view.items.filter((item) => ids.includes(item.id))
   },
-  /** Runs `work` while the upload is listed and resolves to its path, or to undefined when it is cancelled. */
-  track(input: Pick<UploadEntry, "id" | "scope" | "filename" | "mime" | "size">, work: UploadWork) {
+  /** Resolves with the path, or undefined on cancellation or a handled failure. */
+  track(
+    input: Pick<UploadEntry, "id" | "scope" | "filename" | "mime" | "size">,
+    work: UploadWork,
+    onError?: Run["onError"],
+  ) {
     const result = Promise.withResolvers<string | undefined>()
-    starting = { work, result }
+    starting = { work, result, onError }
     dispatch({ type: "upload.started", ...input })
 
     // A duplicate id starts nothing.
@@ -138,6 +169,18 @@ export const uploads = {
 export function UploadToastHost() {
   const language = useLanguage()
   let toast: { id: number; dispose: () => void } | undefined
+
+  createEffect(() => {
+    if (view.items.length || !failures().length) return
+
+    showToast({
+      className: "upload-summary",
+      variant: "error",
+      title: language.t("prompt.toast.uploadFailed.title"),
+      description: failures().join("; "),
+    })
+    setFailures([])
+  })
 
   const dismiss = () => {
     if (!toast) return
@@ -166,7 +209,7 @@ export function UploadToastHost() {
               return <UploadToast toastId={props.toastId} language={language} />
             })
           },
-          { persistent: true, resize: () => view.items.length },
+          { persistent: true, resize: () => view.items.length + failures().length },
         )
 
         toast = {
@@ -185,10 +228,107 @@ export function UploadToastHost() {
 }
 
 function UploadToast(props: { toastId: number; language: ReturnType<typeof useLanguage> }) {
+  let list: HTMLDivElement | undefined
+  // Freeze membership during a tap, not progress or the underlying uploads.
+  const rows = createMemo(() => view.items.slice())
+  const [press, setPress] = createSignal<{ items: Upload[]; errors: string[]; item: Upload; button: HTMLButtonElement }>()
+
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined
+
+  function release() {
+    clearTimeout(releaseTimer)
+    setPress(undefined)
+  }
+
+  onCleanup(() => clearTimeout(releaseTimer))
+
+  function endTouch(event: TouchEvent) {
+    if (event.currentTarget !== press()?.button) return
+
+    // Only a native click confirms a tap. A touch that brakes momentum also
+    // fires touchend, but no click. Keep the hit target stable through the
+    // browser's delayed click window; the fallback only unfreezes the list.
+    clearTimeout(releaseTimer)
+    releaseTimer = setTimeout(release, 350)
+  }
+
+  // Shrinking the window can collapse a full list to one row without changing
+  // its membership. Don't leave Enter targeting an offscreen cancel button.
+  createResizeObserver(
+    () => list,
+    (_, element) => {
+      const focus = document.activeElement
+
+      if (focus && element.contains(focus)) focus.scrollIntoView({ block: "nearest" })
+    },
+  )
+
+  // Measure before For removes a row. Native scroll anchoring can pick the first
+  // visible row instead of the keyboard user's focused cancel button.
+  const display = createMemo(() => {
+    const items = press()?.items ?? rows()
+    const errors = press()?.errors ?? failures()
+    const focus = document.activeElement
+
+    if (!list || !focus || !list.contains(focus)) return { items, errors }
+
+    const bounds = list.getBoundingClientRect()
+    const button = focus.getBoundingClientRect()
+
+    if (button.bottom <= bounds.top || button.top >= bounds.bottom) return { items, errors }
+
+    return { items, errors, focus, top: button.top }
+  })
+
+  createEffect(() => {
+    const { focus, top } = display()
+
+    if (!focus || !list?.contains(focus)) return
+
+    // The error panel can shrink the list even at scrollTop zero. Keep the
+    // button as close to its old position as the new visible area allows.
+    const bounds = list.getBoundingClientRect()
+    const button = focus.getBoundingClientRect()
+    const target = Math.max(bounds.top, Math.min(top, bounds.bottom - button.height))
+    list.scrollTop += button.top - target
+  })
+
   return (
     <Toast toastId={props.toastId}>
-      <Toast.Content>
-        <For each={view.items}>
+      <Show when={display().errors.length}>
+        <div data-component="upload-errors" role="alert" onPointerDown={(event) => event.stopPropagation()}>
+          <div data-slot="upload-error-details" data-scrollable="lines">
+            <strong>{props.language.t("prompt.toast.uploadFailed.title")}</strong>
+            <For each={display().errors}>{(error) => <div dir="auto">{error}</div>}</For>
+          </div>
+          <button
+            type="button"
+            aria-label={props.language.t("prompt.toast.uploadFailed.dismiss")}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              // Move before the dismiss button disappears: an immediate Tab
+              // must start at the first upload, not at the document body.
+              if (document.activeElement === event.currentTarget) list?.querySelector("button")?.focus()
+
+              setFailures([])
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      </Show>
+      <Toast.Content
+        ref={list}
+        data-component="upload-list"
+        data-scrollable
+        onPointerDown={(event) => {
+          // Sonner captures the pointer for swipe-to-dismiss. Leave scrolling to the list.
+          const content = event.currentTarget
+
+          if (content.scrollHeight > content.clientHeight) event.stopPropagation()
+        }}
+      >
+        <For each={display().items}>
           {(item) => (
             <div data-component="upload-row">
               <div data-slot="upload-row-label">
@@ -196,7 +336,9 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                   {item.filename}
                 </span>
                 <span data-slot="upload-row-percent">
-                  {props.language.t("prompt.toast.uploading.percent", { percent: uploadPercent(item) })}
+                  {item.waiting
+                    ? props.language.t("ui.promptInput.uploadWaiting")
+                    : props.language.t("prompt.toast.uploading.percent", { percent: uploadPercent(item) })}
                 </span>
               </div>
               <div data-slot="upload-row-track">
@@ -214,7 +356,30 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
                   type="button"
                   data-slot="upload-row-cancel"
                   aria-label={props.language.t("prompt.toast.uploading.cancelFile", { filename: item.filename })}
-                  onClick={() => item.cancel()}
+                  onPointerDown={(event) => {
+                    if (event.pointerType === "touch" && event.isPrimary) {
+                      clearTimeout(releaseTimer)
+                      // A quick second tap can arrive before the previous touch's
+                      // fallback. Keep the rows actually under this finger.
+                      const { items, errors } = display()
+                      setPress({ items, errors, item, button: event.currentTarget })
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    // Holding Enter on dismiss or cancel must not cancel the next file.
+                    if (event.key === "Enter" && event.repeat) event.preventDefault()
+                  }}
+                  onPointerCancel={release}
+                  onMouseDown={(event) => event.preventDefault()}
+                  on:touchend={endTouch}
+                  onClick={(event) => {
+                    const start = press()
+                    release()
+
+                    if (event.detail && start && start.item !== item) return
+
+                    if (rows().includes(item)) item.cancel()
+                  }}
                 >
                   <Icon name="close" />
                 </button>

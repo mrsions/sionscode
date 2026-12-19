@@ -50,10 +50,8 @@ export default Runtime.handler(
       if (input.source === "sions" && database)
         return yield* Effect.fail(new Error("--database applies only to OpenCode profiles"))
       const { importProfile, openCodeRoots } = yield* Effect.promise(() => import("../../import/profile"))
-      const source =
-        input.source === "sions"
-          ? { config: path.resolve(from ?? path.join(path.dirname(Global.openCodePaths.config), "sions")) }
-          : openCodeRoots(from)
+      if (!from) return yield* Effect.fail(new Error("Specify the source profile with --from <path>."))
+      const source = input.source === "sions" ? { config: path.resolve(from) } : openCodeRoots(from)
       const result = yield* Effect.tryPromise({
         try: () => importProfile({ source, target: global, database, dryRun: input.dryRun }),
         catch: (cause) => new Error(errorMessage(cause)),

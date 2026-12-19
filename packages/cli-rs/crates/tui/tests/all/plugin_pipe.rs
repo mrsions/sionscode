@@ -615,7 +615,8 @@ fn a_plugin_that_throws_fails_alone_with_no_effects() {
     // The error shows the message; the log has the stack, down to the plugin's line (dx-fresh). The JS host writes it
     // to its standard error, which a thread of its own reads, not to the pipe a settle waits on: it may come after the
     // settle (flakes-z).
-    let stack = |line: &String| line.trim_start().starts_with("at ") && line.contains("probe/tui.ts:");
+    let stack =
+        |line: &String| line.trim_start().starts_with("at ") && line.replace('\\', "/").contains("probe/tui.ts:");
     pipe.until("the log has the plugin's stack", || pipe.scripts().stderr().iter().any(stack));
     pipe.harness.tui.keymap.dispatch("twin.bump", Some("1"));
     pipe.settle();
@@ -1173,7 +1174,7 @@ fn prints_of_a_plugin_and_its_dependencies_never_reach_the_protocol() {
 
 // Project-plugin approval over the pipe.
 
-/// A client in project `work` whose `.opencode/plugins/probe` is the probe at build `build`, with the JS host.
+/// A client in project `work` whose `.sionscode/plugins/probe` is the probe at build `build`, with the JS host.
 struct Project {
     pipe: Pipe,
     dir: PathBuf,
@@ -1184,7 +1185,7 @@ impl Project {
         let root = opencode_util::temp::tempdir().unwrap();
         let work = root.path().join("work");
         std::fs::create_dir_all(work.join(".git")).unwrap();
-        let dir = work.join(".opencode").join("plugins").join("probe");
+        let dir = work.join(".sionscode").join("plugins").join("probe");
         copy(&Path::new(EXAMPLES).join("probe"), &dir);
         // It runs from a copy of its files: it logs beside this directory all the same.
         std::fs::write(dir.join("log.txt"), dir.with_file_name(".probe.log.jsonl").to_string_lossy().as_bytes())
@@ -1452,7 +1453,7 @@ fn the_manager_asks_before_a_project_typescript_plugin_runs() {
     let root = opencode_util::temp::tempdir().unwrap();
     let work = root.path().join("work");
     std::fs::create_dir_all(work.join(".git")).unwrap();
-    let dir = work.join(".opencode").join("plugins").join("probe");
+    let dir = work.join(".sionscode").join("plugins").join("probe");
     copy(&Path::new(EXAMPLES).join("probe"), &dir);
     let harness = support::mount(100, 40, Deps { route: Route::Home, ..support::deps(Arc::new(support::empty())) });
     let external = External { config_dir: root.path().join("config"), cwd: work };
@@ -2767,7 +2768,7 @@ fn an_approval_does_not_wait_on_a_plugins_files() {
     let root = opencode_util::temp::tempdir().unwrap();
     let work = root.path().join("work");
     std::fs::create_dir_all(work.join(".git")).unwrap();
-    let dir = work.join(".opencode").join("plugins").join("heavy");
+    let dir = work.join(".sionscode").join("plugins").join("heavy");
     let lib = dir.join("node_modules/dep/lib");
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::write(dir.join("node_modules/dep/package.json"), r#"{ "name": "dep", "version": "1.0.0" }"#).unwrap();
@@ -2809,7 +2810,7 @@ fn a_stage_that_finds_other_bytes_hashes_off_the_ui_thread() {
     let root = opencode_util::temp::tempdir().unwrap();
     let work = root.path().join("work");
     std::fs::create_dir_all(work.join(".git")).unwrap();
-    let dir = work.join(".opencode").join("plugins").join("staged");
+    let dir = work.join(".sionscode").join("plugins").join("staged");
     std::fs::create_dir_all(&dir).unwrap();
     let (marker, data) = (root.path().join("staged.ran"), dir.join("data.js"));
     std::fs::write(&data, "export const made = \"approved\"\n").unwrap();

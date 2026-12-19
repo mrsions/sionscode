@@ -306,10 +306,6 @@ function createSync() {
     has(key: string) {
       return state.has(key)
     },
-    pending(key: string) {
-      const active = state.get(key)
-      return active !== undefined && active !== true
-    },
     invalidate(key?: string) {
       if (key) {
         const active = state.get(key)
@@ -443,6 +439,13 @@ export function createData(config: CreateDataInput) {
   // once settled.
   const jobUpdates = new Map<string, Map<string, JobInfo | undefined>>()
   const pendingUpdates = new Map<string, Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>>()
+
+  // A family read can include a renamed child whose ID isn't known until the response arrives.
+  // Record only explicit renames, and only for reads already in flight when the title changed.
+  const sessionReads = new Set<Map<string, SessionInfo["title"]>>()
+  function recordRename(sessionID: string, title: SessionInfo["title"]) {
+    for (const titles of sessionReads) titles.set(sessionID, title)
+  }
 
   function setSessionActive(sessionID: string, status: DataSessionStatus) {
     activeUpdates?.set(sessionID, status)
@@ -987,16 +990,10 @@ export function createData(config: CreateDataInput) {
         return
       }
       case "session.renamed": {
-        // Preserve the live title when it races the session's initial read.
-        refresh(() => {
-          const family = sync.pending(`session.family:${event.data.sessionID}`)
-            ? result.session.sync(event.data.sessionID, { children: true })
-            : Promise.resolve()
-          return Promise.all([result.session.sync(event.data.sessionID), family]).then(() => {
-            if (store.session.info[event.data.sessionID])
-              setStore("session", "info", event.data.sessionID, "title", event.data.title)
-          })
-        })
+        const { sessionID, title } = event.data
+        refresh(() => result.session.sync(sessionID))
+        recordRename(sessionID, title)
+        if (store.session.info[sessionID]) setStore("session", "info", sessionID, "title", title)
         return
       }
       case "session.permissions":
@@ -1808,7 +1805,8 @@ export function createData(config: CreateDataInput) {
       creating(sessionID: string) {
         return creating.has(sessionID)
       },
-      remember(info: SessionInfo) {
+      remember(info: SessionInfo, options?: { renamed?: boolean }) {
+        if (options?.renamed) recordRename(info.id, info.title)
         batch(() => {
           clearDeleted(info.id)
           setStore("session", "info", info.id, reconcile(info))
@@ -2115,25 +2113,33 @@ export function createData(config: CreateDataInput) {
       sync(sessionID: string, options?: { children?: boolean }) {
         return sync.run(options?.children ? `session.family:${sessionID}` : `session:${sessionID}`, async () => {
           const started = deletionEpoch
-          const [info, children] = await Promise.all([
-            api().session.get({ sessionID }).catch(evictMissing),
-            options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: CHILD_PAGE }) : [],
-          ])
-          const sessions = [info, ...children].filter((session) => (deletedAt.get(session.id) ?? 0) <= started)
-          batch(() => {
-            setStore(
-              "session",
-              "info",
-              produce((draft) => {
-                for (const session of sessions) draft[session.id] = session
-              }),
-            )
-            for (const session of sessions) {
-              clearDeleted(session.id)
-              sync.complete(`session:${session.id}`)
-              registerSession(session.id)
-            }
-          })
+          const titles = new Map<string, SessionInfo["title"]>()
+          sessionReads.add(titles)
+          try {
+            const [info, children] = await Promise.all([
+              api().session.get({ sessionID }).catch(evictMissing),
+              options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: CHILD_PAGE }) : [],
+            ])
+            const sessions = [info, ...children].filter((session) => (deletedAt.get(session.id) ?? 0) <= started)
+            batch(() => {
+              setStore(
+                "session",
+                "info",
+                produce((draft) => {
+                  for (const session of sessions) {
+                    draft[session.id] = titles.has(session.id) ? { ...session, title: titles.get(session.id) } : session
+                  }
+                }),
+              )
+              for (const session of sessions) {
+                clearDeleted(session.id)
+                sync.complete(`session:${session.id}`)
+                registerSession(session.id)
+              }
+            })
+          } finally {
+            sessionReads.delete(titles)
+          }
         })
       },
       invalidate(sessionID: string) {
@@ -2336,6 +2342,8 @@ export function createData(config: CreateDataInput) {
             const started = deletionEpoch
             const list = await api().permission.list({ sessionID }).catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
+            // Most synced sessions have nothing pending; storing an empty list still wakes every family reader.
+            if (list.length === 0 && !store.session.permission[sessionID]?.length) return
             setStore("session", "permission", sessionID, list)
           })
         },
@@ -2386,6 +2394,7 @@ export function createData(config: CreateDataInput) {
             const started = deletionEpoch
             const list = await api().session.form.list({ sessionID }).catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
+            if (list.length === 0 && !store.session.form[sessionID]?.length) return
             setStore("session", "form", sessionID, list)
           })
         },

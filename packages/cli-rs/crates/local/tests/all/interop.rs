@@ -15,9 +15,7 @@ use opencode_local::service_config::{Edit, ServiceConfig};
 use serde_json::Value;
 
 fn ts_root() -> PathBuf {
-    std::env::var_os("OPENCODE_TS_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..").canonicalize().unwrap())
+    crate::support::ts_root()
 }
 
 fn script() -> PathBuf {

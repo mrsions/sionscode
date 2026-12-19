@@ -80,7 +80,7 @@ export function decide(input: {
   context?: SessionContext.Loaded
 }): ContextUsage.Decision | undefined {
   const { messages, policy, target } = input
-  const pending = input.ranges.filter(({ fold }) => fold.status !== "applied")
+  const pending = input.ranges.filter(({ fold }) => fold.status !== "applied" && !fold.hold)
   const first = pending[0]?.fold
   if (!first) return
   const savedTokens = pending.reduce((sum, { fold }) => sum + fold.originalTokens - fold.replacementTokens, 0)
@@ -130,6 +130,7 @@ export function decide(input: {
   const write = price.cache.write || price.input
   const rewriteUSD = (rewriteTokens * Math.max(0, write - price.cache.read)) / 1_000_000
   const savingsUSD = (savedTokens * price.cache.read * reuseRequests) / 1_000_000
-  const apply = savingsUSD > rewriteUSD
+  const generation = pending.reduce((total, {fold}) => total + (fold.generationUSD ?? 0), 0)
+  const apply = savingsUSD > rewriteUSD + generation
   return { ...held, rewriteTokens, rewriteUSD, savingsUSD, apply, reason: apply ? "saving" : "cost" }
 }

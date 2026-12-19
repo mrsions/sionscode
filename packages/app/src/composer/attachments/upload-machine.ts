@@ -18,8 +18,10 @@ export type UploadEntry = {
   /**
    * Only `sending` arms the stall timer. A `queued` request may wait behind the browser's per-host connection
    * limit before its first progress event, and a `sent` body waits on the server's answer; neither is a stall.
+   * A successful write holds its path until earlier files of the same name settle.
    */
-  readonly transfer: "queued" | "sending" | "sent"
+  readonly transfer: "queued" | "sending" | "sent" | { readonly path: string }
+  readonly order?: { readonly position: number; readonly total: number }
 }
 
 /**
@@ -72,18 +74,23 @@ export function transitionUploads(state: UploadMachineState, event: UploadMachin
 
     if (entries.some((entry) => entry.id === event.id)) return stay(state)
     const attempt = state.issued + 1
+    const previous = entries.find((item) => sameName(item, event))
+    const total = previous ? (previous.order?.total ?? 1) + 1 : 1
 
     return {
       state: {
         status: "uploading",
         issued: attempt,
         entries: [
-          ...entries,
+          ...entries.map((item) =>
+            sameName(item, event) ? { ...item, order: { position: item.order?.position ?? 1, total } } : item,
+          ),
           {
             id: event.id,
             attempt,
             scope: event.scope,
             filename: event.filename,
+            order: previous ? { position: total, total } : undefined,
             mime: event.mime,
             size: event.size,
             loaded: 0,
@@ -114,7 +121,8 @@ export function transitionUploads(state: UploadMachineState, event: UploadMachin
   )
 
   if (!entry) return stay(state)
-  const rest = () => state.entries.filter((item) => item !== entry)
+
+  if (event.type !== "upload.cancelled" && isWaiting(entry)) return stay(state)
 
   switch (event.type) {
     case "upload.progress": {
@@ -137,20 +145,71 @@ export function transitionUploads(state: UploadMachineState, event: UploadMachin
       }
     }
 
-    case "upload.succeeded":
-      return finish(state, rest(), [{ type: "upload.resolve", attempt: entry.attempt, path: event.path }])
+    case "upload.succeeded": {
+      if (state.entries.find((item) => sameName(item, entry)) === entry) {
+        return settle(state, entry, [{ type: "upload.resolve", attempt: entry.attempt, path: event.path }])
+      }
+
+      return {
+        state: {
+          ...state,
+          entries: state.entries.map((item) =>
+            item === entry ? { ...item, loaded: item.size, transfer: { path: event.path } } : item,
+          ),
+        },
+        effects: [{ type: "timer.clear", attempt: entry.attempt }],
+      }
+    }
+
     case "upload.failed":
-      return finish(state, rest(), [{ type: "upload.reject", attempt: entry.attempt, error: event.error }])
+      return settle(state, entry, [{ type: "upload.reject", attempt: entry.attempt, error: event.error }])
     case "upload.timed-out":
       if (entry.transfer !== "sending") return stay(state)
 
-      return finish(state, rest(), [
+      return settle(state, entry, [
         { type: "upload.abort", attempt: entry.attempt },
         { type: "upload.reject", attempt: entry.attempt, error: UPLOAD_TIMED_OUT },
       ])
     case "upload.cancelled":
-      return finish(state, rest(), cancel(entry.attempt))
+      return settle(state, entry, cancel(entry.attempt))
   }
+}
+
+function sameName(a: UploadEntry, b: Pick<UploadEntry, "scope" | "filename">) {
+  return a.scope === b.scope && a.filename === b.filename
+}
+
+export function isWaiting(entry: UploadEntry): entry is UploadEntry & { transfer: { path: string } } {
+  return entry.transfer !== "queued" && entry.transfer !== "sending" && entry.transfer !== "sent"
+}
+
+// Writes run concurrently. Publish only the ready prefix for this draft and name,
+// skipping cancelled or failed slots. Other filenames and drafts never wait.
+function settle(
+  state: Extract<UploadMachineState, { status: "uploading" }>,
+  entry: UploadEntry,
+  effects: readonly UploadMachineEffect[],
+) {
+  const next = [...effects]
+  let blocked = false
+
+  const remaining = state.entries.filter((item) => {
+    if (item === entry) return false
+
+    if (blocked || !sameName(item, entry)) return true
+
+    if (!isWaiting(item)) {
+      blocked = true
+
+      return true
+    }
+
+    next.push({ type: "upload.resolve", attempt: item.attempt, path: item.transfer.path })
+
+    return false
+  })
+
+  return finish(state, remaining, next)
 }
 
 export function selectUploadEntries(state: UploadMachineState) {

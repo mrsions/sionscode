@@ -9,20 +9,10 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-declare const OPENCODE_CHANNEL: string
-
-const app =
-  process.env.SIONS_PROFILE === "1" || (typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "sions")
-    ? "sions"
-    : "opencode"
 export const projectConfigNames = ["opencode.json", "opencode.jsonc"] as const
-/** Project roots in merge order, lowest precedence first. */
-export const projectConfigDirs: readonly string[] = [".opencode", ".sionscode"]
+export const projectConfigDir = ".sionscode"
 export const configNames = ["globalconfig.json"] as const
-export const openCodePaths = roots("opencode")
-const { data, cache, state, tmp } = roots(app)
-// Source entry points and workers may run without the release channel or SIONS_PROFILE.
-const { config } = roots("sions")
+const { data, cache, config, state, tmp } = roots("sionscode")
 
 const paths = {
   get home() {

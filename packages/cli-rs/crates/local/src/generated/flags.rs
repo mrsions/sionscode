@@ -2,6 +2,21 @@
 
 /// Every feature flag, in registry order.
 pub const FLAGS: &[&str] = &[
+    "workspace_temp",
+    "session_temp_cleanup",
+    "archive_temp_compaction",
+    "close_worktree",
+    "profile_import",
+    "native_paths",
+    "action_memory",
+    "todo_memory",
+    "hierarchical_action_memory",
+    "marketplace",
+    "catalog_discovery",
+    "execution_proxy",
+    "shell_noninteractive",
+    "restart_after_update",
+    "web_settings",
     "todo",
     "media_blob",
     "artifacts",
@@ -27,11 +42,35 @@ pub const FLAGS: &[&str] = &[
     "env_secrets",
 ];
 
+/// Flags enabled by default on every channel.
+pub const DEFAULT_ON: &[&str] = &[
+    "native_paths",
+    "workspace_temp",
+    "session_temp_cleanup",
+    "close_worktree",
+    "profile_import",
+    "catalog_discovery",
+    "web_settings",
+    "restart_after_update",
+    "todo",
+    "todo_memory",
+    "media_blob",
+    "artifacts",
+    "machines",
+    "project_overlay",
+    "compaction_jobs",
+    "sqlite_fts",
+    "sidebar_multi_select",
+];
+
 /// Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.
 pub const OPT_IN_ONLY: &[&str] = &[
-    "todo",
+    "archive_temp_compaction",
     "env_secrets",
     "model_speeds",
+    "action_memory",
+    "hierarchical_action_memory",
+    "execution_proxy",
 ];
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.

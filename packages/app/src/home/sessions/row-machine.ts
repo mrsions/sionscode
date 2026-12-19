@@ -68,7 +68,7 @@ export type HomeSessionRowEvent =
   | { readonly type: "menu.closed"; readonly sessionID: string }
   | { readonly type: "rename.start"; readonly sessionID: string; readonly title: string }
   | { readonly type: "editor.input"; readonly sessionID: string; readonly draft: string }
-  | { readonly type: "editor.cancel"; readonly sessionID: string; readonly reason: "escape" | "blur" }
+  | { readonly type: "editor.cancel"; readonly sessionID: string; readonly reason: "escape" | "button" | "blur" }
   | {
       readonly type: "editor.submit"
       readonly sessionID: string
@@ -276,9 +276,9 @@ function cancelled(
 
   const focus: HomeSessionRowEffect = { type: "focus.row", sessionID: state.sessionID, ifOwned: false }
 
-  if (state.status === "editing") return toIdle(state, event.reason === "escape" ? [focus] : NONE)
+  if (state.status === "editing") return toIdle(state, event.reason === "blur" ? NONE : [focus])
 
-  // Clicking away while a save is in flight lets it finish; Escape cancels it.
+  // Clicking away lets a save finish; Escape and the Cancel button abort it.
   if (event.reason === "blur") return unchanged(state)
 
   return toIdle(state, [{ type: "rename.abort", attempt: state.attempt }, focus])

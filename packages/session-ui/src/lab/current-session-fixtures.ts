@@ -655,7 +655,7 @@ export const executeLongDetailsDocument = document([
         output: JSON.stringify(
           executeWorktreeNames.map((name) => ({
             name,
-            result: { directory: `/Users/dev/.local/share/opencode/worktree/012780/${name}` },
+            result: { directory: `/Users/dev/.local/share/sionscode/worktree/012780/${name}` },
           })),
         ),
         metadata: {

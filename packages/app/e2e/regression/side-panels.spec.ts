@@ -202,7 +202,7 @@ test("Close all tabs can be enabled in Settings and only closes tabs in the targ
   const sessionURL = page.url()
   await page.keyboard.press("Control+,")
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await settings.getByRole("tab", { name: "Feature preferences", exact: true }).click()
   const toggle = settings.getByRole("switch", { name: "Close all side panel tabs", exact: true })
   await expect(toggle).not.toBeChecked()
   await toggle.press("Space")

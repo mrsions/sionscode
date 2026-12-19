@@ -1452,10 +1452,10 @@ fn same_machine(local: bool, url: &url::Url) -> bool {
 
 /// Apply global config entries and removals in configuration order.
 fn user_plugins(tui: &Tui, config_dir: &Path) -> Vec<String> {
-    let global = ["opencode.json", "opencode.jsonc"]
-        .iter()
-        .filter_map(|name| std::fs::read_to_string(config_dir.join(name)).ok())
-        .filter_map(|text| opencode_local::jsonc::parse(&text))
+    let global = std::fs::read_to_string(config_dir.join("globalconfig.json"))
+        .ok()
+        .and_then(|text| opencode_local::jsonc::parse(&text))
+        .into_iter()
         .flat_map(|config| match config.get("plugins") {
             Some(Value::Array(entries)) => entries.clone(),
             _ => Vec::new(),

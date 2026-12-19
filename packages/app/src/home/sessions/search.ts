@@ -7,17 +7,14 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { useQuery } from "@tanstack/solid-query"
 import { useSettings } from "@/settings/model"
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import type { HomeSessionHistory } from "../scroll"
 import type { HomeController } from "../model"
-import {
-  groupSessions,
-  homeSessionSearchKey,
-  type HomeSessionRecord,
-  type HomeSessionsController,
-} from "./controller"
+import { groupSessions, homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller"
 import { homeSessionSearchQuery } from "./queries"
 import {
   INITIAL_HOME_SESSION_SEARCH_STATE,
   selectSearchExact,
+  selectSearchFailed,
   selectSearchHighlighted,
   selectSearchLookingUp,
   selectSearchOpen,
@@ -32,6 +29,8 @@ import {
 
 type HomeSessionSearchSource = Pick<HomeSessionsController, "data" | "session">
 
+type PanelPosition = { key: string; offset: number; query: string; scope: string }
+
 type PendingLookup = { controller: AbortController; timer: ReturnType<typeof setTimeout> }
 
 /** `inline` filters Home's list in place instead of opening a results panel. */
@@ -39,6 +38,7 @@ export function createHomeSessionSearchController(
   home: HomeController,
   sessions: HomeSessionSearchSource,
   inline: () => boolean = () => false,
+  history?: HomeSessionHistory,
 ) {
   const command = useCommand()
   const language = useLanguage()
@@ -46,6 +46,7 @@ export function createHomeSessionSearchController(
   const settings = useSettings()
 
   const [searchState, setSearchState] = createSignal(INITIAL_HOME_SESSION_SEARCH_STATE)
+  const [position, setPosition] = createSignal<PanelPosition>()
   let lookup: PendingLookup | undefined
   let remoteTimer: ReturnType<typeof setTimeout> | undefined
   let root: HTMLDivElement | undefined
@@ -99,9 +100,12 @@ export function createHomeSessionSearchController(
 
   const archived = createMemo(() => settings.general.newNavigation() && settings.navigation.get().archived)
 
+  // Focus and highlight changes must not reset the query while clicking a result or retrying.
+  const remoteText = createMemo(() => selectSearchRemote(searchState()))
+
   const remote = useQuery(() =>
     homeSessionSearchQuery(home.server.focused(), home.server.focusedContext(), {
-      search: selectSearchRemote(searchState()),
+      search: remoteText(),
       directories: sessions.data.searchDirectories(),
       archived: archived(),
     }),
@@ -115,8 +119,8 @@ export function createHomeSessionSearchController(
     if (!value) return []
 
     const records = sessions.data
-      // Reading a pending query's data suspends, which remounts Home and clears what was typed.
-      .searchRecords(remote.isPending ? [] : (remote.data?.() ?? []), archived())
+      // Reading unresolved query data can suspend Home and detach a pressed button before its click.
+      .searchRecords(remote.isSuccess ? (remote.data?.() ?? []) : [], archived())
       .filter((record) => `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value))
 
     const exact = selectSearchExact(searchState())
@@ -125,6 +129,28 @@ export function createHomeSessionSearchController(
 
     return [exact, ...records]
   })
+
+  const status = createMemo(() => {
+    if (sessions.data.loading() || selectSearchLookingUp(searchState())) return "loading"
+
+    if (results().length) return "ready"
+
+    if (remotePending()) return "loading"
+
+    if (selectSearchFailed(searchState()) || remote.isError) return "failed"
+
+    return "ready"
+  })
+
+  function retry() {
+    focus()
+
+    if (status() !== "failed") return
+
+    if (selectSearchFailed(searchState())) return dispatch({ type: "lookup.retry" })
+
+    void remote.refetch()
+  }
 
   const active = createMemo(() => {
     const records = results()
@@ -152,12 +178,16 @@ export function createHomeSessionSearchController(
     return language.t("home.sessions.search.placeholder")
   })
 
+  const scope = createMemo(() => {
+    const selection = home.selection.value()
+
+    return `${selection.server ?? ""}\0${selection.directory ?? ""}`
+  })
+
   // An exact match belongs to the server and project it was looked up in.
   createEffect(() => {
-    const selection = home.selection.value()
-    const scope = `${selection.server ?? ""}\0${selection.directory ?? ""}`
     const connected = home.server.focusedContext()?.sdk.connection.status() === "connected"
-    dispatch({ type: "scope.changed", scope, connected })
+    dispatch({ type: "scope.changed", scope: scope(), connected })
   })
 
   onCleanup(
@@ -190,6 +220,16 @@ export function createHomeSessionSearchController(
   // Focus moving inside the search (to a result) keeps it open; the window losing focus keeps the input focused.
   function blur(next: EventTarget | null) {
     if ((next instanceof Node && root?.contains(next)) || document.activeElement === input) return
+
+    // Leaving the search unmounts its panel. Keep a selected row anchored, or remember
+    // the raw scroll position if the user only scrolled without choosing a result.
+    if (!position() && open() && list?.isConnected) {
+      const key = highlighted()
+      const row = key && optionFor(key)
+      const offset = row ? row.getBoundingClientRect().top - list.getBoundingClientRect().top : list.scrollTop
+      setPosition({ key, offset, query: query(), scope: scope() })
+    }
+
     dispatch({ type: "blurred" })
   }
 
@@ -197,7 +237,74 @@ export function createHomeSessionSearchController(
     dispatch({ type: "closed" })
   }
 
+  const optionFor = (key: string) => list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+
+  // Both Tab and Back reopen the panel. Wait for the selected match, which can arrive
+  // with the server results, and stop restoring as soon as the user changes selection.
+  createEffect(() => {
+    const point = position()
+
+    if (!point) return
+
+    if (query() !== point.query || scope() !== point.scope || highlighted() !== point.key || inline()) {
+      setPosition(undefined)
+
+      return
+    }
+
+    if (!open() || status() !== "ready" || !active() || (point.key && active() !== point.key)) return
+
+    const frame = requestAnimationFrame(() => {
+      const viewport = list
+      const row = point.key && optionFor(point.key)
+
+      if (!viewport || document.activeElement !== input || (point.key && !row)) return
+      setPosition(undefined)
+      // The scroll can move a link under the pointer, obscuring the restored result with its URL.
+      viewport.dataset.suppressLinkTooltip = ""
+
+      if (row) {
+        viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - point.offset
+        row.scrollIntoView({ block: "nearest" })
+      } else viewport.scrollTop = point.offset
+
+      requestAnimationFrame(() => delete viewport.dataset.suppressLinkTooltip)
+    })
+
+    onCleanup(() => cancelAnimationFrame(frame))
+  })
+
+  function restore() {
+    const point = history?.restore
+    const search = point?.search
+
+    if (!point || !search || point.scope !== scope() || search.inline !== inline()) return false
+    dispatch({ type: "input.changed", value: search.value })
+
+    if (inline()) return true
+    focus()
+
+    if (search.option) {
+      dispatch({ type: "highlight.changed", key: search.option })
+      setPosition({ key: search.option, offset: point.offset, query: query(), scope: point.scope })
+    }
+
+    return true
+  }
+
   function select(record: HomeSessionRecord, options?: { background?: boolean }) {
+    if (!options?.background && history) {
+      const option = inline() ? undefined : homeSessionSearchKey(record)
+      const row = option && optionFor(option)
+      history.save({
+        scope: scope(),
+        sessionID: record.session.id,
+        offset: row && list ? row.getBoundingClientRect().top - list.getBoundingClientRect().top : 0,
+        keyboard: true,
+        search: { value: selectSearchValue(searchState()), inline: inline(), option },
+      })
+    }
+
     sessions.session.open(record.session, options)
 
     if (!options?.background) close()
@@ -205,23 +312,28 @@ export function createHomeSessionSearchController(
 
   return {
     query: {
+      scope,
+      restore,
       value: () => selectSearchValue(searchState()),
       placeholder,
       open,
       focus,
       blur,
-      input: (value: string) => dispatch({ type: "input.changed", value }),
+      input: (value: string) => {
+        if (value === selectSearchValue(searchState())) return
+        dispatch({ type: "input.changed", value })
+
+        // Editing resets the active option to the first match, even if the panel stays mounted.
+        if (list?.isConnected) list.scrollTop = 0
+      },
       close,
     },
     result: {
-      loading: () =>
-        sessions.data.loading() ||
-        selectSearchLookingUp(searchState()) ||
-        (results().length === 0 && remotePending()),
+      status,
+      retry,
       list: results,
       groups,
       active,
-      noResultsLabel: () => language.t("home.sessions.search.noResults", { query: query() }),
       highlight: (record: HomeSessionRecord) =>
         dispatch({ type: "highlight.changed", key: homeSessionSearchKey(record) }),
       move: (delta: number) => {
@@ -231,7 +343,7 @@ export function createHomeSessionSearchController(
         const index = records.findIndex((record) => homeSessionSearchKey(record) === active())
         const next = ((index === -1 ? 0 : index) + delta + records.length) % records.length
         dispatch({ type: "highlight.changed", key: homeSessionSearchKey(records[next]) })
-        list?.querySelector<HTMLElement>(`[data-key="${highlighted()}"]`)?.scrollIntoView({ block: "nearest" })
+        optionFor(highlighted())?.scrollIntoView({ block: "nearest" })
       },
       select,
       selectActive: () => {
@@ -243,7 +355,12 @@ export function createHomeSessionSearchController(
     element: {
       setRoot: (element: HTMLDivElement) => (root = element),
       setInput: (element: HTMLInputElement) => (input = element),
-      setList: (element: HTMLDivElement) => (list = element),
+      setList: (element: HTMLDivElement) => {
+        // Chromium makes an overflowing viewport a Tab stop. The input owns keyboard
+        // navigation through its active descendant, so Shift+Tab should leave the search.
+        element.tabIndex = -1
+        list = element
+      },
     },
   }
 }

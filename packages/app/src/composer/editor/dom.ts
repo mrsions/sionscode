@@ -7,6 +7,22 @@ let matchPart = 0
 
 let matchOffset = 0
 
+function isLineBlock(node: Node) {
+  return node.nodeName === "DIV" || node.nodeName === "P"
+}
+
+// Native multiline input can leave the first line as bare text and wrap only later lines in blocks.
+export function editorBreakAfter(node: Node) {
+  const next = node.nextSibling
+
+  return next !== null && (isLineBlock(node) || (node.nodeName !== "BR" && isLineBlock(next)))
+}
+
+// A lone <br> in an empty block is a caret placeholder, not a second newline.
+export function isEmptyEditorBlock(node: Node) {
+  return isLineBlock(node) && node.firstChild === node.lastChild && node.firstChild?.nodeName === "BR"
+}
+
 /**
  * Whether the editor shows `prompt`'s inline parts, read the way `parseComposerEditor` reads the DOM: text runs
  * (split or not), `<br>` as a line break, mention pills by kind, label and target, and other elements by their
@@ -18,11 +34,9 @@ export function editorMatchesPrompt(editor: HTMLElement, prompt: ComposerPrompt)
   matchOffset = 0
 
   for (let node = editor.firstChild; node; node = node.nextSibling) {
-    if (!matchNode(node, prompt)) return false
+    if (!isEmptyEditorBlock(node) && !matchNode(node, prompt)) return false
 
-    // The parser joins block children with a line break.
-    if (node.nextSibling && node instanceof HTMLElement && (node.tagName === "DIV" || node.tagName === "P"))
-      if (!matchText("\n", prompt)) return false
+    if (editorBreakAfter(node) && !matchText("\n", prompt)) return false
   }
 
   for (; matchPart < prompt.length; matchPart++, matchOffset = 0) {
@@ -181,7 +195,26 @@ export function getCursorPosition(parent: HTMLElement) {
   const anchor = selection?.anchorNode
 
   if (!selection?.isCollapsed || !anchor || !parent.contains(anchor)) return
-  const offset = selection.anchorOffset
+
+  return editorOffset(parent, anchor, selection.anchorOffset)
+}
+
+// The picker takes the document selection. Keep offsets, not DOM nodes from an editor
+// that may be replaced, and preserve the direction for the next Shift+Arrow.
+export function getEditorSelection(parent: HTMLElement) {
+  const selection = window.getSelection()
+  const anchor = selection?.anchorNode
+  const focus = selection?.focusNode
+
+  if (!selection || !anchor || !focus || !parent.contains(anchor) || !parent.contains(focus)) return
+
+  return {
+    anchor: editorOffset(parent, anchor, selection.anchorOffset),
+    focus: editorOffset(parent, focus, selection.focusOffset),
+  }
+}
+
+function editorOffset(parent: HTMLElement, anchor: Node, offset: number) {
   let position = 0
   let index = 0
 
@@ -405,11 +438,18 @@ function setRangeBoundary(range: Range, parent: HTMLElement, position: number, e
 }
 
 export function setSelectionRange(parent: HTMLElement, start: number, end: number) {
-  if (end <= start) return setCursorPosition(parent, start)
+  if (start === end) return setCursorPosition(parent, start)
   const range = document.createRange()
-  setRangeBoundary(range, parent, start, "start")
-  setRangeBoundary(range, parent, end, "end")
+  setRangeBoundary(range, parent, Math.min(start, end), "start")
+  setRangeBoundary(range, parent, Math.max(start, end), "end")
   const selection = window.getSelection()
+
+  if (start > end) {
+    selection?.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset)
+
+    return
+  }
+
   selection?.removeAllRanges()
   selection?.addRange(range)
 }
