@@ -202,6 +202,13 @@ function PaletteRow(props: {
                 )}
               </Show>
             </div>
+            <Show when={props.item.setting?.projectHint}>
+              {(path) => (
+                <span class="command-palette-project">
+                  <bdi dir="auto">{props.item.setting?.owner}</bdi> · <bdi dir="ltr">{path()}</bdi>
+                </span>
+              )}
+            </Show>
           </div>
           <Show when={props.item.keybind}>
             <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />

@@ -6,8 +6,8 @@ import {
   openPaletteWorkspace,
   paletteSession,
 } from "../utils/command-palette"
-import { REMOTE_SERVER, SERVER } from "../utils/app"
-import { mockRemoteServer, mockWorkspace } from "../utils/workspace"
+import { REMOTE_SERVER, SERVER, project } from "../utils/app"
+import { mockRemoteServer, mockWorkspace, openSettings } from "../utils/workspace"
 
 test.use({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] })
 
@@ -81,6 +81,29 @@ test("finds a setting and opens Settings with its row in view and highlighted", 
   const row = page.getByTestId("settings-screen").locator('[data-search-target="row"]')
   await expect(row).toContainText("Theme")
   await expect(row).toBeInViewport()
+})
+
+test("the palette distinguishes same-name project settings by folder even after filtering", async ({ page }) => {
+  const projects = ["alpha", "bravo"].map((team) =>
+    project({ id: `proj_${team}`, directory: `/work/${team}/services/atlas`, name: "Atlas" }),
+  )
+
+  const { settings } = await openSettings(page, { name: "Palette", projects })
+  await page.keyboard.press("ControlOrMeta+K")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  await search.fill("Atlas name")
+  const results = dialog.getByRole("group", { name: "Settings", exact: true })
+  await expect(results.getByRole("option")).toHaveCount(2)
+  const target = results.getByRole("option", { name: /Project name.*bravo\/services\/atlas/ })
+  await expect(target.getByText("bravo/services/atlas", { exact: true })).toBeInViewport()
+  await search.fill("bravo name")
+  await expect(results.getByRole("option")).toHaveCount(1)
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await search.press("Enter")
+  await expect(settings.getByText("/work/bravo/services/atlas", { exact: true })).toBeVisible()
+  await expect(settings.locator('[data-search-target="row"]')).toContainText("Project name")
 })
 
 test("opens from the Settings page and finds another setting", async ({ page }) => {
