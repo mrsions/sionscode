@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createRoot, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
 import { Toast, toaster, showToast } from "@opencode/ui/toast"
 import { abort } from "@opencode/util/abort"
@@ -250,6 +251,17 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
     clearTimeout(releaseTimer)
     releaseTimer = setTimeout(release, 350)
   }
+
+  // Shrinking the window can collapse a full list to one row without changing
+  // its membership. Don't leave Enter targeting an offscreen cancel button.
+  createResizeObserver(
+    () => list,
+    (_, element) => {
+      const focus = document.activeElement
+
+      if (focus && element.contains(focus)) focus.scrollIntoView({ block: "nearest" })
+    },
+  )
 
   // Measure before For removes a row. Native scroll anchoring can pick the first
   // visible row instead of the keyboard user's focused cancel button.

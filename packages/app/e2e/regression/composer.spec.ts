@@ -1311,6 +1311,57 @@ for (const view of ["draft", "session"]) {
   })
 }
 
+test("upload progress stays above the draft and keeps the focused cancel button visible on resize", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 640 })
+  const { editor } = await openSession(page, { name: "UploadProgress" })
+  const draft = "Check the meeting schedule. ".repeat(24)
+  await editor.fill(draft)
+  const route = "**/api/experimental/fs/write?*"
+  const held = await holdRoute(page, route, { method: "POST" })
+
+  try {
+    const files = ["notes.txt", "agenda.txt", "report.txt"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(name),
+    }))
+
+    await page.locator('input[type="file"]').setInputFiles(files)
+    await expect.poll(() => held.requests.length).toBe(files.length)
+    // Only the extra file reaches the mock server, which rejects unhandled writes.
+    await page.unroute(route)
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "failed.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("failed"),
+    })
+    const error = page.getByRole("alert").filter({ hasText: "Upload failed" })
+    await expect(error).toContainText("failed.txt")
+    const cancel = page.getByRole("button", { name: "Cancel upload of report.txt" })
+    await cancel.focus()
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 768, height: 320 })
+    const progress = page.locator("[data-sonner-toast]").filter({ has: cancel })
+    const composer = page.locator('[data-component="composer"]')
+    await expect.poll(async () => {
+      const box = await progress.boundingBox()
+      const form = await composer.boundingBox()
+
+      return !!box && !!form && box.y + box.height <= form.y
+    }).toBe(true)
+    await expect(error).toBeInViewport({ ratio: 1 })
+    await expect(cancel).toBeFocused()
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Enter")
+    await expect(cancel).toHaveCount(0)
+    await expect(page.getByRole("progressbar", { name: "notes.txt" })).toHaveCount(1)
+    await expect(page.getByRole("progressbar", { name: "agenda.txt" })).toHaveCount(1)
+    await expect(editor).toHaveText(draft)
+  } finally {
+    held.release()
+  }
+})
+
 test("a finished upload error leaves the draft and Send accessible in a short window", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 320 })
   const { editor } = await openDraft(page, { name: "UploadSummary" })

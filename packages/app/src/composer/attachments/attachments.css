@@ -16,21 +16,32 @@
   }
 }
 
-/* Keep the final upload error in the same 32px clearance as composer hints.
+/* Keep upload notifications in the same 32px clearance as composer hints.
    A single line leaves Send and the draft usable even in short windows. */
 @media (hover: hover) and (min-width: 768px) {
   [data-component="composer"] {
     anchor-name: --upload-composer;
   }
 
-  .toast-v2-region[data-y-position="bottom"]:has(> .upload-summary[data-front="true"]) {
+  .toast-v2-region[data-y-position="bottom"]:has(
+      > .upload-summary[data-front="true"],
+      > [data-front="true"] [data-component="upload-list"]
+    ) {
+    /* Measure the space below the 44px tab strip and optional session header. */
+    container: upload-space / size;
+    --upload-top: 45px;
+    top: var(--upload-top);
+
+    body:has(.session-header-layout) & {
+      --upload-top: 93px;
+    }
+
     position-anchor: --upload-composer;
-    /* Without anchor support, fit below the 44px tab strip. */
-    bottom: calc(100dvh - 74px);
+    bottom: calc(100dvh - var(--upload-top) - 29px);
     bottom: calc(anchor(top, 45px) + 3px);
   }
 
-  .toast-v2.upload-summary {
+  .toast-v2:is(.upload-summary, :has([data-component="upload-list"])) {
     /* Leave the start of the row free for the agent and model shortcuts. */
     width: min(520px, 100vw - 360px);
     max-width: none;
@@ -41,7 +52,9 @@
       --y: translateY(0);
       height: auto;
     }
+  }
 
+  .toast-v2.upload-summary {
     > [data-content] {
       flex-direction: row;
       gap: 8px;
@@ -56,10 +69,8 @@
       overflow-y: auto;
       overscroll-behavior: contain;
 
-      @supports (position-anchor: --upload-composer) {
-        @media (min-height: 520px) {
-          max-height: 100px;
-        }
+      @container upload-space (height >= 108px) {
+        max-height: 100px;
       }
     }
   }
@@ -233,6 +244,96 @@
       svg {
         width: 16px;
         height: 16px;
+      }
+    }
+  }
+}
+
+@media (hover: hover) and (min-width: 768px) {
+  .toast-v2:has([data-component="upload-list"]) {
+    padding-block: 2px;
+
+    [data-title]:has(> [data-component="upload-list"]) {
+      /* Show whole rows, including a complete cancel button in the shortest gap. */
+      --upload-height: 24px;
+
+      @supports (height: round(down, 100cqh, 24px)) {
+        --upload-height: clamp(24px, round(down, 100cqh - 4px, 24px), 240px);
+      }
+    }
+
+    [data-component="upload-list"] {
+      gap: 0;
+      scroll-snap-type: y mandatory;
+    }
+
+    [data-component="upload-row"] {
+      scroll-snap-align: start;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+
+      & + & {
+        margin-top: 0;
+      }
+    }
+
+    [data-slot="upload-row-label"] {
+      flex: 1;
+      min-width: 0;
+    }
+
+    [data-slot="upload-row-track"] {
+      width: 32%;
+      min-width: 24px;
+    }
+
+    [data-slot="upload-row-cancel"] {
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  @container upload-space (height < 28px) {
+    .toast-v2:has([data-component="upload-list"]) {
+      padding-block: 0;
+    }
+  }
+
+  /* If stacking would hide the active row, scroll errors and progress side by side. */
+  @container upload-space (height < 100px) {
+    .toast-v2 [data-title]:has(> [data-component="upload-errors"]) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-width: 0;
+    }
+
+    /* A waiting status is longer than a percentage. Keep the file identity visible. */
+    [data-slot="upload-row-percent"] {
+      max-width: 50%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    [data-component="upload-errors"] {
+      min-width: 0;
+      max-height: var(--upload-height);
+
+      [data-slot="upload-error-details"] {
+        padding: 2px 4px;
+        line-height: 20px;
+      }
+
+      strong,
+      [dir="auto"] {
+        display: inline;
+        margin-inline-end: 4px;
+      }
+
+      button {
+        width: 24px;
+        height: 24px;
       }
     }
   }
