@@ -177,6 +177,29 @@
     }
   }
 
+  &.command-palette-touch [data-slot="search-list-search"] {
+    [data-component="text-input-v2"] {
+      min-height: 44px;
+      gap: 2px;
+    }
+
+    /* Make room for the localized search scope next to Cancel. */
+    @media (max-width: 360px) {
+      [data-slot="text-input-v2-leading-icon"] {
+        display: none;
+      }
+
+      [data-slot="text-input-v2-value"] {
+        padding-inline-start: 4px;
+      }
+    }
+
+    [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
   [data-slot="search-list-results"] {
     padding: 0 6px 6px;
   }

@@ -112,6 +112,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "webInteraction.mobilePaletteActions.title",
+    description: "webInteraction.mobilePaletteActions.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-mobilePaletteActions",
+    keywords: "mobile clear search cancel command palette 모바일 검색어 지우기 취소 명령 팔레트",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "webInteraction.sessionMove.title",
     description: "webInteraction.sessionMove.description",
     section: "settings.experimental.group.conversation",

@@ -63,8 +63,12 @@ export function SearchList<T>(props: {
   /** Keep the keyboard choice in place as results arrive or part of the query is deleted. */
   anchorKeyboardSelection?: boolean
   placeholder: string
+  /** Full accessible name when the built-in field uses a shorter placeholder. */
+  inputLabel?: string
   /** The results' accessible name; the placeholder by default. */
   label?: string
+  /** Show a clear button while the built-in field has text. */
+  clearable?: boolean
   /** Controls after the field, such as icon buttons. */
   trailing?: JSX.Element
   /** A search field of the page's own in place of the built-in one. */
@@ -99,6 +103,7 @@ export function SearchList<T>(props: {
   /** A row. `item` stays current while results with the same key replace it, so the row keeps its element. */
   children: (item: () => T, row: SearchListRow) => JSX.Element
 }) {
+  let searchInput: HTMLInputElement | undefined
   let viewport: HTMLDivElement | undefined
   let results: HTMLDivElement | undefined
   let fade: HTMLDivElement | undefined
@@ -442,7 +447,14 @@ export function SearchList<T>(props: {
             <div data-slot="search-list-search">
               <TextInput
                 {...field}
+                ref={searchInput}
                 value={props.query}
+                showClearButton={props.clearable && !!props.query}
+                onClearClick={() => {
+                  searchInput?.focus({ preventScroll: true })
+                  choose(undefined)
+                  props.onQuery("")
+                }}
                 autofocus
                 autocomplete="off"
                 autocorrect="off"
@@ -450,7 +462,7 @@ export function SearchList<T>(props: {
                 spellcheck={false}
                 appearance="large"
                 placeholder={props.placeholder}
-                aria-label={props.placeholder}
+                aria-label={props.inputLabel ?? props.placeholder}
                 leadingIcon={<Icon name="magnifying-glass" />}
                 trailing={props.trailing}
               />

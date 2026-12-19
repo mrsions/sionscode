@@ -1920,6 +1920,8 @@ export const dict = {
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
   "settings.experimental.preview.mobileFileSearch.off": "No file shortcut above the conversation",
   "settings.experimental.preview.mobileFileSearch.on": "Tap Open file to search the workspace",
+  "settings.experimental.preview.mobilePaletteActions.off": "No clear or cancel buttons in the search field",
+  "settings.experimental.preview.mobilePaletteActions.on": "Clear the query with × or tap Cancel to close",
   "settings.experimental.preview.mobileFind.off": "No conversation search button",
   "settings.experimental.preview.mobileFind.on": "Tap the magnifying glass to find text",
   "settings.experimental.preview.sessionFolder.off": "No folder action in the session menu",
@@ -2013,6 +2015,9 @@ export const dict = {
   "webInteraction.mobileFileSearch.title": "Open file button on mobile",
   "webInteraction.mobileFileSearch.description":
     "Show Open file above the conversation to search files in the command palette without a keyboard shortcut.",
+  "webInteraction.mobilePaletteActions.title": "Mobile command palette buttons",
+  "webInteraction.mobilePaletteActions.description":
+    "Show buttons to clear the query or close the command palette on narrow screens and touch devices.",
   "webInteraction.mobileFind.title": "Find in conversation on mobile",
   "webInteraction.mobileFind.description": "Use the magnifying glass above the conversation to find text and jump between matches.",
   "webInteraction.sessionFolder.title": "Open folder from session menus",
