@@ -84,7 +84,7 @@ test("finds a setting and opens Settings with its row in view and highlighted", 
 })
 
 test("the palette distinguishes same-name project settings by folder even after filtering", async ({ page }) => {
-  const projects = ["alpha", "bravo"].map((team) =>
+  const projects = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"].map((team) =>
     project({ id: `proj_${team}`, directory: `/work/${team}/services/atlas`, name: "Atlas" }),
   )
 
@@ -95,14 +95,17 @@ test("the palette distinguishes same-name project settings by folder even after 
   await expect(search).toBeFocused()
   await search.fill("Atlas name")
   const results = dialog.getByRole("group", { name: "Settings", exact: true })
-  await expect(results.getByRole("option")).toHaveCount(2)
-  const target = results.getByRole("option", { name: /Project name.*bravo\/services\/atlas/ })
-  await expect(target.getByText("bravo/services/atlas", { exact: true })).toBeInViewport()
-  await search.fill("bravo name")
+  await expect(results.getByRole("option")).toHaveCount(6)
+  const target = results.getByRole("option", { name: /Project name.*foxtrot\/services\/atlas/ })
+
+  for (let i = 1; i < projects.length; i++) await search.press("ArrowDown")
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target.getByText("foxtrot/services/atlas", { exact: true })).toBeInViewport()
+  await search.fill("foxtrot name")
   await expect(results.getByRole("option")).toHaveCount(1)
   await expect(target).toHaveAttribute("aria-selected", "true")
   await search.press("Enter")
-  await expect(settings.getByText("/work/bravo/services/atlas", { exact: true })).toBeVisible()
+  await expect(settings.getByText("/work/foxtrot/services/atlas", { exact: true })).toBeVisible()
   await expect(settings.locator('[data-search-target="row"]')).toContainText("Project name")
 })
 

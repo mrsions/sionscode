@@ -27,7 +27,8 @@ export function createSettingsPaletteEntries() {
             Number(b.title.toLocaleLowerCase().startsWith(value)) -
             Number(a.title.toLocaleLowerCase().startsWith(value)),
         )
-        .slice(0, LIMIT)
+        // Keep every matching folder for same-name projects, even beyond the usual suggestions.
+        .filter((item, index) => index < LIMIT || !!item.projectHint)
         .map((item) => ({
           id: `setting:${item.id}`,
           type: "setting",
