@@ -88,6 +88,7 @@ jobs:
     needs: [candidate, build]
     if: needs.candidate.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
