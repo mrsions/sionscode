@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import type { ExperimentalMcpRegisterInput, ExperimentalMcpPinInput, McpInventoryItem } from "@opencode/client/promise"
+import type { ExperimentalMcpRegisterInput, ExperimentalMcpPinInput, MarketplaceItem, McpInventoryItem } from "@opencode/client/promise"
 import type { OpenCodeEvent, AutomationInfo, ContextUsageInfo, ContextUsageWarming, ContextUsageCachePolicy, McpToolUsage, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { Settings } from "@opencode/schema/settings"
@@ -205,6 +205,7 @@ export interface MockServerConfig {
   automations?: AutomationInfo[]
   // Serves `/api/experimental/flag`; every flag is off unless named here.
   flags?: Record<string, boolean>
+  marketplace?: MarketplaceItem[]
   // Serves the session-scoped persistent PTY routes and their connect WebSockets (`e2e/utils/persistent-pty.ts`).
   // Without it, the server has a working daemon and no terminals; `capability: false` makes the routes answer 503.
   persistentPty?: MockPersistentPtyConfig
@@ -1100,6 +1101,7 @@ function mockHandlers(
           Effect.sync(() => ({ location: location(config), data: resolve(config.websearchProviders ?? []) })),
         // No scenario signs in to an OpenCode Console workspace, so none has usage limits.
         usageLimits: () => Effect.succeed({ location: location(config), data: null }),
+        marketplaceList: () => Effect.succeed(config.marketplace ?? []),
         flagList: (ctx) =>
           Effect.sync(() => ({
             location: location(config, requestDirectory(config, ctx.request)),

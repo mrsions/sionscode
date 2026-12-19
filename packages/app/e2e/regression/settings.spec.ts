@@ -1493,7 +1493,7 @@ test("project list menus rename, edit, add, and stay inside the scrollport", asy
   await addTrigger.focus()
   await addTrigger.press("Enter")
   const menu = page.getByRole("menu")
-  await expect(menu.getByRole("menuitem")).toHaveText(["Add project", "Edit", "Rename"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Add project", "Edit", "Rename", "Open containing folder"])
   const addProject = menu.getByRole("menuitem", { name: "Add project", exact: true })
   await expect(addProject).toBeFocused()
   await addProject.press("Enter")
@@ -1505,7 +1505,13 @@ test("project list menus rename, edit, add, and stay inside the scrollport", asy
   const card = panel.getByRole("listitem").filter({ hasText: "rebase" })
   const more = card.getByRole("button", { name: "More options", exact: true })
   await more.click()
-  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Rename", "Clear notifications", "Close"])
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Edit",
+    "Rename",
+    "Open containing folder",
+    "Clear notifications",
+    "Close",
+  ])
   await menu.getByRole("menuitem", { name: "Edit", exact: true }).click()
   await expect(panel.getByRole("heading", { name: "rebase", exact: true })).toBeVisible()
   await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
@@ -2149,6 +2155,34 @@ test("a settings page takes focus from a click on its text without a ring around
   await page.keyboard.press("ArrowDown")
   await expect(panel).toBeFocused()
   await expect(panel).toHaveCSS("outline-style", "none")
+})
+
+test("typing from a scrolled marketplace result reveals the search and first match", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace: Array.from({ length: 10 }, (_, index) => ({
+      id: `notes-${index}`,
+      type: "skill",
+      title: `Notes ${index}`,
+      description: "Review discussions and prepare action items.",
+      installed: false,
+    })),
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const search = page.getByRole("searchbox", { name: "Search recommendations" })
+  const last = page.getByRole("button", { name: "Install Notes 9", exact: true })
+  await last.focus()
+  await expect(last).toBeInViewport()
+  await expect(search).not.toBeInViewport()
+
+  // Every item still matches, so the list won't shrink and reveal the field by itself.
+  await page.keyboard.press("n")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("n")
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test.describe("pages open before slow data", () => {
