@@ -153,6 +153,52 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
   await expect(alerts).toHaveCount(0)
 })
 
+test("keyboard folder retry keeps focus on failure and returns it to the recovered folder", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: (path) =>
+      path
+        ? [fileNode(directory, "archive/summary.ts")]
+        : [fileNode(directory, "archive", "directory"), fileNode(directory, "team", "directory")],
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: "archive", exact: true })
+  await expect(folder).toHaveAttribute("aria-expanded", "false")
+  await page.route(
+    "**/api/fs/list?*",
+    (route) => route.fulfill({ status: 503, json: { name: "UnknownError", data: { message: "Unavailable" } } }),
+    { times: 2 },
+  )
+  await folder.click()
+  const retry = files.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await files.getByRole("combobox").focus()
+  await page.keyboard.press("Tab")
+  await expect(retry).toBeFocused()
+  const pending = await holdRoute(page, "**/api/fs/list?*")
+
+  try {
+    await page.keyboard.press("Enter")
+    await pending.arrived
+    await expect(retry).toBeFocused()
+    await expect(retry).toBeDisabled()
+  } finally {
+    pending.release()
+  }
+
+  await expect(retry).toBeEnabled()
+  await expect(retry).toBeFocused()
+  await page.keyboard.press("Space")
+  const summary = files.getByRole("treeitem", { name: "summary.ts", exact: true })
+  await expect(summary).toBeInViewport()
+  await expect(folder).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(summary).toBeFocused()
+})
+
 test("late folder contents cannot take a tap from the file they move", async ({ page }) => {
   const directory = "C:/OpenCode/Invoices"
   const children = Promise.withResolvers<void>()

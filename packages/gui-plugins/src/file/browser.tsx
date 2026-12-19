@@ -350,6 +350,7 @@ export function SessionFileBrowserTab(props: {
                 active={props.active}
                 kinds={props.kinds}
                 draggable={!props.mobile}
+                onFocusFilter={() => store.input?.focus({ preventScroll: true })}
                 initialPosition={treePosition}
                 onPosition={(position) => {
                   if (query()) treePosition = position

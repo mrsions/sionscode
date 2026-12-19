@@ -196,6 +196,7 @@ export default function PierreFileTree(props: {
   kinds?: ReadonlyMap<string, ChangeKind>
   labels?: ReadonlyMap<string, string>
   draggable?: boolean
+  onFocusFilter?: () => void
   initialPosition?: FileTreePosition
   onPosition?: (position: FileTreePosition) => void
   onFileClick?: (file: FileNode) => void
@@ -553,6 +554,49 @@ export default function PierreFileTree(props: {
     () => void file.tree.sync(""),
   )
 
+  // Keep a keyboard retry in its original Tab position until the result can take focus.
+  const [retrying, setRetrying] = createSignal<{ path: string; index: number }>()
+
+  const notices = createMemo(() => {
+    const { failures } = listings()
+    const pending = retrying()
+
+    if (!pending || failures.includes(pending.path)) return failures
+
+    return failures.toSpliced(pending.index, 0, pending.path)
+  })
+
+  const retry = async (path: string, index: number, button: HTMLButtonElement, keyboard: boolean) => {
+    if (file.tree.state(path)?.loading) return
+
+    if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
+
+    if (!keyboard) return file.tree.sync(path)
+    const pending = { path, index }
+    setRetrying(pending)
+
+    try {
+      await file.tree.sync(path)
+
+      if (!button.matches(":focus") || !file.tree.state(path)?.loaded) return
+
+      // Pierre updates the roving item on scroll, but deliberately skips DOM focus.
+      // Wait for its virtual rows, then honor any move the user made while waiting.
+      if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
+      else tree?.focusFirstItem()
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+      if (!button.matches(":focus")) return
+      const selector = path ? `[data-item-path="${CSS.escape(path + "/")}"]` : '[role="treeitem"][tabindex="0"]'
+      const row = viewport()?.querySelector<HTMLButtonElement>(selector)
+
+      if (row) row.focus({ preventScroll: true })
+      else props.onFocusFilter?.()
+    } finally {
+      if (retrying() === pending) setRetrying(undefined)
+    }
+  }
+
   const resolveContextPath = (event: MouseEvent) => {
     const rawPath = findFileButtonPath(event)
 
@@ -564,17 +608,20 @@ export default function PierreFileTree(props: {
 
   return (
     <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
-      <Show when={listings().failures.length}>
+      <Show when={notices().length}>
         <div class="max-h-[50%] shrink-0 overflow-auto">
-          <For each={listings().failures}>
-            {(path) => {
+          <For each={notices()}>
+            {(path, index) => {
+              const busy = () => retrying()?.path === path
               const id = createUniqueId()
               const name = path || file.root
 
               return (
                 <div role="alert" class="flex items-center gap-2 px-2 py-1">
                   <div id={id} class="min-w-0 flex-1">
-                    <div class="text-12-medium text-text-strong">{ctx.t("tree.failed")}</div>
+                    <div class="text-12-medium text-text-strong">
+                      {busy() ? ctx.t("common.loading") : ctx.t("tree.failed")}
+                    </div>
                     <bdi dir="ltr" class="block text-12-medium text-text-base whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {name}
                     </bdi>
@@ -588,13 +635,16 @@ export default function PierreFileTree(props: {
                   </div>
                   <Button
                     size="normal"
-                    variant="outline"
+                    variant={busy() ? "loading" : "outline"}
                     class="min-h-11 min-w-11 shrink-0"
                     data-action="folder-retry"
                     aria-describedby={id}
-                    onClick={() => {
-                      if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
-                      void file.tree.sync(path)
+                    aria-disabled={busy()}
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (event.repeat && event.key === "Enter") event.preventDefault()
+                    }}
+                    onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+                      if (!busy()) void retry(path, index(), event.currentTarget, event.detail === 0)
                     }}
                   >
                     {ctx.t("common.retry")}
@@ -605,7 +655,7 @@ export default function PierreFileTree(props: {
           </For>
         </div>
       </Show>
-      <Show when={listings().failures.length === 0 && listings().labels.get("")}>
+      <Show when={notices().length === 0 && listings().labels.get("")}>
         {(label) => (
           <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
             {label()}
