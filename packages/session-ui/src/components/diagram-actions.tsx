@@ -20,6 +20,7 @@ export function DiagramActionMenu(props: {
   const i18n = useI18n()
   const [menu, setMenu] = createSignal<MenuTarget>()
   const focus = createOverlayFocus()
+  let content: HTMLElement | undefined
 
   createEffect(() => {
     const surface = props.surface()
@@ -176,8 +177,14 @@ export function DiagramActionMenu(props: {
       </Show>
       <Menu.Portal>
         <Menu.Content
+          ref={content}
           data-owns-escape=""
           aria-label={i18n.t("ui.diagramPreview.actions")}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            // Let Kobalte register the menu and its items before moving focus into the portal.
+            queueMicrotask(() => content?.focus({ preventScroll: true }))
+          }}
           onCloseAutoFocus={(event) => focus.restore(event)}
         >
           <Show when={menu()}>

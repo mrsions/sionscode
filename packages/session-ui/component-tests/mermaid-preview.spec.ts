@@ -110,6 +110,16 @@ test("maximizes a Mermaid diagram to zoom into and move around", async ({ mount,
   await expect(diagram).toContainText("Boundary")
   expect((await diagram.boundingBox())!.width).toBeGreaterThan((await inline.boundingBox())!.width)
   const fit = (await level.textContent())!
+  const close = preview.getByRole("button", { name: "Close" })
+  const menu = page.getByRole("menu", { name: "Diagram actions" })
+
+  await close.press("Shift+F10")
+  await expect(menu.getByRole("menuitem", { name: "Copy text" })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(menu.getByRole("menuitem", { name: "Download text" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(close).toBeFocused()
 
   await preview.getByRole("button", { name: "Zoom in" }).click()
   await expect(level).not.toHaveText(fit)
