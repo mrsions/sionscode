@@ -82,28 +82,24 @@
 }
 
 .command-palette-file-path {
-  display: flex;
   min-width: 0;
-  align-items: baseline;
+  overflow-wrap: anywhere;
   font-size: 13px;
-  line-height: 16px;
+  line-height: var(--line-height-compact);
   letter-spacing: -0.04px;
 }
 
 .command-palette-file-dir {
-  min-width: 0;
-  overflow: hidden;
   color: var(--v2-text-text-muted);
   font-weight: 440;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .command-palette-file-name {
-  flex-shrink: 0;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
   color: var(--v2-text-text-base);
   font-weight: 440;
-  white-space: nowrap;
 }
 
 .command-palette-state {
@@ -213,6 +209,11 @@
       background: var(--v2-overlay-simple-overlay-hover);
       outline: none;
     }
+  }
+
+  &.command-palette [data-slot="search-list-row"][data-size="compact"]:has(.command-palette-file-path) {
+    height: auto;
+    padding-block: 8px;
   }
 
   /* Keep the folder that distinguishes a project visible even when its path wraps. */

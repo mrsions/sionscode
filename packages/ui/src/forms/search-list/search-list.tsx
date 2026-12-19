@@ -534,7 +534,8 @@ export function SearchList<T>(props: {
 }
 
 /** Text with its first match for the list's query marked. One mark per row keeps short queries from speckling the list. */
-export function SearchHighlight(props: { text: string }) {
+export function SearchHighlight(props: { text: string; children?: (text: string) => JSX.Element }) {
+  const render = (text: string) => (props.children ? props.children(text) : text)
   const needle = useContext(QueryContext)
   const haystack = createMemo(() => props.text.toLowerCase())
 
@@ -548,12 +549,12 @@ export function SearchHighlight(props: { text: string }) {
   })
 
   return (
-    <Show when={match()} fallback={props.text}>
+    <Show when={match()} fallback={render(props.text)}>
       {(range) => (
         <>
-          {props.text.slice(0, range().at)}
-          <mark data-slot="search-list-match">{props.text.slice(range().at, range().end)}</mark>
-          {props.text.slice(range().end)}
+          {render(props.text.slice(0, range().at))}
+          <mark data-slot="search-list-match">{render(props.text.slice(range().at, range().end))}</mark>
+          {render(props.text.slice(range().end))}
         </>
       )}
     </Show>

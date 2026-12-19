@@ -7,7 +7,7 @@ import {
   paletteSession,
 } from "../utils/command-palette"
 import { REMOTE_SERVER, SERVER, project } from "../utils/app"
-import { mockRemoteServer, mockWorkspace, openSettings } from "../utils/workspace"
+import { fileNode, mockRemoteServer, mockWorkspace, openSession, openSettings } from "../utils/workspace"
 
 test.use({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] })
 
@@ -576,6 +576,54 @@ test("lists commands above matching sessions and jumps between sections with Alt
   await input.press("ArrowDown")
   await input.press("Alt+ArrowUp")
   await expect(commands.first()).toHaveAttribute("aria-selected", "true")
+})
+
+test("narrow palette rows show which folder contains each same-name file", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+
+  const directory = "C:/OpenCode/Palette"
+
+  const paths = ["alpha", "bravo"].map(
+    (folder) => `packages/customer-experience/platform-integrations/${folder}/src/README.md`,
+  )
+
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.keyboard.press("ControlOrMeta+Shift+P")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+
+  await expect(search).toBeFocused()
+  await search.fill("README")
+  const target = dialog.getByRole("option", { name: /bravo\/src\/ README\.md/ })
+
+  await expect(dialog.getByRole("option", { name: /README\.md/ })).toHaveCount(2)
+  await search.press("ArrowDown")
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+
+  // The accessible name still contains the folder even when an ellipsis hides it.
+  const folder = target.getByText("packages/customer-experience/platform-integrations/bravo/src/", { exact: true })
+
+  const fits = await folder.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = node.getBoundingClientRect()
+
+    return Array.from(range.getClientRects()).every((rect) => rect.left >= box.left - 1 && rect.right <= box.right + 1)
+  })
+
+  expect(fits).toBe(true)
+
+  await search.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator("#review-panel").getByText(`contents:${paths[1]}`, { exact: true })).toBeVisible()
 })
 
 test("selects the first session when it arrives above automatically selected files", async ({ page }) => {

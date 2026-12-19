@@ -154,6 +154,11 @@ export function CommandPaletteView(props: {
   )
 }
 
+// Allow breaks at folder boundaries without adding characters to the path or splitting the search query.
+function wrapDirectory(text: string) {
+  return text.split("/").map((part, i) => (i ? ["/", <wbr />, part] : part))
+}
+
 function PaletteRow(props: {
   row: SearchListRow
   item: CommandPaletteEntry
@@ -180,7 +185,7 @@ function PaletteRow(props: {
             <FileIcon node={{ path: props.item.path ?? "", type: "file" }} class="command-palette-row-icon size-4" />
             <div class="command-palette-file-path" dir="ltr">
               <span class="command-palette-file-dir">
-                <SearchHighlight text={getDirectory(props.item.path ?? "")} />
+                <SearchHighlight text={getDirectory(props.item.path ?? "")}>{wrapDirectory}</SearchHighlight>
               </span>
               <span class="command-palette-file-name">
                 <SearchHighlight text={getFilename(props.item.path ?? "")} />
