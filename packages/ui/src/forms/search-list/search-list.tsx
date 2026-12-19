@@ -224,10 +224,22 @@ export function SearchList<T>(props: {
     const previous = height
     height = viewport.clientHeight
 
-    if (height && height < previous) keepVisible(previous)
+    const content = viewport.scrollHeight
+
+    if (height && height < previous) {
+      // When the keyboard opens, keep the last result in view only if the reader
+      // reached the end of this same list. A keyboard choice takes precedence.
+      const atEnd = maxScroll > 0 && Math.abs(viewport.scrollTop - maxScroll) < 1
+
+      if (props.anchorKeyboardSelection && !anchor && atEnd && content === previous + maxScroll) {
+        viewport.scrollTop = content - height
+      } else {
+        keepVisible(previous)
+      }
+    }
 
     const scroll = viewport.scrollTop
-    maxScroll = Math.max(0, viewport.scrollHeight - height)
+    maxScroll = Math.max(0, content - height)
 
     if (topFade()) {
       const origin = viewport.getBoundingClientRect().top - scroll
