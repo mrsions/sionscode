@@ -11,6 +11,7 @@ import {
   type Accessor,
 } from "solid-js"
 import { createStore } from "solid-js/store"
+import { makeEventListener } from "@solid-primitives/event-listener"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "@opencode/session-ui/v2/session-file-panel-v2"
@@ -45,6 +46,42 @@ import {
 import { SessionFileView } from "./view"
 
 const emptyFiles: readonly string[] = []
+
+// Touch browsers can dispatch the compatibility mouse events to a new result under the
+// finger. Remember the original file on the viewport, which outlives the loading and result rows.
+function guardFileTaps(viewport: HTMLDivElement) {
+  const option = (event: MouseEvent) =>
+    event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]')?.dataset.path : undefined
+
+  let press: { pointer: number; path?: string } | undefined
+
+  makeEventListener(
+    viewport,
+    "pointerdown",
+    (event) => {
+      if (!event.isPrimary) return
+      press = event.pointerType === "touch" ? { pointer: event.pointerId, path: option(event) } : undefined
+    },
+    { capture: true },
+  )
+  makeEventListener(viewport, "pointercancel", (event) => {
+    if (press?.pointer === event.pointerId) press = undefined
+  })
+
+  const guard = (event: MouseEvent) => {
+    if (!press || event.detail === 0) return
+    const path = option(event)
+
+    if (!path || path === press.path) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  // Block focus transfer as well as preview and permanent open. Keyboard clicks have detail 0.
+  makeEventListener(viewport, "mousedown", guard, { capture: true })
+  makeEventListener(viewport, "click", guard, { capture: true })
+  makeEventListener(viewport, "dblclick", guard, { capture: true })
+}
 
 export function SessionFileBrowserTab(props: {
   session: MountedSession
@@ -277,6 +314,7 @@ export function SessionFileBrowserTab(props: {
           onFilterChange={setFilter}
           onFilterKeyDown={onFilterKeyDown}
           filterRef={(element) => setStore("input", element)}
+          viewportRef={guardFileTaps}
           filterControls={resultsID}
           filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
           filterExpanded={query().length > 0 && files().length > 0}

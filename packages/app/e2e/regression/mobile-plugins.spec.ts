@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
-import { sessionHref } from "../utils/app"
+import { holdRoute, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { fileNode, openSession } from "../utils/workspace"
 
@@ -15,6 +15,47 @@ async function openFiles(page: Page) {
     .getByRole("button", { name: "Files", exact: true })
     .click()
 }
+
+test("a new file result cannot take a tap that started on the previous search", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `${query}.ts`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  const old = files.getByRole("option", { name: "report.ts", exact: true })
+  await expect(old).toHaveAttribute("aria-selected", "true")
+  const box = (await old.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const pending = await holdRoute(page, "**/api/fs/find?*")
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+
+  try {
+    await filter.fill("report-new")
+    await pending.arrived
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+  } finally {
+    pending.release()
+  }
+
+  const current = files.getByRole("option", { name: "report-new.ts", exact: true })
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue("report-new")
+  await expect(current).toBeInViewport()
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(files.getByText("contents:report-new.ts", { exact: true })).toBeVisible()
+})
 
 test("a scrolled file filter reveals a hidden keyboard choice before opening it", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
