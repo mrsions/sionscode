@@ -312,6 +312,13 @@ const sketches = {
       {on && t("command.file.open")}
     </Line>
   ),
+  mobilePaletteActions: (on, t) => (
+    <Line icon="magnifying-glass">
+      <bdi dir="ltr">README</bdi>
+      {on && <Icon name="close" size="small" />}
+      {on && t("common.cancel")}
+    </Line>
+  ),
   sessionFolder: (on, t) => (
     <div class="lab-menu">
       <Line>{t("common.open")}</Line>

@@ -104,15 +104,18 @@ test("creates a session in a new project and selects its model", async ({ page }
   const modelControl = page.locator('[data-action="composer-model"]')
   await expect(modelControl).toContainText("Go Model 1")
   await modelControl.click()
-  const modelSearch = page.getByPlaceholder("Search models", { exact: true })
+  const modelSearch = page.getByRole("combobox", { name: "Search models", exact: true })
   await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowDown")
+  // The menu opens on favorites and the current model; searching includes the full catalog.
+  await modelSearch.fill("Free Model")
+  await expect(page.getByRole("option", { name: /Free Model/ })).toHaveAttribute("data-active", "")
   await modelSearch.press("Enter")
   await expect(modelControl).toContainText("Free Model")
 
   await modelControl.click()
   await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowUp")
+  await modelSearch.fill("Go Model 1")
+  await expect(page.getByRole("option", { name: /Go Model 1/ })).toHaveAttribute("data-active", "")
   await modelSearch.press("Enter")
 
   await expect(modelControl).toContainText("Go Model 1")

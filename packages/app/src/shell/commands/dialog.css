@@ -1,3 +1,11 @@
+/* The palette is portalled outside the app's keyboard-sized viewport. */
+.command-palette-container {
+  --dialog-viewport-height: var(--keyboard-viewport-height, 100vh);
+  --dialog-viewport-top: var(--keyboard-viewport-top, 0px);
+  /* Give the search field and results priority over the outer margins on short screens. */
+  --dialog-viewport-gutter: clamp(16px, var(--dialog-viewport-height) - 200px, 96px);
+}
+
 .command-palette {
   overflow: hidden;
 }
@@ -174,6 +182,29 @@
     [data-slot="text-input-v2-input"]::placeholder {
       color: var(--v2-text-text-base);
       opacity: 0.5;
+    }
+  }
+
+  &.command-palette-touch [data-slot="search-list-search"] {
+    [data-component="text-input-v2"] {
+      min-height: 44px;
+      gap: 2px;
+    }
+
+    /* Make room for the localized search scope next to Cancel. */
+    @media (max-width: 360px) {
+      [data-slot="text-input-v2-leading-icon"] {
+        display: none;
+      }
+
+      [data-slot="text-input-v2-value"] {
+        padding-inline-start: 4px;
+      }
+    }
+
+    [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+      width: 44px;
+      height: 44px;
     }
   }
 
