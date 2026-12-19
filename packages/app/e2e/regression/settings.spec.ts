@@ -2183,6 +2183,15 @@ test("typing from a scrolled marketplace result reveals the search and first mat
   await expect(search).toHaveValue("n")
   await expect(search).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
+
+  // Scrolling doesn't move focus, and clearing "n" doesn't shorten this list.
+  await last.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }))
+  await expect(search).not.toBeInViewport()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test("marketplace keeps keyboard position through a failed install and a successful retry", async ({ page }) => {
@@ -2267,6 +2276,34 @@ test("marketplace notifications distinguish success and failure for long names o
 
 test.describe("touch marketplace", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("clearing marketplace search near the edge restores the first result in place", async ({ page }) => {
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: ["Notes", "Calendar"].map((title) => ({
+        id: title.toLowerCase(),
+        title,
+        type: "skill",
+        description: "Team tools",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const search = page.getByRole("searchbox", { name: "Search recommendations" })
+    const notes = page.getByRole("button", { name: "Install Notes", exact: true })
+    const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
+    await search.fill("calendar")
+    await expect(notes).toHaveCount(0)
+    await expect(calendar).toBeInViewport({ ratio: 1 })
+    const before = await calendar.evaluate((button) => button.getBoundingClientRect().top)
+    const clear = page.getByRole("button", { name: "Clear", exact: true })
+    await clear.tap({ position: { x: 40, y: 38 } })
+    await expect(search).toHaveValue("")
+    await expect(search).toBeFocused()
+    await expect(notes).toBeInViewport({ ratio: 1 })
+    expect(await notes.evaluate((button) => button.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+  })
 
   test("marketplace explains why a different search result must wait during installation", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 400 })

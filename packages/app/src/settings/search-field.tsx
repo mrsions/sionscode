@@ -28,6 +28,7 @@ export function SettingsSearchField(props: {
   const clear = () => {
     props.onInput("")
     input?.focus({ preventScroll: true })
+    input?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
 
   createEffect(on(() => props.value, updateOverflow))

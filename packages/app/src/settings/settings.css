@@ -1371,6 +1371,17 @@
   margin-inline-end: -4px;
 }
 
+@media (hover: none), (pointer: coarse) {
+  /* Use the existing end padding and extend 4px above and below the 36px field. */
+  .settings-filter-search [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -8px;
+    border-radius: 0;
+    color: var(--v2-icon-icon-muted);
+  }
+}
+
 .settings-tab-search-empty {
   width: 60%;
   margin-inline: auto;
