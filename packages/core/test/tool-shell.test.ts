@@ -3421,16 +3421,22 @@ describe("ShellTool stopped", () => {
               "call-stopped",
               "cancel",
             )
-            const info = yield* shell.get(shellID)
+            // A cancelled call waits only 500 ms; Windows taskkill may still be stopping the process then.
+            // Observe the actual exit, not that response deadline, before checking the retained output.
+            const info = yield* shell.wait(shellID)
             expect(info.status).toBe("killed")
             expect(yield* Effect.promise(() => fs.readFile(info.file, "utf8"))).toBe("first\nsecond\n")
-            expect(result).toEqual({
-              status: "error",
-              error: {
-                type: "tool.execution",
-                message: `first\nsecond\n\n[full output saved to ${info.file}]\n\nCommand interrupted by the user (shell ID: ${shellID}).`,
-              },
-            })
+            // Both bounded-return outcomes must preserve the exact tail, output file and shell ID.
+            expect(result).toBeOneOf(
+              ["", "; it is still being stopped"].map((stopping) => ({
+                status: "error",
+                error: {
+                  type: "tool.execution",
+                  message: `first\nsecond\n\n[full output saved to ${info.file}]\n\nCommand interrupted by the user (shell ID: ${shellID})${stopping}.`,
+                },
+              })),
+            )
+            expect((yield* shell.list()).some((running) => running.id === shellID)).toBe(false)
             expect((yield* jobs.get(shellID))?.status).not.toBe("running")
           }),
         )
