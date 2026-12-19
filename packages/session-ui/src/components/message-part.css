@@ -576,6 +576,11 @@
     margin-top: 0;
   }
 
+  /* Turn timestamps are metadata, not part of a selection across reply bodies and tools. */
+  [data-slot="turn-times"] {
+    user-select: none;
+  }
+
   [data-slot="text-part-copy-wrapper"] {
     height: 20px;
     margin-top: 8px;

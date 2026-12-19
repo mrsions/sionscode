@@ -871,8 +871,11 @@ test("Extensions lists open config files and skills in a side tab and start setu
   await row("Skills").hover()
   await list("Skills").getByRole("button", { name: "release-notes", exact: true }).click()
   await expect(summary).toBeHidden()
-  await expect(page.getByRole("tab", { name: "SKILL.md", selected: true, exact: true })).toBeVisible()
+  // Both skills use SKILL.md, so the tab strip identifies each by its containing folder.
+  await expect(page.getByRole("tab", { name: "SKILL.md · release-notes", selected: true, exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "SKILL.md · opencode", selected: false, exact: true })).toBeVisible()
   await expect(page.getByText("contents:.sionscode/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("extension-skill-tabs.png"), animations: "disabled" })
 
   // An empty list offers a draft session in the global configuration's directory, its prompt filled in.
   await trigger.click()

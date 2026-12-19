@@ -36,8 +36,10 @@ test("fork search anchors filtering and keyboard scrolling", async ({ mount, pag
 
   await input.clear()
   await expect(dialog.getByRole("option")).toHaveCount(9)
-  const scroll = dialog.locator("[data-scrollable]")
+  // The description can scroll too; measure the viewport that owns the message results.
+  const scroll = dialog.locator("[data-scrollable]").filter({ has: page.getByRole("listbox") })
 
+  await expect(scroll).toHaveCount(1)
   await expect.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
   await input.press("ArrowUp")
 
