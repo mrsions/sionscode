@@ -273,11 +273,7 @@ export function SearchList<T>(props: {
     if (viewport) viewport.style.maxHeight = ""
   }
 
-  createEffect(() => {
-    if (props.anchorKeyboardSelection) makeEventListener(window, "resize", releaseHeight)
-  })
-
-  const restore = (fresh: boolean) => {
+  const restore = (source: "resize" | "query" | "results") => {
     if (!viewport || !anchor || !anchor.row.isConnected || anchor.row.id !== typeahead.activeID()) {
       anchor = undefined
 
@@ -290,7 +286,13 @@ export function SearchList<T>(props: {
 
     // Growing by less than a row clips the preceding section header and leaves
     // too little scroll range to hold the choice. Keep this query's old height.
-    if (!fresh && shift > 0 && growth > 0 && growth < rect.height && viewport.scrollHeight > viewport.clientHeight) {
+    if (
+      source === "results" &&
+      shift > 0 &&
+      growth > 0 &&
+      growth < rect.height &&
+      viewport.scrollHeight > viewport.clientHeight
+    ) {
       viewport.style.maxHeight = `${anchor.height}px`
     }
 
@@ -298,6 +300,16 @@ export function SearchList<T>(props: {
     reveal()
     remember()
   }
+
+  createEffect(() => {
+    if (!props.anchorKeyboardSelection) return
+    makeEventListener(window, "resize", () => {
+      releaseHeight()
+
+      // Wrapping paths can push the choice out of view without changing the list height.
+      if (anchor) restore("resize")
+    })
+  })
 
   // A fresh query reveals its active row. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
@@ -315,7 +327,7 @@ export function SearchList<T>(props: {
         if (!fresh && (typeahead.activeItem() === all[0] || activeKey() === pointed)) return
 
         if (!fresh && props.anchorKeyboardSelection && !anchor) return
-        const frame = requestAnimationFrame(() => restore(fresh))
+        const frame = requestAnimationFrame(() => restore(fresh ? "query" : "results"))
         onCleanup(() => cancelAnimationFrame(frame))
       },
       { defer: true },

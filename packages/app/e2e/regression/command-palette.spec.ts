@@ -84,8 +84,12 @@ test("finds a setting and opens Settings with its row in view and highlighted", 
 })
 
 test("the palette distinguishes same-name project settings by folder even after filtering", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 480 })
+
+  const folder = "customer-experience/platform-integrations/services/atlas"
+
   const projects = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"].map((team) =>
-    project({ id: `proj_${team}`, directory: `/work/${team}/services/atlas`, name: "Atlas" }),
+    project({ id: `proj_${team}`, directory: `/work/${team}/${folder}`, name: "Atlas" }),
   )
 
   const { settings } = await openSettings(page, { name: "Palette", projects })
@@ -93,19 +97,34 @@ test("the palette distinguishes same-name project settings by folder even after 
   const dialog = page.getByRole("dialog")
   const search = dialog.getByRole("combobox")
   await expect(search).toBeFocused()
+
+  // A late search response would trigger its own scroll adjustment after the resize.
+  const sessions = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+
+    return url.pathname === "/api/session" && url.searchParams.get("search") === "Atlas name"
+  })
+
   await search.fill("Atlas name")
+  await sessions
   const results = dialog.getByRole("group", { name: "Settings", exact: true })
   await expect(results.getByRole("option")).toHaveCount(6)
-  const target = results.getByRole("option", { name: /Project name.*foxtrot\/services\/atlas/ })
+  const target = results.getByRole("option", { name: /Project name.*foxtrot\/customer-experience/ })
 
   for (let i = 1; i < projects.length; i++) await search.press("ArrowDown")
   await expect(target).toHaveAttribute("aria-selected", "true")
-  await expect(target.getByText("foxtrot/services/atlas", { exact: true })).toBeInViewport()
+  await expect(target).toBeInViewport({ ratio: 1 })
+
+  // Narrow the palette without changing its height. The preceding paths now wrap.
+  await page.setViewportSize({ width: 320, height: 480 })
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+  await expect(target.getByText(`foxtrot/${folder}`, { exact: true })).toBeInViewport()
   await search.fill("foxtrot name")
   await expect(results.getByRole("option")).toHaveCount(1)
   await expect(target).toHaveAttribute("aria-selected", "true")
   await search.press("Enter")
-  await expect(settings.getByText("/work/foxtrot/services/atlas", { exact: true })).toBeVisible()
+  await expect(settings.getByText(`/work/foxtrot/${folder}`, { exact: true })).toBeVisible()
   await expect(settings.locator('[data-search-target="row"]')).toContainText("Project name")
 })
 
