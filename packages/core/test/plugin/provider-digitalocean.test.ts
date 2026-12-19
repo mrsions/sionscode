@@ -9,7 +9,8 @@ import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { Provider } from "@opencode/core/provider"
 import { ProviderPlugins } from "@opencode/core/plugin/provider"
-import { DigitalOceanPlugin } from "@opencode/core/plugin/provider/digitalocean"
+import { CallbackListener, DigitalOceanPlugin } from "@opencode/core/plugin/provider/digitalocean"
+import { OauthLoopback } from "@opencode/core/oauth/loopback"
 import { drain } from "../lib/clock"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
@@ -18,6 +19,30 @@ const it = testEffect(PluginTestLayer)
 const providerID = Provider.ID.make("digitalocean")
 const integrationID = Integration.ID.make("digitalocean")
 const methodID = Integration.MethodID.make("browser")
+
+const connect = Effect.fn(function* (callbackPort = 0) {
+  const integrations = yield* Integration.Service
+  return yield* integrations.oauth
+    .connect({ integrationID, methodID })
+    .pipe(Effect.provideService(CallbackListener, { callbackPort }))
+})
+
+const redirect = (attempt: Integration.Attempt) => {
+  const value = new URL(attempt.url).searchParams.get("redirect_uri")
+  if (!value) throw new Error("Expected OAuth redirect URI")
+  return new URL(value)
+}
+
+const released = Effect.fn(function* (attempt: Integration.Attempt) {
+  // Check the original listener, not a rebind that another process could race on Windows.
+  const outcome = yield* Effect.promise(() =>
+    fetch(redirect(attempt), { headers: { Connection: "close" }, signal: AbortSignal.timeout(3000) }).then(
+      (response) => `listening (${response.status})`,
+      (error: unknown) => (error instanceof Error && error.name === "TimeoutError" ? "timed out" : "closed"),
+    ),
+  )
+  expect(outcome).toBe("closed")
+})
 
 const addPlugin = Effect.fn(function* () {
   const plugin = yield* Plugin.Service
@@ -79,6 +104,34 @@ const status = Effect.fn(function* (attempt: Integration.Attempt) {
 })
 
 describe("DigitalOceanPlugin", () => {
+  it.effect("uses the registered DigitalOcean browser callback port by default", () =>
+    Effect.gen(function* () {
+      expect((yield* CallbackListener).callbackPort).toBe(1456)
+    }),
+  )
+
+  it.live("reports an occupied callback port without saving credentials", () =>
+    Effect.gen(function* () {
+      const { port } = yield* OauthLoopback.listenLoopback({
+        port: 0,
+        // Occupy both families so localhost cannot fall back to an unoccupied address.
+        host: "::",
+        handler: (_request, response) => response.writeHead(200).end("occupied"),
+      })
+      yield* addPlugin()
+      const credentials = yield* Credential.Service
+      const result = yield* connect(port).pipe(Effect.result)
+      expect(result).toMatchObject({
+        _tag: "Failure",
+        failure: {
+          _tag: "Integration.Authorization",
+          message: `DigitalOcean login needs local port ${port}, but it is already in use. Stop the process using that port and try again.`,
+        },
+      })
+      expect(yield* credentials.list(integrationID)).toEqual([])
+    }),
+  )
+
   test("is registered alongside the other provider plugins", () => {
     expect(ProviderPlugins.map((item) => item.id)).toContain("opencode.provider.digitalocean")
   })
@@ -293,22 +346,26 @@ describe("DigitalOceanPlugin", () => {
       yield* fixture.install
       const integrations = yield* Integration.Service
       const credentials = yield* Credential.Service
-      const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
+      const attempt = yield* connect()
       const url = new URL(attempt.url)
       expect(attempt.mode).toBe("auto")
       expect(url.origin + url.pathname).toBe("https://cloud.digitalocean.com/v1/oauth/authorize")
       expect(url.searchParams.get("response_type")).toBe("token")
       expect(url.searchParams.get("client_id")).toBe("b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f82")
       expect(url.searchParams.get("scope")).toBe("genai:read inference:query")
-      expect(url.searchParams.get("redirect_uri")).toBe("http://localhost:1456/auth/callback")
+      const callback = redirect(attempt)
+      expect(callback.protocol).toBe("http:")
+      expect(callback.hostname).toBe("localhost")
+      expect(callback.pathname).toBe("/auth/callback")
+      expect(Number(callback.port)).toBeGreaterThan(0)
       expect(url.searchParams.get("state")).toBeTruthy()
       const page = yield* Effect.promise(() =>
-        fetch("http://localhost:1456/auth/callback", { headers: { Connection: "close" } }).then((res) => res.text()),
+        fetch(callback, { headers: { Connection: "close" } }).then((res) => res.text()),
       )
       expect(page).toContain("/auth/token")
       const now = Date.now()
       const response = yield* Effect.promise(() =>
-        fetch("http://localhost:1456/auth/token", {
+        fetch(new URL("/auth/token", redirect(attempt)), {
           method: "POST",
           headers: { "Content-Type": "application/json", Connection: "close" },
           body: JSON.stringify({ access_token: "do-token", expires_in: "3600", state: url.searchParams.get("state") }),
@@ -316,6 +373,7 @@ describe("DigitalOceanPlugin", () => {
       )
       expect(response.status).toBe(200)
       expect(yield* status(attempt)).toMatchObject({ status: "complete" })
+      yield* released(attempt)
       const saved = (yield* credentials.list(integrationID))[0]?.value
       expect(saved).toMatchObject({ type: "oauth", methodID, access: "do-token", refresh: "" })
       expect(saved?.metadata).toBeUndefined()
@@ -323,11 +381,13 @@ describe("DigitalOceanPlugin", () => {
       expect(saved.expires).toBeGreaterThanOrEqual(now + 3_600_000)
       expect(saved.expires).toBeLessThanOrEqual(Date.now() + 3_600_000)
 
-      const next = yield* integrations.oauth.connect({ integrationID, methodID })
+      const next = yield* connect()
       expect(new URL(next.url).searchParams.get("state")).not.toBe(url.searchParams.get("state"))
       yield* integrations.oauth.cancel({ integrationID, attemptID: next.attemptID })
-      const retry = yield* integrations.oauth.connect({ integrationID, methodID })
+      yield* released(next)
+      const retry = yield* connect()
       yield* integrations.oauth.cancel({ integrationID, attemptID: retry.attemptID })
+      yield* released(retry)
     }),
   )
 
@@ -356,9 +416,9 @@ describe("DigitalOceanPlugin", () => {
         yield* addPlugin()
         const integrations = yield* Integration.Service
         const credentials = yield* Credential.Service
-        const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
+        const attempt = yield* connect()
         const response = yield* Effect.promise(() =>
-          fetch("http://localhost:1456/auth/token", {
+          fetch(new URL("/auth/token", redirect(attempt)), {
             method: "POST",
             headers: { "Content-Type": "application/json", Connection: "close" },
             body: fixture.body,
@@ -366,9 +426,11 @@ describe("DigitalOceanPlugin", () => {
         )
         expect(response.status).toBe(400)
         expect(yield* status(attempt)).toMatchObject({ status: "failed", message: fixture.message })
+        yield* released(attempt)
         expect(yield* credentials.list(integrationID)).toEqual([])
-        const next = yield* integrations.oauth.connect({ integrationID, methodID })
+        const next = yield* connect()
         yield* integrations.oauth.cancel({ integrationID, attemptID: next.attemptID })
+        yield* released(next)
       }),
     )
   })

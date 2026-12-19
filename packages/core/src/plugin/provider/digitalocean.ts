@@ -1,6 +1,6 @@
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import { define } from "@opencode/plugin/effect/plugin"
-import { Clock, Deferred, Effect, Exit, Option, Schema } from "effect"
+import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
@@ -23,7 +23,9 @@ const clientID = "b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f
 const authorizeEndpoint = "https://cloud.digitalocean.com/v1/oauth/authorize"
 const revokeEndpoint = "https://cloud.digitalocean.com/v1/oauth/revoke"
 const routersEndpoint = "https://api.digitalocean.com/v2/gen-ai/models/routers"
-const callbackPort = 1456
+export const CallbackListener = Context.Reference("@opencode/DigitalOcean/CallbackListener", {
+  defaultValue: () => ({ callbackPort: 1456 }),
+})
 const callbackPath = "/auth/callback"
 const tokenPath = "/auth/token"
 const RoutersResponse = Schema.Struct({
@@ -51,6 +53,7 @@ const oauth = {
   },
   authorize: () =>
     Effect.gen(function* () {
+      const { callbackPort } = yield* CallbackListener
       const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
       const token = yield* Deferred.make<{ access: string; expiresIn: number }, Error>()
       const { port } = yield* OauthLoopback.listenLoopback({
