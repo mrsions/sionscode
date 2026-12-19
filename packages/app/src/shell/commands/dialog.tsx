@@ -110,6 +110,7 @@ export function CommandPaletteView(props: {
   return (
     <Dialog
       class="command-palette command-palette-compact"
+      containerClass="command-palette-container"
       classList={{ "command-palette-bare": props.bare, "command-palette-touch": touchActions() }}
       size="large"
       fit

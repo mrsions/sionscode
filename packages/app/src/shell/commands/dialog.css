@@ -1,3 +1,11 @@
+/* The palette is portalled outside the app's keyboard-sized viewport. */
+.command-palette-container {
+  --dialog-viewport-height: var(--keyboard-viewport-height, 100vh);
+  --dialog-viewport-top: var(--keyboard-viewport-top, 0px);
+  /* Give the search field and results priority over the outer margins on short screens. */
+  --dialog-viewport-gutter: clamp(16px, var(--dialog-viewport-height) - 200px, 96px);
+}
+
 .command-palette {
   overflow: hidden;
 }
