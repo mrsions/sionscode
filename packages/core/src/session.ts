@@ -315,7 +315,8 @@ const layer = Layer.effect(
         if (!host.available) return
         const id = session.id
         const roots = yield* Effect.tryPromise(() => SessionTemp.managedRoots(global, id))
-        if (!roots.length && mode !== "delete") return
+        // Reading Location flags boots its instance; do not do that when there is nothing to clean.
+        if (!roots.length) return
         const enabled = yield* Effect.gen(function* () {
           if (!(yield* Flag.enabled("session_temp_cleanup"))) return false
           return mode !== "compact" || (yield* Flag.enabled("archive_temp_compaction"))
