@@ -42,6 +42,27 @@ pub const FLAGS: &[&str] = &[
     "env_secrets",
 ];
 
+/// Flags enabled by default on every channel.
+pub const DEFAULT_ON: &[&str] = &[
+    "native_paths",
+    "workspace_temp",
+    "session_temp_cleanup",
+    "close_worktree",
+    "profile_import",
+    "catalog_discovery",
+    "web_settings",
+    "restart_after_update",
+    "todo",
+    "todo_memory",
+    "media_blob",
+    "artifacts",
+    "machines",
+    "project_overlay",
+    "compaction_jobs",
+    "sqlite_fts",
+    "sidebar_multi_select",
+];
+
 /// Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.
 pub const OPT_IN_ONLY: &[&str] = &[
     "archive_temp_compaction",
