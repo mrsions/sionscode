@@ -1263,6 +1263,11 @@ test("artifact actions copy and download content, switch source, and follow the 
 
   const workspace = await openSession(page, {
     name: "ArtifactActions",
+    seed: {
+      storage: {
+        "opencode.global.dat:native-paths": { enabled: false, localServer: "", localMachine: "local", mappings: {} },
+      },
+    },
     fileList: () => [],
     fileContent: (path) => {
       if (path === "vector.svg") return { content: source }
