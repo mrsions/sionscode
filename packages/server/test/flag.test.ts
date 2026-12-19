@@ -46,6 +46,7 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
         execution_proxy: false,
         action_memory: false,
         catalog_discovery: true,
+        marketplace: true,
       },
     })
   }),
@@ -64,6 +65,7 @@ it.live("reports full_codemode off and web_settings on by default in releases", 
       execution_proxy: false,
       action_memory: false,
       catalog_discovery: true,
+      marketplace: false,
     })
   }),
 )
@@ -90,6 +92,7 @@ it.live("follows the project's opencode.json", () =>
       execution_proxy: true,
       action_memory: true,
       catalog_discovery: true,
+      marketplace: false,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -101,6 +104,7 @@ it.live("follows the project's opencode.json", () =>
       execution_proxy: false,
       action_memory: false,
       catalog_discovery: true,
+      marketplace: true,
     })
   }),
 )
@@ -123,6 +127,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       execution_proxy: false,
       action_memory: false,
       catalog_discovery: true,
+      marketplace: false,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -134,6 +139,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       execution_proxy: false,
       action_memory: false,
       catalog_discovery: true,
+      marketplace: true,
     })
   }),
 )
@@ -151,6 +157,7 @@ it.live("only reports allowlisted flags", () =>
       "execution_proxy",
       "action_memory",
       "catalog_discovery",
+      "marketplace",
     ])
   }),
 )

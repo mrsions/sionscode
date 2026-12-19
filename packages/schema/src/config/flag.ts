@@ -17,6 +17,7 @@ export const sionscode = {
   // Index and fold by task only when action_memory && todo && todo_memory.
   todo_memory:
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
+  marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
@@ -88,6 +89,7 @@ export const ui: readonly Key[] = [
   "execution_proxy",
   "action_memory",
   "catalog_discovery",
+  "marketplace",
 ]
 
 export const graduated: ReadonlySet<Key> = new Set(["native_paths"])

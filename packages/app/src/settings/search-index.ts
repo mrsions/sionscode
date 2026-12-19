@@ -17,7 +17,7 @@ export type SettingsSearchServer = {
   configuration?: boolean
   fields?: readonly SettingsField[]
   hasShellControl?: boolean
-  labs?: readonly { key: string; description: string }[]
+  labs?: readonly { key: string; description: string; enabled?: boolean }[]
   connected: boolean
   projects: readonly LocalProject[]
 }
@@ -186,6 +186,8 @@ export function settingsSearchIndex(input: {
       if (entry.available === "model-roles" && !input.modelRoles) continue
 
       if (entry.available === "no-model-roles" && input.modelRoles) continue
+
+      if (entry.subtab === "marketplace" && !server.labs?.some((lab) => lab.key === "marketplace" && lab.enabled)) continue
 
       if (entry.tab === "secrets" && !input.envSecrets) continue
 

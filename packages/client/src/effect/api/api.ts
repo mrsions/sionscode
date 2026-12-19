@@ -3423,6 +3423,34 @@ export interface ExperimentalUsageApi<E = never> {
   readonly limits: ExperimentalUsageLimitsOperation<E>
 }
 
+export type ExperimentalMarketplaceListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMarketplaceListOutput = ReadonlyArray<{
+  readonly id: string
+  readonly type: "skill" | "plugin" | "mcp"
+  readonly title: string
+  readonly description: string
+  readonly installed: boolean
+}>
+export type ExperimentalMarketplaceListOperation<E = never> = (
+  input?: ExperimentalMarketplaceListInput,
+) => Effect.Effect<ExperimentalMarketplaceListOutput, E>
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id: string
+}
+export type ExperimentalMarketplaceInstallOutput = void
+export type ExperimentalMarketplaceInstallOperation<E = never> = (
+  input: ExperimentalMarketplaceInstallInput,
+) => Effect.Effect<ExperimentalMarketplaceInstallOutput, E>
+
+export interface ExperimentalMarketplaceApi<E = never> {
+  readonly list: ExperimentalMarketplaceListOperation<E>
+  readonly install: ExperimentalMarketplaceInstallOperation<E>
+}
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type ExperimentalFlagGetOutput = {
   readonly location: Location.PublicRef
@@ -3802,6 +3830,7 @@ export interface AppApi<E = never> {
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
+    readonly marketplace: ExperimentalMarketplaceApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly settings: ExperimentalSettingsApi<E>
     readonly config: ExperimentalConfigApi<E>

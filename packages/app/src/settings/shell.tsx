@@ -36,7 +36,7 @@ import { SettingsProjectGeneral } from "./workspaces/project"
 import { ProjectSettingsExtensions } from "./workspaces/project-extensions"
 import { useSettings } from "./model"
 import { createEnvSecretsEnabled } from "@/secrets/enabled"
-import { useSettingsSurface } from "./surface"
+import { type SettingsView, useSettingsSurface } from "./surface"
 import { settingsViewRedirect } from "./route"
 import { pageIcons, pageLabels } from "./pages"
 import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view"
@@ -55,6 +55,10 @@ const configurationTab = {
   icon: pageIcons.configuration,
   label: pageLabels.configuration,
 } as const
+
+function projectSubtab(value: SettingsView["subtab"]) {
+  return value === "marketplace" ? undefined : value
+}
 
 const serverTabs = [
   configurationTab,
@@ -506,7 +510,10 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
             <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
           </SettingsPanel>
           <SettingsPanel value="extensions">
-            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={(value) => surface.subtab(value)} />
+            <ProjectSettingsExtensions
+              subtab={projectSubtab(surface.view().subtab)}
+              onSubtab={(value) => surface.subtab(value)}
+            />
           </SettingsPanel>
         </SettingsNavigation>
       </LocationProvider>

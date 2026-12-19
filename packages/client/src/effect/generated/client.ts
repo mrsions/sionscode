@@ -405,6 +405,10 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalMarketplaceListInput,
+  ExperimentalMarketplaceListOutput,
+  ExperimentalMarketplaceInstallInput,
+  ExperimentalMarketplaceInstallOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ExperimentalSettingsBootOutput,
@@ -2551,6 +2555,28 @@ const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   limits: EndpointExperimentalUsageLimits(raw),
 })
 
+const EndpointExperimentalMarketplaceList =
+  (raw: RawClient["server.marketplace"]) => (input?: ExperimentalMarketplaceListInput) =>
+    preserveEffect<ExperimentalMarketplaceListOutput>()(
+      raw["experimental.marketplace.list"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalMarketplaceInstall =
+  (raw: RawClient["server.marketplace"]) => (input: ExperimentalMarketplaceInstallInput) =>
+    preserveEffect<ExperimentalMarketplaceInstallOutput>()(
+      raw["experimental.marketplace.install"]({
+        query: { location: input["location"] },
+        payload: { id: input["id"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalMarketplace = (raw: RawClient["server.marketplace"]) => ({
+  list: EndpointExperimentalMarketplaceList(raw),
+  install: EndpointExperimentalMarketplaceInstall(raw),
+})
+
 const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: ExperimentalFlagGetInput) =>
   preserveEffect<ExperimentalFlagGetOutput>()(
     raw["experimental.flag.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2694,6 +2720,7 @@ const adaptClient = (raw: RawClient) => {
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
+      marketplace: adaptGroupExperimentalMarketplace(raw["server.marketplace"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       settings: adaptGroupExperimentalSettings(raw["server.settings"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),

@@ -409,6 +409,10 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalMarketplaceListInput,
+  ExperimentalMarketplaceListOutput,
+  ExperimentalMarketplaceInstallInput,
+  ExperimentalMarketplaceInstallOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ExperimentalSettingsBootOutput,
@@ -2481,6 +2485,33 @@ export function make(options: ClientOptions) {
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 503],
               empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      marketplace: {
+        list: (input?: ExperimentalMarketplaceListInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMarketplaceListOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/marketplace`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        install: (input: ExperimentalMarketplaceInstallInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMarketplaceInstallOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/marketplace/install`,
+              query: { location: input["location"] },
+              body: { id: input["id"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: true,
             },
             requestOptions,
           ),

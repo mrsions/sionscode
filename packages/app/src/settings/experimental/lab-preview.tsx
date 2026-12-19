@@ -438,6 +438,7 @@ const sketches = {
   session_temp_cleanup: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
   archive_temp_compaction: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
   close_worktree: flow([icon("folder")], [icon("folder"), icon("file-document"), icon("check")]),
+  marketplace: flow([icon("extensions")], [icon("magnifying-glass"), icon("extensions"), icon("check")]),
   catalog_discovery: flow([icon("brain"), icon("mcp")], [icon("brain"), icon("magnifying-glass"), icon("mcp")]),
   artifacts: flow([icon("code"), icon("file-document")], [icon("code"), icon("cube"), icon("share")]),
   media_blob: flow([icon("photo"), icon("copy"), icon("photo")], [icon("photo"), icon("link"), icon("server")]),

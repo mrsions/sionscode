@@ -12,7 +12,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: "mcps" | "plugins" | "skills" | "lsps" | "marketplace"
   available?:
     | "desktop"
     | "web"
@@ -562,6 +562,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     label: "settings.extensions.tab.plugins",
     keywords: "extension gui built-in",
   },
+  { tab: "extensions", subtab: "marketplace", label: "settings.extensions.tab.marketplace", keywords: "marketplace" },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
   {
     tab: "servers",

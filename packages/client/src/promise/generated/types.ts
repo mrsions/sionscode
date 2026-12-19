@@ -544,6 +544,14 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type MarketplaceItem = {
+  id: string
+  type: "skill" | "plugin" | "mcp"
+  title: string
+  description: string
+  installed: boolean
+}
+
 export type SettingsPreview = { path: string; before: JsonValue | null; after: JsonValue | null; changed: boolean }
 
 export type ConfigModelShort = string
@@ -3211,6 +3219,7 @@ export type ConfigEntry =
           profile_import?: boolean
           native_paths?: boolean
           action_memory?: boolean
+          marketplace?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean
           shell_noninteractive?: boolean
@@ -5974,6 +5983,19 @@ export type ExperimentalUsageLimitsInput = {
 }
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
+
+export type ExperimentalMarketplaceListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceListOutput = Array<MarketplaceItem>
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id: string
+}
+
+export type ExperimentalMarketplaceInstallOutput = void
 
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

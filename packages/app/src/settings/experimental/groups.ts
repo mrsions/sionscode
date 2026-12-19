@@ -31,6 +31,7 @@ const serverGroups = {
   console_watches: "tools",
   mcp_apps: "tools",
   shell_noninteractive: "tools",
+  marketplace: "tools",
   catalog_discovery: "tools",
   artifacts: "media",
   media_blob: "media",

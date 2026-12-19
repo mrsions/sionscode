@@ -125,6 +125,18 @@ function inspectText(text: string, id: string, filepath: string, exists: boolean
   })
 }
 
+function matchesPlugin(value: unknown, target: string) {
+  const spec = isRecord(value) ? value.package : value
+  if (typeof spec !== "string") return false
+  const name = (pkg: string) => pkg.replace(/(?!^)@[^/]+$/, "")
+  return name(spec) === name(target)
+}
+
+export function hasPlugin(entries: readonly Config.Entry[], target: string) {
+  return entries.some((entry) =>
+    entry.type === "document" && entry.info.plugins?.some((plugin) => matchesPlugin(plugin, target)))
+}
+
 export function make(input: {
   fs: FSUtil.Interface
   home: string
@@ -391,8 +403,9 @@ export function make(input: {
     yield* fs.rename(tmp, file)
   })
 
-  const registerMcp = Effect.fn("ConfigSettings.registerMcp")(function* (
-    scope: "global" | "project", name: string, server: Mcp.ServerConfig,
+  const register = Effect.fn("ConfigSettings.register")(function* (
+    scope: "global" | "project",
+    entry: { type: "mcp"; name: string; server: Mcp.ServerConfig } | { type: "plugin"; target: string },
   ) {
     const initial = yield* read(scope)
     if (!initial) return yield* reject("unavailable")
@@ -400,9 +413,20 @@ export function make(input: {
       const source = yield* read(scope)
       if (!source || source.target.id !== initial.target.id || source.target.status !== "ready")
         return yield* reject("unavailable")
-      const names = ["mcp", "servers", name]
       const root = parseTree(source.text, [], { allowTrailingComma: true })
-      if (!root || ambiguous(root, names) || findNodeAtLocation(root, ["mcp", "servers", "type"])?.type === "string" ||
+      if (!root) return yield* reject("unavailable")
+      const formattingOptions = { insertSpaces: true, tabSize: 2, eol: source.text.includes("\r\n") ? "\r\n" : "\n" }
+      if (entry.type === "plugin") {
+        const plugins = findNodeAtLocation(root, ["plugins"])
+        if (ambiguous(root, ["plugins"]) || (plugins && plugins.type !== "array")) return yield* reject("unavailable")
+        if (plugins?.children?.some((node) => matchesPlugin(getNodeValue(node), entry.target)) ||
+            hasPlugin(input.entries(), entry.target)) return yield* reject("conflict")
+        const updated = applyEdits(source.text, modify(source.text, ["plugins", -1], entry.target, { formattingOptions }))
+        return yield* replace(scope, source, updated)
+      }
+      const { name, server } = entry
+      const names = ["mcp", "servers", name]
+      if (ambiguous(root, names) || findNodeAtLocation(root, ["mcp", "servers", "type"])?.type === "string" ||
         findNodeAtLocation(root, ["mcp", "servers", "enabled"])?.type === "boolean")
         return yield* reject("unavailable")
       // `servers` and `timeout` are native container keys as well as legal server names.
@@ -410,9 +434,7 @@ export function make(input: {
       if (findNodeAtLocation(root, names) || legacy ||
         input.entries().some((doc) => doc.type === "document" && Object.hasOwn(doc.info.mcp?.servers ?? {}, name)))
         return yield* reject("conflict")
-      const updated = applyEdits(source.text, modify(source.text, names, server, {
-        formattingOptions: { insertSpaces: true, tabSize: 2, eol: source.text.includes("\r\n") ? "\r\n" : "\n" },
-      }))
+      const updated = applyEdits(source.text, modify(source.text, names, server, { formattingOptions }))
       yield* replace(scope, source, updated)
     })).pipe(writes.withLock(initial.target.path))
     yield* input.reload()
@@ -439,7 +461,10 @@ export function make(input: {
   })
   return {
     inspect,
-    registerMcp,
+    globalDirectory: () => input.sources().global,
+    registerMcp: (scope: "global" | "project", name: string, server: Mcp.ServerConfig) =>
+      register(scope, { type: "mcp", name, server}),
+    registerPlugin: (target: string) => register("global", { type: "plugin", target }),
     checkRule,
     preview: (change: Settings.Change) => prepare(change).pipe(Effect.map((source) => source.preview)),
     apply,
