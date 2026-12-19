@@ -104,7 +104,12 @@ export function SessionFileBrowserTab(props: {
   const resultsID = `session-file-browser-results-${createUniqueId()}`
   const [store, setStore] = createStore<{ explicitHighlight?: string; input?: HTMLInputElement }>({})
   const filter = () => shared.filter.get(props.session.key)
-  const setFilter = (value: string) => shared.filter.set(props.session.key, value)
+
+  const setFilter = (value: string) => {
+    if (!value.trim()) setStore("explicitHighlight", undefined)
+    shared.filter.set(props.session.key, value)
+  }
+
   const setExplicitHighlight = (value: string) => setStore("explicitHighlight", value)
   const sidebarOpened = () => props.placeholder || props.state.opened()
   const query = createMemo(() => filter().trim())
