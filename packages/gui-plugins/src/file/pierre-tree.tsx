@@ -135,7 +135,7 @@ function isDirectoryHandle(handle: FileTreeItemHandle | null | undefined): handl
   return Boolean(handle?.isDirectory())
 }
 
-function findTreeItemButton(event: Event) {
+export function findTreeItemButton(event: Event) {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
   }

@@ -88,6 +88,48 @@ test("mobile file results show names and distinguishing folders without sideways
   await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
 })
 
+test("late folder contents cannot take a tap from the file they move", async ({ page }) => {
+  const directory = "C:/OpenCode/Invoices"
+  const children = Promise.withResolvers<void>()
+  await openSession(page, {
+    name: "Invoices",
+    directory,
+    fileList: async (path) => {
+      if (path !== "archive") return [fileNode(directory, "archive", "directory"), fileNode(directory, "invoice.ts")]
+      await children.promise
+
+      return [fileNode(directory, "archive/summary.ts")]
+    },
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const archive = files.getByRole("treeitem", { name: "archive", exact: true })
+  const invoice = files.getByRole("treeitem", { name: "invoice.ts", exact: true })
+  await archive.click()
+  await expect(archive).toHaveAttribute("aria-expanded", "true")
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  const box = (await invoice.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+
+  try {
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+  } finally {
+    children.resolve()
+  }
+
+  const summary = files.getByRole("treeitem", { name: "summary.ts", exact: true })
+  await expect(summary).toBeInViewport({ ratio: 1 })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  await invoice.click()
+  await expect(files.getByText("contents:invoice.ts", { exact: true })).toBeVisible()
+})
+
 test("a new file result cannot take a tap that started on the previous search", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   await openSession(page, {

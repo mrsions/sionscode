@@ -32,7 +32,7 @@ import { current, useShared } from "./context"
 import SessionFileList, { applyFileListKeyDown, ensureFileOptionVisible } from "./list"
 import OpenInAppButton, { useOpenInApp } from "./open-in-app"
 import { fileTabPath, isFileTab } from "./path"
-import PierreFileTree, { type FileTreePosition } from "./pierre-tree"
+import PierreFileTree, { findTreeItemButton, type FileTreePosition } from "./pierre-tree"
 import {
   fileSearchView,
   INITIAL_FILE_SEARCH_STATE,
@@ -47,11 +47,14 @@ import { SessionFileView } from "./view"
 
 const emptyFiles: readonly string[] = []
 
-// Touch browsers can dispatch the compatibility mouse events to a new result under the
-// finger. Remember the original file on the viewport, which outlives the loading and result rows.
+// A folder listing or search response can replace the row under a finger before the
+// compatibility mouse events arrive. Compare paths, since the tree can reuse row buttons.
 function guardFileTaps(viewport: HTMLDivElement) {
-  const option = (event: MouseEvent) =>
-    event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]')?.dataset.path : undefined
+  const pathAt = (event: MouseEvent) => {
+    const option = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : undefined
+
+    return option?.dataset.path ?? findTreeItemButton(event)?.dataset.itemPath
+  }
 
   let press: { pointer: number; path?: string } | undefined
 
@@ -60,7 +63,7 @@ function guardFileTaps(viewport: HTMLDivElement) {
     "pointerdown",
     (event) => {
       if (!event.isPrimary) return
-      press = event.pointerType === "touch" ? { pointer: event.pointerId, path: option(event) } : undefined
+      press = event.pointerType === "touch" ? { pointer: event.pointerId, path: pathAt(event) } : undefined
     },
     { capture: true },
   )
@@ -70,7 +73,7 @@ function guardFileTaps(viewport: HTMLDivElement) {
 
   const guard = (event: MouseEvent) => {
     if (!press || event.detail === 0) return
-    const path = option(event)
+    const path = pathAt(event)
 
     if (!path || path === press.path) return
     event.preventDefault()
