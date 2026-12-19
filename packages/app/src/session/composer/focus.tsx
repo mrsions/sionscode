@@ -120,6 +120,9 @@ function createComposerFocus() {
     // The user already put the caret in this composer.
     if (active && element.contains(active)) return "focused"
 
+    // A dialog owns focus even when this route mounted late and captured its control as the opener.
+    if (active?.closest('[role="dialog"]')) return "claimed"
+
     // A control chosen while the session was loading owns focus now.
     if (active && active !== document.body && active !== opener && !isTitlebarTabLink(active)) return "claimed"
     element.focus({ preventScroll: true })

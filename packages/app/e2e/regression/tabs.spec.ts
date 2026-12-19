@@ -822,9 +822,21 @@ test("mobile drawer keeps tabs sorted by activity until manual ordering is resto
   ])
   await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
 
-  await page.reload()
+  // Open the drawer before the cold session route mounts, as a slow lazy chunk permits after reload.
+  const route = await holdRoute(page, /(?:\/_assets\/route-[^/]+\.js|\/src\/session\/route\.tsx)(?:\?|$)/)
+
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await route.arrived
   await trigger.click()
   await expect(sort).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator('[data-slot="mobile-tabs-drawer"]')).toBeFocused()
+  route.release()
+
+  const editor = page.locator('[data-component="composer-editor"]')
+
+  await expect(editor).toBeEditable()
+  await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  await expect(page.locator('[data-slot="mobile-tabs-drawer"]')).toBeFocused()
   await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
   await sort.click()
   await expect(sort).toHaveAttribute("aria-pressed", "false")
@@ -832,6 +844,13 @@ test("mobile drawer keeps tabs sorted by activity until manual ordering is resto
 
   await dragFirstToLast()
   await expect(rows).toHaveText([/Tab B session/, /Tab C session/, /Tab A session/])
+
+  // The drawer's ownership ends on dismissal; a normal tab shortcut still hands focus to its composer.
+  await page.keyboard.press("Escape")
+  await expect(drawer).toBeHidden()
+  await page.keyboard.press("ControlOrMeta+2")
+  await expectPath(page, sessionHref(c.id))
+  await expect(editor).toBeFocused()
 })
 
 for (const row of [
