@@ -261,6 +261,8 @@ describe("SessionContext.select model tool policy", () => {
     () =>
       Effect.gen(function* () {
         const { registry, websearch, context, select } = yield* setupContext
+        // This case checks inline MCP instructions, not the default folded catalog.
+        yield* configureCatalog(false)
 
         const catalog = (yield* registry.snapshot()).codeModeCatalog!
         for (const name of ["edit", "write", "patch"]) {
@@ -349,10 +351,31 @@ const primaryModel = SessionRunnerModel.resolved(
 )
 
 describe("Session tool and skill catalog", () => {
+  catalogIt.effect("folds MCP instructions into the catalog by default", () =>
+    Effect.gen(function* () {
+      const flags = yield* Flag.Service
+      expect(yield* flags.enabled("catalog_discovery")).toBe(true)
+      const { select, context } = yield* setupContext
+      const selected = yield* select("openai", "gpt-5")
+      expect((yield* readInitial(selected.instructions)).text).not.toContain("Alpha docs")
+      const prepared = yield* context.request.primary({
+        session: selected.session,
+        agent: selected.agent.id,
+        model: primaryModel,
+        tools: selected.tools,
+        messages: [],
+        system: [],
+      })
+      expect(prepared.request.system.map((part) => part.text).join("\n")).toContain("MCP servers:\n- alpha: Alpha docs")
+    }),
+  )
+
   catalogIt.effect("switches a live session from inline definitions to permission-scoped discovery and back", () =>
     Effect.gen(function* () {
       const { select, context } = yield* setupContext
       const skills = yield* Skill.Service
+      // Start disabled explicitly: catalog discovery is a default-on Labs preference.
+      yield* configureCatalog(false)
       yield* registerToolPlugin(SkillSearchTool.Plugin)
       yield* registerToolPlugin(SkillTool.Plugin)
       yield* registerToolPlugin(McpResourceTools.Plugin)
