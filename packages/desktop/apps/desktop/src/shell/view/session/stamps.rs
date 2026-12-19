@@ -105,7 +105,7 @@ pub(crate) fn session_chrome_stamp(s: &App, id: &str) -> u64 {
         starts: (Tracked::id(&s.queue.starts), Tracked::version(&s.queue.starts)),
         menus: (s.kernel.slots.cell_id(&crate::session_menu::MENUS), s.kernel.slots.version(&crate::session_menu::MENUS)),
         checkout: (Tracked::id(s.checkout.tracked()), Tracked::version(s.checkout.tracked())),
-        projects: (Tracked::id(&s.projects), Tracked::version(&s.projects)),
+        projects: crate::session_cost::projects_structural_version(s),
         new_worktree: (s.kernel.slots.cell_id(&crate::new_worktree::NEW_WORKTREE), s.kernel.slots.version(&crate::new_worktree::NEW_WORKTREE)),
         sandboxes: opencode_kit::model::project_sandboxes_version(),
         source: (Tracked::id(&s.source), Tracked::version(&s.source)),
@@ -409,10 +409,7 @@ pub(super) fn transcript_refs_stamp(s: &App, shown: &str) -> u64 {
         if ids_ref.is_empty() && inbox_ids.is_empty() {
             return 0;
         }
-        let clock_visible = {
-            let _paused = rune::tracked::Paused::new();
-            crate::agent_rows::has_shown_running_subagent_row(s, shown)
-        };
+        let clock_visible = children::subagent_clock_visible(s, shown);
         let mut h = std::hash::DefaultHasher::new();
         false.hash(&mut h);
         for sid in ids_ref {
@@ -537,11 +534,8 @@ pub(super) fn timeline_fx_stamp(s: &App, shown: &str) -> u64 {
     };
     let agent_rows_live = live.then(|| {
         let ar = s.kernel.slots.untracked(&crate::agent_rows::AGENT_ROWS);
-        let polled = ar.polled_ms().filter(|_| {
-            let _paused = rune::tracked::Paused::new();
-            crate::agent_rows::has_shown_running_subagent_row(s, shown)
-        });
-        (polled, ar.called.len())
+        let clock = children::subagent_clock_visible(s, shown).then(|| ar.polled_ms());
+        (clock, ar.called.len())
     });
 
     (
