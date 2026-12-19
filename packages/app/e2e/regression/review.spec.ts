@@ -2505,3 +2505,48 @@ async function expectHeaderClearOfToggle(page: Page, toggle: Locator) {
     }),
   )
 }
+
+test("HTML preview resolves images and tapped links from the document folder on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reads: string[] = []
+  await openSession(page, {
+    name: "HtmlPreview",
+    fileList: () => [],
+    fileContent: (path) => {
+      reads.push(path)
+
+      if (path === "reports/index.html")
+        return {
+          content:
+            '<img src="%2e%2e/private.svg" alt="Outside"><a href="../details.html"><img src="./chart%201.svg?v=2" alt="Chart"></a>',
+        }
+
+      if (path === "reports/chart 1.svg")
+        return { content: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>' }
+
+      if (path === "details.html") return { content: "<h1>Chart details</h1>" }
+    },
+    pageMessages: () => ({
+      items: [
+        {
+          id: "msg_report",
+          type: "assistant",
+          agent: "build",
+          model: { id: "test", providerID: "opencode" },
+          content: [{ type: "text", text: "[Report](reports/index.html)" }],
+          time: { created: 1, completed: 2 },
+        },
+      ],
+    }),
+  })
+
+  await page.getByRole("link", { name: "Report", exact: true }).click()
+  const frame = page.frameLocator('iframe[title="index.html"]')
+  const image = frame.getByRole("img", { name: "Chart" })
+  await expect(image).toHaveJSProperty("naturalWidth", 120)
+  await image.click()
+  const details = page.frameLocator('iframe[title="details.html"]')
+  await expect(details.getByRole("heading", { name: "Chart details" })).toBeVisible()
+  // Only a deliberate tap can leave the document folder.
+  expect(reads.some((path) => path.endsWith("private.svg"))).toBe(false)
+})

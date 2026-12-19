@@ -238,12 +238,12 @@ export function PreviewFindBar(props: { find: ReturnType<typeof createPreviewFin
  * The HTML with the find script first, after any doctype so the page keeps its rendering mode. The script runs before
  * the page's own, so a Content-Security-Policy the page declares later does not block it.
  */
-export function findableHtml(content: FileContent): FileContent {
+export function findableHtml(content: FileContent, bootstrap: string): FileContent {
   if (content.type !== "text" || content.url || content.bytes) return content
   const script = `<script>(${frameFind.toString()})(${JSON.stringify(CHANNEL)})</script>`
   const doctype = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(content.content)?.[0] ?? ""
 
-  return { ...content, content: doctype + script + content.content.slice(doctype.length) }
+  return { ...content, content: doctype + bootstrap + script + content.content.slice(doctype.length) }
 }
 
 /** The page's colors can't resolve the app's theme, so the marks travel resolved with each search. */

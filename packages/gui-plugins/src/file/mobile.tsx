@@ -16,6 +16,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
   const shared = useShared()
   const panel = usePanel()
   const file = props.screen.file
+  let list: HTMLDivElement | undefined
   const opened = createMemo(() => panel.open().filter(isFileTab))
   // The selected side tab when it is a file tab. A gone selection falls back to the first file tab.
   const activeFileTab = createMemo(() => opened().find((id) => shared.active(props.session, id)))
@@ -48,8 +49,9 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
         <Tabs
           value={browsing() ? OPEN_FILE_TAB : activeFileTab()}
           onChange={(id) => {
-            // Kobalte falls back to a file tab when the browse view has no trigger.
-            if (browsing()) return
+            // Kobalte proposes the first tab until a new trigger registers. Only accept keyboard
+            // selection from the strip itself; a tap in the document already selected its target.
+            if (browsing() || !list?.contains(document.activeElement)) return
 
             if (id === OPEN_FILE_TAB) return
             open(fileTabPath(file, id))
@@ -57,7 +59,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
           variant="line"
           class="min-w-0 flex-1 !h-auto"
         >
-          <Tabs.List aria-label={ctx.t("mobile.openTabs")} class="!h-10 !px-0 overflow-x-auto">
+          <Tabs.List ref={list} aria-label={ctx.t("mobile.openTabs")} class="!h-10 !px-0 overflow-x-auto">
             <For each={opened()}>
               {(id) => (
                 <Tabs.Trigger
