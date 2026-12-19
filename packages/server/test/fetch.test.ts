@@ -9,7 +9,7 @@ import { Effect, Schedule, Schema } from "effect"
 import { Session } from "@opencode/schema/session"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
-import { CallbackBindRetryDelay } from "@opencode/core/plugin/provider/openai"
+import { CallbackListener } from "@opencode/core/plugin/provider/openai"
 import { ServerFetch } from "../src/fetch"
 
 const options = {
@@ -119,8 +119,9 @@ it.live("manages a session whose directory was deleted", () =>
 
 type Handler = (request: Request) => Promise<Response>
 
-function occupy(port: number, cancel = false) {
+function occupy(cancel = false) {
   return Effect.gen(function* () {
+    let port = 0
     const requests: string[] = []
     // A localhost listener occupies only one family; Bun can bind the other.
     const servers = ["127.0.0.1", "::1"].map((host) => ({
@@ -150,23 +151,26 @@ function occupy(port: number, cancel = false) {
         const onError = (error: Error) => resume(Effect.fail(error))
         item.server.once("error", onError)
         item.server.listen(port, item.host, () => {
+          const address = item.server.address()
+          if (address && typeof address !== "string") port = address.port
           item.server.off("error", onError)
           resume(Effect.void)
         })
       }),
     )
-    return requests
+    return { port, requests }
   })
 }
 
 // A server without its own config directory reads the developer's global config, whose remote MCP servers would
 // reach the network.
-const isolated = Effect.gen(function* () {
-  const config = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-openai-oauth-")))
-  return yield* ServerFetch.make({ ...options, config: { ...options.config, directory: config.path } }).pipe(
-    Effect.provideService(CallbackBindRetryDelay, 0),
-  )
-})
+const isolated = (callbackPort: number, callbackFallbackPort: number) =>
+  Effect.gen(function* () {
+    const config = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-openai-oauth-")))
+    return yield* ServerFetch.make({ ...options, config: { ...options.config, directory: config.path } }).pipe(
+      Effect.provideService(CallbackListener, { callbackPort, callbackFallbackPort, retryDelay: 0 }),
+    )
+  })
 
 const connectOpenAI = (handler: Handler) =>
   Effect.gen(function* () {
@@ -217,7 +221,7 @@ it.live("serves the HttpApi and enforces Basic auth like the Node server", () =>
       Effect.flatMap(Schema.decodeUnknownEffect(ServerInfo)),
     )
     expect(body.version).toBe("test-version")
-    expect(body.paths.tmp).toEndWith("opencode")
+    expect(path.basename(body.paths.tmp)).toBe("sionscode")
     expect(body.capabilities?.persistentPty).toBe(true)
   }),
 )
@@ -435,44 +439,54 @@ it.live("returns 404 when a previously readable file is deleted", () =>
   ).pipe(Effect.scoped),
 )
 
-it.live("cancels a stale OpenAI OAuth callback server before falling back", () =>
+it.effect("uses the registered OpenAI browser callback ports by default", () =>
   Effect.gen(function* () {
-    const requests = yield* occupy(1455, true)
-    const handler = yield* isolated
-    const response = yield* connectOpenAI(handler)
-
-    expect(response.status).toBe(200)
-    expect(requests).toContain("/cancel")
-    const body = (yield* Effect.promise(() => response.json())) as { data: { url: string } }
-    expect(new URL(body.data.url).searchParams.get("redirect_uri")).toBe("http://localhost:1455/auth/callback")
+    const listener = yield* CallbackListener
+    expect([listener.callbackPort, listener.callbackFallbackPort]).toEqual([1455, 1457])
   }),
 )
 
-it.live("falls back to port 1457 when OpenAI OAuth port 1455 remains busy", () =>
+it.live("cancels a stale OpenAI OAuth callback server before falling back", () =>
   Effect.gen(function* () {
-    const requests = yield* occupy(1455)
-    const handler = yield* isolated
+    const { port, requests } = yield* occupy(true)
+    const fallback = yield* occupy()
+    const handler = yield* isolated(port, fallback.port)
     const response = yield* connectOpenAI(handler)
 
     expect(response.status).toBe(200)
     expect(requests).toContain("/cancel")
     const body = (yield* Effect.promise(() => response.json())) as { data: { url: string } }
-    expect(new URL(body.data.url).searchParams.get("redirect_uri")).toBe("http://localhost:1457/auth/callback")
+    expect(new URL(body.data.url).searchParams.get("redirect_uri")).toBe(`http://localhost:${port}/auth/callback`)
+  }),
+)
+
+it.live("uses the fallback port when the primary OpenAI OAuth port remains busy", () =>
+  Effect.gen(function* () {
+    const { port, requests } = yield* occupy()
+    const fallback = yield* Effect.scoped(occupy())
+    const handler = yield* isolated(port, fallback.port)
+    const response = yield* connectOpenAI(handler)
+
+    expect(response.status).toBe(200)
+    expect(requests).toContain("/cancel")
+    const body = (yield* Effect.promise(() => response.json())) as { data: { url: string } }
+    expect(new URL(body.data.url).searchParams.get("redirect_uri")).toBe(
+      `http://localhost:${fallback.port}/auth/callback`,
+    )
   }),
 )
 
 it.live("explains how to recover when both OpenAI OAuth callback ports are busy", () =>
   Effect.gen(function* () {
-    yield* occupy(1455)
-    yield* occupy(1457)
-    const handler = yield* isolated
+    const { port } = yield* occupy()
+    const fallback = yield* occupy()
+    const handler = yield* isolated(port, fallback.port)
     const response = yield* connectOpenAI(handler)
 
     expect(response.status).toBe(400)
     expect(yield* Effect.promise(() => response.json())).toEqual({
       _tag: "InvalidRequestError",
-      message:
-        "OpenAI browser login needs local port 1455 or 1457, but both are already in use. Stop the processes using those ports or choose Codex device code (legacy), then try again.",
+      message: `OpenAI browser login needs local port ${port} or ${fallback.port}, but both are already in use. Stop the processes using those ports or choose Codex device code (legacy), then try again.`,
       kind: "integration_authorization",
     })
   }),
