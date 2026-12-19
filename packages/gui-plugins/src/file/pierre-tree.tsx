@@ -176,6 +176,29 @@ function treeNameHidden(row: HTMLElement) {
   return text.right <= left || text.left >= left + view.clientWidth
 }
 
+// The menu is portaled outside the tree. Follow its original row, not the row
+// under the pointer, and leave the menu open while any of the name is visible.
+function watchTreeMenu(row: HTMLElement, dismiss: () => void) {
+  const view = row.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  if (!view) return
+  const path = row.dataset.itemPath
+  // A keyboard menu can queue a scroll event before it opens at the pane edge.
+  let left = view.scrollLeft
+
+  const onScroll = () => {
+    if (!row.isConnected || row.dataset.itemPath !== path) return dismiss()
+
+    if (left === view.scrollLeft) return
+    left = view.scrollLeft
+
+    if (treeNameHidden(row)) dismiss()
+  }
+
+  view.addEventListener("scroll", onScroll)
+  onCleanup(() => view.removeEventListener("scroll", onScroll))
+}
+
 // A sideways scroll can hide or reveal the name without moving the pointer.
 // Measure only the hovered row, not every mounted item.
 function syncTreeHover(event: Event) {
@@ -711,7 +734,7 @@ export default function PierreFileTree(props: {
   }
 
   return (
-    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
+    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} watchTarget={watchTreeMenu} fit>
       <Show when={notices().length}>
         <div class="max-h-[50%] shrink-0 overflow-auto">
           <For each={notices()}>

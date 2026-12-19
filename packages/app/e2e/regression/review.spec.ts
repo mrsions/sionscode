@@ -325,7 +325,13 @@ test("web file menus open mapped files and reveal their folder through the local
   await panel.getByRole("treeitem", { name: "mapped", exact: true }).click()
   const file = panel.getByRole("treeitem", { name: "note.txt", exact: true })
   const pane = panel.locator("[data-file-tree-virtualized-scroll]")
+  const application = page.getByRole("menuitem", { name: "Default application", exact: true })
   await expect(file).toBeInViewport()
+  const idle = await file.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await file.locator('[data-item-section="icon"]').click({ button: "right" })
+  await expect(application).toBeVisible()
+
+  // The trigger is still mounted when its name scrolls out of view.
   await pane.evaluate(
     (el) =>
       new Promise<void>((resolve) => {
@@ -333,6 +339,10 @@ test("web file menus open mapped files and reveal their folder through the local
         el.scrollLeft = el.scrollWidth
       }),
   )
+  await expect(application).toBeHidden()
+  await expect(file).toBeFocused()
+  await expect(file).toHaveCSS("background-color", idle)
+  await expect.poll(() => pane.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
   await expect(file).toHaveCSS("pointer-events", "auto")
 
   // The button still spans the pane, but its name and icon are entirely offscreen.
@@ -340,19 +350,24 @@ test("web file menus open mapped files and reveal their folder through the local
   const row = (await file.boundingBox())!
   const x = view.x + view.width / 2
   const y = row.y + row.height / 2
-  const idle = await file.evaluate((el) => getComputedStyle(el).backgroundColor)
   await page.mouse.move(x, y)
   await expect(file).toHaveCSS("background-color", idle)
   await page.mouse.click(x, y, { button: "right" })
-  await expect(page.getByRole("menuitem", { name: "Default application", exact: true })).toHaveCount(0)
+  await expect(application).toHaveCount(0)
 
-  await file.locator('[data-item-section="icon"]').click({ button: "right" })
+  // Returning via the arrows scrolls the name back into view. The scroll guard
+  // must not swallow the menu key immediately after that movement.
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowUp")
+  await expect(file).toBeFocused()
+  await page.keyboard.press("ContextMenu")
+  await expect(application).toBeVisible()
 
   const opened = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
   )
 
-  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await application.click()
   expect((await opened).status()).toBe(204)
   expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false, machine: "desktop" }])
 
@@ -373,7 +388,7 @@ test("web file menus open mapped files and reveal their folder through the local
     .getByRole("treeitem", { name: "outside.txt", exact: true })
     .locator('[data-item-section="icon"]')
     .click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await application.click()
   await expect(page.getByText(/Cannot open this path.*Location mappings/)).toBeVisible()
   expect(opens).toHaveLength(2)
 })

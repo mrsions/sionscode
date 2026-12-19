@@ -167,6 +167,9 @@ index 7d3b818c43a7621ab9170da32b180232ed3c9472..222e49fe7130452d028f4204fde57b03
  		renameInput,
  		showDecorativeActionAffordance
  	});
+@@ -467,1 +469,1 @@ function renderStyledRow(frame, row, key, options = {}) {
+-			if (shouldSuppressContextMenu()) {
++			if (event.button !== -1 && shouldSuppressContextMenu()) {
 @@ -517,7 +519,7 @@ function renderRangeChildren(frame, range, hiddenRowPaths) {
  	if (range.end < range.start) return [];
  	return frame.controller.getVisibleRows(range.start, range.end).filter((row) => !hiddenRowPaths.has(getFileTreeRowPath(row))).map((row, slotIndex) => renderStyledRow(frame, row, range.start + slotIndex));

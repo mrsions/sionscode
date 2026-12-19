@@ -1,3 +1,4 @@
+import { useMenuContext } from "@kobalte/core/menu"
 import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { AppIcon } from "@opencode/ui/app-icon"
 import { Icon } from "@opencode/ui/icon"
@@ -335,6 +336,7 @@ export function OpenInAppContextMenuV2(
   props: ParentProps<{
     state?: OpenInAppState
     resolvePath: (event: MouseEvent) => string | undefined
+    watchTarget?: (row: HTMLElement, dismiss: () => void) => void
     /** Keeps the trigger within its container, for content that clips its own rows rather than scrolling sideways. */
     fit?: boolean
   }>,
@@ -357,6 +359,31 @@ export function OpenInAppContextMenuV2(
   const closeMenu = () => {
     setOpen(false)
     clearHover()
+  }
+
+  const Items = () => {
+    const menu = useMenuContext()
+    createKeyed(
+      () => menu.isOpen() && path(),
+      () => {
+        const row = hoveredRow
+
+        if (!row) return
+        const item = row.dataset.itemPath
+        props.watchTarget?.(row, () => {
+          const restore = menu.contentRef()?.contains(document.activeElement)
+          menu.close()
+
+          // The overlay only knows the shadow host. Keep arrow navigation on the
+          // original row without showing an empty ring or undoing the user's scroll.
+          if (restore && row.isConnected && row.dataset.itemPath === item) {
+            row.focus({ preventScroll: true, focusVisible: false })
+          }
+        })
+      },
+    )
+
+    return <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
   }
 
   return (
@@ -408,7 +435,7 @@ export function OpenInAppContextMenuV2(
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
           <Menu.Context.Content class="open-in-app-v2-menu">
-            <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
+            <Items />
           </Menu.Context.Content>
         </Menu.Context.Portal>
       </Menu.Context>
