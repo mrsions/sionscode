@@ -162,7 +162,9 @@ function contextChanged(state: Exclude<FileSearchState, { status: "disposed" }>,
 }
 
 function previousFor(state: FileSearchState, scope: FileSearchScope): FileSearchPrevious | undefined {
-  if (state.status === "ready" && sameScope(state.scope, scope)) return { query: state.query, files: state.files }
+  // There are no rows to keep after an empty answer. Show loading instead of claiming the new query has no matches.
+  if (state.status === "ready" && state.files.length > 0 && sameScope(state.scope, scope))
+    return { query: state.query, files: state.files }
 
   if (state.status === "searching" && sameScope(state.scope, scope)) return state.previous
 

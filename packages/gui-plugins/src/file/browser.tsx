@@ -226,6 +226,14 @@ export function SessionFileBrowserTab(props: {
     }
 
     if (!query()) return
+
+    // Enter on Retry moves focus here. Only a fresh press can open the returned file.
+    if (event.key === "Enter" && event.repeat) {
+      event.preventDefault()
+
+      return
+    }
+
     applyFileListKeyDown(event, files(), highlighted(), {
       onHighlight: setExplicitHighlight,
       onSelect: props.onSelectPermanent,
@@ -300,7 +308,15 @@ export function SessionFileBrowserTab(props: {
                     <div class="text-12-medium text-text-strong">{ctx.t("search.failed")}</div>
                     <div class="text-12-regular text-text-weak break-words">{failureText(failure())}</div>
                   </div>
-                  <Button size="small" variant="outline" onClick={() => dispatchSearch({ type: "retry" })}>
+                  <Button
+                    size={props.mobile ? "normal" : "small"}
+                    variant="outline"
+                    class={props.mobile ? "min-h-11 min-w-11" : undefined}
+                    onClick={() => {
+                      store.input?.focus({ preventScroll: true })
+                      dispatchSearch({ type: "retry" })
+                    }}
+                  >
                     {ctx.t("common.retry")}
                   </Button>
                 </div>

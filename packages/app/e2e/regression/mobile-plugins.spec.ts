@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
 import { sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
-import { fileNode } from "../utils/workspace"
+import { fileNode, openSession } from "../utils/workspace"
 
 test.use({ viewport: { width: 390, height: 844 } })
 
@@ -15,6 +15,38 @@ async function openFiles(page: Page) {
     .getByRole("button", { name: "Files", exact: true })
     .click()
 }
+
+test("retrying a mobile file filter keeps the query ready for keyboard selection", async ({ page }) => {
+  const directory = "C:/OpenCode/Filter"
+  await openSession(page, {
+    name: "Filter",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => (query === "target" ? [fileNode(directory, "target.ts")] : []),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await page.route("**/api/fs/find?*", (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }), {
+    times: 1,
+  })
+  await filter.fill("target")
+  const retry = files.getByRole("button", { name: "Try again", exact: true })
+  await expect(retry).toBeVisible()
+  await retry.focus()
+  await page.keyboard.down("Enter")
+  await expect(files.getByRole("option", { name: "target.ts", exact: true })).toBeVisible()
+  await expect(filter).toHaveValue("target")
+  await expect(filter).toBeFocused()
+
+  // Holding the key that retried the search must not also open its first result.
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:target.ts", { exact: true })).toBeVisible()
+})
 
 test("mobile files browse, comment, search, and close tabs", async ({ page }) => {
   await mockStressTimeline(page, {
