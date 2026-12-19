@@ -575,7 +575,7 @@ export default function PierreFileTree(props: {
                 <div role="alert" class="flex items-center gap-2 px-2 py-1">
                   <div id={id} class="min-w-0 flex-1">
                     <div class="text-12-medium text-text-strong">{ctx.t("tree.failed")}</div>
-                    <bdi dir="ltr" class="block truncate text-12-medium text-text-base" title={name}>
+                    <bdi dir="ltr" class="block text-12-medium text-text-base whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {name}
                     </bdi>
                     <Show when={file.tree.state(path)?.error}>

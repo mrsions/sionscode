@@ -90,15 +90,18 @@ test("mobile file results show names and distinguishing folders without sideways
 
 test("an expanded folder distinguishes loading, failure and an empty retry", async ({ page }) => {
   const directory = "C:/OpenCode/Archive"
+  const north = "InternationalCustomerSupportReports2026North"
+  const south = "InternationalCustomerSupportReports2026South"
   const pending = Promise.withResolvers<void>()
   await openSession(page, {
     name: "Archive",
     directory,
-    fileList: (path) => (path === "archive" ? [] : [fileNode(directory, "archive", "directory")]),
+    fileList: (path) => (path ? [] : [fileNode(directory, north, "directory"), fileNode(directory, south, "directory")]),
   })
   await openFiles(page)
   const files = page.locator('[data-slot="session-mobile-files"]')
-  const folder = files.getByRole("treeitem", { name: /^archive\b/ })
+  const folder = files.getByRole("treeitem", { name: north, exact: true })
+  const other = files.getByRole("treeitem", { name: south, exact: true })
   await expect(folder).toHaveAttribute("aria-expanded", "false")
   await page.route(
     "**/api/fs/list?*",
@@ -106,7 +109,7 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
       await pending.promise
       await route.fulfill({ status: 503, json: { name: "UnknownError", data: { message: "Archive unavailable" } } })
     },
-    { times: 1 },
+    { times: 2 },
   )
 
   try {
@@ -116,13 +119,26 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
     pending.resolve()
   }
 
-  const alert = files.getByRole("alert")
-  await expect(alert).toContainText("archive")
-  await expect(alert).toContainText("Archive unavailable")
-  await alert.getByRole("button", { name: "Try again" }).click()
+  const alerts = files.getByRole("alert")
+  await expect(alerts).toContainText("Archive unavailable")
+  await other.click()
+  await expect(alerts).toHaveCount(2)
+
+  // A shared prefix is not enough to identify which folder the adjacent button retries.
+  for (const name of [north, south]) {
+    const path = alerts.getByText(name, { exact: true })
+    await expect(path).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+
+  await alerts.filter({ hasText: north }).getByRole("button", { name: "Try again" }).click()
   await expect(folder).toContainText("Empty folder")
   await expect(folder).toHaveAttribute("aria-expanded", "true")
-  await expect(alert).toHaveCount(0)
+  await expect(alerts).toHaveCount(1)
+  await expect(alerts).toContainText(south)
+  await alerts.getByRole("button", { name: "Try again" }).click()
+  await expect(other).toContainText("Empty folder")
+  await expect(alerts).toHaveCount(0)
 })
 
 test("late folder contents cannot take a tap from the file they move", async ({ page }) => {
