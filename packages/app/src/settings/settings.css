@@ -2262,6 +2262,19 @@
 
 /* Keep the outcome visible while long recommendation names and recovery advice wrap. */
 .toast-v2.marketplace-result {
+  @media (hover: none), (pointer: coarse) {
+    /* Grow into the toast padding and column gap without displacing the text. */
+    > [data-close-button] {
+      width: 44px;
+      height: 44px;
+      margin: -12px;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+    }
+  }
+
   [data-title] {
     flex-shrink: 0;
   }

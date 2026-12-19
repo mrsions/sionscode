@@ -2265,6 +2265,27 @@ test("marketplace notifications distinguish success and failure for long names o
   }
 })
 
+test.describe("touch marketplace", () => {
+  test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("dismiss an installation notice near the edge of the touch target", async ({ page }) => {
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: [{ id: "notes", type: "skill", title: "Notes", description: "Meeting notes", installed: false }],
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    await page.getByRole("button", { name: "Install Notes", exact: true }).tap()
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Installation complete" })
+    const dismiss = notice.getByRole("button", { name: "Dismiss", exact: true })
+
+    // Exercise the corner of the 44px touch target, outside the icon itself.
+    await dismiss.tap({ position: { x: 40, y: 40 } })
+    await expect(notice).toHaveCount(0)
+    await expect(page.getByText("Installed", { exact: true })).toBeVisible()
+  })
+})
+
 test.describe("pages open before slow data", () => {
   test("worktrees", async ({ page }) => {
     const { settings } = await open(page)
