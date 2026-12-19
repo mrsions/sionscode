@@ -20,6 +20,47 @@ function virtualScrollElement(root: HTMLElement | undefined) {
   return root?.isConnected ? root.closest<HTMLDivElement>("[data-scrollable]") : null
 }
 
+// A manual scroll leaves the keyboard choice in place. Check the filename as well as the row:
+// a long directory can push the entire name past the inline edge of the pane.
+export function ensureFileOptionVisible(id: string) {
+  const row = document.getElementById(id)
+  const viewport = row?.closest<HTMLElement>("[data-scrollable]")
+  const name = row?.querySelector('[data-slot="file-tree-v2-filename"]')
+  const end = row?.querySelector('[data-slot="file-tree-v2-end"], [data-slot="file-tree-v2-change"]')
+
+  if (!row || !viewport || !name || !end) return false
+  const bounds = viewport.getBoundingClientRect()
+  const top = bounds.top + viewport.clientTop
+  const left = bounds.left + viewport.clientLeft
+  const rect = row.getBoundingClientRect()
+  const label = name.getBoundingClientRect()
+  const dy = revealOffset(rect.top, rect.bottom, top, top + viewport.clientHeight)
+  // The sticky end (or change badge) fades the 16px before it in file-tree.css.
+  const edge = end.getBoundingClientRect()
+  const right = left + viewport.clientWidth
+
+  const dx = viewport.matches(":dir(rtl)")
+    ? revealOffset(label.left, label.right, Math.max(left, edge.right + 16), right)
+    : revealOffset(label.left, label.right, left, Math.min(right, edge.left - 16))
+
+  if (!dx && !dy) return true
+  viewport.scrollBy({ top: dy, left: dx, behavior: "instant" })
+
+  return false
+}
+
+// For names wider than the pane, reveal the suffix so similar files can be distinguished.
+function revealOffset(start: number, end: number, low: number, high: number) {
+  const before = start - low
+  const after = end - high
+
+  if (after > 1) return after
+
+  if (before < -1 && after < -1) return Math.max(before, after)
+
+  return 0
+}
+
 // Drives the highlight/selection of the flat search-result list from the filter
 // input's keyboard events.
 export function applyFileListKeyDown(
@@ -93,14 +134,23 @@ export default function SessionFileList(props: {
 
       return (index: number) => files[index] ?? index
     },
-    rangeExtractor: (range) => {
-      const indexes = defaultRangeExtractor(range)
-      const path = focused()
-      const index = path ? props.files.indexOf(path) : -1
+    // The filter's aria-activedescendant must still point to a real row after a manual scroll.
+    get rangeExtractor(): typeof defaultRangeExtractor {
+      const choice = normalized().indexOf(highlighted())
+      const focus = focused()
+      const pinned = focus ? props.files.indexOf(focus) : -1
 
-      if (index < 0 || indexes.includes(index)) return indexes
+      return (range) => {
+        const indexes = defaultRangeExtractor(range)
 
-      return [...indexes, index].sort((a, b) => a - b)
+        const count = indexes.length
+
+        if (choice >= 0 && !indexes.includes(choice)) indexes.push(choice)
+
+        if (pinned >= 0 && !indexes.includes(pinned)) indexes.push(pinned)
+
+        return indexes.length === count ? indexes : indexes.sort((a, b) => a - b)
+      }
     },
   })
 
@@ -198,10 +248,14 @@ export default function SessionFileList(props: {
                         <use href={`#${icon().name}`} />
                       </svg>
                       <span data-slot="file-tree-v2-label" class="flex flex-1 shrink-0 items-center whitespace-nowrap">
-                        <Show when={directory()}>
-                          {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
-                        </Show>
-                        <span class="text-12-medium text-text-base shrink-0">{filename()}</span>
+                        <bdi dir="ltr" class="flex shrink-0">
+                          <Show when={directory()}>
+                            {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
+                          </Show>
+                          <span data-slot="file-tree-v2-filename" class="text-12-medium text-text-base shrink-0">
+                            {filename()}
+                          </span>
+                        </bdi>
                       </span>
                       <Show when={kind()} fallback={<span data-slot="file-tree-v2-end" />}>
                         {(value) => (

@@ -28,7 +28,7 @@ import {
   type SessionScreen,
 } from "@opencode/plugin/gui"
 import { current, useShared } from "./context"
-import SessionFileList, { applyFileListKeyDown } from "./list"
+import SessionFileList, { applyFileListKeyDown, ensureFileOptionVisible } from "./list"
 import OpenInAppButton, { useOpenInApp } from "./open-in-app"
 import { fileTabPath, isFileTab } from "./path"
 import PierreFileTree from "./pierre-tree"
@@ -235,8 +235,14 @@ export function SessionFileBrowserTab(props: {
     }
 
     applyFileListKeyDown(event, files(), highlighted(), {
-      onHighlight: setExplicitHighlight,
-      onSelect: props.onSelectPermanent,
+      onHighlight: (path) => {
+        setExplicitHighlight(path)
+        // At either end an arrow can pick the same path, so no reactive highlight change will reveal it.
+        queueMicrotask(() => ensureFileOptionVisible(optionID(path)))
+      },
+      onSelect: (path) => {
+        if (ensureFileOptionVisible(optionID(path))) props.onSelectPermanent(path)
+      },
     })
   }
 

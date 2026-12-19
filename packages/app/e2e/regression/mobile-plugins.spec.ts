@@ -16,6 +16,47 @@ async function openFiles(page: Page) {
     .click()
 }
 
+test("a scrolled file filter reveals a hidden keyboard choice before opening it", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  const paths = Array.from({ length: 100 }, (_, index) => `report-${index + 1}.ts`)
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  const first = files.getByRole("option", { name: "report-1.ts", exact: true })
+  const last = files.getByRole("option", { name: "report-100.ts", exact: true })
+  // The closing More dialog returns focus to its trigger before we start typing.
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  await expect(first).toHaveAttribute("aria-selected", "true")
+
+  const scrollToEnd = async () => {
+    await files.getByRole("listbox").evaluate((list) => list.scrollIntoView({ block: "end" }))
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(first).not.toBeInViewport()
+    await expect(filter).toBeFocused()
+  }
+
+  await scrollToEnd()
+  await page.keyboard.press("ArrowUp")
+  await expect(first).toBeInViewport({ ratio: 1 })
+
+  await scrollToEnd()
+  await page.keyboard.down("Enter")
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:report-1.ts", { exact: true })).toBeVisible()
+})
+
 test("retrying a mobile file filter keeps the query ready for keyboard selection", async ({ page }) => {
   const directory = "C:/OpenCode/Filter"
   await openSession(page, {
