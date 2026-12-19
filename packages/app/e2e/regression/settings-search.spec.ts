@@ -300,7 +300,7 @@ test("a long empty-state query keeps its closing quote beside the ellipsis while
   const view = await open(page)
   const query = "zzzz 🧑🏽‍💻 ".repeat(40)
   await view.search.fill(query)
-  const status = view.settings.getByRole("status")
+  const status = view.settings.locator('[data-slot="search-list-empty"]').getByRole("status")
   const quoted = status.locator("bdi")
 
   // Rects, not clientWidth: the centred quote is exactly as wide as its text, and clientWidth rounds.
@@ -619,7 +619,7 @@ test("multi-server results follow the selected server and keep the query on retu
   })
 
   await view.search.fill("Remote app")
-  await expect(view.results.getByRole("option")).toHaveCount(0)
+  await expect(view.projects).toHaveCount(0)
   await view.search.fill("MCPs")
   await expect(view.results.getByRole("option")).toHaveCount(1)
   await view.search.clear()
