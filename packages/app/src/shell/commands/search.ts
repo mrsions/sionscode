@@ -113,13 +113,10 @@ export function createCommandPaletteSearch(props: {
 
         if (!current) return []
 
-        const matched = uniqueCommandPaletteEntries([...result.items, ...source.seen]).filter((item) =>
+        // Cached rows are immediately actionable, even while the refined query is still in flight.
+        return uniqueCommandPaletteEntries([...result.items, ...source.seen]).filter((item) =>
           matchesCommandPaletteEntry(item, current),
         )
-
-        if (matched.length > 0) return matched
-
-        return result.query && current.toLowerCase().startsWith(result.query.toLowerCase()) ? result.items : []
       }),
     ])
 

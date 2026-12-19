@@ -178,11 +178,19 @@ export function CommandPaletteView(props: {
           section={groupKey}
           header={(entry) => entry.category || undefined}
           empty={
-            search.loading()
-              ? language.t("common.loading")
-              : search.failed()
-                ? language.t("common.requestFailed")
-                : language.t("palette.empty")
+            <div
+              class="grid place-self-stretch place-items-center"
+              {...press.events}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={press.release}
+            >
+              {/* Results held until the end of a tap are still pending for the reader. */}
+              {search.loading() || search.items().length > 0
+                ? language.t("common.loading")
+                : search.failed()
+                  ? language.t("common.requestFailed")
+                  : language.t("palette.empty")}
+            </div>
           }
           onActive={props.highlight}
           onSelect={(item) => {

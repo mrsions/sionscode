@@ -840,6 +840,67 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   expect(warnings).toEqual([])
 })
 
+test("a refined file search cannot open an unrelated result while it waits", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `docs/${query}.md`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const input = dialog.getByRole("combobox")
+  await expect(input).toBeFocused()
+  await input.fill("README")
+  const old = dialog.getByRole("option", { name: "docs/ README.md", exact: true })
+  await expect(old).toHaveAttribute("aria-selected", "true")
+
+  const pending = Promise.withResolvers<void>()
+  await page.route("**/api/fs/find?*", async (route) => {
+    await pending.promise
+    await route.fallback()
+  })
+
+  try {
+    const response = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+
+      return url.pathname === "/api/fs/find" && url.searchParams.get("query") === "README-ko"
+    })
+
+    await input.fill("README-ko")
+    const loading = dialog.getByText("Loading", { exact: true })
+    await expect(loading).toBeVisible()
+    await expect(old).toHaveCount(0)
+    await input.press("Enter")
+    await expect(input).toBeFocused()
+
+    // A response arriving under a finger on the loading message must not take the tap.
+    const touch = await page.context().newCDPSession(page)
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+    const box = (await loading.boundingBox())!
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+    pending.resolve()
+    await (await response).finished()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  } finally {
+    pending.resolve()
+  }
+
+  const current = dialog.getByRole("option", { name: "docs/ README-ko.md", exact: true })
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await expect(input).toBeFocused()
+  await input.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("contents:docs/README-ko.md", { exact: true })).toBeInViewport()
+})
+
 test("keeps matching session and file results steady across keystrokes while searches are pending", async ({
   page,
 }) => {
