@@ -44,6 +44,8 @@ export type SearchListField = {
 }
 
 export type SearchListHandle<T> = {
+  /** Return focus to the built-in field after an action in the list. */
+  focus: () => void
   active: () => T | undefined
   /** `pointer` marks a highlight the pointer took through a row handler of the page's own, as the row's own does. */
   setActive: (key: string | undefined, input?: "pointer") => void
@@ -359,7 +361,11 @@ export function SearchList<T>(props: {
     typeahead.setActive(key)
   }
 
-  props.ref?.({ active: typeahead.activeItem, setActive: choose })
+  props.ref?.({
+    focus: () => searchInput?.focus({ preventScroll: true }),
+    active: typeahead.activeItem,
+    setActive: choose,
+  })
 
   // A reader can scroll the active row behind a sticky header without moving the selection.
   const revealHidden = () => {

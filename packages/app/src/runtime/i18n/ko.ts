@@ -1163,6 +1163,8 @@ export const dict = {
   "palette.search.placeholder": "파일, 명령어 및 세션 검색",
   "palette.search.placeholder.home": "명령어 및 세션 검색",
   "palette.empty": "결과 없음",
+  "palette.files.failed": "파일 검색 실패",
+  "palette.files.timeout": "파일 검색 시간 초과",
   "palette.group.commands": "명령어",
   "palette.group.files": "파일",
   "dialog.provider.search.placeholder": "프로바이더 검색",
@@ -2433,7 +2435,7 @@ export const dict = {
     "대화 상단에 파일 열기 버튼을 표시합니다. 단축키 없이 명령 팔레트에서 파일을 검색할 수 있습니다.",
   "webInteraction.mobilePaletteActions.title": "모바일 명령 팔레트 버튼",
   "webInteraction.mobilePaletteActions.description":
-    "좁은 화면이나 터치 기기에서 검색어를 지우거나 명령 팔레트를 닫는 버튼을 표시합니다.",
+    "좁은 화면이나 터치 기기에서 검색어 지우기, 명령 팔레트 닫기, 파일 검색 다시 시도 버튼을 표시합니다.",
   "webInteraction.mobileFind.title": "모바일에서 대화 내용 찾기",
   "webInteraction.mobileFind.description": "대화 상단의 돋보기로 글을 찾고 이전·다음 결과로 이동합니다.",
   "webInteraction.sessionFolder.title": "세션 메뉴에서 폴더 열기",

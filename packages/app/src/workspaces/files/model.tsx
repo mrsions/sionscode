@@ -388,7 +388,9 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         )
     }
 
-    const search = (query: string, dirs: "true" | "false", options?: { limit?: number; signal?: AbortSignal }) =>
+    type SearchOptions = { limit?: number; signal?: AbortSignal; throwOnError?: boolean }
+
+    const search = (query: string, dirs: "true" | "false", options?: SearchOptions) =>
       serverSDK.api.file
         .find(
           {
@@ -402,7 +404,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         .then(
           (x) => x.data.map((entry) => path.normalize(entry.path)),
           (error) => {
-            if (options?.signal?.aborted) throw error
+            if (options?.throwOnError || options?.signal?.aborted) throw error
 
             return []
           },
@@ -502,8 +504,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       setScrollLeft,
       selectedLines,
       setSelectedLines,
-      searchFiles: (query: string, options?: { limit?: number; signal?: AbortSignal }) =>
-        search(query, "false", options),
+      searchFiles: (query: string, options?: SearchOptions) => search(query, "false", options),
       searchFilesAndDirectories: (query: string, options?: { limit?: number; signal?: AbortSignal }) =>
         search(query, "true", options),
     }

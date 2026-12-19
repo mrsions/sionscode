@@ -106,6 +106,31 @@ describe("palette search machine", () => {
     expect(late.state).toBe(result.state)
   })
 
+  test("retry keeps other results, ignores repeat taps and rejects the timed-out answer", () => {
+    const first = search([
+      { type: "query.changed", query: "match" },
+      { type: "source.resolved", index: 0, attempt: 1, items: [local] },
+      { type: "source.timed-out", index: 1, attempt: 2 },
+    ])
+
+    const retry = search(
+      [
+        { type: "source.retry", index: 1 },
+        { type: "source.retry", index: 1 },
+        { type: "source.resolved", index: 1, attempt: 2, items: [local] },
+      ],
+      first.state,
+    )
+
+    expect(retry.effects).toEqual([{ type: "source.load", index: 1, attempt: 3, query: "match", timeoutMs: 10_000 }])
+    expect(selectPaletteSearchSources(retry.state)[0]?.settled.items).toEqual([local])
+    expect(selectPaletteSearchLoading(retry.state)).toBe(true)
+    expect(selectPaletteSearchFailed(retry.state)).toBe(false)
+
+    const next = search([{ type: "query.changed", query: "other" }], retry.state)
+    expect(next.effects).toContainEqual({ type: "source.abort", attempt: 3 })
+  })
+
   test("a stale answer is ignored, results seen for a query are kept, and disposing aborts the rest", () => {
     const result = search(
       [

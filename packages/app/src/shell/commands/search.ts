@@ -129,5 +129,11 @@ export function createCommandPaletteSearch(props: {
     items,
     loading: () => selectPaletteSearchLoading(searchState()),
     failed: () => selectPaletteSearchFailed(searchState()),
+    failure: (index: number) => {
+      const source = selectPaletteSearchSources(searchState())[index]
+
+      return source?.status === "failed" ? source.reason : undefined
+    },
+    retry: (index: number) => dispatch({ type: "source.retry", index }),
   }
 }

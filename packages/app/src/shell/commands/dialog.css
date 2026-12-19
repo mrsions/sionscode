@@ -208,6 +208,17 @@
     }
   }
 
+  /* Keep the retry action outside the listbox, even when a session arrives after a file failure. */
+  [data-slot="search-list-body"]:has(.command-palette-file-error) {
+    [data-slot="search-list-empty"] {
+      display: none;
+    }
+
+    [data-slot="search-list-footer"] {
+      padding: 4px 12px;
+    }
+  }
+
   [data-slot="search-list-results"] {
     padding: 0 6px 6px;
   }

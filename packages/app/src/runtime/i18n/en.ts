@@ -954,6 +954,8 @@ export const dict = {
   "palette.search.placeholder": "Search files, commands, and sessions",
   "palette.search.placeholder.home": "Search commands and sessions",
   "palette.empty": "No results found",
+  "palette.files.failed": "File search failed",
+  "palette.files.timeout": "File search timed out",
   "palette.group.commands": "Commands",
   "palette.group.files": "Files",
   "palette.group.recentSessions": "Recent sessions",
@@ -2017,7 +2019,7 @@ export const dict = {
     "Show Open file above the conversation to search files in the command palette without a keyboard shortcut.",
   "webInteraction.mobilePaletteActions.title": "Mobile command palette buttons",
   "webInteraction.mobilePaletteActions.description":
-    "Show buttons to clear the query or close the command palette on narrow screens and touch devices.",
+    "On narrow screens and touch devices, show buttons to clear the query, close the palette, or retry a failed file search.",
   "webInteraction.mobileFind.title": "Find in conversation on mobile",
   "webInteraction.mobileFind.description": "Use the magnifying glass above the conversation to find text and jump between matches.",
   "webInteraction.sessionFolder.title": "Open folder from session menus",

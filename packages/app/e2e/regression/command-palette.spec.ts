@@ -840,6 +840,56 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   expect(warnings).toEqual([])
 })
 
+test("retries only the failed file search without retyping or losing session results", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `docs/${query}.md`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const input = dialog.getByRole("combobox")
+  await expect(input).toBeFocused()
+
+  const queries: string[] = []
+  let sessions = 0
+  await page.route("**/api/fs/find?*", (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get("query") ?? "")
+
+    if (queries.length > 1) return route.fallback()
+
+    return route.fulfill({ status: 503, json: { message: "Unavailable" } })
+  })
+  await page.route("**/api/session?*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("search") !== "README-ko") return route.fallback()
+    sessions++
+
+    return route.fulfill({
+      json: { data: [{ ...paletteSession, location: { directory }, title: "README-ko work" }] },
+    })
+  })
+
+  await input.fill("README-ko")
+  const session = dialog.getByRole("option", { name: /README-ko work/ })
+  await expect(session).toBeVisible()
+  await expect(dialog.getByText("File search failed", { exact: true })).toBeVisible()
+  await dialog.getByRole("button", { name: "Try again", exact: true }).click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue("README-ko")
+  const file = dialog.getByRole("option", { name: "docs/ README-ko.md", exact: true })
+  await expect(file).toBeVisible()
+  await expect(session).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0)
+  expect(queries).toEqual(["README-ko", "README-ko"])
+  expect(sessions).toBe(1)
+  await file.click()
+  await expect(page.getByText("contents:docs/README-ko.md", { exact: true })).toBeInViewport()
+})
+
 test("a refined file search cannot open an unrelated result while it waits", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 670 })
   const directory = "C:/OpenCode/Palette"

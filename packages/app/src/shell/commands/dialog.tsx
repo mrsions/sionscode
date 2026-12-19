@@ -4,7 +4,7 @@ import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { SearchHighlight, SearchList, type SearchListRow } from "@opencode/ui/search-list"
+import { SearchHighlight, SearchList, type SearchListHandle, type SearchListRow } from "@opencode/ui/search-list"
 import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
@@ -47,7 +47,7 @@ export function DialogCommandPalette() {
     ? [
         async (query: string, signal: AbortSignal) => {
           if (!query) return palette.recentFileEntries()
-          const files = await file.searchFiles(query, { signal })
+          const files = await file.searchFiles(query, { signal, throwOnError: true })
           const category = palette.language.t("palette.group.files")
 
           return files.map((path) => createCommandPaletteFileEntry(path, category))
@@ -65,6 +65,7 @@ export function DialogCommandPalette() {
       ].join(" · ")}
       items={items}
       sources={[...palette.sessions.sources, ...fileSources]}
+      fileSourceIndex={file ? palette.sessions.sources.length : undefined}
       highlight={palette.highlight}
       select={palette.select}
       close={palette.close}
@@ -87,6 +88,7 @@ function createPaletteTouch(items: () => CommandPaletteEntry[]) {
 
   return {
     displayed,
+    holding: () => held() !== undefined,
     release,
     events: {
       onPointerDown(event: PointerEvent) {
@@ -109,6 +111,7 @@ export function CommandPaletteView(props: {
   compactPlaceholder?: string
   items: (query: string) => CommandPaletteEntry[]
   sources: ((query: string, signal: AbortSignal) => Promise<CommandPaletteEntry[]>)[]
+  fileSourceIndex?: number
   highlight: (item: CommandPaletteEntry | undefined) => void
   select: (item: CommandPaletteEntry | undefined) => void
   close: () => void
@@ -141,16 +144,31 @@ export function CommandPaletteView(props: {
 
   const press = createPaletteTouch(search.items)
 
+  // The retry footer can shift a row under a finger just like newly arrived results.
+  const fileFailure = createMemo<"timeout" | "error" | undefined>((previous) => {
+    if (press.holding()) return previous
+
+    if (props.fileSourceIndex === undefined) return
+
+    return search.failure(props.fileSourceIndex)
+  })
+
+  let list: SearchListHandle<CommandPaletteEntry> | undefined
+
   return (
     <Dialog
       class="command-palette command-palette-compact"
       containerClass="command-palette-container"
-      classList={{ "command-palette-bare": props.bare, "command-palette-touch": touchActions() }}
+      classList={{
+        "command-palette-bare": props.bare || (touchActions() && !!fileFailure()),
+        "command-palette-touch": touchActions(),
+      }}
       size="large"
       fit
     >
       <DialogBody class="command-palette-body">
         <SearchList
+          ref={(handle) => (list = handle)}
           query={store.query}
           onQuery={(query) => {
             press.release()
@@ -177,6 +195,28 @@ export function CommandPaletteView(props: {
           key={(entry) => entry.id}
           section={groupKey}
           header={(entry) => entry.category || undefined}
+          footer={
+            fileFailure() && (
+              <div class="command-palette-file-error flex items-center justify-between gap-2">
+                <span role="status">
+                  {language.t(fileFailure() === "timeout" ? "palette.files.timeout" : "palette.files.failed")}
+                </span>
+                <Show when={touchActions()}>
+                  <Button
+                    variant="outline"
+                    class="h-11 min-w-11 shrink-0"
+                    onClick={() => {
+                      if (props.fileSourceIndex === undefined) return
+                      list?.focus()
+                      search.retry(props.fileSourceIndex)
+                    }}
+                  >
+                    {language.t("common.retry")}
+                  </Button>
+                </Show>
+              </div>
+            )
+          }
           empty={
             <div
               class="grid place-self-stretch place-items-center"

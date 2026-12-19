@@ -30,6 +30,7 @@ export type PaletteSourceState =
     }
   | {
       readonly status: "failed"
+      readonly reason: "timeout" | "error"
       readonly settled: PaletteSearchSettled
       readonly seen: readonly CommandPaletteEntry[]
     }
@@ -46,6 +47,7 @@ export type PaletteSearchState =
 
 export type PaletteSearchEvent =
   | { readonly type: "query.changed"; readonly query: string }
+  | { readonly type: "source.retry"; readonly index: number }
   | {
       readonly type: "source.resolved"
       readonly index: number
@@ -128,6 +130,22 @@ export function transitionPaletteSearch(state: PaletteSearchState, event: Palett
   if (state.status !== "active") return { state, effects: [] }
   const source = state.sources[event.index]
 
+  if (event.type === "source.retry") {
+    if (source?.status !== "failed") return { state, effects: [] }
+
+    // A late answer to the timed-out request must not settle its replacement.
+    const attempt = state.issued + 1
+    const sources = state.sources.slice()
+    sources[event.index] = { status: "loading", attempt, settled: source.settled, seen: source.seen }
+
+    return {
+      state: { ...state, issued: attempt, sources },
+      effects: [
+        { type: "source.load", index: event.index, attempt, query: state.query, timeoutMs: PALETTE_SEARCH_TIMEOUT_MS },
+      ],
+    }
+  }
+
   if (source?.status !== "loading" || source.attempt !== event.attempt) return { state, effects: [] }
 
   const next: PaletteSourceState =
@@ -137,7 +155,12 @@ export function transitionPaletteSearch(state: PaletteSearchState, event: Palett
           settled: { query: state.query, items: event.items },
           seen: state.query && event.items.length > 0 ? uniqueByID([...event.items, ...source.seen]) : source.seen,
         }
-      : { status: "failed", settled: { query: state.query, items: [] }, seen: source.seen }
+      : {
+          status: "failed",
+          reason: event.type === "source.timed-out" ? "timeout" : "error",
+          settled: { query: state.query, items: [] },
+          seen: source.seen,
+        }
 
   return {
     state: { ...state, sources: state.sources.map((item, index) => (index === event.index ? next : item)) },
