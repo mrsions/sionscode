@@ -50,20 +50,25 @@ const emptyFiles: readonly string[] = []
 // A folder listing or search response can replace the row under a finger before the
 // compatibility mouse events arrive. Compare paths, since the tree can reuse row buttons.
 function guardFileTaps(viewport: HTMLDivElement) {
-  const pathAt = (event: MouseEvent) => {
-    const option = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : undefined
+  const targetAt = (event: MouseEvent) => {
+    const element = event.target instanceof Element ? event.target : undefined
 
-    return option?.dataset.path ?? findTreeItemButton(event)?.dataset.itemPath
+    return (
+      element?.closest('[data-action="folder-retry"]') ??
+      element?.closest<HTMLElement>('[role="option"]')?.dataset.path ??
+      findTreeItemButton(event)?.dataset.itemPath
+    )
   }
 
-  let press: { pointer: number; path?: string } | undefined
+  let press: { pointer: number; target: ReturnType<typeof targetAt> } | undefined
+  let retried = false
 
   makeEventListener(
     viewport,
     "pointerdown",
     (event) => {
       if (!event.isPrimary) return
-      press = event.pointerType === "touch" ? { pointer: event.pointerId, path: pathAt(event) } : undefined
+      press = event.pointerType === "touch" ? { pointer: event.pointerId, target: targetAt(event) } : undefined
     },
     { capture: true },
   )
@@ -73,11 +78,18 @@ function guardFileTaps(viewport: HTMLDivElement) {
 
   const guard = (event: MouseEvent) => {
     if (!press || event.detail === 0) return
-    const path = pathAt(event)
+    const target = targetAt(event)
 
-    if (!path || path === press.path) return
-    event.preventDefault()
-    event.stopPropagation()
+    // Retry removes its row immediately. Keep the rest of that native multi-tap from
+    // activating whatever moved under it, without delaying a new single tap elsewhere.
+    if ((retried && event.detail > 1) || (target && target !== press.target)) {
+      event.preventDefault()
+      event.stopPropagation()
+
+      return
+    }
+
+    if (event.type === "click") retried = target instanceof Element
   }
 
   // Block focus transfer as well as preview and permanent open. Keyboard clicks have detail 0.

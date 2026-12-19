@@ -131,7 +131,19 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
     await expect.poll(() => path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
 
-  await alerts.filter({ hasText: north }).getByRole("button", { name: "Try again" }).click()
+  // The remaining retry button moves under the finger as soon as the first request starts.
+  const retry = alerts.filter({ hasText: north }).getByRole("button", { name: "Try again" })
+  const box = (await retry.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  const start = Date.now() / 1000
+
+  for (const timestamp of [start, start + 0.1]) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point], timestamp })
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: timestamp + 0.04 })
+  }
+
   await expect(folder).toContainText("Empty folder")
   await expect(folder).toHaveAttribute("aria-expanded", "true")
   await expect(alerts).toHaveCount(1)

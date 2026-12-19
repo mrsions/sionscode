@@ -590,6 +590,7 @@ export default function PierreFileTree(props: {
                     size="normal"
                     variant="outline"
                     class="min-h-11 min-w-11 shrink-0"
+                    data-action="folder-retry"
                     aria-describedby={id}
                     onClick={() => {
                       if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
