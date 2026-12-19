@@ -31,7 +31,7 @@ import { PluginUpdate } from "@opencode/core/plugin/update"
 import { Npm } from "@opencode/util/npm"
 import { makeDurableObjectStorage } from "../../core/test/fixture/durable-object-storage"
 import { location } from "../../core/test/fixture/location"
-import { trackSleeps } from "../../core/test/lib/clock"
+import { drain, trackSleeps } from "../../core/test/lib/clock"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
 import { ServerWorkerd } from "../src/workerd"
@@ -416,7 +416,8 @@ it.effect("leaves zero pending idle timers after booting ServerWorkerd", () =>
         ),
       )
       expect(response.status).toBe(200)
-      yield* Effect.yieldNow
+      // A yield alone can observe zero timers before asynchronous startup filesystem work arms its interval.
+      yield* drain
       expect(sleeps.pending()).toBe(0)
       expect(sleeps.total()).toBe(0)
 
@@ -525,7 +526,7 @@ it.effect(
         }
         const context = yield* ServerFetch.build(ServerWorkerd.routes(options))
         yield* ServerWorkerd.serve(context, options)
-        yield* Effect.yieldNow
+        yield* drain
 
         const machines = Context.get(context, Machines.Service)
         const locations = Context.get(context, LocationServiceMap.Service)
@@ -558,6 +559,7 @@ it.effect(
         const context = yield* ServerFetch.build(ServerWorkerd.routes(options))
         yield* ServerWorkerd.serve(context, options)
         expect(yield* offSocket.closed).toBe(1008)
+        yield* drain
 
         const machines = Context.get(context, Machines.Service)
         const locations = Context.get(context, LocationServiceMap.Service)
@@ -600,7 +602,7 @@ it.effect(
         yield* withEnv("true")
         const context = yield* ServerFetch.build(envOnRoutes)
         yield* ServerWorkerd.serve(context, envOnOptions)
-        yield* Effect.yieldNow
+        yield* drain
 
         const machines = Context.get(context, Machines.Service)
         const locations = Context.get(context, LocationServiceMap.Service)
@@ -633,6 +635,7 @@ it.effect(
         const context = yield* ServerFetch.build(envOffRoutes)
         yield* ServerWorkerd.serve(context, envOffOptions)
         expect(yield* envOffSocket.closed).toBe(1008)
+        yield* drain
 
         const machines = Context.get(context, Machines.Service)
         const locations = Context.get(context, LocationServiceMap.Service)

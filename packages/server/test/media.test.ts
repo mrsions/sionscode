@@ -67,7 +67,7 @@ const serve = (database: string, mediaBlob: boolean) =>
     config: {
       directory: path.dirname(database),
       project: false,
-      content: JSON.stringify(mediaBlob ? { experimental: { media_blob: true } } : {}),
+      content: JSON.stringify({ experimental: { media_blob: mediaBlob } }),
     },
     models: { fetch: false },
     fs: { filewatcher: false },

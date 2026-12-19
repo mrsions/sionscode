@@ -15,6 +15,7 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { Global } from "@opencode/util/global"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { testEffect } from "./lib/effect"
+import { drain } from "./lib/clock"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdir, tmpdirScoped } from "./fixture/tmpdir"
@@ -53,7 +54,12 @@ it.effect(
         .where(eq(SessionTable.id, archived.id))
         .run()
       yield* TestClock.adjust("1 hour")
-      for (let i = 0; i < 5 && (yield* remaining()).has(archived.id); i++) yield* TestClock.adjust("1 hour")
+      // Cleanup crosses real filesystem promises; virtual hours alone can outrun them on a loaded runner.
+      const deadline = performance.now() + 15_000
+      while ((yield* remaining()).has(archived.id) && performance.now() < deadline) {
+        yield* drain
+        yield* TestClock.adjust("1 hour")
+      }
       expect(yield* remaining()).toEqual(new Set([restored.id]))
     }),
   20000,

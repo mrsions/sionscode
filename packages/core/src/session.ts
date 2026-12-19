@@ -75,6 +75,7 @@ import type { FileDiff } from "@opencode/schema/file-diff"
 import { Job } from "./job.js"
 import type { Command } from "./command.js"
 import type { Environment } from "./environment/index.js"
+import { EnvironmentHost } from "./environment/host.js"
 import { SessionCwd } from "./session/cwd.js"
 import { SessionEnvironment } from "./session/environment.js"
 import { InstructionEntry } from "./session/instruction-entry.js"
@@ -306,10 +307,12 @@ const layer = Layer.effect(
     const environments = yield* SessionEnvironment.Service
     const locations = yield* LocationServiceMap.Service
     const global = yield* Global.Service
+    const host = yield* EnvironmentHost.Service
     const scope = yield* Scope.Scope
     const cleaning = new Map<SessionSchema.ID, AbortController>()
     const cleanup = Effect.fnUntraced(
       function* (session: SessionSchema.Info, mode: "delete" | "compact" | "expire") {
+        if (!host.available) return
         const id = session.id
         const roots = yield* Effect.tryPromise(() => SessionTemp.managedRoots(global, id))
         if (!roots.length && mode !== "delete") return
@@ -361,7 +364,8 @@ const layer = Layer.effect(
           yield* cleanup(session, "expire")
       }
     }).pipe(Effect.catchCause((cause) => Effect.logWarning("session temp sweep failed", { cause })))
-    yield* sweep.pipe(Effect.andThen(Effect.sleep("1 hour")), Effect.forever, Effect.forkScoped)
+    // Disk cleanup belongs to local hosts; a Durable Object has no host files and must be free to hibernate.
+    if (host.available) yield* sweep.pipe(Effect.andThen(Effect.sleep("1 hour")), Effect.forever, Effect.forkScoped)
     const sessions = yield* Session.make((id) =>
       store.get(id).pipe(
         Effect.flatMap((session) => (session ? cleanup(session, "compact") : Effect.void)),
@@ -693,6 +697,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     aiClient,
     SessionStore.node,
     Global.node,
+    EnvironmentHost.node,
     WarmingState.node,
     Instance.node,
     SessionInbox.node,
