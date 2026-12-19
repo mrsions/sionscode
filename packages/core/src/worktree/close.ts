@@ -1,11 +1,10 @@
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { createReadStream } from "node:fs"
+import { openAsBlob } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
-import { Readable } from "node:stream"
-import { ZipWriter, Uint8ArrayReader } from "@zip.js/zip.js"
+import { BlobReader, ZipWriter, Uint8ArrayReader } from "@zip.js/zip.js"
 
 const exec = promisify(execFile)
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -122,7 +121,7 @@ async function backup(directory: string, original: string, config: string, sessi
       const bundle = `${temporary}.bundle`
       try {
         await git(directory, "bundle", "create", bundle, "HEAD", "--not", "--glob=refs/*")
-        await writer.add("detached.bundle", Readable.toWeb(createReadStream(bundle)))
+        await writer.add("detached.bundle", new BlobReader(await openAsBlob(bundle)))
       } finally {
         await fs.rm(bundle, { force: true })
       }
@@ -145,12 +144,7 @@ async function backup(directory: string, original: string, config: string, sessi
         )
         continue
       }
-      const stream = createReadStream(file)
-      try {
-        await writer.add(`files/${name}`, Readable.toWeb(stream), options)
-      } finally {
-        stream.destroy()
-      }
+      await writer.add(`files/${name}`, new BlobReader(await openAsBlob(file)), options)
     }
     await writer.close()
     await output.sync()

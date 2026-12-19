@@ -71,7 +71,7 @@ export function resolve(
     })
     return root
   }).pipe(
-    Effect.catch(() => Effect.succeed(undefined)),
+    Effect.orElseSucceed(() => undefined),
     Effect.flatMap((root) => (root ? Effect.succeed(root) : prepare(global.tmp, id, bucket))),
   )
 }
@@ -117,7 +117,7 @@ async function prepareDirectory(tmp: string, id: string, bucket: Bucket) {
 }
 
 export function prepare(tmp: string, id: string, bucket: Bucket = "sessions") {
-  return Effect.tryPromise(() => prepareDirectory(tmp, id, bucket)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+  return Effect.tryPromise(() => prepareDirectory(tmp, id, bucket)).pipe(Effect.orElseSucceed(() => undefined))
 }
 
 export async function owners(tmp: string) {

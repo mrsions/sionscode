@@ -57,7 +57,7 @@ export const register = (directory: string, invitation: string, replace: boolean
     if (!invite.reach.length) return yield* Effect.fail(new Error("Invitation has no supported connection address"))
     const exists = yield* Effect.tryPromise(() => fs.stat(path.join(directory, "worker.json"))).pipe(
       Effect.as(true),
-      Effect.catch(() => Effect.succeed(false)),
+      Effect.orElseSucceed(() => false),
     )
     if (exists && !replace)
       return yield* Effect.fail(
