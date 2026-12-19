@@ -1,6 +1,8 @@
 export default {
   "tab.activity": "Agent activity",
   "tree.all": "All files",
+  "tree.empty": "Empty folder",
+  "tree.failed": "Couldn't load folder",
   "tab.notFound": "File not found: {{name}}",
   "load.failed": "Failed to load file",
   "load.timeout": "Opening {{name}} took too long.",

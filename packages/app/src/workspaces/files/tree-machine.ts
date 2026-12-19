@@ -50,9 +50,12 @@ export type FileTreeEvent =
   | { readonly type: "reset" }
   | { readonly type: "disposed" }
 
-export type FileTreeEffect =
-  | { readonly type: "list"; readonly dir: string; readonly attempt: number; readonly timeoutMs: number }
-  | { readonly type: "notify.error"; readonly message: string }
+export type FileTreeEffect = {
+  readonly type: "list"
+  readonly dir: string
+  readonly attempt: number
+  readonly timeoutMs: number
+}
 
 export type FileTreeTransition = { readonly state: FileTreeState; readonly effects: readonly FileTreeEffect[] }
 
@@ -143,10 +146,8 @@ export function transitionFileTree(state: FileTreeState, event: FileTreeEvent): 
 
   const error = event.type === "list.failed" ? event.error : undefined
 
-  return {
-    state: withDirectory(state, event.dir, { status: "failed", expanded: entry.expanded, error }).state,
-    effects: [{ type: "notify.error", message: error ?? "" }],
-  }
+  // The tree shows failures on the affected folder until it is retried or collapsed.
+  return withDirectory(state, event.dir, { status: "failed", expanded: entry.expanded, error })
 }
 
 function applyListing(
@@ -252,7 +253,8 @@ export function isDirectoryLoading(entry: DirectoryState | undefined) {
 }
 
 export function selectDirectoryError(entry: DirectoryState | undefined) {
-  return entry !== undefined && "error" in entry ? entry.error : undefined
+  // Timeouts have no server message. Reserve undefined for directories that have not failed.
+  return entry?.status === "failed" ? (entry.error ?? "") : undefined
 }
 
 export function selectDirectoryChildren(state: FileTreeState, dir: string) {

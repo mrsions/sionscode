@@ -1,7 +1,8 @@
 import "@pierre/trees/web-components"
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
+import { Button } from "@opencode/ui/button"
 import { getIcon } from "@opencode/ui/icons/catalog"
-import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
+import { createMemo, createSignal, createUniqueId, For, onCleanup, onMount, Show, untrack } from "solid-js"
 import { builtinContext } from "@opencode/plugin/gui/builtin"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
@@ -230,9 +231,44 @@ export default function PierreFileTree(props: {
     return paths ? buildAllowedTreeInput(paths) : undefined
   })
 
-  const liveModel = createMemo(() =>
-    live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined,
-  )
+  const liveListing = createMemo(() => {
+    if (!live()) return
+    const vacant: string[] = []
+
+    const model = buildLiveTreeInput((path) => {
+      const children = file.tree.list(path)
+
+      if (!children.length) vacant.push(normalizeFileTreeV2Path(path))
+
+      return children
+    }, expanded)
+
+    return { model, vacant }
+  })
+
+  const liveModel = () => liveListing()?.model
+
+  // A directory without visible children may still be loading. Read only its listing state,
+  // without walking the file list again or resetting Pierre's rows when the request settles.
+  const listings = createMemo(() => {
+    const labels = new Map<string, string>()
+    const failures: string[] = []
+
+    for (const path of liveListing()?.vacant ?? []) {
+      const state = file.tree.state(path)
+
+      if (state?.error !== undefined) {
+        labels.set(path, ctx.t("tree.failed"))
+        failures.push(path)
+      } else if (state?.loaded) {
+        labels.set(path, ctx.t("tree.empty"))
+      } else if (state?.loading) {
+        labels.set(path, ctx.t("common.loading") + ctx.t("common.loading.ellipsis"))
+      }
+    }
+
+    return { labels, failures }
+  })
 
   // The workspace tree and props as the tree should show them; the machine diffs each new one against the tree.
   const input = createMemo((): PierreTreeInput | undefined => {
@@ -443,7 +479,11 @@ export default function PierreFileTree(props: {
       gitStatus: effect.gitStatus.length > 0 ? effect.gitStatus : undefined,
       dragAndDrop: draggable() ? { canDrag: () => true, canDrop: () => false } : false,
       unsafeCSS: TREE_UNSAFE_CSS,
-      renderRowDecoration: ({ row }) => pierreTreeRowDecoration(untrack(machine), row),
+      renderRowDecoration: ({ row }) => {
+        const label = row.kind === "directory" && untrack(listings).labels.get(normalizeFileTreeV2Path(row.path))
+
+        return label ? { text: label } : pierreTreeRowDecoration(untrack(machine), row)
+      },
       onExpansionChange: (change) =>
         dispatch({ type: "tree.expansion-changed", path: change.path, expanded: change.expanded }),
       onSelectionChange: (selected) => dispatch({ type: "tree.selection-changed", selected }),
@@ -481,6 +521,8 @@ export default function PierreFileTree(props: {
   })
 
   createKeyed(() => mounted() && synced(), dispatch)
+  // Loading, failure and empty results can change without adding or removing any tree rows.
+  createKeyed(listings, () => run({ type: "rerender" }))
 
   onCleanup(() => {
     const state = untrack(machine)
@@ -522,6 +564,53 @@ export default function PierreFileTree(props: {
 
   return (
     <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
+      <Show when={listings().failures.length}>
+        <div class="max-h-[50%] shrink-0 overflow-auto">
+          <For each={listings().failures}>
+            {(path) => {
+              const id = createUniqueId()
+              const name = path || file.root
+
+              return (
+                <div role="alert" class="flex items-center gap-2 px-2 py-1">
+                  <div id={id} class="min-w-0 flex-1">
+                    <div class="text-12-medium text-text-strong">{ctx.t("tree.failed")}</div>
+                    <bdi dir="ltr" class="block truncate text-12-medium text-text-base" title={name}>
+                      {name}
+                    </bdi>
+                    <Show when={file.tree.state(path)?.error}>
+                      {(error) => (
+                        <div class="line-clamp-2 text-12-regular text-text-weak break-words" title={error()}>
+                          {error()}
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                  <Button
+                    size="normal"
+                    variant="outline"
+                    class="min-h-11 min-w-11 shrink-0"
+                    aria-describedby={id}
+                    onClick={() => {
+                      if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
+                      void file.tree.sync(path)
+                    }}
+                  >
+                    {ctx.t("common.retry")}
+                  </Button>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+      </Show>
+      <Show when={listings().failures.length === 0 && listings().labels.get("")}>
+        {(label) => (
+          <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
+            {label()}
+          </div>
+        )}
+      </Show>
       <div
         ref={wrapper}
         data-component="file-tree-v2"

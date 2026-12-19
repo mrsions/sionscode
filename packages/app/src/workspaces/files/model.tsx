@@ -88,13 +88,6 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
             ignored: false,
           })),
         ),
-      onError: (message) => {
-        showToast({
-          variant: "error",
-          title: language.t("toast.file.listFailed.title"),
-          description: message,
-        })
-      },
     })
 
     const fileEntry = (file: string) => (store.machine.status === "active" ? store.machine.files[file] : undefined)

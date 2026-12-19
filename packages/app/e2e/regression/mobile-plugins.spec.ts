@@ -88,6 +88,43 @@ test("mobile file results show names and distinguishing folders without sideways
   await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
 })
 
+test("an expanded folder distinguishes loading, failure and an empty retry", async ({ page }) => {
+  const directory = "C:/OpenCode/Archive"
+  const pending = Promise.withResolvers<void>()
+  await openSession(page, {
+    name: "Archive",
+    directory,
+    fileList: (path) => (path === "archive" ? [] : [fileNode(directory, "archive", "directory")]),
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: /^archive\b/ })
+  await expect(folder).toHaveAttribute("aria-expanded", "false")
+  await page.route(
+    "**/api/fs/list?*",
+    async (route) => {
+      await pending.promise
+      await route.fulfill({ status: 503, json: { name: "UnknownError", data: { message: "Archive unavailable" } } })
+    },
+    { times: 1 },
+  )
+
+  try {
+    await folder.click()
+    await expect(folder).toContainText("Loading")
+  } finally {
+    pending.resolve()
+  }
+
+  const alert = files.getByRole("alert")
+  await expect(alert).toContainText("archive")
+  await expect(alert).toContainText("Archive unavailable")
+  await alert.getByRole("button", { name: "Try again" }).click()
+  await expect(folder).toContainText("Empty folder")
+  await expect(folder).toHaveAttribute("aria-expanded", "true")
+  await expect(alert).toHaveCount(0)
+})
+
 test("late folder contents cannot take a tap from the file they move", async ({ page }) => {
   const directory = "C:/OpenCode/Invoices"
   const children = Promise.withResolvers<void>()
