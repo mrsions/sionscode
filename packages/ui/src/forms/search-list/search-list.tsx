@@ -62,6 +62,8 @@ export function SearchList<T>(props: {
   onQuery: (query: string) => void
   /** Keep the keyboard choice in place as results arrive or part of the query is deleted. */
   anchorKeyboardSelection?: boolean
+  /** Enter first reveals an offscreen choice. Require a fresh key press to activate it. */
+  revealBeforeSelect?: boolean
   placeholder: string
   /** Full accessible name when the built-in field uses a shorter placeholder. */
   inputLabel?: string
@@ -359,11 +361,45 @@ export function SearchList<T>(props: {
 
   props.ref?.({ active: typeahead.activeItem, setActive: choose })
 
+  // A reader can scroll the active row behind a sticky header without moving the selection.
+  const revealHidden = () => {
+    const id = typeahead.activeID()
+    const row = id && document.getElementById(id)
+
+    if (!viewport || !row) return false
+    const bounds = viewport.getBoundingClientRect()
+    const rect = row.getBoundingClientRect()
+    const header = row.closest('[data-slot="search-list-section"]')?.querySelector('[data-slot="search-list-header"]')
+    const top = Math.max(bounds.top, header?.getBoundingClientRect().bottom ?? bounds.top)
+
+    // Show the end of a wrapped path even when the whole row cannot fit above the keyboard.
+    const visible = rect.bottom - Math.max(rect.top, top)
+
+    if (rect.bottom <= bounds.bottom + 1 && visible > 0 && visible >= Math.min(rect.height, bounds.bottom - top) / 2) {
+      return false
+    }
+
+    choose(activeKey())
+    row.scrollIntoView({ block: "end" })
+
+    if (props.anchorKeyboardSelection) remember()
+
+    return true
+  }
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return
     props.onKeyDown?.(event, typeahead.activeItem())
 
     if (event.defaultPrevented || !open()) return
+
+    if (event.key === "Enter" && props.revealBeforeSelect && (event.repeat || revealHidden())) {
+      event.preventDefault()
+      event.stopPropagation()
+
+      return
+    }
+
     const move = searchListMove(event)
 
     if (!move) return typeahead.onKeyDown(event)

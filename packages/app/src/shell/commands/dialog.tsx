@@ -169,6 +169,7 @@ export function CommandPaletteView(props: {
             </Show>
           }
           anchorKeyboardSelection
+          revealBeforeSelect
           placeholder={touchActions() ? (props.compactPlaceholder ?? props.placeholder) : props.placeholder}
           inputLabel={props.placeholder}
           label={props.placeholder}

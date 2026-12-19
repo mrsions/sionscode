@@ -730,6 +730,17 @@ test.describe("location", () => {
 
       const result = dialog.getByRole("option", { name: "docs/ README-1.md", exact: true })
       await expect(result).toHaveAttribute("aria-selected", "true")
+
+      // Scrolling doesn't change the active file. Enter must show it before it can be opened.
+      await dialog.getByRole("option", { name: "docs/ README-24.md", exact: true }).scrollIntoViewIfNeeded()
+      await expect(result).not.toBeInViewport()
+      await expect(search).toBeFocused()
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await expect(result).toBeInViewport({ ratio: 1 })
+      await expect(result).toHaveAttribute("aria-selected", "true")
+      await expect(search).toBeFocused()
       await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
       await expect(dialog).toHaveCount(0)
       await expect(open).toBeFocused()
