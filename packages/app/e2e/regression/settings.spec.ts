@@ -4,7 +4,6 @@ import type {
   ExperimentalMcpRegisterInput,
   McpInventoryItem,
   OpenCodeEvent,
-  SessionMessageInfo,
   WorktreeDirectory,
 } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
@@ -864,7 +863,7 @@ for (const [locale, dict] of [
       ],
       sessionStatus: { [id]: { type: "busy" }, [childID]: { type: "busy" } },
       seed: { locale },
-      pageMessages: () => ({
+      pageMessages: (): ReturnType<NonNullable<WorkspaceInput["pageMessages"]>> => ({
         items: [
           { id: "msg_activity_user", type: "user", text: "Inspect the activity capsule", time: { created: 1 } },
           {
