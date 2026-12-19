@@ -962,6 +962,17 @@ test("titlebar session search shrinks with results while its field stays anchore
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await expect.poll(async () => (await geometry()).inputTop).toBeCloseTo(initial.inputTop, 0)
   await expect(input).toBeFocused()
+
+  // The keyboard shortens the list without changing the query or selecting the row the reader scrolled to.
+  const height = 300
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!
+    Object.defineProperty(viewport, "height", { configurable: true, value: height })
+    viewport.dispatchEvent(new Event("resize"))
+  }, height)
+  await expect.poll(async () => (await geometry()).height).toBeLessThan(height)
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(input).toBeFocused()
 })
 
 test("command palette finds and opens a session by ID across servers from Home and from a session", async ({

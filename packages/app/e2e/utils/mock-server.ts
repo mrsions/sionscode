@@ -51,7 +51,7 @@ export type MockFileContent =
   | undefined
 
 export interface MockServerConfig {
-  /** Supply the same map to model two devices connected to one server. */
+  /** Reads default to empty spaces; writes require a map. Share it to model two devices on one server. */
   spaces?: Map<string, { revision: number; rows: Map<string, string> }>
   server?: string
   // The machine name `/api/info` reports; omitted like a server that predates it.
@@ -1047,8 +1047,6 @@ function mockHandlers(
           }),
         configShells: () => Effect.succeed(config.shells ?? []),
         spaceSync: ({ payload }) => {
-          if (!config.spaces) return unsupported("sync spaces", "spaces")
-
           const pages = payload.spaces.map(({ space, cursor }) => {
             const bucket = config.spaces?.get(space)
             const revision = bucket?.revision ?? 0
