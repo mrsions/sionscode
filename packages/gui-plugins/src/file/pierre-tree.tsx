@@ -148,6 +148,35 @@ function findFileButtonPath(event: Event) {
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
 
+// Pierre focuses the full-width button without scrolling. Its name can be offscreen
+// even when the focus ring is visible. Only move on keyboard focus, not while reading a long name.
+function treeNameOffset(view: HTMLElement, row: HTMLElement) {
+  if (!view.scrollLeft || !row.matches('button[data-type="item"]:focus-visible')) return
+  const label = row.querySelector('[data-item-section="content"]')
+  const icon = row.querySelector('[data-item-section="icon"]')
+
+  if (!label || !icon) return
+
+  // The content box stretches to fill the row. Measure the text itself instead.
+  const range = document.createRange()
+  range.selectNodeContents(label)
+  const text = range.getBoundingClientRect()
+  const bounds = view.getBoundingClientRect()
+  const left = bounds.left + view.clientLeft
+  const right = left + view.clientWidth
+  const rtl = view.matches(":dir(rtl)")
+  // Leave room for the scroller and row padding at the start of the focus ring.
+  const start = rtl ? right - 16 : left + 16
+
+  if (rtl ? text.right <= start : text.left >= start) return
+
+  if (text.width > view.clientWidth && (rtl ? text.left < start : text.right > start)) return
+  const glyph = icon.getBoundingClientRect()
+  const gutter = view.offsetWidth - view.clientWidth
+
+  return (rtl ? glyph.right + gutter : glyph.left - gutter) - start
+}
+
 export interface FileTreePosition {
   session: string
   root: string
@@ -157,12 +186,12 @@ export interface FileTreePosition {
   width: number
 }
 
-// Pierre disables hit testing on the list during scrolling. A restored offset is already
-// stationary, so release only that first scroll's pointer guard, never a user's scroll.
-function restoreTreeScroll(scroller: HTMLElement, saved: FileTreePosition) {
+// Pierre disables hit testing during scrolling. An instant restore or keyboard reveal
+// is already stationary, so release only its first scroll's pointer guard.
+function scrollTree(scroller: HTMLElement, position: ScrollToOptions) {
   const top = scroller.scrollTop
   const left = scroller.scrollLeft
-  scroller.scrollTo({ top: saved.top, left: saved.left, behavior: "instant" })
+  scroller.scrollTo({ ...position, behavior: "instant" })
 
   const y = scroller.scrollTop
   const x = scroller.scrollLeft
@@ -172,7 +201,6 @@ function restoreTreeScroll(scroller: HTMLElement, saved: FileTreePosition) {
   const cancel = () => controller.abort()
   const options = { signal: controller.signal, passive: true }
 
-  onCleanup(cancel)
   scroller.addEventListener("touchmove", cancel, options)
   scroller.addEventListener("wheel", cancel, options)
   scroller.addEventListener("keydown", cancel, options)
@@ -186,6 +214,8 @@ function restoreTreeScroll(scroller: HTMLElement, saved: FileTreePosition) {
     },
     options,
   )
+
+  return cancel
 }
 
 export default function PierreFileTree(props: {
@@ -296,6 +326,7 @@ export default function PierreFileTree(props: {
   let tree: FileTree | undefined
   let widthHost: HTMLElement | undefined
   let widen: ResizeObserver | undefined
+  let cancelScroll: (() => void) | undefined
 
   const dispatch = (event: PierreTreeEvent) => {
     const previous = untrack(machine)
@@ -402,7 +433,21 @@ export default function PierreFileTree(props: {
     if (wrapper) current.render({ containerWrapper: wrapper })
   }
 
+  const onTreeFocus = (event: FocusEvent) => {
+    const view = event.currentTarget
+
+    if (!(view instanceof HTMLElement) || !(event.target instanceof HTMLElement)) return
+    const offset = treeNameOffset(view, event.target)
+
+    if (!offset) return
+    cancelScroll?.()
+    cancelScroll = scrollTree(view, { left: view.scrollLeft + offset })
+  }
+
   const teardown = () => {
+    viewport()?.removeEventListener("focusin", onTreeFocus)
+    cancelScroll?.()
+    cancelScroll = undefined
     widen?.disconnect()
     widen = undefined
     // `cleanUp` unmounts the tree but leaves its container in the wrapper, where a remount would stack another.
@@ -431,7 +476,8 @@ export default function PierreFileTree(props: {
     if (state.scroll.status === "pending") dispatch({ type: "scroll.flushed", attempt: state.scroll.attempt })
 
     if (saved.left) dispatch({ type: "list.measured", width: saved.width })
-    restoreTreeScroll(scroller, saved)
+    cancelScroll?.()
+    cancelScroll = scrollTree(scroller, { top: saved.top, left: saved.left })
   }
 
   const scheduleScroll = (path: string, attempt: number) => {
@@ -501,6 +547,8 @@ export default function PierreFileTree(props: {
     const scroller = list?.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
 
     if (!list || !scroller) return
+
+    scroller.addEventListener("focusin", onTreeFocus)
 
     // Only some rows render, so the list's own width follows the rows on screen. Rows wider than the pane widen the
     // tree, which keeps that width while they scroll out of view; otherwise the scroll position would snap back.

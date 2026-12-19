@@ -153,6 +153,43 @@ test("an expanded folder distinguishes loading, failure and an empty retry", asy
   await expect(alerts).toHaveCount(0)
 })
 
+test("arrow navigation reveals the folder name after scrolling across a long filename", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  const name = "transactions-".repeat(10) + "summary.ts"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: (path) =>
+      path ? [fileNode(directory, "archive/" + name)] : [fileNode(directory, "archive", "directory")],
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: "archive", exact: true })
+  await folder.click()
+  const file = files.getByRole("treeitem", { name, exact: true })
+  await expect(file).toBeInViewport()
+  await folder.press("ArrowDown")
+  await expect(file).toBeFocused()
+  const pane = files.locator("[data-file-tree-virtualized-scroll]")
+  await pane.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+
+  // The button spans the widest row, so it intersects the pane even when its text is entirely offscreen.
+  const labelVisible = () =>
+    folder.getByText("archive", { exact: true }).evaluate((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const view = label.closest("[data-file-tree-virtualized-scroll]")!.getBoundingClientRect()
+
+      return text.left >= view.left && text.right <= view.right
+    })
+
+  await expect.poll(labelVisible).toBe(false)
+  await page.keyboard.press("ArrowUp")
+  await expect(folder).toBeFocused()
+  await expect.poll(labelVisible).toBe(true)
+})
+
 test("keyboard folder retry keeps focus on failure and returns it to the recovered folder", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   await openSession(page, {
