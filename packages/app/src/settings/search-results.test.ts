@@ -220,7 +220,29 @@ describe("settings search ranking", () => {
     ])
   })
 
-  test("does not search paths or use the Projects category to match unrelated names", () => {
+  test("visible folder fragments narrow same-name projects and qualify their controls", () => {
+    const projects = ["alpha", "bravo"].map((team) => ({
+      id: `proj_${team}`,
+      name: "Atlas",
+      worktree: `C:\\private\\${team}\\services\\atlas`,
+    }))
+
+    const items = index({ servers: [{ ...servers[0], projects }] })
+    const matches = (query: string) => rankSettings(query, items).filter((item) => item.project)
+
+    expect(matches("brav").map((item) => item.projectInfo)).toEqual([projects[1]])
+    expect(matches("Atlas BRAVO\\serv").map((item) => item.projectInfo)).toEqual([projects[1]])
+    expect(matches("services").map((item) => item.entity)).toEqual([true, true])
+    expect(matches("private")).toEqual([])
+    expect(matches("alpha bravo")).toEqual([])
+    expect(matches("name bravo/serv").map((item) => item.view)).toEqual([
+      { type: "project", server: "local", project: projects[1].worktree, tab: "general", target: "settings-project-name" },
+    ])
+    expect(matches("Atlas alpha skills").map((item) => item.view.subtab)).toEqual(["skills"])
+    expect(matches("Atlas name").map((item) => item.project)).toEqual(projects.map((item) => item.worktree))
+  })
+
+  test("does not search hidden paths or use the Projects category to match unrelated names", () => {
     const items = index({ servers: [{ ...servers[0], projects: [{ ...project, name: "codename" }] }] })
     expect(rankSettings("project name", items).some((item) => item.project)).toBe(false)
     expect(rankSettings("/projects/opencode", items)).toEqual([])
