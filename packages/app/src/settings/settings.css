@@ -2260,9 +2260,41 @@
   outline-offset: -2px;
 }
 
-/* Reserve space for the installation toast when tabbing to the next recommendation. */
-.settings-marketplace-install {
-  scroll-margin-block-end: 96px;
+/* Keep the outcome visible while long recommendation names and recovery advice wrap. */
+.toast-v2.marketplace-result {
+  [data-title] {
+    flex-shrink: 0;
+  }
+
+  [data-description] {
+    white-space: pre-line;
+    max-height: 5lh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline-offset: -2px;
+  }
+}
+
+@media (height > 480px) {
+  /* The last button also needs room to scroll past the toast. */
+  .settings-marketplace {
+    padding-block-end: 80px;
+  }
+
+  .settings-marketplace-install {
+    scroll-margin-block-end: 200px;
+  }
+}
+
+@media (height <= 480px) {
+  /* Use the header area instead of covering the only visible result. */
+  .toast-v2-region[data-y-position="bottom"]:has(> .marketplace-result[data-front="true"]) {
+    bottom: calc(100dvh - 160px);
+  }
+
+  .settings-marketplace-install {
+    scroll-margin-block-end: 16px;
+  }
 }
 
 .settings-extension-row {

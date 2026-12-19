@@ -2236,6 +2236,35 @@ test("marketplace keeps keyboard position through a failed install and a success
   await expect(page.getByRole("button", { name: "Install Notes Share", exact: true })).toBeFocused()
 })
 
+test("marketplace notifications distinguish success and failure for long names on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const title = "Project Meeting Notes and Follow-up Automation · Seoul Team"
+  let attempts = 0
+
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace: [{ id: "notes", type: "skill", title, description: "Review discussions", installed: false }],
+    marketplaceInstallFails: () => ++attempts === 1,
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const install = page.getByRole("button", { name: `Install ${title}`, exact: true })
+  const notice = page.locator('[data-sonner-toast][data-front="true"]')
+
+  for (const outcome of ["Installation failed", "Installation complete"]) {
+    await install.click()
+    await expect(notice.getByText(outcome, { exact: true })).toBeVisible()
+    const details = notice.locator("[data-description]")
+    await expect(details).toContainText(title)
+
+    if (outcome === "Installation failed") await expect(details).toContainText("Check the source and server settings.")
+
+    await expect
+      .poll(() => details.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight))
+      .toBe(true)
+  }
+})
+
 test.describe("pages open before slow data", () => {
   test("worktrees", async ({ page }) => {
     const { settings } = await open(page)

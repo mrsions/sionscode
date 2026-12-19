@@ -70,7 +70,10 @@ export function Marketplace(props: { scope: string }) {
     setState(done)
     catalog.invalidate()
     showToast({
-      title: language.t(success ? "settings.marketplace.success" : "settings.marketplace.error", { title: item.title }),
+      className: "marketplace-result",
+      variant: success ? "success" : "error",
+      title: language.t(success ? "settings.marketplace.success" : "settings.marketplace.error"),
+      description: success ? item.title : language.t("settings.marketplace.errorDetail", { title: item.title }),
     })
   }
 
@@ -80,7 +83,7 @@ export function Marketplace(props: { scope: string }) {
   })
 
   return (
-    <section class="settings-section" data-focus-scope>
+    <section class="settings-section settings-marketplace" data-focus-scope>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="settings-extension-heading text-13-medium">{language.t("settings.marketplace.scope")}</h3>
         <SettingsSearchField
