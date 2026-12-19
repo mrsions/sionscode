@@ -6,6 +6,7 @@ Generate transient text from the current session context without mutating sessio
 
 Body:
 - `prompt: string`
+- `experimental?: { summary?: boolean }`
 
 Returns: `SessionGenerateResponse`
 
