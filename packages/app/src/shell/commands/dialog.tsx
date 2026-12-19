@@ -7,6 +7,8 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { SearchHighlight, SearchList, type SearchListRow } from "@opencode/ui/search-list"
 import { createMemo, Match, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
+import { createMediaQuery } from "@solid-primitives/media"
+import { useWebInteractions } from "@/settings/web-interactions"
 import { formatKeybindParts } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -56,6 +58,11 @@ export function DialogCommandPalette() {
   return (
     <CommandPaletteView
       placeholder={palette.language.t(file ? "palette.search.placeholder" : "palette.search.placeholder.home")}
+      compactPlaceholder={[
+        ...(file ? [palette.language.t("palette.group.files")] : []),
+        palette.language.t("palette.group.commands"),
+        palette.language.t("home.sessions.search.sessions"),
+      ].join(" · ")}
       items={items}
       sources={[...palette.sessions.sources, ...fileSources]}
       highlight={palette.highlight}
@@ -67,6 +74,7 @@ export function DialogCommandPalette() {
 
 export function CommandPaletteView(props: {
   placeholder: string
+  compactPlaceholder?: string
   items: (query: string) => CommandPaletteEntry[]
   sources: ((query: string, signal: AbortSignal) => Promise<CommandPaletteEntry[]>)[]
   highlight: (item: CommandPaletteEntry | undefined) => void
@@ -80,6 +88,9 @@ export function CommandPaletteView(props: {
 }) {
   const language = useLanguage()
   const tabs = useTabs()
+  const enabled = useWebInteractions()
+  const touch = createMediaQuery("(pointer: coarse), (max-width: 767px)")
+  const touchActions = () => touch() && enabled("mobilePaletteActions")
   const [store, setStore] = createStore({ query: "" })
 
   const openSessions = createMemo(
@@ -99,7 +110,7 @@ export function CommandPaletteView(props: {
   return (
     <Dialog
       class="command-palette command-palette-compact"
-      classList={{ "command-palette-bare": props.bare }}
+      classList={{ "command-palette-bare": props.bare, "command-palette-touch": touchActions() }}
       size="large"
       fit
     >
@@ -107,8 +118,22 @@ export function CommandPaletteView(props: {
         <SearchList
           query={store.query}
           onQuery={(query) => setStore("query", query)}
+          clearable={touchActions()}
+          trailing={
+            <Show when={touchActions()}>
+              <Button
+                variant="ghost-muted"
+                class="h-11 min-w-11 px-1 focus-visible:-outline-offset-2"
+                onClick={props.close}
+              >
+                {language.t("common.cancel")}
+              </Button>
+            </Show>
+          }
           anchorKeyboardSelection
-          placeholder={props.placeholder}
+          placeholder={touchActions() ? (props.compactPlaceholder ?? props.placeholder) : props.placeholder}
+          inputLabel={props.placeholder}
+          label={props.placeholder}
           items={search.items()}
           key={(entry) => entry.id}
           section={groupKey}
