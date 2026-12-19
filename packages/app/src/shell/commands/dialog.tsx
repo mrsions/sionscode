@@ -107,7 +107,7 @@ export function CommandPaletteView(props: {
         <SearchList
           query={store.query}
           onQuery={(query) => setStore("query", query)}
-          keepSelectionOnDelete
+          anchorKeyboardSelection
           placeholder={props.placeholder}
           items={search.items()}
           key={(entry) => entry.id}

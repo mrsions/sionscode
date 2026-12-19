@@ -59,8 +59,8 @@ const QueryContext = createContext<() => string>(() => "")
 export function SearchList<T>(props: {
   query: string
   onQuery: (query: string) => void
-  /** Keep a keyboard choice in place when the user deletes part of the query. */
-  keepSelectionOnDelete?: boolean
+  /** Keep the keyboard choice in place as results arrive or part of the query is deleted. */
+  anchorKeyboardSelection?: boolean
   placeholder: string
   /** The results' accessible name; the placeholder by default. */
   label?: string
@@ -254,6 +254,41 @@ export function SearchList<T>(props: {
 
   createEffect(() => props.onActive?.(typeahead.activeItem()))
 
+  // Remember the keyboard row's position inside the viewport. Delayed results can
+  // insert a whole section above a choice without changing its key or the query.
+  let anchor: { row: HTMLElement; top: number; scroll: number; height: number } | undefined
+
+  const remember = () => {
+    const id = typeahead.activeID()
+    const row = id && document.getElementById(id)
+
+    if (!viewport || !row) return
+    const top = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    anchor = { row, top, scroll: viewport.scrollTop, height: viewport.clientHeight }
+  }
+
+  const restore = (fresh: boolean) => {
+    if (!viewport || !anchor || !anchor.row.isConnected || anchor.row.id !== typeahead.activeID()) {
+      anchor = undefined
+
+      return reveal()
+    }
+
+    const rect = anchor.row.getBoundingClientRect()
+    const shift = rect.top - viewport.getBoundingClientRect().top - anchor.top
+    const growth = viewport.clientHeight - anchor.height
+
+    // Growing by less than a row clips the preceding section header and leaves
+    // too little scroll range to hold the choice. Keep this query's old height.
+    if (!fresh && shift > 0 && growth > 0 && growth < rect.height && viewport.scrollHeight > viewport.clientHeight) {
+      viewport.style.maxHeight = `${anchor.height}px`
+    }
+
+    viewport.scrollTop += shift
+    reveal()
+    remember()
+  }
+
   // A fresh query reveals its active row. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
   let revealed = props.query
@@ -265,8 +300,12 @@ export function SearchList<T>(props: {
         const fresh = props.query !== revealed
         revealed = props.query
 
+        if (fresh && viewport && props.anchorKeyboardSelection) viewport.style.maxHeight = ""
+
         if (!fresh && (typeahead.activeItem() === all[0] || activeKey() === pointed)) return
-        const frame = requestAnimationFrame(reveal)
+
+        if (!fresh && props.anchorKeyboardSelection && !anchor) return
+        const frame = requestAnimationFrame(() => restore(fresh))
         onCleanup(() => cancelAnimationFrame(frame))
       },
       { defer: true },
@@ -274,6 +313,7 @@ export function SearchList<T>(props: {
   )
 
   const choose = (key: string | undefined, input?: "pointer") => {
+    anchor = undefined
     pointed = input === "pointer" ? key : undefined
     typeahead.setActive(key)
   }
@@ -307,6 +347,8 @@ export function SearchList<T>(props: {
     if (target === undefined) return
     choose(props.key(target))
     reveal()
+
+    if (props.anchorKeyboardSelection) remember()
   }
 
   onMount(() => {
@@ -338,25 +380,8 @@ export function SearchList<T>(props: {
       const query = event.currentTarget.value
       const deleting = !event.isComposing && event.inputType?.startsWith("delete")
 
-      if (!props.keepSelectionOnDelete || !deleting || !query.trim() || pointed !== undefined) {
-        choose(undefined)
-        props.onQuery(query)
-
-        return
-      }
-
-      // Typeahead keeps an explicit choice only while its key still matches. Offset
-      // newly inserted rows above it before the next frame reveals the selection.
-      const id = typeahead.activeID()
-      const row = id ? document.getElementById(id) : undefined
-      const top = row?.getBoundingClientRect().top
+      if (!props.anchorKeyboardSelection || !deleting || !query.trim() || pointed !== undefined) choose(undefined)
       props.onQuery(query)
-
-      if (!row || top === undefined) return
-      queueMicrotask(() => {
-        if (!viewport || !row.isConnected || typeahead.activeID() !== id) return
-        viewport.scrollTop += row.getBoundingClientRect().top - top
-      })
     },
     onKeyDown,
   }
@@ -376,8 +401,7 @@ export function SearchList<T>(props: {
     onMouseMove: (event) => {
       // A static cursor must not take the active row while the keyboard scrolls rows beneath it.
       if (event.movementX === 0 && event.movementY === 0) return
-      pointed = key
-      typeahead.setActive(key)
+      choose(key, "pointer")
     },
     // Focus stays in the field.
     onMouseDown: (event) => event.preventDefault(),
@@ -419,6 +443,9 @@ export function SearchList<T>(props: {
             viewportRef={(element) => (viewport = element)}
             onScroll={(event) => {
               const top = event.currentTarget.scrollTop
+
+              // A manual scroll hands control back to the reader until the next key.
+              if (anchor && top !== anchor.scroll) anchor = undefined
               // Callers read clean layout before edge-fade properties mutate the viewport.
               props.onScroll?.(top)
               edges(top)
