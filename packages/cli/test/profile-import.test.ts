@@ -1,8 +1,5 @@
 import { Database as Sqlite } from "bun:sqlite"
 import { expect, test } from "bun:test"
-import { Database } from "@opencode/core/database/database"
-import { Global } from "@opencode/util/global"
-import { Effect } from "effect"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { parse } from "jsonc-parser"
@@ -29,11 +26,11 @@ function env(root: string) {
   })
 }
 
-async function server(root: string) {
+async function server(root: string, database = path.join(root, "opencode.db")) {
   // Own the test server's lifetime so Windows releases the fixture DB before tmpdir cleanup.
   const proc = Bun.spawn([...command, "serve", "--service", "--port", "0"], {
     cwd: root,
-    env: env(root),
+    env: { ...env(root), OPENCODE_DB: database },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -86,15 +83,26 @@ async function write(file: string, data: string) {
 async function initialize(file: string) {
   const data = path.dirname(file)
   await fs.mkdir(data, { recursive: true })
-  await Effect.runPromise(
-    Effect.scoped(
-      Database.Service.pipe(
-        Effect.provide(Database.layer({ path: file })),
-        Effect.provideService(Global.Service, Global.make({ data })),
-      ),
-    ),
-  )
+  const service = await server(data, file)
+  await service[Symbol.asyncDispose]()
 }
+
+test("disabled profile import leaves the source, destination database and profile files untouched", async () => {
+  await using root = await tmpdir()
+  const config = path.join(root.path, "xdg-config/sionscode/globalconfig.json")
+  const settings = '{"experimental":{"profile_import":false}}'
+  const source = path.join(root.path, "source/.local/share/sionscode/opencode.db")
+  await write(config, settings)
+  await write(source, "not a database: disabled imports must not read or migrate this")
+  const result = await cli(root.path, profile(root.path))
+  expect(result.stderr).toContain("Settings")
+  expect(result.code).not.toBe(0)
+  expect(await Bun.file(path.join(root.path, "opencode.db")).exists()).toBe(false)
+  expect(await Bun.file(path.join(root.path, "state/sionscode/service-local.json")).exists()).toBe(false)
+  expect(await Bun.file(path.join(root.path, "data/sionscode/imports")).exists()).toBe(false)
+  expect(await fs.readFile(config, "utf8")).toBe(settings)
+  expect(await fs.readFile(source, "utf8")).toBe("not a database: disabled imports must not read or migrate this")
+})
 
 test("Sions reads and writes the new global config, ignores the old directory, and leaves project filenames alone", async () => {
   await using root = await tmpdir()
@@ -235,6 +243,10 @@ test("OpenCode imports committed WAL, credentials, plugins, projects and session
       expect(local.query("PRAGMA foreign_key_check").all()).toEqual([])
       expect(local.query("SELECT count(*) AS n FROM kv WHERE key='session.search'").get()).toEqual({ n: 0 })
       expect(db.query("SELECT title FROM session_v2 WHERE id='ses_first'").get()).toEqual({ title: "source" })
+      expect(db.query("SELECT count(*) AS n FROM credential").get()).toEqual({ n: 0 })
+      expect(await fs.readFile(path.join(data, "auth.json"), "utf8")).toBe(
+        '{"fixture":{"type":"api","key":"fixture-value"}}',
+      )
       // A message ID that belongs to different sessions is a conflict, not a duplicate import.
       local.run(
         "INSERT INTO session_message (id,session_id,type,seq,time_created,time_updated,data) SELECT 'msg_collision',session_id,type,2,time_created,time_updated,data FROM session_message WHERE id='msg_first'",
@@ -301,7 +313,9 @@ test("a channel database with legacy sessions is converted on a copy and its ext
     expect(await ok(root.path, profile(root.path))).toContain("0 new rows")
     const archives = await fs.readdir(path.join(root.path, "data/sionscode/imports/sionscode"))
     expect(archives).toHaveLength(1)
-    const archive = new Sqlite(path.join(root.path, "data/sionscode/imports/sionscode", archives[0]!), { readonly: true })
+    const archive = new Sqlite(path.join(root.path, "data/sionscode/imports/sionscode", archives[0]!), {
+      readonly: true,
+    })
     try {
       expect(archive.query("SELECT id FROM part").get()).toEqual({ id: "prt_old" })
     } finally {

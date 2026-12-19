@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { Worker } from "@opencode/core/machine/worker"
+import { CliNode } from "@opencode/sdk/internal/cli/node"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
 import { OPENCODE_VERSION } from "../../../version"
@@ -9,7 +9,7 @@ export default Runtime.handler(Commands.commands.worker.commands.run, (input) =>
   Effect.gen(function* () {
     const target = yield* directory(input.directory)
     yield* lock(target)
-    yield* Worker.run({
+    yield* CliNode.runWorker({
       directory: target,
       version: OPENCODE_VERSION,
       report: (message) => process.stderr.write(message + "\n"),

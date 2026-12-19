@@ -1,12 +1,9 @@
 import { OpenCode, isConflictError } from "@opencode/client/promise"
 import { Service } from "@opencode/client/effect/service"
-import { Config } from "@opencode/core/config"
-import { FlagResolve } from "@opencode/core/flag/resolve"
+import { CliNode } from "@opencode/sdk/internal/cli/node"
 import { Global } from "@opencode/util/global"
 import { Effect, Option } from "effect"
 import path from "node:path"
-import { readFile } from "node:fs/promises"
-import { fileInfo } from "../../import/file-info"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { histories } from "../../import/transcript"
@@ -19,21 +16,7 @@ export default Runtime.handler(
   Effect.fn("cli.import")(function* (input) {
     const global = yield* Global.Service
     // Read global flag settings offline: starting a server here could initialize the database being imported into.
-    const entries = yield* Effect.tryPromise(async () => {
-      const documents = []
-      const files = Global.configNames.map((name) => path.join(global.config, name))
-      if (process.env.OPENCODE_CONFIG) files.push(path.resolve(process.env.OPENCODE_CONFIG))
-      for (const file of files) {
-        if (await fileInfo(file)) documents.push(...Option.toArray(Config.parseInline(await readFile(file, "utf8"))))
-      }
-      if (process.env.OPENCODE_CONFIG_CONTENT)
-        documents.push(...Option.toArray(Config.parseInline(process.env.OPENCODE_CONFIG_CONTENT)))
-      return documents
-    })
-    if (
-      !FlagResolve.resolve({ entries, channel: OPENCODE_CHANNEL, overrides: process.env.OPENCODE_FLAGS }).profile_import
-        .enabled
-    )
+    if (!(yield* CliNode.profileImportEnabled({ config: global.config, channel: OPENCODE_CHANNEL })))
       return yield* Effect.fail(
         new Error(
           "Enable “Import profiles and conversations” in Settings → Experimental → Server feature switches, or set OPENCODE_FLAGS=profile_import.",
