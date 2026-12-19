@@ -5,7 +5,7 @@ import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { SearchHighlight, SearchList, type SearchListRow } from "@opencode/ui/search-list"
-import { createMemo, Match, Show, Switch } from "solid-js"
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useWebInteractions } from "@/settings/web-interactions"
@@ -72,6 +72,38 @@ export function DialogCommandPalette() {
   )
 }
 
+// Late results can move a different row under the finger before the browser dispatches click.
+function createPaletteTouch(items: () => CommandPaletteEntry[]) {
+  const [held, setHeld] = createSignal<CommandPaletteEntry[]>()
+  const displayed = () => held() ?? items()
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  function release() {
+    clearTimeout(timer)
+    setHeld(undefined)
+  }
+
+  onCleanup(() => clearTimeout(timer))
+
+  return {
+    displayed,
+    release,
+    events: {
+      onPointerDown(event: PointerEvent) {
+        if (event.pointerType !== "touch" || !event.isPrimary) return
+        clearTimeout(timer)
+        setHeld(displayed())
+      },
+      onPointerCancel: release,
+      onPointerUp(event: PointerEvent) {
+        if (event.pointerType !== "touch" || !event.isPrimary) return
+        // A tap that stops momentum has no click. Only unfreeze after the delayed click window.
+        timer = setTimeout(release, 350)
+      },
+    },
+  }
+}
+
 export function CommandPaletteView(props: {
   placeholder: string
   compactPlaceholder?: string
@@ -107,6 +139,8 @@ export function CommandPaletteView(props: {
     open: sessionOpen,
   })
 
+  const press = createPaletteTouch(search.items)
+
   return (
     <Dialog
       class="command-palette command-palette-compact"
@@ -118,7 +152,10 @@ export function CommandPaletteView(props: {
       <DialogBody class="command-palette-body">
         <SearchList
           query={store.query}
-          onQuery={(query) => setStore("query", query)}
+          onQuery={(query) => {
+            press.release()
+            setStore("query", query)
+          }}
           clearable={touchActions()}
           trailing={
             <Show when={touchActions()}>
@@ -135,7 +172,7 @@ export function CommandPaletteView(props: {
           placeholder={touchActions() ? (props.compactPlaceholder ?? props.placeholder) : props.placeholder}
           inputLabel={props.placeholder}
           label={props.placeholder}
-          items={search.items()}
+          items={press.displayed()}
           key={(entry) => entry.id}
           section={groupKey}
           header={(entry) => entry.category || undefined}
@@ -147,13 +184,19 @@ export function CommandPaletteView(props: {
                 : language.t("palette.empty")
           }
           onActive={props.highlight}
-          onSelect={props.select}
+          onSelect={(item) => {
+            press.release()
+            const current = search.items().find((entry) => entry.id === item.id)
+
+            if (current) props.select(current)
+          }}
           onClose={props.close}
         >
           {(item, row) => {
             const entry = () => (
               <PaletteRow
                 row={row}
+                touch={press.events}
                 item={item()}
                 language={language}
                 sessionOpen={sessionOpen(item())}
@@ -187,6 +230,7 @@ function wrapDirectory(text: string) {
 
 function PaletteRow(props: {
   row: SearchListRow
+  touch: ReturnType<typeof createPaletteTouch>["events"]
   item: CommandPaletteEntry
   language: ReturnType<typeof useLanguage>
   sessionOpen: boolean
@@ -204,6 +248,7 @@ function PaletteRow(props: {
       data-size="compact"
       aria-busy={props.busy || undefined}
       {...props.row}
+      {...props.touch}
     >
       <Switch
         fallback={

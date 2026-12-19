@@ -668,6 +668,59 @@ test("selects the first session when it arrives above automatically selected fil
   await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
 })
 
+test("a late session cannot take a tap that started on a file", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: () => [fileNode(directory, "docs/README.md")],
+    fileContent: (path) => `contents:${path}`,
+  })
+
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  const sessions = Promise.withResolvers<void>()
+  await page.route("**/api/session?*", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("search") !== "README") return route.fallback()
+    await sessions.promise
+    await route.fulfill({
+      json: { data: [{ ...paletteSession, location: { directory }, title: "README work" }] },
+    })
+  })
+
+  try {
+    const response = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+
+      return url.pathname === "/api/session" && url.searchParams.get("search") === "README"
+    })
+
+    await search.fill("README")
+    const file = dialog.getByRole("option", { name: "docs/ README.md", exact: true })
+    await file.click({ trial: true })
+    const box = (await file.boundingBox())!
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+
+    sessions.resolve()
+    await (await response).finished()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+
+    const files = page.locator('[data-slot="session-mobile-files"]')
+    await expect(files.getByText("contents:docs/README.md", { exact: true })).toBeInViewport()
+  } finally {
+    sessions.resolve()
+  }
+})
+
 test("keeps a keyboard-selected file when session results arrive later", async ({ page }) => {
   // The file group just fits; a late session needs scrolling until the window grows.
   await page.setViewportSize({ width: 1280, height: 430 })
