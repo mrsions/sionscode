@@ -40,7 +40,7 @@ test("review toggle shows its tooltip with the side panel open or closed", async
 test("review rings stay visible on the mode trigger and file tree, and none surrounds the diff", async ({ page }) => {
   await openSession(page, {
     name: "ReviewModeFocus",
-    vcsDiff: [fileDiff("alpha.ts"), fileDiff("beta.ts")],
+    vcsDiff: [fileDiff("alpha.ts"), fileDiff("beta.ts"), fileDiff("z".repeat(120) + ".ts")],
   })
   await page.getByRole("button", { name: "Toggle review", exact: true }).click()
 
@@ -62,8 +62,33 @@ test("review rings stay visible on the mode trigger and file tree, and none surr
   const beta = panel.getByRole("treeitem", { name: "beta.ts", exact: true })
 
   await alpha.press("ArrowDown")
-  await expect(beta).toHaveCSS("outline-style", "solid")
-  await expect(beta).toHaveCSS("outline-offset", "-2px")
+  await expect(beta).toBeFocused()
+
+  // A row can have a solid outline in computed styles while both ends are outside the pane
+  // or under the sticky Git lane. Check the actual ring after scrolling sideways.
+  const viewport = panel.locator("[data-file-tree-virtualized-scroll]")
+  await viewport.evaluate((el) => (el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2))
+  await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  const pane = (await viewport.boundingBox())!
+  const row = (await beta.boundingBox())!
+  const clip = { x: pane.x, y: row.y, width: pane.width, height: row.height }
+  const png = await page.screenshot({ clip, scale: "css" })
+
+  const ring = await beta.evaluate(async (el, encoded) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]))
+    const { width, height } = image
+    const ctx = new OffscreenCanvas(width, height).getContext("2d")!
+    ctx.fillStyle = getComputedStyle(el).getPropertyValue("--v2-border-border-focus")
+    ctx.fillRect(0, 0, 1, 1)
+    const color = new Uint32Array(ctx.getImageData(0, 0, 1, 1).data.buffer)[0]
+    ctx.drawImage(image, 0, 0)
+    const middle = ctx.getImageData(0, Math.floor(height / 2), width, 1)
+    const pixels = new Uint32Array(middle.data.buffer)
+
+    return [pixels.slice(0, 24), pixels.slice(-24)].map((side) => side.filter((pixel) => pixel === color).length)
+  }, png.toString("base64"))
+
+  expect(ring).toEqual([2, 2])
 
   await tree.click()
   await expect(tree).toHaveAttribute("aria-expanded", "false")
