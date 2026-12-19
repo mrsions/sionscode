@@ -85,6 +85,40 @@ test("a new file result cannot take a tap that started on the previous search", 
   await expect(files.getByText("contents:report-new.ts", { exact: true })).toBeVisible()
 })
 
+test("refining a file search reveals the choice and clearing it forgets that choice", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => Array.from({ length: 40 }, (_, i) => fileNode(directory, `${query}-${i + 1}.ts`)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  const first = files.getByRole("option", { name: "report-1.ts", exact: true })
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await first.evaluate((row) => row.closest("[data-scrollable]")!.scrollBy(0, row.clientHeight / 2))
+  await expect(first).toBeInViewport()
+  await expect(first).not.toBeInViewport({ ratio: 1 })
+
+  await filter.fill("report-new")
+  const result = files.getByRole("option", { name: "report-new-1.ts", exact: true })
+  await expect(result).toBeInViewport({ ratio: 1 })
+  await filter.press("ArrowDown")
+  await expect(files.getByRole("option", { selected: true })).toHaveAccessibleName("report-new-2.ts")
+  await filter.press("Escape")
+  await expect(filter).toHaveValue("")
+  await filter.fill("report-new")
+  await expect(result).toHaveAttribute("aria-selected", "true")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:report-new-1.ts", { exact: true })).toBeVisible()
+})
+
 test("a scrolled file filter reveals a hidden keyboard choice before opening it", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   const paths = Array.from({ length: 100 }, (_, index) => `report-${index + 1}.ts`)

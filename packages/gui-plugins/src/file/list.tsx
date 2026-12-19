@@ -156,20 +156,28 @@ export default function SessionFileList(props: {
     },
   })
 
-  // Keeps the highlighted result in the virtualized viewport.
+  // The virtual range includes partially clipped rows. Check the pinned option itself
+  // when the choice changes, leaving manual scrolling alone between searches.
   createKeyed(
     () => {
       const index = normalized().indexOf(highlighted())
 
-      return index < 0 ? undefined : { index }
+      return index < 0 ? undefined : index
     },
-    (target) =>
+    (index) =>
       queueMicrotask(() => {
-        const range = virtualizer.range
+        const path = props.files[index]
 
-        if (range && target.index >= range.startIndex && target.index <= range.endIndex) return
+        if (!path || highlighted() !== normalizeFileTreeV2Path(path)) return
+        const id = props.optionID?.(path)
 
-        virtualizer.scrollToIndex(target.index, { align: "auto" })
+        if (index === 0) {
+          const viewport = virtualScrollElement(root())
+
+          if (viewport) viewport.scrollTop = 0
+        }
+
+        if (id) ensureFileOptionVisible(id)
       }),
   )
 
