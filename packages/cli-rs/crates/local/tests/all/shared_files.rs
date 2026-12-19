@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use opencode_local::{jsonl, pins};
+use opencode_util::path::Flavor;
 use serde_json::{Value, json};
 use support::available;
 
@@ -193,11 +194,13 @@ fn frecency_at_the_limit_under_contention() {
     let state = opencode_util::temp::tempdir().unwrap();
     let dir = state.path().to_owned();
     let file = dir.join("frecency.jsonl");
+    let workspace = Flavor::NATIVE.resolve(&["/w"]);
+    let path = |name: &str| Flavor::NATIVE.resolve(&[&workspace, name]);
     let full: String = (0..jsonl::MAX_FRECENCY_ENTRIES)
-        .map(|n| format!("{{\"path\":\"/w/old-{n}\",\"frequency\":1,\"lastOpen\":{n}}}\n"))
+        .map(|n| json!({"path": path(&format!("old-{n}")), "frequency": 1, "lastOpen": n}).to_string() + "\n")
         .collect();
     std::fs::write(&file, full).unwrap();
-    let mut frecency = jsonl::Frecency::load(&dir, Path::new("/w"));
+    let mut frecency = jsonl::Frecency::load(&dir, Path::new(&workspace));
     let stop = Arc::new(AtomicBool::new(false));
     let reader = watch(file.clone(), stop.clone(), whole_lines);
     let mut ts = typescript(&["frecency", dir.to_str().unwrap(), "ts", &WRITES.to_string()]);
@@ -215,13 +218,13 @@ fn frecency_at_the_limit_under_contention() {
     let typescript_read = read(&dir)["frecency"].clone();
     for side in ["ts", "rs"] {
         for i in 0..WRITES {
-            let path = format!("/w/{side}-{i}");
+            let path = path(&format!("{side}-{i}"));
             assert!(typescript_read.get(&path).is_some(), "{path} was lost");
         }
     }
-    assert_eq!(typescript_read["/w/ts-0"], 2);
+    assert_eq!(typescript_read[path("ts-0")], 2);
     let lines = std::fs::read_to_string(&file).unwrap().lines().count();
-    let loaded = jsonl::Frecency::load(&dir, Path::new("/w"));
+    let loaded = jsonl::Frecency::load(&dir, Path::new(&workspace));
     assert_eq!(loaded.data().len(), jsonl::MAX_FRECENCY_ENTRIES);
     let rust_read: serde_json::Map<String, Value> =
         loaded.data().iter().map(|(path, visit)| (path.clone(), json!(visit.frequency as i64))).collect();

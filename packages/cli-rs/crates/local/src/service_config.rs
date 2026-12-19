@@ -282,7 +282,7 @@ impl Edit {
     pub fn set(key: &str, value: &str, nested: Option<&str>) -> Result<Self, Error> {
         let key = Key::parse(key)?;
         if key != Key::Env && nested.is_some() {
-            return Err(invalid(format!("Usage: opencode service set {} <value>", key.name())));
+            return Err(invalid(format!("Usage: scode service set {} <value>", key.name())));
         }
         let flag = |name: &str| match value {
             "true" => Ok(true),
@@ -300,7 +300,7 @@ impl Edit {
             ),
             Key::Password => Edit::Password(value.to_string()),
             Key::Env => {
-                let nested = nested.ok_or_else(|| invalid("Usage: opencode service set env <key> <value>"))?;
+                let nested = nested.ok_or_else(|| invalid("Usage: scode service set env <key> <value>"))?;
                 Edit::Env(value.to_string(), nested.to_string())
             }
             Key::Cors => {
@@ -319,11 +319,11 @@ impl Edit {
     pub fn unset(key: &str, name: Option<&str>) -> Result<Self, Error> {
         let key = Key::parse(key)?;
         if key != Key::Env && name.is_some() {
-            return Err(invalid(format!("Usage: opencode service unset {}", key.name())));
+            return Err(invalid(format!("Usage: scode service unset {}", key.name())));
         }
         if key == Key::Env {
             return Ok(Edit::UnsetEnv(
-                name.ok_or_else(|| invalid("Usage: opencode service unset env <key>"))?.to_string(),
+                name.ok_or_else(|| invalid("Usage: scode service unset env <key>"))?.to_string(),
             ));
         }
         Ok(Edit::Unset(key))
@@ -481,7 +481,7 @@ impl ServiceConfig {
         };
         let key = Key::parse(key)?;
         if key != Key::Env && name.is_some() {
-            return Err(invalid(format!("Usage: opencode service get {}", key.name())));
+            return Err(invalid(format!("Usage: scode service get {}", key.name())));
         }
         if key == Key::Password {
             return self.password(None);
@@ -669,5 +669,21 @@ mod tests {
             vec![("A".to_string(), "b".to_string())]
         );
         assert_eq!(process_env(None), None);
+    }
+
+    #[test]
+    fn usage_errors_name_the_fork_cli() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let config = config(dir.path(), "local");
+        for (error, expected) in [
+            (Edit::set("port", "1", Some("extra")).unwrap_err(), "Usage: scode service set port <value>"),
+            (Edit::set("env", "A", None).unwrap_err(), "Usage: scode service set env <key> <value>"),
+            (Edit::unset("port", Some("extra")).unwrap_err(), "Usage: scode service unset port"),
+            (Edit::unset("env", None).unwrap_err(), "Usage: scode service unset env <key>"),
+            (config.get(Some("port"), Some("extra")).unwrap_err(), "Usage: scode service get port"),
+        ] {
+            assert_eq!(error.to_string(), expected);
+        }
+        assert!(!config.file.exists());
     }
 }
