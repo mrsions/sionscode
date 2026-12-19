@@ -1,11 +1,11 @@
 [1mDESCRIPTION[0m
-  OpenCode command line interface
+  scode command line interface
 
 [1mUSAGE[0m
-  [36mopencode <subcommand> [flags] [<directory>][0m
+  [36mscode <subcommand> [flags] [<directory>][0m
 
 [1mARGUMENTS[0m
-  [32mdirectory[0m [2mstring[0m    Directory to start OpenCode in[2m (optional)[0m
+  [32mdirectory[0m [2mstring[0m    Directory to start scode in[2m (optional)[0m
 
 [1mFLAGS[0m
   [32m--standalone[0m            Run with a private server instead of the background service
@@ -24,8 +24,11 @@
   [32m--print-logs[0m                                                        Print logs to stderr (server logs require --standalone)
 
 [1mSUBCOMMANDS[0m
-  [36mupgrade, update[0m    Upgrade OpenCode to the latest or a specific version
-  [36muninstall[0m          Uninstall OpenCode, keeping session data, configuration, and state
+  [36mimport[0m             Import legacy Sions configuration, an OpenCode profile, or local Claude Code / Codex conversations
+  [36mrecall[0m             Read a saved Gemini action reference in the current project directory
+  [36mproxy[0m              Start Gemini CLI with Sionscode's local model proxy
+  [36mupgrade, update[0m    Upgrade scode to the latest or a specific version
+  [36muninstall[0m          Uninstall scode, keeping session data, configuration, and state
   [36macp[0m                Start an Agent Client Protocol server
   [36mapi[0m                Make a request to the running server
   [36mdebug[0m              Debugging and troubleshooting tools
@@ -35,10 +38,11 @@
   [36mmodels[0m             List all available models
   [36mstats[0m              Show shareable usage statistics
   [36mmini[0m               Start the minimal interactive interface
-  [36mrun[0m                Run OpenCode with a message
+  [36mrun[0m                Run scode with a message
   [36msession[0m            Manage sessions
   [36mservice[0m            Manage the background server
   [36mreload[0m             Reload configuration
+  [36mworker[0m             Run this computer as a paired machine worker
   [36mmachine[0m            Manage remote machines
   [36mpair[0m               Print one-time links to connect a browser or app
   [36mserve[0m              Start the sionscode API and web server

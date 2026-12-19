@@ -4,7 +4,7 @@ mod tree;
 
 #[test]
 fn service_set_keeps_the_value_out_of_the_logged_arguments() {
-    let cases: [(&[&str], &[&str]); 4] = [
+    let cases: [(&[&str], &[&str]); 6] = [
         (&["service", "set", "password", "not-in-log"], &["service", "set", "password", "<redacted>"]),
         (
             &["service", "set", "env", "PROVIDER_KEY", "not-in-log"],
@@ -15,6 +15,8 @@ fn service_set_keeps_the_value_out_of_the_logged_arguments() {
             &["--server", "http://127.0.0.1:9", "service", "set", "password", "<redacted>"],
         ),
         (&["service", "get", "password"], &["service", "get", "password"]),
+        (&["worker", "join", "ocjoin_invitation"], &["worker", "join", "<redacted>"]),
+        (&["--print-logs", "worker", "join", "  ocjoin_invitation"], &["--print-logs", "worker", "join", "<redacted>"]),
     ];
     for (args, logged) in cases {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();

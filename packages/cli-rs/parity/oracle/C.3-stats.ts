@@ -280,7 +280,13 @@ async function renderCases() {
         [false, true].map((color) => {
           const { name, ...rest } = option
           const resolved = { ...base, ...rest, color }
-          return { stats: input.stats, name, options: resolved, output: renderStats(input.value, resolved) }
+          // Store LF on every host: renderStats uses the host's EOL, not a different layout on Windows.
+          return {
+            stats: input.stats,
+            name,
+            options: resolved,
+            output: renderStats(input.value, resolved).replaceAll("\r\n", "\n"),
+          }
         }),
       ),
   )

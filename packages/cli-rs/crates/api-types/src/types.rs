@@ -186,12 +186,24 @@ impl ProviderCompaction {
 
 string_type!(ProviderCacheTTL, "`Provider.CacheTTL`");
 
+literal_enum! {
+ProviderCacheWarmingObjectActivity {
+    Requests => "requests",
+    Session => "session",
+    Location => "location",
+}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ProviderCacheWarmingObject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ProviderCacheWarmingObjectActivity>,
 }
 
 /// `Provider.CacheWarming`
@@ -1115,16 +1127,26 @@ pub struct SessionShellInput {
     pub command: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionCompactInputExperimental {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
 /// Input of `Client::session_compact`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionCompactInput {
     pub session_id: SessionID,
     pub id: Option<SessionMessageID>,
     pub delivery: Option<SessionInboxDelivery>,
+    pub experimental: Option<SessionCompactInputExperimental>,
 }
 
-/// Any value but `null`.
-pub type SessionInboxCompactionPayload = crate::de::NotNull;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionInboxCompactionPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInboxCompaction {
@@ -2318,11 +2340,18 @@ pub struct SessionInboxUpdateInput {
     pub delivery: SessionInboxDelivery,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionGenerateInputExperimental {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<bool>,
+}
+
 /// Input of `Client::session_generate`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionGenerateInput {
     pub session_id: SessionID,
     pub prompt: String,
+    pub experimental: Option<SessionGenerateInputExperimental>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -3112,6 +3141,224 @@ pub struct SessionTransferData {
 
 /// Output of `Client::experimental_session_export`.
 pub type ExperimentalSessionExportOutput = SessionTransferData;
+
+/// Input of `Client::experimental_session_folds`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSessionFoldsInput {
+    pub session_id: SessionID,
+}
+
+literal_enum! {
+ContextUsageDecisionReason {
+    Immediate => "immediate",
+    Pressure => "pressure",
+    Cold => "cold",
+    Expiry => "expiry",
+    Collecting => "collecting",
+    Draft => "draft",
+    Unknown2 => "unknown",
+    Cost => "cost",
+    Saving => "saving",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsageDecision {
+    pub apply: bool,
+    pub reason: ContextUsageDecisionReason,
+    #[serde(rename = "savedTokens")]
+    pub saved_tokens: i64,
+    #[serde(rename = "reuseRequests")]
+    pub reuse_requests: i64,
+    #[serde(
+        rename = "cacheUntil",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cache_until: Option<f64>,
+    #[serde(rename = "rewriteTokens", default, skip_serializing_if = "Option::is_none")]
+    pub rewrite_tokens: Option<i64>,
+    #[serde(
+        rename = "rewriteUSD",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rewrite_usd: Option<f64>,
+    #[serde(
+        rename = "savingsUSD",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub savings_usd: Option<f64>,
+}
+
+literal_enum! {
+ContextUsageFoldHold {
+    Minimum => "minimum",
+    Draft => "draft",
+}
+}
+
+literal_enum! {
+ContextUsageFoldStatus {
+    Candidate => "candidate",
+    Prepared => "prepared",
+    Applied => "applied",
+    Archived => "archived",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsageFold {
+    #[serde(rename = "nodeID", default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<ContextUsageFoldHold>,
+    #[serde(
+        rename = "generationUSD",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub generation_usd: Option<f64>,
+    #[serde(rename = "goalID", default, skip_serializing_if = "Option::is_none")]
+    pub goal_id: Option<SessionMessageID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(rename = "sourceIDs")]
+    pub source_i_ds: Vec<SessionMessageID>,
+    pub status: ContextUsageFoldStatus,
+    pub replacement: String,
+    #[serde(rename = "originalTokens")]
+    pub original_tokens: i64,
+    #[serde(rename = "replacementTokens")]
+    pub replacement_tokens: i64,
+    #[serde(
+        rename = "appliedAt",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub applied_at: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ContextUsageInfo {
+    pub enabled: bool,
+    #[serde(rename = "hierarchyInactive", default, skip_serializing_if = "Option::is_none")]
+    pub hierarchy_inactive: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preparing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<ContextUsageDecision>,
+    #[serde(rename = "messageCount")]
+    pub message_count: i64,
+    #[serde(rename = "lastMessageID", default, skip_serializing_if = "Option::is_none")]
+    pub last_message_id: Option<SessionMessageID>,
+    #[serde(rename = "protectedFrom", default, skip_serializing_if = "Option::is_none")]
+    pub protected_from: Option<SessionMessageID>,
+    pub folds: Vec<ContextUsageFold>,
+}
+
+/// Output of `Client::experimental_session_folds`.
+pub type ExperimentalSessionFoldsOutput = ContextUsageInfo;
+
+/// Input of `Client::experimental_session_cache_policy`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSessionCachePolicyInput {
+    pub session_id: SessionID,
+    pub provider_id: ProviderID,
+    pub model_id: String,
+}
+
+literal_enum! {
+ContextUsageCachePolicyRule {
+    Warm => "Warm",
+    Off => "Off",
+    InvalidInterval => "InvalidInterval",
+    CacheOutlivesWindow => "CacheOutlivesWindow",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsageCachePolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl: Option<ProviderCacheTTL>,
+    pub rule: ContextUsageCachePolicyRule,
+    #[serde(
+        rename = "intervalMs",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub interval_ms: Option<f64>,
+    #[serde(
+        rename = "durationMs",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub duration_ms: Option<f64>,
+    #[serde(rename = "maxAttempts", default, skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ProviderCacheWarmingObjectActivity>,
+}
+
+/// Output of `Client::experimental_session_cache_policy`.
+pub type ExperimentalSessionCachePolicyOutput = Option<ContextUsageCachePolicy>;
+
+/// Input of `Client::experimental_session_warming`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSessionWarmingInput {
+    pub session_id: SessionID,
+}
+
+literal_enum! {
+ContextUsageWarmingStatus {
+    Scheduled => "scheduled",
+    Waiting => "waiting",
+    Sending => "sending",
+    Limit => "limit",
+    Expired => "expired",
+    Miss => "miss",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsageWarming {
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub status: ContextUsageWarmingStatus,
+    pub attempts: i64,
+    #[serde(rename = "maxAttempts", default)]
+    pub max_attempts: Option<i64>,
+    #[serde(rename = "intervalMs", serialize_with = "crate::ser::number")]
+    pub interval_ms: f64,
+    #[serde(rename = "ttlMs", serialize_with = "crate::ser::number")]
+    pub ttl_ms: f64,
+    #[serde(rename = "ttlKnown")]
+    pub ttl_known: bool,
+    pub activity: ProviderCacheWarmingObjectActivity,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub until: f64,
+    #[serde(rename = "cacheUntil", serialize_with = "crate::ser::number")]
+    pub cache_until: f64,
+    #[serde(rename = "nextAt", default, serialize_with = "crate::ser::option_number")]
+    pub next_at: Option<f64>,
+}
+
+/// Output of `Client::experimental_session_warming`.
+pub type ExperimentalSessionWarmingOutput = Option<ContextUsageWarming>;
 
 /// Input of `Client::experimental_session_skill`.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -7561,8 +7808,85 @@ pub struct McpResourceCatalogOutput {
     pub data: McpResourceCatalog,
 }
 
+/// Input of `Client::experimental_mcp_tool_usage`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMcpToolUsageInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+McpToolUsageRecommendation {
+    Pin => "pin",
+    Unpin => "unpin",
+    None => "none",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpToolUsage {
+    pub id: String,
+    pub server: String,
+    pub name: String,
+    pub description: String,
+    pub direct: bool,
+    pub calls: i64,
+    pub searches: i64,
+    #[serde(rename = "afterSearch")]
+    pub after_search: i64,
+    #[serde(rename = "shownSessions")]
+    pub shown_sessions: i64,
+    pub recommendation: McpToolUsageRecommendation,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ExperimentalMcpAddInputConfigLocalTimeout {
+pub struct ExperimentalMcpToolUsageOutput {
+    pub location: LocationPublicRef,
+    pub data: Vec<McpToolUsage>,
+}
+
+/// Input of `Client::experimental_mcp_inventory`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMcpInventoryInput {
+    pub server: String,
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+McpInventoryItemKind {
+    Tool => "tool",
+    Resource => "resource",
+    Template => "template",
+    Prompt => "prompt",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpInventoryItem {
+    pub kind: McpInventoryItemKind,
+    pub key: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<McpToolUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMcpInventoryOutput {
+    pub location: LocationPublicRef,
+    pub data: Vec<McpInventoryItem>,
+}
+
+literal_enum! {
+ExperimentalMcpRegisterInputScope {
+    Global => "global",
+    Project => "project",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMcpRegisterInputConfigLocalTimeout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub startup: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7581,7 +7905,7 @@ McpProtocol {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ExperimentalMcpAddInputConfigLocal {
+pub struct ExperimentalMcpRegisterInputConfigLocal {
     pub r#type: tag::Local,
     pub command: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7593,7 +7917,7 @@ pub struct ExperimentalMcpAddInputConfigLocal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codemode: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
+    pub timeout: Option<ExperimentalMcpRegisterInputConfigLocalTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<McpProtocol>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7601,7 +7925,7 @@ pub struct ExperimentalMcpAddInputConfigLocal {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ExperimentalMcpAddInputConfigRemoteOauthObject {
+pub struct ExperimentalMcpRegisterInputConfigRemoteOauthObject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7618,20 +7942,20 @@ pub struct ExperimentalMcpAddInputConfigRemoteOauthObject {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum ExperimentalMcpAddInputConfigRemoteOauth {
-    Object(ExperimentalMcpAddInputConfigRemoteOauthObject),
+pub enum ExperimentalMcpRegisterInputConfigRemoteOauth {
+    Object(ExperimentalMcpRegisterInputConfigRemoteOauthObject),
     Bool(bool),
     /// A shape this client does not know, kept as it arrived.
     Unknown(serde_json::Value),
 }
 
-impl<'de> Deserialize<'de> for ExperimentalMcpAddInputConfigRemoteOauth {
+impl<'de> Deserialize<'de> for ExperimentalMcpRegisterInputConfigRemoteOauth {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         crate::de::union(deserializer, Self::from_raw)
     }
 }
 
-impl ExperimentalMcpAddInputConfigRemoteOauth {
+impl ExperimentalMcpRegisterInputConfigRemoteOauth {
     fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
         if let Ok(member) = raw.decode() {
             return Ok(Self::Object(member));
@@ -7644,13 +7968,13 @@ impl ExperimentalMcpAddInputConfigRemoteOauth {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ExperimentalMcpAddInputConfigRemote {
+pub struct ExperimentalMcpRegisterInputConfigRemote {
     pub r#type: tag::Remote,
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oauth: Option<ExperimentalMcpAddInputConfigRemoteOauth>,
+    pub oauth: Option<ExperimentalMcpRegisterInputConfigRemoteOauth>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7658,7 +7982,7 @@ pub struct ExperimentalMcpAddInputConfigRemote {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codemode: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
+    pub timeout: Option<ExperimentalMcpRegisterInputConfigLocalTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<McpProtocol>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7667,20 +7991,20 @@ pub struct ExperimentalMcpAddInputConfigRemote {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum ExperimentalMcpAddInputConfig {
-    Local(ExperimentalMcpAddInputConfigLocal),
-    Remote(ExperimentalMcpAddInputConfigRemote),
+pub enum ExperimentalMcpRegisterInputConfig {
+    Local(ExperimentalMcpRegisterInputConfigLocal),
+    Remote(ExperimentalMcpRegisterInputConfigRemote),
     /// A member this client does not know, kept as it arrived.
     Unknown(serde_json::Value),
 }
 
-impl<'de> Deserialize<'de> for ExperimentalMcpAddInputConfig {
+impl<'de> Deserialize<'de> for ExperimentalMcpRegisterInputConfig {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         crate::de::union(deserializer, Self::from_raw)
     }
 }
 
-impl ExperimentalMcpAddInputConfig {
+impl ExperimentalMcpRegisterInputConfig {
     pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
         match raw.field("type").as_str() {
             Some("local") => raw.variant().map(Self::Local),
@@ -7690,7 +8014,7 @@ impl ExperimentalMcpAddInputConfig {
     }
 }
 
-impl ExperimentalMcpAddInputConfig {
+impl ExperimentalMcpRegisterInputConfig {
     /// The `type` tag, also of an unknown member.
     pub fn tag(&self) -> &str {
         match self {
@@ -7719,7 +8043,7 @@ impl ExperimentalMcpAddInputConfig {
     }
 
     /// The `timeout` field, of the members that have it.
-    pub fn timeout(&self) -> Option<&ExperimentalMcpAddInputConfigLocalTimeout> {
+    pub fn timeout(&self) -> Option<&ExperimentalMcpRegisterInputConfigLocalTimeout> {
         match self {
             Self::Local(value) => value.timeout.as_ref(),
             Self::Remote(value) => value.timeout.as_ref(),
@@ -7746,12 +8070,32 @@ impl ExperimentalMcpAddInputConfig {
     }
 }
 
+/// Input of `Client::experimental_mcp_register`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalMcpRegisterInput {
+    pub server: String,
+    pub location: Option<LocationQueryInput>,
+    pub scope: ExperimentalMcpRegisterInputScope,
+    pub config: ExperimentalMcpRegisterInputConfig,
+}
+
+/// Input of `Client::experimental_mcp_pin`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalMcpPinInput {
+    pub server: String,
+    pub location: Option<LocationQueryInput>,
+    pub scope: ExperimentalMcpRegisterInputScope,
+    pub kind: McpInventoryItemKind,
+    pub key: String,
+    pub pinned: bool,
+}
+
 /// Input of `Client::experimental_mcp_add`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExperimentalMcpAddInput {
     pub server: String,
     pub location: Option<LocationQueryInput>,
-    pub config: ExperimentalMcpAddInputConfig,
+    pub config: ExperimentalMcpRegisterInputConfig,
 }
 
 /// Input of `Client::experimental_mcp_remove`.
@@ -8127,6 +8471,27 @@ pub struct ProjectUpdateInput {
 
 /// Output of `Client::project_update`.
 pub type ProjectUpdateOutput = Project;
+
+literal_enum! {
+ExperimentalProjectLogoInputSource {
+    Find => "find",
+    Codex => "codex",
+}
+}
+
+/// Input of `Client::experimental_project_logo`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalProjectLogoInput {
+    pub location: Option<LocationQueryInput>,
+    pub source: ExperimentalProjectLogoInputSource,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalProjectLogoOutput {
+    #[serde(default)]
+    pub url: Option<String>,
+}
 
 /// Input of `Client::form_list`.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -8587,6 +8952,19 @@ pub struct SessionUsageUpdated {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
     pub data: SessionUsageUpdatedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionFoldsUpdated {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionFoldsUpdated,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionArchivedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -9956,6 +10334,7 @@ pub enum V2Event {
     SessionArchived(SessionArchived),
     SessionUnarchived(SessionUnarchived),
     SessionUsageUpdated(SessionUsageUpdated),
+    SessionFoldsUpdated(SessionFoldsUpdated),
     SessionDeleted(SessionDeleted),
     SessionForked(SessionForked),
     SessionInboxDelivered(SessionInboxDelivered),
@@ -10076,6 +10455,7 @@ impl V2Event {
             Some("session.archived") => raw.variant().map(Self::SessionArchived),
             Some("session.unarchived") => raw.variant().map(Self::SessionUnarchived),
             Some("session.usage.updated") => raw.variant().map(Self::SessionUsageUpdated),
+            Some("session.folds.updated") => raw.variant().map(Self::SessionFoldsUpdated),
             Some("session.deleted") => raw.variant().map(Self::SessionDeleted),
             Some("session.forked") => raw.variant().map(Self::SessionForked),
             Some("session.inbox.delivered") => raw.variant().map(Self::SessionInboxDelivered),
@@ -10192,6 +10572,7 @@ impl V2Event {
             Self::SessionArchived(value) => value.r#type.as_str(),
             Self::SessionUnarchived(value) => value.r#type.as_str(),
             Self::SessionUsageUpdated(value) => value.r#type.as_str(),
+            Self::SessionFoldsUpdated(value) => value.r#type.as_str(),
             Self::SessionDeleted(value) => value.r#type.as_str(),
             Self::SessionForked(value) => value.r#type.as_str(),
             Self::SessionInboxDelivered(value) => value.r#type.as_str(),
@@ -10306,6 +10687,7 @@ impl V2Event {
             Self::SessionArchived(value) => value.id.as_str(),
             Self::SessionUnarchived(value) => value.id.as_str(),
             Self::SessionUsageUpdated(value) => value.id.as_str(),
+            Self::SessionFoldsUpdated(value) => value.id.as_str(),
             Self::SessionDeleted(value) => value.id.as_str(),
             Self::SessionForked(value) => value.id.as_str(),
             Self::SessionInboxDelivered(value) => value.id.as_str(),
@@ -10420,6 +10802,7 @@ impl V2Event {
             Self::SessionArchived(value) => Some(value.created),
             Self::SessionUnarchived(value) => Some(value.created),
             Self::SessionUsageUpdated(value) => Some(value.created),
+            Self::SessionFoldsUpdated(value) => Some(value.created),
             Self::SessionDeleted(value) => Some(value.created),
             Self::SessionForked(value) => Some(value.created),
             Self::SessionInboxDelivered(value) => Some(value.created),
@@ -10533,6 +10916,7 @@ impl V2Event {
             Self::SessionArchived(value) => value.metadata.as_ref(),
             Self::SessionUnarchived(value) => value.metadata.as_ref(),
             Self::SessionUsageUpdated(value) => value.metadata.as_ref(),
+            Self::SessionFoldsUpdated(value) => value.metadata.as_ref(),
             Self::SessionDeleted(value) => value.metadata.as_ref(),
             Self::SessionForked(value) => value.metadata.as_ref(),
             Self::SessionInboxDelivered(value) => value.metadata.as_ref(),
@@ -10685,6 +11069,7 @@ impl V2Event {
             | Self::ModelUpdated(_)
             | Self::AgentUpdated(_)
             | Self::SessionUsageUpdated(_)
+            | Self::SessionFoldsUpdated(_)
             | Self::SessionTextDelta(_)
             | Self::SessionReasoningDelta(_)
             | Self::SessionToolInputDelta(_)
@@ -10799,6 +11184,7 @@ impl V2Event {
             | Self::ModelUpdated(_)
             | Self::AgentUpdated(_)
             | Self::SessionUsageUpdated(_)
+            | Self::SessionFoldsUpdated(_)
             | Self::SessionTextDelta(_)
             | Self::SessionReasoningDelta(_)
             | Self::SessionToolInputDelta(_)
@@ -10913,6 +11299,7 @@ impl V2Event {
             | Self::ModelUpdated(_)
             | Self::AgentUpdated(_)
             | Self::SessionUsageUpdated(_)
+            | Self::SessionFoldsUpdated(_)
             | Self::SessionTextDelta(_)
             | Self::SessionReasoningDelta(_)
             | Self::SessionToolInputDelta(_)
@@ -10991,6 +11378,7 @@ pub enum EventKind {
     SessionArchived,
     SessionUnarchived,
     SessionUsageUpdated,
+    SessionFoldsUpdated,
     SessionDeleted,
     SessionForked,
     SessionInboxDelivered,
@@ -11084,7 +11472,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 108;
+    pub const COUNT: usize = 109;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11108,6 +11496,7 @@ impl EventKind {
             "session.archived" => Self::SessionArchived,
             "session.unarchived" => Self::SessionUnarchived,
             "session.usage.updated" => Self::SessionUsageUpdated,
+            "session.folds.updated" => Self::SessionFoldsUpdated,
             "session.deleted" => Self::SessionDeleted,
             "session.forked" => Self::SessionForked,
             "session.inbox.delivered" => Self::SessionInboxDelivered,
@@ -11229,6 +11618,7 @@ impl V2Event {
             Self::SessionArchived(_) => EventKind::SessionArchived,
             Self::SessionUnarchived(_) => EventKind::SessionUnarchived,
             Self::SessionUsageUpdated(_) => EventKind::SessionUsageUpdated,
+            Self::SessionFoldsUpdated(_) => EventKind::SessionFoldsUpdated,
             Self::SessionDeleted(_) => EventKind::SessionDeleted,
             Self::SessionForked(_) => EventKind::SessionForked,
             Self::SessionInboxDelivered(_) => EventKind::SessionInboxDelivered,
@@ -11540,6 +11930,14 @@ pub struct ExperimentalPersistentPtyConnectTokenInput {
 
 /// Output of `Client::experimental_persistent_pty_connect_token`.
 pub type ExperimentalPersistentPtyConnectTokenOutput = PtyTicketConnectToken;
+
+/// Input of `Client::experimental_native_paths_open`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalNativePathsOpenInput {
+    pub path: String,
+    pub reveal: Option<bool>,
+    pub machine: Option<String>,
+}
 
 string_type!(MediaHash, "`MediaHash`");
 
@@ -13519,6 +13917,39 @@ pub struct ExperimentalUsageLimitsOutput {
     pub data: Option<UsageLimitsInfo>,
 }
 
+/// Input of `Client::experimental_marketplace_list`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceListInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+MarketplaceItemType {
+    Skill => "skill",
+    Plugin => "plugin",
+    Mcp => "mcp",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceItem {
+    pub id: String,
+    pub r#type: MarketplaceItemType,
+    pub title: String,
+    pub description: String,
+    pub installed: bool,
+}
+
+/// Output of `Client::experimental_marketplace_list`.
+pub type ExperimentalMarketplaceListOutput = Vec<MarketplaceItem>;
+
+/// Input of `Client::experimental_marketplace_install`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceInstallInput {
+    pub location: Option<LocationQueryInput>,
+    pub id: String,
+}
+
 /// Input of `Client::experimental_flag_get`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalFlagGetInput {
@@ -13529,6 +13960,366 @@ pub struct ExperimentalFlagGetInput {
 pub struct ExperimentalFlagGetOutput {
     pub location: LocationPublicRef,
     pub data: IndexMap<String, bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalSettingsBootOutput2 {
+    pub enabled: bool,
+    pub disabled: bool,
+}
+
+/// Output of `Client::experimental_settings_boot`.
+pub type ExperimentalSettingsBootOutput = Option<ExperimentalSettingsBootOutput2>;
+
+/// Input of `Client::experimental_settings_set_boot`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSettingsSetBootInput {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalSettingsSetBootOutput {
+    pub enabled: bool,
+    pub disabled: bool,
+}
+
+/// Input of `Client::experimental_settings_labs`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSettingsLabsInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalSettingsLabsOutputSwitchesItem {
+    pub key: String,
+    pub description: String,
+    pub enabled: bool,
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalSettingsLabsOutput {
+    pub revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ExperimentalMcpRegisterInputScope>,
+    pub switches: Vec<ExperimentalSettingsLabsOutputSwitchesItem>,
+}
+
+/// Input of `Client::experimental_settings_set_lab`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSettingsSetLabInput {
+    pub location: Option<LocationQueryInput>,
+    pub key: String,
+    pub enabled: bool,
+    pub revision: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalSettingsSetLabOutput {
+    pub revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ExperimentalMcpRegisterInputScope>,
+    pub switches: Vec<ExperimentalSettingsLabsOutputSwitchesItem>,
+}
+
+/// Input of `Client::experimental_settings_catalog`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSettingsCatalogInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+ExperimentalSettingsCatalogOutputItemAccess {
+    Edit => "edit",
+    File => "file",
+    Managed => "managed",
+    Compatibility => "compatibility",
+    Metadata => "metadata",
+    Terminal => "terminal",
+    Operator => "operator",
+    Existing => "existing",
+    Flag => "flag",
+}
+}
+
+literal_enum! {
+ExperimentalSettingsCatalogOutputItemControl {
+    Boolean => "boolean",
+    Number => "number",
+    Text => "text",
+    Multiline => "multiline",
+    McpNotes => "mcp-notes",
+    Buffer => "buffer",
+    Model => "model",
+    List => "list",
+    Websearch => "websearch",
+    Reference => "reference",
+    Warming => "warming",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsCatalogOutputItem {
+    pub key: String,
+    pub paths: Vec<String>,
+    #[serde(rename = "pathDescriptions", default, skip_serializing_if = "Option::is_none")]
+    pub path_descriptions: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aliases: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub access: ExperimentalSettingsCatalogOutputItemAccess,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<ExperimentalSettingsCatalogOutputItemControl>,
+    #[serde(rename = "defaultValue", default, skip_serializing_if = "Option::is_none")]
+    pub default_value: Option<serde_json::Value>,
+}
+
+/// Output of `Client::experimental_settings_catalog`.
+pub type ExperimentalSettingsCatalogOutput = Vec<ExperimentalSettingsCatalogOutputItem>;
+
+literal_enum! {
+ExperimentalSettingsInspectInputScope {
+    Global => "global",
+    Project => "project",
+    Personal => "personal",
+}
+}
+
+/// Input of `Client::experimental_settings_inspect`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalSettingsInspectInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: ExperimentalSettingsInspectInputScope,
+}
+
+literal_enum! {
+ExperimentalSettingsInspectOutputTargetStatus {
+    Ready => "ready",
+    Invalid => "invalid",
+    Linked => "linked",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsInspectOutputTarget {
+    pub id: String,
+    pub path: String,
+    pub revision: String,
+    pub status: ExperimentalSettingsInspectOutputTargetStatus,
+    #[serde(rename = "errorOffset", default, skip_serializing_if = "Option::is_none")]
+    pub error_offset: Option<SessionMessageShellExit>,
+    pub values: IndexMap<String, serde_json::Value>,
+    pub hidden: Vec<String>,
+}
+
+literal_enum! {
+ExperimentalSettingsInspectOutputSourcesItemKind {
+    Global => "global",
+    Project => "project",
+    Personal => "personal",
+    Managed => "managed",
+    Explicit => "explicit",
+    Injected => "injected",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsInspectOutputSourcesItem {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub kind: ExperimentalSettingsInspectOutputSourcesItemKind,
+    pub keys: Vec<String>,
+}
+
+literal_enum! {
+ExperimentalSettingsInspectOutputFlagsValueSource {
+    Env => "env",
+    Config => "config",
+    Default => "default",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsInspectOutputFlagsValue {
+    pub enabled: bool,
+    pub source: ExperimentalSettingsInspectOutputFlagsValueSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsInspectOutput {
+    pub scope: ExperimentalSettingsInspectInputScope,
+    #[serde(rename = "personalAvailable", default, skip_serializing_if = "Option::is_none")]
+    pub personal_available: Option<bool>,
+    #[serde(rename = "referenceNames", default, skip_serializing_if = "Option::is_none")]
+    pub reference_names: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<ExperimentalSettingsInspectOutputTarget>,
+    pub sources: Vec<ExperimentalSettingsInspectOutputSourcesItem>,
+    pub origins: IndexMap<String, Vec<String>>,
+    pub effective: IndexMap<String, serde_json::Value>,
+    pub locked: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<IndexMap<String, ExperimentalSettingsInspectOutputFlagsValue>>,
+}
+
+literal_enum! {
+SettingsRuleExamplePolicyAction {
+    ProviderUse => "provider.use",
+    ToolUse => "tool.use",
+    ExperimentalToolAuto => "experimental.tool.auto",
+    ExperimentalPermissionSave => "experimental.permission.save",
+    ExperimentalServerPair => "experimental.server.pair",
+    IntegrationConnect => "integration.connect",
+    IntegrationUse => "integration.use",
+    McpUse => "mcp.use",
+    SkillUse => "skill.use",
+    PluginUse => "plugin.use",
+    WebsearchUse => "websearch.use",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsRuleExamplePolicy {
+    pub r#type: tag::Policy,
+    pub action: SettingsRuleExamplePolicyAction,
+    pub resource: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SettingsRuleExamplePermission {
+    pub r#type: tag::Permission,
+    pub action: String,
+    pub resource: String,
+}
+
+/// `Settings.RuleExample`, tagged by `type`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum SettingsRuleExample {
+    Policy(SettingsRuleExamplePolicy),
+    Permission(SettingsRuleExamplePermission),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for SettingsRuleExample {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl SettingsRuleExample {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("type").as_str() {
+            Some("policy") => raw.variant().map(Self::Policy),
+            Some("permission") => raw.variant().map(Self::Permission),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+impl SettingsRuleExample {
+    /// The `type` tag, also of an unknown member.
+    pub fn tag(&self) -> &str {
+        match self {
+            Self::Policy(value) => value.r#type.as_str(),
+            Self::Permission(value) => value.r#type.as_str(),
+            Self::Unknown(value) => value.get("type").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `resource` field, also of an unknown member.
+    pub fn resource(&self) -> &str {
+        match self {
+            Self::Policy(value) => value.resource.as_str(),
+            Self::Permission(value) => value.resource.as_str(),
+            Self::Unknown(value) => value.get("resource").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+}
+
+/// Input of `Client::experimental_settings_check_rule`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalSettingsCheckRuleInput {
+    pub location: Option<LocationQueryInput>,
+    pub payload: SettingsRuleExample,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsCheckRuleOutputMatch {
+    pub kind: ExperimentalSettingsInspectOutputSourcesItemKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub ordinal: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsCheckRuleOutput {
+    pub effect: PermissionEffect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#match: Option<ExperimentalSettingsCheckRuleOutputMatch>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsChange {
+    pub scope: ExperimentalSettingsInspectInputScope,
+    pub source: String,
+    pub revision: String,
+    pub key: String,
+    #[serde(default)]
+    pub value: Option<serde_json::Value>,
+}
+
+/// Input of `Client::experimental_settings_preview`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalSettingsPreviewInput {
+    pub location: Option<LocationQueryInput>,
+    pub payload: SettingsChange,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SettingsPreview {
+    pub path: String,
+    #[serde(default)]
+    pub before: Option<serde_json::Value>,
+    #[serde(default)]
+    pub after: Option<serde_json::Value>,
+    pub changed: bool,
+}
+
+/// Output of `Client::experimental_settings_preview`.
+pub type ExperimentalSettingsPreviewOutput = SettingsPreview;
+
+/// Input of `Client::experimental_settings_apply`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalSettingsApplyInput {
+    pub location: Option<LocationQueryInput>,
+    pub payload: SettingsChange,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsApplyOutputInspection {
+    pub scope: ExperimentalSettingsInspectInputScope,
+    #[serde(rename = "personalAvailable", default, skip_serializing_if = "Option::is_none")]
+    pub personal_available: Option<bool>,
+    #[serde(rename = "referenceNames", default, skip_serializing_if = "Option::is_none")]
+    pub reference_names: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<ExperimentalSettingsInspectOutputTarget>,
+    pub sources: Vec<ExperimentalSettingsInspectOutputSourcesItem>,
+    pub origins: IndexMap<String, Vec<String>>,
+    pub effective: IndexMap<String, serde_json::Value>,
+    pub locked: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<IndexMap<String, ExperimentalSettingsInspectOutputFlagsValue>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalSettingsApplyOutput {
+    pub reloaded: bool,
+    pub inspection: ExperimentalSettingsApplyOutputInspection,
 }
 
 /// Input of `Client::config_get`.
@@ -13598,22 +14389,6 @@ pub struct ConfigEntryDocumentInfoEnterprise {
 }
 
 literal_enum! {
-ConfigEntryDocumentInfoPoliciesItemAction {
-    ProviderUse => "provider.use",
-    ToolUse => "tool.use",
-    ExperimentalToolAuto => "experimental.tool.auto",
-    ExperimentalPermissionSave => "experimental.permission.save",
-    ExperimentalServerPair => "experimental.server.pair",
-    IntegrationConnect => "integration.connect",
-    IntegrationUse => "integration.use",
-    McpUse => "mcp.use",
-    SkillUse => "skill.use",
-    PluginUse => "plugin.use",
-    WebsearchUse => "websearch.use",
-}
-}
-
-literal_enum! {
 ConfigEntryDocumentInfoPoliciesItemEffect {
     Allow => "allow",
     Deny => "deny",
@@ -13622,7 +14397,7 @@ ConfigEntryDocumentInfoPoliciesItemEffect {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigEntryDocumentInfoPoliciesItem {
-    pub action: ConfigEntryDocumentInfoPoliciesItemAction,
+    pub action: SettingsRuleExamplePolicyAction,
     pub resource: String,
     pub effect: ConfigEntryDocumentInfoPoliciesItemEffect,
 }
@@ -13807,9 +14582,157 @@ pub struct ConfigEntryDocumentInfoToolOutput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoMcp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
+    pub timeout: Option<ExperimentalMcpRegisterInputConfigLocalTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub servers: Option<IndexMap<String, ExperimentalMcpAddInputConfig>>,
+    pub servers: Option<IndexMap<String, ExperimentalMcpRegisterInputConfig>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCatalog {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_model: Option<ConfigEntryDocumentInfoModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_chars: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_mcp: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_tools: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_resources: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_templates: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_prompts: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_notes: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_skills: Option<Vec<String>>,
+}
+
+literal_enum! {
+ConfigEntryDocumentInfoCompactionSummaryFallback {
+    Agent => "agent",
+    Session => "session",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCompactionSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ConfigEntryDocumentInfoModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<ConfigEntryDocumentInfoCompactionSummaryFallback>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headings: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCompactionActionMemoryLevelsValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ConfigEntryDocumentInfoModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_saved_tokens: Option<i64>,
+}
+
+literal_enum! {
+ConfigEntryDocumentInfoCompactionActionMemoryApplyWhen {
+    Economic => "economic",
+    Cold => "cold",
+    Immediate => "immediate",
+}
+}
+
+literal_enum! {
+ConfigEntryDocumentInfoCompactionActionMemorySampling {
+    Uniform => "uniform",
+    Recent => "recent",
+    Earliest => "earliest",
+}
+}
+
+literal_enum! {
+ConfigEntryDocumentInfoCompactionActionMemoryKindsItem {
+    User => "user",
+    Assistant => "assistant",
+    Tool => "tool",
+    Shell => "shell",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCompactionActionMemory {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_depth: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<IndexMap<String, ConfigEntryDocumentInfoCompactionActionMemoryLevelsValue>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by_goal: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_when: Option<ConfigEntryDocumentInfoCompactionActionMemoryApplyWhen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_requests: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precompute: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ConfigEntryDocumentInfoModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_margin_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protect_messages: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range_messages: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_saved_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<ConfigEntryDocumentInfoCompactionActionMemorySampling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<ConfigEntryDocumentInfoCompactionActionMemoryKindsItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keywords: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_cues: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue_chars: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recall_messages: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCompactionGemini {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_edit_bytes: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCompactionPrecompute {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_margin_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_percent: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_failures: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -13849,6 +14772,14 @@ impl ConfigEntryDocumentInfoCompactionBuffer {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoCompaction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<ConfigEntryDocumentInfoCompactionSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_memory: Option<ConfigEntryDocumentInfoCompactionActionMemory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini: Option<ConfigEntryDocumentInfoCompactionGemini>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precompute: Option<ConfigEntryDocumentInfoCompactionPrecompute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14004,6 +14935,10 @@ pub struct ConfigEntryDocumentInfoWarmingObject {
     pub interval: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ProviderCacheWarmingObjectActivity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -14416,6 +15351,36 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_flags: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_temp: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_temp_cleanup: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_temp_compaction: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_worktree: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_import: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_paths: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_memory: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todo_memory: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hierarchical_action_memory: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marketplace: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_discovery: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_proxy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell_noninteractive: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_after_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_settings: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todo: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media_blob: Option<bool>,
@@ -14519,6 +15484,8 @@ pub struct ConfigEntryDocumentInfo {
     pub tool_output: Option<ConfigEntryDocumentInfoToolOutput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp: Option<ConfigEntryDocumentInfoMcp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<ConfigEntryDocumentInfoCatalog>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<ConfigEntryDocumentInfoCompaction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15452,15 +16419,15 @@ pub mod tag {
         McpStatusChanged = "mcp.status.changed", ModelSwitched = "model-switched", ModelUpdated = "model.updated",
         ModelsDevRefreshed = "models-dev.refreshed", Move = "move", Multiselect = "multiselect", Native = "native",
         NeedsAuth = "needs_auth", None = "none", Number = "number", Oauth = "oauth", Offline = "offline", Oidc = "oidc",
-        Online = "online", Package = "package", Pending = "pending", PermissionAsked = "permission.asked",
-        PermissionReplied = "permission.replied", PersistentPtyAdded = "persistent-pty.added",
-        PersistentPtyRemoved = "persistent-pty.removed", PersistentPtyUpdated = "persistent-pty.updated",
-        PluginUpdated = "plugin.updated", Predicate = "predicate", ProjectUpdated = "project.updated",
-        Prompt = "prompt", ProtocolError = "protocol-error", ProtocolMismatch = "protocol-mismatch",
-        ProviderUpdated = "provider.updated", PtyCreated = "pty.created", PtyDeleted = "pty.deleted",
-        PtyExited = "pty.exited", PtyUpdated = "pty.updated", Reasoning = "reasoning",
-        ReferenceUpdated = "reference.updated", Remote = "remote", Retry = "retry", Running = "running",
-        Score = "score", Sdk = "sdk", ServerConnected = "server.connected",
+        Online = "online", Package = "package", Pending = "pending", Permission = "permission",
+        PermissionAsked = "permission.asked", PermissionReplied = "permission.replied",
+        PersistentPtyAdded = "persistent-pty.added", PersistentPtyRemoved = "persistent-pty.removed",
+        PersistentPtyUpdated = "persistent-pty.updated", PluginUpdated = "plugin.updated", Policy = "policy",
+        Predicate = "predicate", ProjectUpdated = "project.updated", Prompt = "prompt",
+        ProtocolError = "protocol-error", ProtocolMismatch = "protocol-mismatch", ProviderUpdated = "provider.updated",
+        PtyCreated = "pty.created", PtyDeleted = "pty.deleted", PtyExited = "pty.exited", PtyUpdated = "pty.updated",
+        Reasoning = "reasoning", ReferenceUpdated = "reference.updated", Remote = "remote", Retry = "retry",
+        Running = "running", Score = "score", Sdk = "sdk", ServerConnected = "server.connected",
         SessionAgentSelected = "session.agent.selected", SessionArchived = "session.archived",
         SessionCompactionDelta = "session.compaction.delta", SessionCompactionEnded = "session.compaction.ended",
         SessionCompactionFailed = "session.compaction.failed", SessionCompactionStarted = "session.compaction.started",
@@ -15468,9 +16435,9 @@ pub mod tag {
         SessionExecutionFailed = "session.execution.failed",
         SessionExecutionInterrupted = "session.execution.interrupted",
         SessionExecutionStarted = "session.execution.started",
-        SessionExecutionSucceeded = "session.execution.succeeded", SessionForked = "session.forked",
-        SessionIdle = "session.idle", SessionInboxCancelled = "session.inbox.cancelled",
-        SessionInboxDelivered = "session.inbox.delivered",
+        SessionExecutionSucceeded = "session.execution.succeeded", SessionFoldsUpdated = "session.folds.updated",
+        SessionForked = "session.forked", SessionIdle = "session.idle",
+        SessionInboxCancelled = "session.inbox.cancelled", SessionInboxDelivered = "session.inbox.delivered",
         SessionInboxDeliveryChanged = "session.inbox.delivery.changed", SessionInboxEnqueued = "session.inbox.enqueued",
         SessionInstructionsUpdated = "session.instructions.updated",
         SessionMessageContentUpdated = "session.message.content.updated",

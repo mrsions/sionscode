@@ -19,7 +19,11 @@ const lines = [
     "Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.",
     ConfigFlag.optInOnly,
   ),
-  ...list("LOCAL_ONLY", "Flags that stay off outside local and dev builds, whatever turns them on.", ConfigFlag.localOnly),
+  ...list(
+    "LOCAL_ONLY",
+    "Flags that stay off outside local and dev builds, whatever turns them on.",
+    ConfigFlag.localOnly,
+  ),
 ]
 
 const file = new URL("../../crates/local/src/generated/flags.rs", import.meta.url)

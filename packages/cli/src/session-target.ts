@@ -148,10 +148,12 @@ export async function createWorktreeLocation(input: {
     .catch((error) => {
       throw new SessionTargetMutationError(error)
     })
-  const subfolder = path.relative(base.project.directory, base.directory)
-  if (!subfolder || subfolder.startsWith("..") || path.isAbsolute(subfolder))
+  // These are server paths: a Windows client can be connected to a POSIX server (and vice versa).
+  const paths = /^[A-Za-z]:[\\/]|^\\\\/.test(base.project.directory) ? path.win32 : path.posix
+  const subfolder = paths.relative(base.project.directory, base.directory)
+  if (!subfolder || subfolder.startsWith("..") || paths.isAbsolute(subfolder))
     return { root: created.directory, directory: created.directory }
-  const directory = path.join(created.directory, subfolder)
+  const directory = paths.join(created.directory, subfolder)
   return resolveLocation(input.client, { directory }, input.signal).then(
     () => ({ root: created.directory, directory }),
     () => ({ root: created.directory, directory: created.directory }),

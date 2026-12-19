@@ -1,7 +1,7 @@
 // Records what the TypeScript CLI prints for help and usage errors, with colors (FORCE_COLOR=1),
 // into crates/cli/tests/fixtures/cli. Each usage error records the environment it ran in. The Rust tests in
-// crates/cli/src/tests/output.rs compare their own output with these files byte for byte, and with the colors
-// stripped for a run without a terminal.
+// crates/cli/src/tests/output.rs compare their own output with these files byte for byte after normalizing Git's
+// checkout line endings, and with the colors stripped for a run without a terminal.
 import path from "node:path"
 import { mkdir, rm } from "node:fs/promises"
 import { Commands } from "../../../cli/src/commands/commands"
@@ -12,6 +12,12 @@ type Node = { readonly name: string; readonly commands: Record<string, Node> }
 
 // Usage errors: each line is the argument list after the program name.
 const errors: string[][] = [
+  ["import"],
+  ["import", "unknown"],
+  ["recall", "ref"],
+  ["recall", "ref", "abc"],
+  ["proxy", "unknown"],
+  ["worker", "service", "unknown"],
   ["upgrade", "--method", "apt"],
   ["upgrade", "-m"],
   ["debug", "nope"],

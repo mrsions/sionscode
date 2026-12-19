@@ -35,6 +35,10 @@ pub struct Context {
 pub fn run(context: &Context, cli: &Cli) -> error::Result<()> {
     let Some(command) = &cli.command else { return default::run(context, &cli.root) };
     match command {
+        Command::Fork => {
+            crate::telemetry::flush();
+            Err(opencode_service::delegate::forward().into())
+        }
         Command::Upgrade(args) => upgrade::run(context, args),
         Command::Uninstall(args) => uninstall::run(context, args),
         Command::Acp(args) => acp::run(context, args),
