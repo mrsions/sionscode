@@ -84,6 +84,10 @@ const TREE_UNSAFE_CSS = `
     --row-overlay: var(--v2-overlay-simple-overlay-hover);
     background-color: var(--row-overlay) !important;
   }
+  button[data-type="item"][data-name-hidden]:hover {
+    --row-overlay: transparent;
+    background-color: var(--trees-bg) !important;
+  }
   button[data-type="item"][data-item-selected="true"], button[data-type="item"][data-item-selected="true"]:hover {
     --row-overlay: var(--v2-overlay-simple-overlay-pressed);
     color: var(--v2-text-text-base) !important; background-color: var(--row-overlay) !important;
@@ -160,22 +164,37 @@ function treeNameRect(row: HTMLElement) {
   return range.getBoundingClientRect()
 }
 
+function treeNameHidden(row: HTMLElement) {
+  const view = row.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  if (!view?.scrollLeft) return false
+  const text = treeNameRect(row)
+
+  if (!text) return false
+  const left = view.getBoundingClientRect().left + view.clientLeft
+
+  return text.right <= left || text.left >= left + view.clientWidth
+}
+
+// A sideways scroll can hide or reveal the name without moving the pointer.
+// Measure only the hovered row, not every mounted item.
+function syncTreeHover(event: Event) {
+  const view = event.currentTarget
+
+  if (!(view instanceof HTMLElement)) return
+  const row = view.querySelector<HTMLElement>('button[data-type="item"]:hover')
+  row?.toggleAttribute("data-name-hidden", treeNameHidden(row))
+}
+
 // Stop focus on mousedown and activation on click, including permanent open on double-click.
 // Keyboard and assistive technology clicks have detail 0.
 const guardBlankTreeRow = {
   capture: true,
   handleEvent(event: MouseEvent) {
-    if (!event.detail || event.button !== 0) return
+    if (!event.detail) return
     const row = findTreeItemButton(event)
-    const view = row?.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
 
-    if (!row || !view?.scrollLeft) return
-    const text = treeNameRect(row)
-
-    if (!text) return
-    const left = view.getBoundingClientRect().left + view.clientLeft
-
-    if (text.right > left && text.left < left + view.clientWidth) return
+    if (!row || !treeNameHidden(row)) return
     event.preventDefault()
     event.stopPropagation()
   },
@@ -473,7 +492,10 @@ export default function PierreFileTree(props: {
   }
 
   const teardown = () => {
-    viewport()?.removeEventListener("focusin", onTreeFocus)
+    const scroller = viewport()
+    scroller?.removeEventListener("focusin", onTreeFocus)
+    scroller?.removeEventListener("pointerover", syncTreeHover)
+    scroller?.removeEventListener("scroll", syncTreeHover)
     cancelScroll?.()
     cancelScroll = undefined
     widen?.disconnect()
@@ -577,6 +599,8 @@ export default function PierreFileTree(props: {
     if (!list || !scroller) return
 
     scroller.addEventListener("focusin", onTreeFocus)
+    scroller.addEventListener("pointerover", syncTreeHover)
+    scroller.addEventListener("scroll", syncTreeHover)
 
     // Only some rows render, so the list's own width follows the rows on screen. Rows wider than the pane widen the
     // tree, which keeps that width while they scroll out of view; otherwise the scroll position would snap back.
@@ -674,9 +698,13 @@ export default function PierreFileTree(props: {
   }
 
   const resolveContextPath = (event: MouseEvent) => {
-    const rawPath = findFileButtonPath(event)
+    const row = findTreeItemButton(event)
 
-    if (!rawPath) return
+    if (row?.dataset.itemType !== "file" || !row.dataset.itemPath) return
+
+    // The menu trigger captures contextmenu before the tree. Keep the keyboard menu available.
+    if (event.button === 2 && treeNameHidden(row)) return
+    const rawPath = row.dataset.itemPath
     const node = pierreTreeFileNode(machine(), rawPath)
 
     return resolveOpenInAppPath(file.root, node.absolute || node.path)

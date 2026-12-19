@@ -299,7 +299,7 @@ test("web file menus open mapped files and reveal their folder through the local
     directory,
     fileList: (path) =>
       path === "mapped"
-        ? [fileNode(directory, "mapped/note.txt")]
+        ? [fileNode(directory, "mapped/note.txt"), fileNode(directory, "mapped/" + "yearly-report-".repeat(8) + ".ts")]
         : path
           ? []
           : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
@@ -324,7 +324,29 @@ test("web file menus open mapped files and reveal their folder through the local
   const panel = page.getByRole("complementary", { name: "Review and files", exact: true })
   await panel.getByRole("treeitem", { name: "mapped", exact: true }).click()
   const file = panel.getByRole("treeitem", { name: "note.txt", exact: true })
-  await file.click({ button: "right" })
+  const pane = panel.locator("[data-file-tree-virtualized-scroll]")
+  await expect(file).toBeInViewport()
+  await pane.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft = el.scrollWidth
+      }),
+  )
+  await expect(file).toHaveCSS("pointer-events", "auto")
+
+  // The button still spans the pane, but its name and icon are entirely offscreen.
+  const view = (await pane.boundingBox())!
+  const row = (await file.boundingBox())!
+  const x = view.x + view.width / 2
+  const y = row.y + row.height / 2
+  const idle = await file.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await page.mouse.move(x, y)
+  await expect(file).toHaveCSS("background-color", idle)
+  await page.mouse.click(x, y, { button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Default application", exact: true })).toHaveCount(0)
+
+  await file.locator('[data-item-section="icon"]').click({ button: "right" })
 
   const opened = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
@@ -334,7 +356,7 @@ test("web file menus open mapped files and reveal their folder through the local
   expect((await opened).status()).toBe(204)
   expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false, machine: "desktop" }])
 
-  await file.click({ button: "right" })
+  await file.locator('[data-item-section="icon"]').click({ button: "right" })
 
   const revealed = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
@@ -347,7 +369,10 @@ test("web file menus open mapped files and reveal their folder through the local
     { path: "Z:\\mapped\\note.txt", reveal: true, machine: "desktop" },
   ])
 
-  await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })
+  await panel
+    .getByRole("treeitem", { name: "outside.txt", exact: true })
+    .locator('[data-item-section="icon"]')
+    .click({ button: "right" })
   await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
   await expect(page.getByText(/Cannot open this path.*Location mappings/)).toBeVisible()
   expect(opens).toHaveLength(2)
