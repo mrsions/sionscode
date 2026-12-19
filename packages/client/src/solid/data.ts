@@ -50,6 +50,7 @@ import {
   isFormAlreadySettledError,
   isFormNotFoundError,
   isMessageNotFoundError,
+  isLocationNotFoundError,
   isPermissionNotFoundError,
   isSessionNotFoundError,
   type SessionPromptInput,
@@ -274,8 +275,13 @@ function createSync() {
   // `started` is false while a reload waits for the load it replaces. Invalidations that land in
   // that window are already covered, since the reload has not read anything yet.
   type Pending = { promise: Promise<void>; invalidated: boolean; started: boolean }
-  const state = new Map<string, true | Pending>()
-  const start = (key: string, load: () => Promise<void>, wait?: Promise<void>) => {
+  const state = new Map<string, true | Pending | { error: unknown }>()
+  const start = (
+    key: string,
+    load: () => Promise<void>,
+    cacheError?: (error: unknown) => boolean,
+    wait?: Promise<void>,
+  ) => {
     const entry: Pending = { promise: Promise.resolve(), invalidated: false, started: !wait }
     state.set(key, entry)
     const run = () => {
@@ -286,18 +292,23 @@ function createSync() {
       .then(() => {
         if (state.get(key) === entry && !entry.invalidated) state.set(key, true)
       })
+      .catch((error) => {
+        if (state.get(key) === entry && !entry.invalidated && cacheError?.(error)) state.set(key, { error })
+        throw error
+      })
       .finally(() => {
         if (state.get(key) === entry) state.delete(key)
       })
     return entry.promise
   }
   return {
-    run(key: string, load: () => Promise<void>) {
+    run(key: string, load: () => Promise<void>, cacheError?: (error: unknown) => boolean) {
       const active = state.get(key)
       if (active === true) return Promise.resolve()
-      if (!active) return start(key, load)
+      if (!active) return start(key, load, cacheError)
+      if ("error" in active) return Promise.reject(active.error)
       if (!active.invalidated) return active.promise
-      return start(key, load, active.promise)
+      return start(key, load, cacheError, active.promise)
     },
     complete(key: string) {
       if (state.has(key)) return
@@ -309,13 +320,13 @@ function createSync() {
     invalidate(key?: string) {
       if (key) {
         const active = state.get(key)
-        if (active === true) state.delete(key)
-        if (active !== undefined && active !== true && active.started) active.invalidated = true
+        if (active === true || (active && "error" in active)) state.delete(key)
+        else if (active?.started) active.invalidated = true
         return
       }
       state.forEach((active, current) => {
-        if (active === true) state.delete(current)
-        if (active !== true && active.started) active.invalidated = true
+        if (active === true || "error" in active) state.delete(current)
+        else if (active.started) active.invalidated = true
       })
     },
   }
@@ -2511,16 +2522,22 @@ export function createData(config: CreateDataInput) {
       },
       syncInfo(ref?: LocationRef) {
         const current = ref ?? defaultLocation()
-        return sync.run(`location:${locationKey(current)}`, async () => {
-          const location = await api().location.get({ location: locationQuery(current) })
-          const key = locationKey(location)
-          if (!store.location[key]) setStore("location", key, {})
-          setStore("location", key, "info", location)
-          if (location.directory !== current.directory) setCanonicalDirectory(current.directory, location.directory)
-          if (!ref) {
-            setDefaultLocation({ directory: location.directory })
-          }
-        })
+        // A missing folder is shared by all consumers until explicit invalidation or reconnect, just like resolved
+        // info. Transient failures remain retryable; an invalidated in-flight failure cannot repopulate the cache.
+        return sync.run(
+          `location:${locationKey(current)}`,
+          async () => {
+            const location = await api().location.get({ location: locationQuery(current) })
+            const key = locationKey(location)
+            if (!store.location[key]) setStore("location", key, {})
+            setStore("location", key, "info", location)
+            if (location.directory !== current.directory) setCanonicalDirectory(current.directory, location.directory)
+            if (!ref) {
+              setDefaultLocation({ directory: location.directory })
+            }
+          },
+          isLocationNotFoundError,
+        )
       },
       async sync(ref?: LocationRef) {
         await result.location.syncInfo(ref)

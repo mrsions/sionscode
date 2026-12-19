@@ -248,27 +248,56 @@ function RootSettings() {
   const visibleServerTab = (item: { value: string }) =>
     (item.value !== "roles" || settings.general.modelRoles()) && (item.value !== "secrets" || envSecrets())
 
-  const serverItems = createMemo(() => [
+  // Keep built-in entries registered while labels and plugin pages update. Replacing their objects briefly removes
+  // the selected trigger from Kobalte's collection, which falls back to the first client tab.
+  const builtinServerItems = [
     ...serverTabs.map((item) => ({
       ...item,
-      label: language.t(item.label),
+      get label() {
+        return language.t(item.label)
+      },
       onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
     })),
     {
       value: "servers",
       icon: pageIcons.servers,
-      label: language.t(multiple() ? "settings.tab.servers" : pageLabels.servers),
+      get label() {
+        return language.t(multiple() ? "settings.tab.servers" : pageLabels.servers)
+      },
     },
+  ]
+
+  const serverItems = createMemo(() => [
+    ...builtinServerItems,
     // Pairing is a built-in plugin page, but it belongs with Servers rather than with other plugins' pages.
     ...pluginTabs((page) => page.id === "pairing"),
   ])
 
   // Keep group and tab identities stable when the server's capabilities arrive after first render.
+  const clientItems = rootClientTabs.map((item) => ({
+    ...item,
+    get label() {
+      return language.t(item.label)
+    },
+  }))
+
+  const experimentalItems = experimentalTab.map((item) => ({
+    ...item,
+    get label() {
+      return language.t(item.label)
+    },
+  }))
+
+  const aboutItems = aboutTab.map((item) => ({
+    ...item,
+    get label() {
+      return language.t(item.label)
+    },
+  }))
+
   const navigation: SettingsNavGroup[] = [
     {
-      get items() {
-        return rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) }))
-      },
+      items: clientItems,
     },
     {
       get items() {
@@ -288,10 +317,8 @@ function RootSettings() {
       get items() {
         return [
           ...pluginTabs((page) => page.group === "about"),
-          ...(experimentalSettingsAvailable
-            ? experimentalTab.map((item) => ({ ...item, label: language.t(item.label) }))
-            : []),
-          ...aboutTab.map((item) => ({ ...item, label: language.t(item.label) })),
+          ...(experimentalSettingsAvailable ? experimentalItems : []),
+          ...aboutItems,
         ]
       },
     },
