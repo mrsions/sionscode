@@ -2573,12 +2573,14 @@ test("opening a session from the inbox keeps the list's scroll position and rows
   await expect(target).toBeInViewport({ ratio: 1 })
   // Git metadata must load for an unopened worktree, not only after selecting its session.
   await target.locator('[data-component="tooltip-v2-trigger"]:has(use[href="#opencode-v2-icon-branch"])').hover()
-  await expect(page.getByRole("tooltip")).toHaveText("dev")
+  // The session's link-address tooltip can also be visible; assert the branch tooltip's identity.
+  await expect(page.getByRole("tooltip", { name: "dev", exact: true })).toHaveText("dev")
   const offset = await list.evaluate((element) => element.scrollTop)
   expect(offset).toBeGreaterThan(0)
   const row = await target.elementHandle()
 
-  await target.click()
+  // Click the visible title so Playwright's card alignment does not change the scroll baseline.
+  await target.getByText("Inbox session 14", { exact: true }).click()
   await expectPath(page, sessionHref("ses_inbox_14"))
   await expect(target).toHaveAttribute("data-state", "active")
   // Opening a session loads it into the client, which updates every section.
