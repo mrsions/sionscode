@@ -572,6 +572,9 @@ export function TabNavItem(
           // Navigate on mousedown to shave the press-release delay off tab switches.
           if (event.button !== 0 || (sidebarSelection && isMacContextClick(event))) return
 
+          // Touch release synthesizes a mouse press after the long-press menu opens.
+          if (selectTabMenuOpen(renameState())) return event.preventDefault()
+
           if (editing()) return
 
           if (

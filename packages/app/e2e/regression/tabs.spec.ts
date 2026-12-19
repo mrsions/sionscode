@@ -716,7 +716,19 @@ test("a long press archives a session from the mobile tab drawer", async ({ page
   })
   const archive = page.getByRole("menuitem", { name: "Archive", exact: true })
   await expect(archive).toBeVisible()
+
+  // The release's compatibility mouse events must not dismiss the drawer behind its open menu.
+  const released = page.evaluate(
+    () => new Promise<void>((resolve) => document.addEventListener("mouseup", () => resolve(), { once: true })),
+  )
+
+  // Confirm the observer is installed before CDP delivers the release.
+  await page.evaluate(() => undefined)
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await released
+  // A click during the drawer's exit animation used to hide the unintended dismissal on fast runners.
+  await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  await expect(page.locator('[data-slot="mobile-tabs-trigger"]')).toHaveAttribute("aria-expanded", "true")
 
   const request = page.waitForRequest(
     (req) => req.method() === "PATCH" && new URL(req.url()).pathname === `/api/session/${a.id}`,
