@@ -17,9 +17,9 @@ export const labGroups = [
 export type LabGroup = (typeof labGroups)[number]
 
 const serverGroups = {
-  workspace_temp: "files",
-  session_temp_cleanup: "files",
-  archive_temp_compaction: "files",
+  workspace_temp: "conversation",
+  session_temp_cleanup: "conversation",
+  archive_temp_compaction: "conversation",
   close_worktree: "files",
   machines: "files",
   browser_stream_tunnel: "files",
@@ -63,8 +63,8 @@ export function serverLabGroup(key: string): LabGroup {
 export function serverLabTab(key: string) {
   if (serverLabGroup(key) === "codemode" || key === "action_memory") return "features"
 
-  // Keep cleanup and its opt-in archive policy together.
-  if (key === "workspace_temp" || key === "session_temp_cleanup") return "experimental"
+  // Keep opt-in compaction with the two default-on session storage controls.
+  if (key === "archive_temp_compaction") return "features"
 
   if (knownFlag(key) && ConfigFlag.defaultOn.has(key)) return "features"
 

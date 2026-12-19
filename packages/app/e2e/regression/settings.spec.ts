@@ -1028,7 +1028,7 @@ test("single-server settings expose scoped pages without a server picker", async
   expect((await updated).postDataJSON()).toEqual({ shell: "bash" })
 })
 
-test("Labs enables immediate archive compaction independently of automatic expiry", async ({ page }, testInfo) => {
+test("Conversation preferences group temporary storage, deletion and archive cleanup", async ({ page }, testInfo) => {
   const switches = (["workspace_temp", "session_temp_cleanup", "archive_temp_compaction"] as const).map((key) => ({
     key,
     description: ConfigFlag.registry[key],
@@ -1053,7 +1053,12 @@ test("Labs enables immediate archive compaction independently of automatic expir
   await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
 
-  const workspace = settings.getByRole("switch", {
+  await expect(settings.getByText("workspace_temp", { exact: true })).toHaveCount(0)
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+
+  const conversation = settings.getByRole("region", { name: ko["settings.experimental.group.conversation"], exact: true })
+
+  const workspace = conversation.getByRole("switch", {
     name: ko["settings.configuration.key.experimental.workspace_temp"],
     exact: true,
   })
@@ -1064,12 +1069,12 @@ test("Labs enables immediate archive compaction independently of automatic expir
   await workspace.press("Space")
   await expect(workspace).toBeChecked()
 
-  const cleanup = settings.getByRole("switch", {
+  const cleanup = conversation.getByRole("switch", {
     name: ko["settings.configuration.key.experimental.session_temp_cleanup"],
     exact: true,
   })
 
-  const compact = settings.getByRole("switch", {
+  const compact = conversation.getByRole("switch", {
     name: ko["settings.configuration.key.experimental.archive_temp_compaction"],
     exact: true,
   })
@@ -1079,6 +1084,8 @@ test("Labs enables immediate archive compaction independently of automatic expir
   await compact.press("Space")
   await expect(compact).toBeChecked()
   await expect(cleanup).toBeChecked()
+  await page.setViewportSize({ width: 1280, height: 1150 })
+  await conversation.scrollIntoViewIfNeeded()
   await testInfo.attach("session-cleanup-ko", { body: await page.screenshot(), contentType: "image/png" })
   await cleanup.press("Space")
   await expect(cleanup).not.toBeChecked()
