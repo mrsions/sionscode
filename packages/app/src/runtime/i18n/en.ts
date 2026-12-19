@@ -147,7 +147,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.summary.max_output_tokens": "Cap the summary output in tokens, subject to the model window.",
   "settings.configuration.detail.compaction.action_memory.instruction": "How the model groups, prioritizes and describes actions. Used by both Sionscode and Gemini.",
   "settings.configuration.detail.compaction.action_memory.group_by_goal":
-    "Group completed tool steps by user request and target, keeping intervening messages in place (default: on).",
+    "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
     "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
@@ -177,6 +177,8 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.precompute.max_failures": "Stop replacing failed background summaries after this many failures in the same cycle.",
   "settings.experimental.detail.action_memory":
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
+  "settings.experimental.detail.todo_memory":
+    "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
@@ -227,6 +229,8 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.web_settings":
     "Inspect configuration sources and edit supported fields from web settings. Enabled by default.",
   "settings.configuration.detail.experimental.todo": "Track a task list and its progress with the todowrite tool.",
+  "settings.configuration.detail.experimental.todo_memory":
+    "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request. Enabled by default.",
   "settings.configuration.detail.experimental.media_blob":
     "Store new session media once in a deduplicated blob table instead of inline in every message row. Enabled by default.",
   "settings.configuration.detail.experimental.artifacts":
@@ -619,6 +623,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.tail_percent": "compaction.precompute.tail_percent",
   "settings.configuration.key.compaction.precompute.max_failures": "compaction.precompute.max_failures",
   "settings.configuration.key.experimental.action_memory": "Action memory",
+  "settings.configuration.key.experimental.todo_memory": "Group action memory by task",
   "settings.configuration.key.experimental.catalog_discovery": "MCP and skill discovery",
   "settings.configuration.key.experimental.execution_proxy": "Local execution proxy",
   "settings.configuration.key.compaction": "Conversation compaction",
@@ -1961,6 +1966,8 @@ export const dict = {
   "settings.experimental.preview.sqlite_fts.on": "Search titles and messages by text",
   "settings.experimental.preview.action_memory.off": "Recent work as individual messages",
   "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
+  "settings.experimental.preview.todo_memory.off": "Actions grouped by request",
+  "settings.experimental.preview.todo_memory.on": "Actions grouped by task",
   "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
   "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",
   "settings.experimental.preview.shell_noninteractive.off": "Commands can wait for input",

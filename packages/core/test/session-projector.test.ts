@@ -41,6 +41,7 @@ import {
   LegacyBlobRefTable,
   LegacyBlobTable,
   SessionInboxTable,
+  SessionActionPlanTable,
   SessionActionTable,
   SessionMessageTable,
   SessionPartTable,
@@ -281,6 +282,269 @@ describe("SessionProjector", () => {
       expect(yield* find("intensity")).toEqual([])
       expect(yield* db.select().from(SessionActionTable).all()).toEqual([])
     }).pipe(Effect.provide(experimental({ action_memory: true, part_rows: true }))),
+  )
+
+  const actionSession = Effect.gen(function* () {
+    const db = yield* seedSession()
+    const bus = yield* Bus.Service
+    const inbox = yield* SessionInbox.Service
+    const request = SessionMessage.ID.create()
+    yield* inbox.admit({
+      id: request,
+      sessionID,
+      item: {
+        type: "user",
+        payload: { text: "SpecialGoal: check both analog response and camera tracking" },
+        delivery: "steer",
+      },
+    })
+    yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: request })
+    const seed = (...ids: SessionMessage.ID[]) =>
+      db
+        .insert(SessionMessageTable)
+        .values(ids.map((id, i) => assistantRow(id, i + 10, { created, completed: created })))
+        .run()
+    const set = (messageID: SessionMessage.ID, ...content: SessionMessage.AssistantContentEncoded[]) =>
+      bus.publish(SessionEvent.MessageContentUpdated, { sessionID, messageID, content })
+    const tool = (
+      id: string,
+      name: string,
+      input: Record<string, unknown>,
+      text: string,
+      exit = 0,
+    ): SessionMessage.AssistantContentEncoded => ({
+      type: "tool",
+      id,
+      name,
+      time: { created: 0, completed: 1 },
+      state: { status: "completed", input, content: [{ type: "text", text }], metadata: { exit } },
+    })
+    const plan = (...todos: { content: string; status: string }[]) => tool("plan", "todowrite", { todos }, "saved")
+    const find = (query?: string, limit?: number) =>
+      ActionSearch.search(db, sessionID, { query, limit }).pipe(Effect.map((result) => result.actions))
+    return { db, bus, request, seed, set, tool, plan, find }
+  })
+
+  it.effect("breaks task ownership across disabled steps without collecting their plans or actions", () =>
+    Effect.gen(function* () {
+      const { db, request, seed, set, tool, plan, find } = yield* actionSession
+      const before = SessionMessage.ID.create()
+      const start = SessionMessage.ID.create()
+      const gap = SessionMessage.ID.create()
+      const result = SessionMessage.ID.create()
+      yield* seed(before, start, gap, result)
+      const off = experimental({ action_memory: false })
+      const hidden = plan({ content: "Private camera task", status: "in_progress" })
+      const check = { command: "bun test" }
+      yield* set(before, hidden).pipe(Effect.provide(off))
+      expect(yield* db.select().from(SessionActionPlanTable).all()).toEqual([])
+      yield* set(
+        start,
+        plan({ content: "Movement", status: "in_progress" }),
+        tool("move", "shell", check, "lost intensity", 7),
+      )
+      yield* set(gap, hidden, tool("hidden", "shell", check, "private output")).pipe(Effect.provide(off))
+      yield* set(result, tool("camera", "shell", check, "camera passed"))
+
+      const [failure] = yield* find("intensity")
+      expect(failure).toMatchObject({ task: { source: start }, steps: [{ exit: 7 }] })
+      expect(failure?.steps[0]?.recheck).toBeUndefined()
+      const [camera] = yield* find("passed")
+      expect(camera).toMatchObject({ goalID: request, steps: [{ messageID: result, exit: 0 }] })
+      expect(camera?.task).toBeUndefined()
+      expect(yield* find("private")).toEqual([])
+      expect(JSON.stringify(yield* db.select().from(SessionActionPlanTable).all())).not.toContain("Private")
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
+
+  it.effect("invalidates indexed evidence and repairs later plan identities when a message is edited while off", () =>
+    Effect.gen(function* () {
+      const { request, seed, set, plan, find } = yield* actionSession
+      const original = SessionMessage.ID.create()
+      const result = SessionMessage.ID.create()
+      const resume = SessionMessage.ID.create()
+      yield* seed(original, result, resume)
+      const active = plan({ content: "Movement", status: "in_progress" })
+      yield* set(original, active, { type: "text", text: "obsolete" })
+      yield* set(result, { type: "text", text: "between" })
+      yield* set(resume, active, { type: "text", text: "resumed" })
+      expect((yield* find("resumed"))[0]?.task?.source).toBe(original)
+      yield* set(original, plan({ content: "Private", status: "in_progress" }), { type: "text", text: "hidden" }).pipe(
+        Effect.provide(experimental({ action_memory: false })),
+      )
+      expect(yield* find("obsolete hidden private")).toEqual([])
+      expect((yield* find("between"))[0]?.goalID).toBe(request)
+      expect((yield* find("resumed"))[0]?.task?.source).toBe(resume)
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
+
+  for (const part_rows of [false, true]) {
+    it.effect(`keeps task evidence separate across mixed parts, resume and revert (part_rows: ${part_rows})`, () =>
+      Effect.gen(function* () {
+        const { bus, request, seed, set, tool, plan, find } = yield* actionSession
+        const start = SessionMessage.ID.create()
+        const mixed = SessionMessage.ID.create()
+        const reopen = SessionMessage.ID.create()
+        const close = SessionMessage.ID.create()
+        yield* seed(start, mixed, reopen, close)
+        const move = { content: "Analog response", status: "in_progress" }
+        const camera = { content: "Camera tracking", status: "pending" }
+        const check = { command: "bun test movement" }
+        yield* set(start, plan(move, camera))
+        expect(yield* find()).toEqual([])
+        yield* set(
+          mixed,
+          tool("first", "shell", check, "lost intensity", 7),
+          plan({ ...camera, status: "in_progress" }, { ...move, status: "completed" }),
+          tool("different", "shell", check, "camera only"),
+        )
+        const earlier = yield* find("analog")
+        expect(earlier).toHaveLength(1)
+        const [previous] = earlier
+        if (!previous?.task) return yield* Effect.die("Expected an explicit task for the failed check")
+        expect(previous).toMatchObject({
+          goalID: start,
+          goal: move.content,
+          task: { source: start, status: "completed" },
+          steps: [{ messageID: mixed, status: "failed", exit: 7, result: "lost intensity" }],
+        })
+        expect(previous.steps[0]?.recheck).toBeUndefined()
+        expect((yield* find("tracking"))[0]?.steps.map((s) => s.result)).toEqual(["camera only"])
+        const byRequest = yield* find("specialgoal")
+        expect(byRequest.map((action) => action.goal).sort()).toEqual([move.content, camera.content])
+        expect(byRequest.map((action) => action.requestIDs)).toEqual([[request], [request]])
+        yield* set(
+          reopen,
+          plan(move, { ...camera, status: "cancelled" }),
+          tool("edit", "edit", { path: "move.ts", oldString: "normalize", newString: "clamp" }, "updated"),
+          tool("second", "shell", check, "passed"),
+          { type: "text", text: "checked again" },
+        )
+        const again = yield* find(previous.task.id)
+        expect(again).toHaveLength(1)
+        expect(again[0]).toMatchObject({
+          task: { status: "in_progress", source: start },
+          steps: [
+            { messageID: mixed, exit: 7, followingChange: 1, recheck: 2 },
+            { messageID: reopen, change: "normalize → clamp" },
+            { messageID: reopen, exit: 0 },
+            { status: "reported" },
+          ],
+        })
+        expect((yield* find("tracking"))[0]?.task?.status).toBe("cancelled")
+        yield* set(close, plan({ ...move, status: "completed" }))
+        expect((yield* find("analog"))[0]?.task?.status).toBe("completed")
+        expect(yield* find("todowrite")).toEqual([])
+        for (const flags of [{ todo: false }, { todo_memory: false }]) {
+          const ungrouped = yield* find().pipe(Effect.provide(experimental({ action_memory: true, ...flags })))
+          expect(ungrouped).toHaveLength(1)
+          expect(ungrouped[0]?.goalID).toBe(request)
+          expect(ungrouped[0]?.task).toBeUndefined()
+          expect(ungrouped[0]?.steps).toHaveLength(5)
+        }
+        expect(yield* find()).toHaveLength(2)
+        yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: close, files: [] } })
+        expect((yield* find("analog"))[0]?.task?.status).toBe("in_progress")
+        yield* bus.publish(SessionEvent.RevertEvent.Cleared, { sessionID })
+        expect((yield* find("analog"))[0]?.task?.status).toBe("completed")
+        yield* bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: reopen, files: [] } })
+        expect(yield* find("analog")).toEqual(earlier)
+        yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: reopen })
+        expect(yield* find("analog")).toEqual(earlier)
+        expect((yield* find("tracking"))[0]?.task?.status).toBe("in_progress")
+        // Replaying an old edit must repair the identity of later snapshots.
+        yield* set(start)
+        expect(yield* find(previous.task.id)).toEqual([])
+        expect((yield* find("intensity"))[0]?.goalID).toBe(request)
+        expect((yield* find("tracking"))[0]?.task?.source).toBe(mixed)
+      }).pipe(Effect.provide(experimental({ action_memory: true, part_rows }))),
+    )
+  }
+
+  it.effect("assigns evidence across two plan switches in a single message, including the final report", () =>
+    Effect.gen(function* () {
+      const { request, seed, set, plan, tool, find } = yield* actionSession
+      const id = SessionMessage.ID.create()
+      yield* seed(id)
+      const first = { content: "A", status: "in_progress" }
+      const second = { content: "B", status: "pending" }
+      const todos = [
+        { ...second, status: "in_progress" },
+        { ...first, status: "completed" },
+      ]
+      yield* set(
+        id,
+        tool("list", "list", {}, "before"),
+        plan(first, second),
+        tool("read", "read", {}, "first"),
+        tool("swap", "todowrite", { todos }, "saved"),
+        tool("edit", "edit", {}, "second"),
+        { type: "text", text: "report" },
+      )
+      const actions = yield* find()
+      expect(actions).toHaveLength(3)
+      const tools = (key: string) => actions.find((a) => (a.task?.id ?? a.goalID) === key)?.steps.map((s) => s.tool)
+      expect(tools(request)).toEqual(["list"])
+      expect(tools(`${id}:1:0`)).toEqual(["read"])
+      expect(tools(`${id}:1:1`)).toEqual(["edit", "assistant"])
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
+
+  it.effect("matches one task ID exactly before limiting results, while titles still support word searches", () =>
+    Effect.gen(function* () {
+      const { seed, set, plan, find } = yield* actionSession
+      const start = SessionMessage.ID.create()
+      const next = SessionMessage.ID.create()
+      yield* seed(start, next)
+      const list = (active: number) =>
+        plan(
+          ...Array.from({ length: 12 }, (_, i) => ({
+            content: `Item-${i}`,
+            status: i === active ? "in_progress" : i === 1 ? "completed" : "pending",
+          })),
+        )
+      yield* set(start, list(1), { type: "text", text: "first" })
+      yield* set(next, list(10), { type: "text", text: "second" })
+      const id = `${start}:0:1`
+      expect(yield* find(id, 1)).toMatchObject([{ task: { id }, steps: [{ messageID: start }] }])
+      expect(yield* find("item-1")).toHaveLength(2)
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
+  )
+
+  it.effect("links rechecks by exact command, never by descriptions or truncated previews", () =>
+    Effect.gen(function* () {
+      const { seed, set, tool, find } = yield* actionSession
+      const id = SessionMessage.ID.create()
+      yield* seed(id)
+      const command = "bun test private-command"
+      const description = "Check analog input"
+      const prefix = "bun test " + "long-".repeat(50)
+      const preview = { command: `${prefix}… [20 more chars]` }
+      yield* set(
+        id,
+        tool("fail", "shell", { command, description }, "lost intensity", 7),
+        tool("unrelated", "shell", { command: "bun test camera", description }, "ok"),
+        tool("fix", "edit", { path: "Move.cs" }, "updated"),
+        tool("retry", "shell", { command, description: "Final verification" }, "ok"),
+        tool("long", "shell", { command: prefix + "one" }, "failed", 1),
+        tool("different", "shell", { command: prefix + "two" }, "ok"),
+        tool("missing", "shell", { description }, "failed", 1),
+        tool("unknown", "shell", { description }, "ok"),
+        tool("capped", "shell", preview, "failed", 1),
+        tool("ambiguous", "shell", preview, "ok"),
+      )
+      const [action] = yield* find()
+      expect(action?.steps[0]).toMatchObject({ attempt: description, exit: 7, followingChange: 2, recheck: 3 })
+      expect(action?.steps[3]).toMatchObject({ attempt: "Final verification", exit: 0 })
+      expect(action?.steps.filter((step) => step.status === "failed").map((step) => step.recheck)).toEqual([
+        3,
+        undefined,
+        undefined,
+        undefined,
+      ])
+      expect(JSON.stringify(action)).not.toMatch(/private-command|[0-9a-f]{64}/)
+      expect(yield* find("private-command")).toEqual([])
+    }).pipe(Effect.provide(experimental({ action_memory: true }))),
   )
 
   it.effect("keeps the matching failure and renumbers its evidence when a long action is trimmed", () =>

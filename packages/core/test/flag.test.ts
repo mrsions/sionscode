@@ -50,6 +50,7 @@ const every = (
       "web_settings",
       "restart_after_update",
       "todo",
+      "todo_memory",
       "media_blob",
       "artifacts",
       "machines",

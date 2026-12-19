@@ -1,5 +1,6 @@
 export * as ActionEvidence from "./action-evidence.js"
 
+import { createHash } from "node:crypto"
 import { ActionTrail } from "@opencode/util/action-trail"
 import { isRecord } from "@opencode/util/record"
 import { Schema } from "effect"
@@ -15,9 +16,15 @@ export const Entry = Schema.Struct({
   exit: Schema.optionalKey(Schema.Number),
   index: Schema.optionalKey(Schema.Int),
 })
-export type Entry = typeof Entry.Type
-// Keep the original patch on the observation only. The index stores the brief entry.
-type Observation = { target: string; entry: Entry; patch?: string }
+// Stored evidence can verify a repeated command. The public schema exposes only the display cue.
+export type Entry = typeof Entry.Type & { readonly commandHash?: string }
+type Observation = { target: string; entry: typeof Entry.Type; patch?: string; command?: string }
+
+function commandHash(command?: string) {
+  // Code Mode can retain only a display preview. Never equate two missing or obscured suffixes.
+  if (!command?.trim() || /… \[\d+ more chars\]$|\[redacted[:\]]/i.test(command)) return
+  return createHash("sha256").update(command).digest("hex")
+}
 
 function cue(value: unknown) {
   if (typeof value !== "string" || !value.trim()) return
@@ -56,6 +63,7 @@ function observation(
   const edit = change(tool, input)
   return {
     target: target(input),
+    ...(tool === "shell" && typeof input.command === "string" ? { command: input.command } : {}),
     entry: {
       tool,
       status: interrupted ? "interrupted" : failed ? "failed" : metadata.status === "running" ? "pending" : status,
@@ -67,9 +75,14 @@ function observation(
   }
 }
 
+/** Recall can include a patch, but never the private command used to link checks. */
+export function tool(part: SessionMessage.AssistantTool) {
+  return observations(part).map(({ command: _, ...item }) => item)
+}
+
 /** A single execute message can contain several independent actions. Trust its recorded calls and
  * file changes rather than guessing from JavaScript source (including code that never ran). */
-export function tool(part: SessionMessage.AssistantTool): Observation[] {
+function observations(part: SessionMessage.AssistantTool): Observation[] {
   const state = part.state
   if (state.status !== "completed" && state.status !== "error") return []
   const metadata = state.metadata ?? {}
@@ -160,13 +173,16 @@ function mergeFiles(items: Observation[], files: readonly unknown[]) {
 }
 
 export function extract(message: SessionMessage.Assistant | SessionMessage.Shell) {
-  const groups = new Map<string, Entry[]>()
+  const groups = new Map<number, Map<string, Entry[]>>()
   // Preserve call order across target rows, including repeated targets and multiple execute blocks.
   let index = 0
-  function add({ target, entry }: Observation) {
-    const group = groups.get(target) ?? []
-    group.push({ ...entry, index: index++ })
-    groups.set(target, group)
+  function add({ target, entry, command }: Observation, part = 0) {
+    const targets = groups.get(part) ?? new Map<string, Entry[]>()
+    const group = targets.get(target) ?? []
+    const hash = commandHash(command)
+    group.push({ ...entry, index: index++, ...(hash ? { commandHash: hash } : {}) })
+    targets.set(target, group)
+    groups.set(part, targets)
   }
   if (message.time.completed === undefined) return groups
   if (message.type === "shell") {
@@ -181,17 +197,23 @@ export function extract(message: SessionMessage.Assistant | SessionMessage.Shell
     )
     return groups
   }
-  for (const part of message.content) {
+  for (const [ordinal, part] of message.content.entries()) {
     if (part.type === "text" && part.text.trim()) {
-      add({ target: "", entry: { tool: "assistant", status: "reported", result: ActionTrail.excerpt(part.text, 800) } })
+      add(
+        { target: "", entry: { tool: "assistant", status: "reported", result: ActionTrail.excerpt(part.text, 800) } },
+        ordinal,
+      )
     }
     if (part.type !== "tool") continue
-    for (const item of tool(part)) {
-      if (item.entry.tool === "recall_action" || item.entry.tool === "search_actions") continue
-      add(item)
+    for (const item of observations(part)) {
+      if (["todowrite", "recall_action", "search_actions"].includes(item.entry.tool)) continue
+      add(item, ordinal)
     }
   }
   if (message.error)
-    add({ target: "", entry: { tool: "assistant", status: "failed", result: cue(message.error.message) } })
+    add(
+      { target: "", entry: { tool: "assistant", status: "failed", result: cue(message.error.message) } },
+      message.content.length,
+    )
   return groups
 }

@@ -1095,12 +1095,14 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 
   const switches = [
-    ...(["native_paths", "machines", "full_codemode", "codemode_repl"] satisfies ConfigFlag.Key[]).map((key) => ({
-      key,
-      description: ConfigFlag.registry[key],
-      enabled: false,
-      writable: true,
-    })),
+    ...(["native_paths", "machines", "full_codemode", "codemode_repl", "todo_memory"] satisfies ConfigFlag.Key[]).map(
+      (key) => ({
+        key,
+        description: ConfigFlag.registry[key],
+        enabled: false,
+        writable: true,
+      }),
+    ),
     { key: "future_feature", description: "", enabled: false, writable: false },
   ]
 
@@ -1157,6 +1159,31 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await expect(remote).toBeChecked()
   await expect(current).toContainText([ko["settings.experimental.preview.machines.on"]])
   expect(updates).toEqual([{ key: "machines", enabled: true, revision: "mock" }])
+
+  const memory = settings.getByRole("region", { name: ko["settings.experimental.group.memory"], exact: true })
+
+  const grouping = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.todo_memory"],
+    exact: true,
+  })
+
+  const preview = memory.getByRole("listitem").filter({ hasText: ko["settings.experimental.preview.current"] })
+
+  await expect(memory.getByText(ko["settings.experimental.detail.todo_memory"], { exact: true })).toBeVisible()
+  await expect(grouping).not.toBeChecked()
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.off"], { exact: true })).toBeVisible()
+  await testInfo.attach("todo-memory-off-ko", { body: await memory.screenshot(), contentType: "image/png" })
+  await grouping.press("Space")
+  await expect(grouping).toBeChecked()
+  await expect(preview).toHaveCount(1)
+  await expect(preview.getByText(ko["settings.experimental.preview.todo_memory.on"], { exact: true })).toBeVisible()
+  expect(updates).toEqual([
+    { key: "machines", enabled: true, revision: "mock" },
+    { key: "todo_memory", enabled: true, revision: "updated" },
+  ])
+  await testInfo.attach("todo-memory-on-ko", { body: await memory.screenshot(), contentType: "image/png" })
+
   await settings.locator('[data-action="settings-server-select"]:visible').click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await expect(remote).toBeChecked()
