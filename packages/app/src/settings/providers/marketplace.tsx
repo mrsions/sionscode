@@ -36,6 +36,18 @@ export function Marketplace(props: { scope: string }) {
     return view.status === "ready" ? view.value : []
   })
 
+  // Use the full catalog so a search that leaves just one match keeps its identifying ID.
+  const titleKey = (item: MarketplaceItem) => item.title.normalize().trim().replace(/\s+/g, " ").toLowerCase()
+  const byTitle = createMemo(() => Map.groupBy(items(), titleKey))
+
+  const label = (item: MarketplaceItem) => {
+    const group = byTitle().get(titleKey(item))
+
+    if (!group || group.length === 1) return item.title
+
+    return language.t("settings.marketplace.titleWithId", { title: item.title, id: item.id })
+  }
+
   const results = createMemo(() => {
     const query = filter.query.trim().toLowerCase()
 
@@ -56,6 +68,7 @@ export function Marketplace(props: { scope: string }) {
 
     if (next === previous || next.status !== "installing") return
     setState(next)
+    const title = label(item)
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(30000)])
 
     const success = await sdk.api.experimental.marketplace.install({ id: item.id }, { signal }).then(
@@ -73,7 +86,7 @@ export function Marketplace(props: { scope: string }) {
       className: "marketplace-result",
       variant: success ? "success" : "error",
       title: language.t(success ? "settings.marketplace.success" : "settings.marketplace.error"),
-      description: success ? item.title : language.t("settings.marketplace.errorDetail", { title: item.title }),
+      description: success ? title : language.t("settings.marketplace.errorDetail", { title }),
     })
   }
 
@@ -125,7 +138,7 @@ export function Marketplace(props: { scope: string }) {
                 <div class="flex flex-col min-w-0 gap-1 [overflow-wrap:anywhere]">
                   <div class="flex gap-2 items-center text-11-regular text-v2-text-text-muted">
                     <Icon name={categories[item().type].icon} size="small" class="shrink-0" />
-                    {language.t(categories[item().type].label)}
+                    <span class="shrink-0">{language.t(categories[item().type].label)}</span>
                     <code dir="ltr">{item().id}</code>
                   </div>
                   <span dir="auto" class="text-13-medium">
@@ -157,7 +170,7 @@ export function Marketplace(props: { scope: string }) {
                     disabled={!!active() && !busy()}
                     aria-disabled={!!active()}
                     aria-busy={busy()}
-                    aria-label={language.t("settings.marketplace.action", { title: item().title })}
+                    aria-label={language.t("settings.marketplace.action", { title: label(item()) })}
                     onKeyDown={(event: KeyboardEvent) => {
                       if (event.key === "Enter" && event.repeat) event.preventDefault()
                     }}

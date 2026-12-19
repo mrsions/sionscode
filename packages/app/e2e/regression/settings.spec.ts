@@ -2268,6 +2268,37 @@ test("marketplace notifications distinguish success and failure for long names o
 test.describe("touch marketplace", () => {
   test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
 
+  test("identify and install the intended same-name extension from the edge of its button", async ({ page }) => {
+    const requests: string[] = []
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: ["notes-dev", "notes-test", "notes-prod"].map((id) => ({
+        id,
+        type: "skill",
+        title: "Meeting notes",
+        description: "Summarize discussions",
+        installed: false,
+      })),
+      marketplaceInstallFails: (id) => {
+        requests.push(id)
+
+        return false
+      },
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const target = page.getByRole("button", { name: "Install Meeting notes (notes-test)", exact: true })
+    await expect(target).toBeEnabled()
+    await page.getByRole("searchbox", { name: "Search recommendations" }).fill("notes-test")
+
+    await expect(page.getByText("notes-prod", { exact: true })).toHaveCount(0)
+    // Playwright checks that the button itself receives the tap near its lower edge.
+    await target.tap({ position: { x: 20, y: 40 } })
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Installation complete" })
+    await expect(notice).toContainText("Meeting notes (notes-test)")
+    expect(requests).toEqual(["notes-test"])
+  })
+
   test("dismiss an installation notice near the edge of the touch target", async ({ page }) => {
     await mockWorkspace(page, {
       name: "Atlas",

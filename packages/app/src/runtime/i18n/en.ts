@@ -2399,6 +2399,7 @@ export const dict = {
   "settings.marketplace.noResults": "No recommendations match your search.",
   "settings.marketplace.failed": "Could not load recommendations. Check marketplace.json on the server.",
   "settings.marketplace.install": "Install",
+  "settings.marketplace.titleWithId": "{{title}} ({{id}})",
   "settings.marketplace.action": "Install {{title}}",
   "settings.marketplace.installed": "Installed",
   "settings.marketplace.installing": "Installing…",

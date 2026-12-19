@@ -1699,6 +1699,7 @@ export const dict = {
   "settings.marketplace.noResults": "검색 조건에 맞는 추천 항목이 없습니다.",
   "settings.marketplace.failed": "추천 목록을 불러오지 못했습니다. 서버의 marketplace.json을 확인하세요.",
   "settings.marketplace.install": "설치",
+  "settings.marketplace.titleWithId": "{{title}} ({{id}})",
   "settings.marketplace.action": "{{title}} 설치",
   "settings.marketplace.installed": "설치됨",
   "settings.marketplace.installing": "설치 중…",

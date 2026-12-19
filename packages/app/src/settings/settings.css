@@ -2260,6 +2260,13 @@
   outline-offset: -2px;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .settings-marketplace-install {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Keep the outcome visible while long recommendation names and recovery advice wrap. */
 .toast-v2.marketplace-result {
   @media (hover: none), (pointer: coarse) {
