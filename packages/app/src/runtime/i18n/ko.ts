@@ -938,6 +938,8 @@ export const dict = {
   "settings.experimental.preview.sessionDrag.on": "세션을 끌어다 놓으면 초안에 링크 삽입",
   "settings.experimental.preview.mobileFileSearch.off": "대화 상단에 파일 열기 버튼 없음",
   "settings.experimental.preview.mobileFileSearch.on": "파일 열기를 눌러 작업 공간 검색",
+  "settings.experimental.preview.mobilePaletteActions.off": "검색창에 지우기와 취소 버튼 없음",
+  "settings.experimental.preview.mobilePaletteActions.on": "×로 검색어 지우기, 취소로 닫기",
   "settings.experimental.preview.mobileFind.off": "대화에서 찾기 버튼 없음",
   "settings.experimental.preview.mobileFind.on": "돋보기를 눌러 대화 내용 찾기",
   "settings.experimental.preview.sessionFolder.off": "세션 메뉴에 폴더 열기 항목이 표시되지 않음",
@@ -2429,6 +2431,9 @@ export const dict = {
   "webInteraction.mobileFileSearch.title": "모바일 파일 열기 버튼",
   "webInteraction.mobileFileSearch.description":
     "대화 상단에 파일 열기 버튼을 표시합니다. 단축키 없이 명령 팔레트에서 파일을 검색할 수 있습니다.",
+  "webInteraction.mobilePaletteActions.title": "모바일 명령 팔레트 버튼",
+  "webInteraction.mobilePaletteActions.description":
+    "좁은 화면이나 터치 기기에서 검색어를 지우거나 명령 팔레트를 닫는 버튼을 표시합니다.",
   "webInteraction.mobileFind.title": "모바일에서 대화 내용 찾기",
   "webInteraction.mobileFind.description": "대화 상단의 돋보기로 글을 찾고 이전·다음 결과로 이동합니다.",
   "webInteraction.sessionFolder.title": "세션 메뉴에서 폴더 열기",
