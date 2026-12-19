@@ -684,7 +684,9 @@ fn frecency_file_is_shared_with_typescript() {
         &[&state, Path::new("/project")],
         &json!(["src/main.rs", "README.md"]),
     );
-    assert_eq!(frequencies, json!({ "/project/src/main.rs": 3, "/project/README.md": 1 }));
+    let main = Flavor::NATIVE.resolve(&[DIRECTORY, "src/main.rs"]);
+    let readme = Flavor::NATIVE.resolve(&[DIRECTORY, "README.md"]);
+    assert_eq!(frequencies, json!({ (main.clone()): 3, (readme): 1 }));
     let typescript = std::fs::read_to_string(state.join("frecency.jsonl")).unwrap();
     assert_eq!(typescript.lines().next(), rust.lines().nth(1));
     assert_eq!(typescript.lines().count(), 3, "{typescript}");
@@ -696,6 +698,6 @@ fn frecency_file_is_shared_with_typescript() {
     mention_main(&again);
     let written = again.wait_file("frecency.jsonl", "\"frequency\":4");
     let last: Value = serde_json::from_str(written.lines().last().unwrap()).unwrap();
-    assert_eq!((last["path"].clone(), last["frequency"].clone()), (json!("/project/src/main.rs"), json!(4)));
+    assert_eq!((last["path"].clone(), last["frequency"].clone()), (json!(main), json!(4)));
     assert_eq!(written.lines().count(), 3, "{written}");
 }

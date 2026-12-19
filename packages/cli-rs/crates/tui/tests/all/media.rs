@@ -958,8 +958,29 @@ fn a_video_keeps_its_settings_through_the_pip() {
 
 /// Replaces `dir` in every string of `value` with `<state>`, so two runs in their own directories compare.
 fn normalized(value: &Value, dir: &std::path::Path) -> Value {
-    let text = value.to_string().replace(&dir.to_string_lossy().into_owned(), "<state>");
-    serde_json::from_str(&text).unwrap()
+    match value {
+        Value::String(text) => {
+            let uri = url::Url::from_file_path(dir).unwrap();
+            json!(text.replace(uri.as_str(), "file:///<state>").replace(dir.to_string_lossy().as_ref(), "<state>"))
+        }
+        Value::Array(items) => Value::Array(items.iter().map(|item| normalized(item, dir)).collect()),
+        Value::Object(items) => {
+            Value::Object(items.iter().map(|(key, item)| (key.clone(), normalized(item, dir))).collect())
+        }
+        _ => value.clone(),
+    }
+}
+
+#[test]
+fn prompt_state_normalization_keeps_paths_and_file_urls_comparable() {
+    let home = opencode_util::temp::tempdir().unwrap();
+    let state = home.path().join("state space # 한글");
+    let path = state.join("clip.mp4");
+    let prompt = json!({ "files": [{ "path": path, "uri": url::Url::from_file_path(&path).unwrap().as_str() }] });
+    assert_eq!(
+        normalized(&prompt, &state),
+        json!({ "files": [{ "path": format!("<state>{}clip.mp4", std::path::MAIN_SEPARATOR), "uri": "file:///<state>/clip.mp4" }] })
+    );
 }
 
 /// History and the stash keep a prompt's videos as files under the state directory, named for their content, and a
