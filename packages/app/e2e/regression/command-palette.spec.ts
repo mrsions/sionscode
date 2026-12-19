@@ -599,6 +599,9 @@ test("selects the first session when it arrives above automatically selected fil
 })
 
 test("keeps a keyboard-selected file when session results arrive later", async ({ page }) => {
+  // The file group just fits; a late session needs scrolling until the window grows.
+  await page.setViewportSize({ width: 1280, height: 430 })
+
   const warnings = captureConsoleWarnings(page)
   const { dialog, input } = await openCommandPalette(page)
   const sessions = Promise.withResolvers<void>()
@@ -608,8 +611,7 @@ test("keeps a keyboard-selected file when session results arrive later", async (
         data: [
           { path: "README.txt", type: "file" },
           { path: "README.md", type: "file" },
-          // Enough results below the choice to scroll the new session group into the space above it.
-          ...Array.from({ length: 28 }, (_, i) => ({ path: `docs/${i}/README.md`, type: "file" })),
+          ...Array.from({ length: 5 }, (_, i) => ({ path: `docs/${i}/README.md`, type: "file" })),
         ],
       },
     }),
@@ -632,9 +634,15 @@ test("keeps a keyboard-selected file when session results arrive later", async (
   await expect(file).toHaveAttribute("aria-selected", "true")
   const top = await file.evaluate((row) => row.getBoundingClientRect().top)
   sessions.resolve()
-  await expect(dialog.getByRole("option", { name: /README work/ })).toBeVisible()
+  const session = dialog.getByRole("option", { name: /README work/ })
+
+  await expect(session).toBeVisible()
   await expect(file).toHaveAttribute("aria-selected", "true")
   await expect.poll(() => file.evaluate((row) => row.getBoundingClientRect().top)).toBe(top)
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(session).toBeInViewport({ ratio: 1 })
+  await expect(file).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(dialog).toHaveCount(0)
   const tab = page.getByRole("tab", { name: "README.md", exact: true })

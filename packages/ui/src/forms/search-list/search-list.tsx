@@ -11,6 +11,7 @@ import {
   Show,
   useContext,
 } from "solid-js"
+import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
 import { MenuScroll } from "../../components/menu-scroll"
@@ -267,6 +268,15 @@ export function SearchList<T>(props: {
     anchor = { row, top, scroll: viewport.scrollTop, height: viewport.clientHeight }
   }
 
+  // The height that held a choice in place only applies to the original window size.
+  const releaseHeight = () => {
+    if (viewport) viewport.style.maxHeight = ""
+  }
+
+  createEffect(() => {
+    if (props.anchorKeyboardSelection) makeEventListener(window, "resize", releaseHeight)
+  })
+
   const restore = (fresh: boolean) => {
     if (!viewport || !anchor || !anchor.row.isConnected || anchor.row.id !== typeahead.activeID()) {
       anchor = undefined
@@ -300,7 +310,7 @@ export function SearchList<T>(props: {
         const fresh = props.query !== revealed
         revealed = props.query
 
-        if (fresh && viewport && props.anchorKeyboardSelection) viewport.style.maxHeight = ""
+        if (fresh && props.anchorKeyboardSelection) releaseHeight()
 
         if (!fresh && (typeahead.activeItem() === all[0] || activeKey() === pointed)) return
 
