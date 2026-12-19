@@ -1596,7 +1596,7 @@ test("project settings open as a nested view that keeps its route", async ({ pag
   await expect(settings.getByRole("tab", { name: "Scripts", exact: true })).toHaveCount(0)
   const menu = page.getByRole("menu")
   await settings.locator(".settings-tab-header").getByRole("button", { name: "More options", exact: true }).click()
-  await expect(menu.getByRole("menuitem")).toHaveText(["Clear notifications", "Close"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open containing folder", "Clear notifications", "Close"])
   // Escape must reach the menu, not the settings screen behind it.
   await expect.poll(() => menu.evaluate((element) => element.contains(document.activeElement))).toBe(true)
   await page.keyboard.press("Escape")
