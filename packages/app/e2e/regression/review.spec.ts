@@ -1696,6 +1696,8 @@ test("Markdown and DOCX sheets stay aligned when switching at wide and narrow pr
     })
 
   await page.getByRole("link", { name: "Markdown", exact: true }).click()
+  // Each link opens asynchronously; finish the first open before the next click can replace it.
+  await expect(markdown.getByRole("heading", { name: "Document spacing", exact: true })).toBeVisible()
   await page.getByRole("link", { name: "Word", exact: true }).click()
   await expect(toolbar.getByText("sample.docx", { exact: true })).toBeVisible()
   // The real Office engine may need a cold WASM initialization before its text layer is ready.
