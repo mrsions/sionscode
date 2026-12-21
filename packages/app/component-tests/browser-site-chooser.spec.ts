@@ -601,7 +601,9 @@ test("the offer card has a title and no paragraph, and its Import brings both", 
 
 // The pane's sign-in bar says what an import brought for a few seconds, then goes by itself; Close ends it sooner.
 test("the sign-in bar's import confirmation goes by itself after 5 seconds, and Close ends it sooner", async ({ page }) => {
-  await page.clock.install()
+  // install() still follows real time; pause before mounting the fixture so only runFor advances its timers.
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") })
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"))
   // No history in this profile: the line names the sign-ins alone.
   const { record, confirmation, importing } = await offer(page, { sites: 5, skipped: 318 })
   await expect(confirmation).toHaveCount(0)
