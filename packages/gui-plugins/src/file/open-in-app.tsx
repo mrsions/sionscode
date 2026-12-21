@@ -1,5 +1,6 @@
 import { useContextMenuContext } from "@kobalte/core/context-menu"
 import { useMenuContext } from "@kobalte/core/menu"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { AppIcon } from "@opencode/ui/app-icon"
 import { Icon } from "@opencode/ui/icon"
@@ -334,6 +335,33 @@ export function OpenInAppMenuItemsV2(props: {
   )
 }
 
+// Measure with the menu's actual font and wrapping. Only shorten names that
+// overflow the three lines, keeping both ends without splitting a grapheme.
+function fitMenuFilename(label: HTMLElement, name: string) {
+  if (label.textContent !== name) label.textContent = name
+
+  if (label.scrollHeight <= label.clientHeight) return
+
+  const parts =
+    "Segmenter" in Intl
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name), (part) => part.segment)
+      : Array.from(name)
+
+  const shorten = (count: number) => parts.slice(0, count).join("") + "…" + parts.slice(-count).join("")
+  let low = 1
+  let high = Math.floor((parts.length - 1) / 2)
+
+  while (low < high) {
+    const count = Math.ceil((low + high) / 2)
+    label.textContent = shorten(count)
+
+    if (label.scrollHeight <= label.clientHeight) low = count
+    else high = count - 1
+  }
+
+  label.textContent = shorten(low)
+}
+
 // A tree button spans the longest filename. Use the visible row's center
 // and leave room for half its height whether the menu opens below or above.
 function treeMenuAnchor(row: HTMLElement) {
@@ -478,14 +506,15 @@ export function OpenInAppContextMenuV2(
               if (target) restore(target, target.keyboard)
             }}
           >
-            <Show when={filename()}>
+            <Show when={filename()} keyed>
               {(name) => (
                 <bdi
+                  ref={(label) => createResizeObserver(label, () => fitMenuFilename(label, name))}
                   dir="auto"
-                  title={name()}
+                  title={name}
                   class="mx-3 mt-2 max-w-[min(20rem,70vw)] line-clamp-3 whitespace-pre-wrap text-12-medium text-text-strong [overflow-wrap:anywhere]"
                 >
-                  {name()}
+                  {name}
                 </bdi>
               )}
             </Show>

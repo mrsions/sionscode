@@ -293,13 +293,14 @@ test("opens file picker launchers when randomUUID is unavailable on insecure HTT
 test("web file menus open mapped files and reveal their folder through the local bridge", async ({ page }) => {
   const opens: { path: string; reveal?: boolean; machine?: string }[] = []
   const directory = "pi5:/srv/project"
+  const longName = "yearly-report-".repeat(15) + "02481.ts"
   await mockRemoteServer(page, { name: "My computer", onNativePathOpen: (input) => opens.push(input) })
   await openSession(page, {
     name: "Native files",
     directory,
     fileList: (path) =>
       path === "mapped"
-        ? [fileNode(directory, "mapped/note.txt"), fileNode(directory, "mapped/" + "yearly-report-".repeat(8) + ".ts")]
+        ? [fileNode(directory, "mapped/note.txt"), fileNode(directory, "mapped/" + longName)]
         : path
           ? []
           : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
@@ -327,6 +328,17 @@ test("web file menus open mapped files and reveal their folder through the local
   const pane = panel.locator("[data-file-tree-virtualized-scroll]")
   const application = page.getByRole("menuitem", { name: "Default application", exact: true })
   await expect(file).toBeInViewport()
+
+  // A filename that overflows the menu still needs its distinguishing suffix.
+  const report = panel.getByRole("treeitem", { name: longName, exact: true })
+  await report.locator('[data-item-section="icon"]').click({ button: "right" })
+  const popup = page.getByRole("menu", { name: longName, exact: true })
+  const caption = popup.getByTitle(longName, { exact: true })
+  await expect(caption).toHaveText(/^yearly-report-.*02481\.ts$/)
+  await expect.poll(() => caption.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(popup).toBeHidden()
+
   const idle = await file.evaluate((el) => getComputedStyle(el).backgroundColor)
   await file.locator('[data-item-section="icon"]').click({ button: "right" })
   await expect(application).toBeVisible()
