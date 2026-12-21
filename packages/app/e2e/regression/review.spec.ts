@@ -380,6 +380,34 @@ test("web file menus open mapped files and reveal their folder through the local
   await expect(application).toBeHidden()
   await expect(file).toBeFocused()
 
+  // Scrolling the focused file out of sight doesn't fire another focus event.
+  // Show its name while the keyboard menu is open, before the user chooses an action.
+  const name = file.getByText("note.txt", { exact: true })
+
+  const nameBounds = () =>
+    name.evaluate((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const { left, right } = range.getBoundingClientRect()
+
+      return { left, right }
+    })
+
+  await pane.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await expect.poll(async () => (await nameBounds()).right).toBeLessThanOrEqual(view.x)
+  await page.keyboard.press("ContextMenu")
+  await expect(application).toBeVisible()
+  await expect
+    .poll(async () => {
+      const bounds = await nameBounds()
+
+      return bounds.left >= view.x && bounds.right <= view.x + view.width
+    })
+    .toBe(true)
+  await expect(application).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(file).toBeFocused()
+
   // Continue from the original row, not the filter or the shadow host.
   await page.keyboard.press("ArrowUp")
   await expect(panel.getByRole("treeitem", { name: "mapped", exact: true })).toBeFocused()

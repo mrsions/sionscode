@@ -224,9 +224,9 @@ const guardBlankTreeRow = {
 }
 
 // Pierre focuses the full-width button without scrolling. Its name can be offscreen
-// even when the focus ring is visible. Only move on keyboard focus, not while reading a long name.
+// even when the focus ring is visible. Preserve the reading position within long names.
 function treeNameOffset(view: HTMLElement, row: HTMLElement) {
-  if (!view.scrollLeft || !row.matches('button[data-type="item"]:focus-visible')) return
+  if (!view.scrollLeft) return
   const text = treeNameRect(row)
   const icon = row.querySelector('[data-item-section="icon"]')
 
@@ -503,15 +503,21 @@ export default function PierreFileTree(props: {
     if (wrapper) current.render({ containerWrapper: wrapper })
   }
 
-  const onTreeFocus = (event: FocusEvent) => {
-    const view = event.currentTarget
+  const revealName = (row: HTMLElement) => {
+    const view = viewport()
 
-    if (!(view instanceof HTMLElement) || !(event.target instanceof HTMLElement)) return
-    const offset = treeNameOffset(view, event.target)
+    if (!view) return
+    const offset = treeNameOffset(view, row)
 
     if (!offset) return
     cancelScroll?.()
     cancelScroll = scrollTree(view, { left: view.scrollLeft + offset })
+  }
+
+  const onTreeFocus = (event: FocusEvent) => {
+    const row = event.target
+
+    if (row instanceof HTMLElement && row.matches('button[data-type="item"]:focus-visible')) revealName(row)
   }
 
   const teardown = () => {
@@ -725,8 +731,13 @@ export default function PierreFileTree(props: {
 
     if (row?.dataset.itemType !== "file" || !row.dataset.itemPath) return
 
-    // The menu trigger captures contextmenu before the tree. Keep the keyboard menu available.
-    if (event.button === 2 && treeNameHidden(row)) return
+    // Scrolling can hide the focused name without another focusin. Reveal it
+    // before the menu starts watching for scrolls that hide its target.
+    if (treeNameHidden(row)) {
+      if (event.button === 2) return
+      revealName(row)
+    }
+
     const rawPath = row.dataset.itemPath
     const node = pierreTreeFileNode(machine(), rawPath)
 
