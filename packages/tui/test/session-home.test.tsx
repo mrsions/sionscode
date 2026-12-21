@@ -75,10 +75,15 @@ test.each([
   const prior = Promise.withResolvers<void>()
   const aborted = Promise.withResolvers<void>()
   const ready = Promise.withResolvers<void>()
+  const sessionResponse = Promise.withResolvers<void>()
+  const messagesResponse = Promise.withResolvers<void>()
   const events = createEventStream()
   const calls = createFetch(async (url, request) => {
     if (url.pathname === "/api/session") return json({ data: [session], cursor: {} })
-    if (url.pathname === "/api/session/ses_test") return json({ data: session })
+    if (url.pathname === "/api/session/ses_test") {
+      sessionResponse.resolve()
+      return json({ data: session })
+    }
     if (url.pathname === "/api/session/ses_test/message") {
       const end = Number(url.searchParams.get("cursor") ?? messages.length)
       const limit = Number(url.searchParams.get("limit"))
@@ -93,6 +98,7 @@ test.each([
       if (mode === "failure" && end === 0 && pages.filter((page) => page.end === 0).length === 1)
         return json({ message: "offline" }, { status: 503 })
       if (mode === "prepend-failure" && limit === 200) return json({ message: "offline" }, { status: 503 })
+      if (end === messages.length) messagesResponse.resolve()
       return json({ data: messages.slice(start, end).toReversed(), cursor: end ? { next: String(start) } : {} })
     }
     if (url.pathname === "/api/session/ses_test/inbox") return json({ data: [] })
@@ -128,6 +134,8 @@ test.each([
   try {
     // Frame passes count from the app's first frame; before it, run() is still fetching the location and scanning plugins.
     await Promise.race([ready.promise, task])
+    // The first app frame can precede both HTTP responses. Keep their I/O outside the render-pass budget.
+    await Promise.race([Promise.all([sessionResponse.promise, messagesResponse.promise]), task])
     await waitForHighlightedFrame(setup, (frame) => frame.includes("History message 0399"))
     const findScrollBox = (root: Renderable): ScrollBoxRenderable | undefined =>
       root instanceof ScrollBoxRenderable && root.getRenderable("message-399")
