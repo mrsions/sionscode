@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { spawnSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -45,7 +45,8 @@ test("launchd runs on load under the owner and preserves each argument as plist 
 
 test.skipIf(process.platform !== "win32")(
   "the scheduled action passes profile data and the child's exit status through PowerShell",
-  () => {
+  async () => {
+    const { watchdog } = await import("./fixture/service-boot-watchdog")
     const diagnostics = process.env.CI === "true"
     const started = Date.now()
     const directory = mkdtempSync(path.join(os.tmpdir(), "service-boot-"))
@@ -88,27 +89,60 @@ test.skipIf(process.platform !== "win32")(
         `[service-boot] stage=spawn pid=${process.pid} stdin=ignore stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
       )
     }
+    const trace = (stage: string) => {
+      if (diagnostics) writeSync(2, `[service-boot] stage=${stage} t_ms=${Date.now() - started}\n`)
+    }
+    // One 30s test budget: 26s action, bounded native cleanup, 1s reporting reserve.
+    let owner: Awaited<ReturnType<typeof watchdog>> | undefined
+    let expired = false
+    let cleanupFailed = false
+    let cancelWait = () => {}
     try {
-      const result = spawnSync(powershell, [args], {
+      owner = await watchdog(started, filename, diagnostics)
+      if (Date.now() >= started + 26_000) throw new Error("PowerShell startup budget exhausted")
+      const child = spawn(powershell, [args], {
         windowsVerbatimArguments: true,
-        encoding: "utf8",
         stdio: ["ignore", output, fd],
         env: {
           ...process.env,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
-      if (diagnostics) {
-        const error = result.error
-          ? "code" in result.error && typeof result.error.code === "string" && /^[A-Z0-9_]+$/.test(result.error.code)
-            ? result.error.code
-            : "unknown"
-          : "none"
-        writeSync(
-          2,
-          `[service-boot] stage=returned status=${result.status} pid=${result.pid} signal=${result.signal ?? "none"} error=${error} stdout_bytes=${readFileSync(stdout).length} stderr_bytes=${readFileSync(filename).length} t_ms=${Date.now() - started}\n`,
+      trace(`spawn-return pid=${child.pid ?? 0}`)
+      const completion = new Promise<{ status: number | null; error?: Error }>((resolve) => {
+        let error: Error | undefined
+        const guard = setTimeout(
+          () => {
+            trace("close-missing")
+            finish(null)
+          },
+          Math.max(0, started + 29_000 - Date.now()),
         )
-      }
+        cancelWait = () => clearTimeout(guard)
+        const finish = (status: number | null) => {
+          clearTimeout(guard)
+          resolve({ status, error })
+        }
+        child.on("spawn", () => trace(`spawn-event pid=${child.pid ?? 0}`))
+        child.on("error", () => {
+          error = new Error("PowerShell spawn failed")
+          trace("spawn-error")
+        })
+        child.on("exit", (code, signal) => trace(`exit pid=${child.pid ?? 0} code=${code} signal=${signal ?? "none"}`))
+        child.on("close", (code, signal) => {
+          trace(`close pid=${child.pid ?? 0} code=${code} signal=${signal ?? "none"}`)
+          finish(code)
+        })
+        queueMicrotask(() => trace("worker-microtask"))
+      })
+      if (child.pid) await owner.start(child.pid)
+      const result = await completion
+      const cleanup = await owner.finish(result.status !== 17)
+      expired = cleanup.expired
+      trace(
+        `returned status=${result.status} expired=${expired} stdout_bytes=${readFileSync(stdout).length} stderr_bytes=${readFileSync(filename).length}`,
+      )
+      expect(expired).toBe(false)
       expect(result.error).toBeUndefined()
       expect(result.status).toBe(17)
       expect(readFileSync(stdout, "utf8")).toBe(value)
@@ -125,8 +159,16 @@ test.skipIf(process.platform !== "win32")(
       // Do not publish raw spawn errors or arbitrary child output in CI.
       throw new Error("PowerShell boot action or output assertion failed; see [service-boot] stages")
     } finally {
-      closeSync(output)
-      closeSync(fd)
+      cancelWait()
+      try {
+        await owner?.finish(!passed)
+      } catch {
+        cleanupFailed = true
+        trace("cleanup-error")
+      } finally {
+        closeSync(output)
+        closeSync(fd)
+      }
       if (diagnostics) {
         // Never forward arbitrary PowerShell stderr: it can contain command lines or environment values.
         for (const line of readFileSync(filename, "utf8").split(/\r?\n/)) {
@@ -138,8 +180,9 @@ test.skipIf(process.platform !== "win32")(
             writeSync(2, line + "\n")
         }
       }
-      // Preserve failed traces; a timed-out descendant may still hold the file handle.
-      if (passed) rmSync(directory, { recursive: true })
+      // Preserve failed traces for diagnosis, including any unconfirmed cleanup.
+      if (passed && !cleanupFailed) rmSync(directory, { recursive: true })
+      if (cleanupFailed) throw new Error("Owned process cleanup failed; see [service-boot] stages")
     }
   },
 )
