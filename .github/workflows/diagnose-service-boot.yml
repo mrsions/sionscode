@@ -1,0 +1,40 @@
+name: diagnose-service-boot
+
+# TEMPORARY: remove this workflow and the diagnostic modes after collecting the four results.
+# Both branch and path filters must match. No manual, scheduled, PR or release trigger.
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/diagnose-service-boot.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: boot (${{ matrix.mode }})
+    runs-on: windows-2025
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [nul, eof-file, closed-pipe, minimal-env]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout the triggering commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Setup Bun 1.4.4 and frozen dependencies
+        uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.4.4
+      - name: One action with the existing 30 second budget
+        working-directory: packages/cli
+        run: bun test test/service-boot.test.ts --timeout 30000 --only-failures --parallel=2 --no-isolate
+        env:
+          CI: "true"
+          GITHUB_ACTIONS: "false"
+          SCODE_BOOT_DIAGNOSTIC: ${{ matrix.mode }}

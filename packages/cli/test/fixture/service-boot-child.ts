@@ -1,5 +1,5 @@
 import { dlopen } from "bun:ffi"
-import { realpathSync, writeFileSync, writeSync } from "node:fs"
+import { readSync, realpathSync, writeFileSync, writeSync } from "node:fs"
 
 function trace(stage: string) {
   const started = process.env.SCODE_TEST_STARTED
@@ -26,6 +26,7 @@ writeFileSync(
     cwd: realpathSync.native(process.cwd()),
     profile: process.env.SIONS_PROFILE,
     stdio,
+    stdinEOF: readSync(0, Buffer.alloc(1), 0, 1, null) === 0,
   }),
 )
 process.stdout.write(process.env.SCODE_TEST_VALUE!)

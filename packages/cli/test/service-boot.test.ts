@@ -48,6 +48,10 @@ test.skipIf(process.platform !== "win32")(
   async () => {
     const { watchdog } = await import("./fixture/service-boot-watchdog")
     const diagnostics = process.env.CI === "true"
+    // Temporary runner diagnosis; remove with diagnose-service-boot.yml after the four comparisons.
+    const mode = process.env.SCODE_BOOT_DIAGNOSTIC ?? "nul"
+    if (!["nul", "eof-file", "closed-pipe", "minimal-env"].includes(mode))
+      throw new Error("Unknown boot diagnostic mode")
     const started = Date.now()
     const directory = mkdtempSync(path.join(os.tmpdir(), "service-boot-"))
     const home = path.join(directory, "한글 & $profile [home] 'literal'")
@@ -57,6 +61,40 @@ test.skipIf(process.platform !== "win32")(
     const stdout = path.join(directory, "stdout")
     const output = openSync(stdout, "w")
     const fd = openSync(filename, "a")
+    const input = mode === "eof-file" ? openSync(path.join(directory, "stdin"), "w+") : undefined
+    const expectedInput = mode === "eof-file" ? 1 : mode === "closed-pipe" ? 3 : 2
+    const essential = new Set([
+      "SYSTEMROOT",
+      "WINDIR",
+      "USERPROFILE",
+      "HOMEDRIVE",
+      "HOMEPATH",
+      "APPDATA",
+      "LOCALAPPDATA",
+      "TEMP",
+      "TMP",
+      "PATH",
+      "COMSPEC",
+      "PROGRAMFILES",
+      "PROGRAMFILES(X86)",
+      "PROGRAMDATA",
+      "SYSTEMDRIVE",
+      "PATHEXT",
+      "OS",
+      "NUMBER_OF_PROCESSORS",
+      "PROCESSOR_ARCHITECTURE",
+      "PROGRAMW6432",
+      "COMMONPROGRAMFILES",
+      "COMMONPROGRAMFILES(X86)",
+      "COMMONPROGRAMW6432",
+      "PUBLIC",
+      "ALLUSERSPROFILE",
+    ])
+    const environment =
+      mode === "minimal-env"
+        ? Object.fromEntries(Object.entries(process.env).filter(([key]) => essential.has(key.toUpperCase())))
+        : { ...process.env }
+    const modules = Object.entries(environment).find(([key]) => key.toUpperCase() === "PSMODULEPATH")?.[1]
     const value = `한글 값 & $name; 'literal' "quoted" %percent% \\path`
     const profile = "boot profile & $name; 'literal'"
     const argv = ["space argument", "& $name; 'literal' %percent% [brackets]", "한글 경로\\tail"]
@@ -86,7 +124,7 @@ test.skipIf(process.platform !== "win32")(
       const changed = Object.keys(initial.env).filter((key) => process.env[key] !== initial.env[key])
       writeSync(
         2,
-        `[service-boot] stage=spawn pid=${process.pid} stdin=ignore stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
+        `[service-boot] stage=spawn pid=${process.pid} mode=${mode} psmodulepath_present=${modules !== undefined} psmodulepath_count=${modules?.split(";").filter(Boolean).length ?? 0} stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
       )
     }
     const trace = (stage: string) => {
@@ -102,12 +140,14 @@ test.skipIf(process.platform !== "win32")(
       if (Date.now() >= started + 26_000) throw new Error("PowerShell startup budget exhausted")
       const child = spawn(powershell, [args], {
         windowsVerbatimArguments: true,
-        stdio: ["ignore", output, fd],
+        stdio: [input ?? (mode === "closed-pipe" ? "pipe" : "ignore"), output, fd],
         env: {
-          ...process.env,
+          ...environment,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
+      // A closed write end supplies EOF, without sending command data through stdin.
+      child.stdin?.end()
       trace(`spawn-return pid=${child.pid ?? 0}`)
       const completion = new Promise<{ status: number | null; error?: Error }>((resolve) => {
         let error: Error | undefined
@@ -150,8 +190,9 @@ test.skipIf(process.platform !== "win32")(
         argv,
         cwd: realpathSync.native(home),
         profile,
-        // GetFileType: FILE_TYPE_CHAR (NUL), FILE_TYPE_DISK, FILE_TYPE_DISK; never PIPE (3).
-        stdio: [2, 1, 1],
+        // Require the exact requested handle type; never accept multiple alternatives.
+        stdio: [expectedInput, 1, 1],
+        stdinEOF: true,
       })
       passed = true
     } catch (error) {
@@ -168,6 +209,7 @@ test.skipIf(process.platform !== "win32")(
       } finally {
         closeSync(output)
         closeSync(fd)
+        if (input !== undefined) closeSync(input)
       }
       if (diagnostics) {
         // Never forward arbitrary PowerShell stderr: it can contain command lines or environment values.
