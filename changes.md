@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+- [계층형 대화 기억 조사](docs/research/hcm-context.md)에 압축 도구·논문·배포 사례를 비교하고, 요약 뒤에도 실패 근거와 재현 조건이 남는지 세션 러너로 확인한 결과를 정리했습니다.
+
 - OpenCode 무료 모델을 선택하면 업데이트를 요구하며 요청을 거절하던 문제를 고쳤습니다. 무료 모델 요청의 `User-Agent`에 내장 OpenCode 코어 버전과 Sionscode 배포 버전을 함께 표시합니다.
 
 - Promise 클라이언트의 HTTP API 그룹 검사에 계약과 공식 생성 결과에 이미 포함된 실험적 `project`, `nativePaths`, `marketplace`, `settings` 그룹과 세션·MCP 메서드를 반영했습니다. 새로 반영한 그룹의 메서드 목록도 정확히 검사합니다.
