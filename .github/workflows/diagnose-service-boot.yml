@@ -1,6 +1,6 @@
 name: diagnose-service-boot
 
-# TEMPORARY: remove this workflow and the diagnostic modes after collecting the four results.
+# TEMPORARY: remove this workflow and the diagnostic modes after the module-path cross-check.
 # Both branch and path filters must match. No manual, scheduled, PR or release trigger.
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [nul, eof-file, closed-pipe, minimal-env]
+        mode: [without-module-path, minimal-with-module-path]
     defaults:
       run:
         shell: bash

@@ -48,10 +48,13 @@ test.skipIf(process.platform !== "win32")(
   async () => {
     const { watchdog } = await import("./fixture/service-boot-watchdog")
     const diagnostics = process.env.CI === "true"
-    // Temporary runner diagnosis; remove with diagnose-service-boot.yml after the four comparisons.
+    // Temporary runner diagnosis; remove with diagnose-service-boot.yml after the cross-check.
     const mode = process.env.SCODE_BOOT_DIAGNOSTIC ?? "nul"
-    if (!["nul", "eof-file", "closed-pipe", "minimal-env"].includes(mode))
+    if (!["nul", "without-module-path", "minimal-with-module-path"].includes(mode))
       throw new Error("Unknown boot diagnostic mode")
+    const inheritedModules = Object.entries(process.env).find(([key]) => key.toUpperCase() === "PSMODULEPATH")
+    if (mode === "minimal-with-module-path" && !inheritedModules?.[1])
+      throw new Error("Module path required for the restoration control")
     const started = Date.now()
     const directory = mkdtempSync(path.join(os.tmpdir(), "service-boot-"))
     const home = path.join(directory, "한글 & $profile [home] 'literal'")
@@ -61,8 +64,6 @@ test.skipIf(process.platform !== "win32")(
     const stdout = path.join(directory, "stdout")
     const output = openSync(stdout, "w")
     const fd = openSync(filename, "a")
-    const input = mode === "eof-file" ? openSync(path.join(directory, "stdin"), "w+") : undefined
-    const expectedInput = mode === "eof-file" ? 1 : mode === "closed-pipe" ? 3 : 2
     const essential = new Set([
       "SYSTEMROOT",
       "WINDIR",
@@ -91,9 +92,15 @@ test.skipIf(process.platform !== "win32")(
       "ALLUSERSPROFILE",
     ])
     const environment =
-      mode === "minimal-env"
+      mode === "minimal-with-module-path"
         ? Object.fromEntries(Object.entries(process.env).filter(([key]) => essential.has(key.toUpperCase())))
         : { ...process.env }
+    if (mode === "without-module-path") {
+      for (const key of Object.keys(environment)) {
+        if (key.toUpperCase() === "PSMODULEPATH") delete environment[key]
+      }
+    }
+    if (mode === "minimal-with-module-path" && inheritedModules) environment[inheritedModules[0]] = inheritedModules[1]
     const modules = Object.entries(environment).find(([key]) => key.toUpperCase() === "PSMODULEPATH")?.[1]
     const value = `한글 값 & $name; 'literal' "quoted" %percent% \\path`
     const profile = "boot profile & $name; 'literal'"
@@ -140,14 +147,12 @@ test.skipIf(process.platform !== "win32")(
       if (Date.now() >= started + 26_000) throw new Error("PowerShell startup budget exhausted")
       const child = spawn(powershell, [args], {
         windowsVerbatimArguments: true,
-        stdio: [input ?? (mode === "closed-pipe" ? "pipe" : "ignore"), output, fd],
+        stdio: ["ignore", output, fd],
         env: {
           ...environment,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
-      // A closed write end supplies EOF, without sending command data through stdin.
-      child.stdin?.end()
       trace(`spawn-return pid=${child.pid ?? 0}`)
       const completion = new Promise<{ status: number | null; error?: Error }>((resolve) => {
         let error: Error | undefined
@@ -191,7 +196,7 @@ test.skipIf(process.platform !== "win32")(
         cwd: realpathSync.native(home),
         profile,
         // Require the exact requested handle type; never accept multiple alternatives.
-        stdio: [expectedInput, 1, 1],
+        stdio: [2, 1, 1],
         stdinEOF: true,
       })
       passed = true
@@ -209,7 +214,6 @@ test.skipIf(process.platform !== "win32")(
       } finally {
         closeSync(output)
         closeSync(fd)
-        if (input !== undefined) closeSync(input)
       }
       if (diagnostics) {
         // Never forward arbitrary PowerShell stderr: it can contain command lines or environment values.
