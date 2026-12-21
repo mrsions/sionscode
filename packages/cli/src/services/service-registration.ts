@@ -5,6 +5,7 @@ import path from "node:path"
 import { Duration, Effect, FileSystem, Schedule, Schema } from "effect"
 import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
+import { Flock } from "@opencode/util/flock"
 import { OPENCODE_VERSION } from "../version"
 
 const infoJson = Schema.fromJsonString(Service.Info)
@@ -37,14 +38,15 @@ export const register = Effect.fnUntraced(function* (options: {
     found.url === info.url &&
     found.pid === info.pid &&
     found.password === info.password
-  yield* fs
-    .writeFileString(temp, encoded, { mode: 0o600 })
-    .pipe(
-      // Windows rename can fail with EPERM while a contender or test polls the registration file.
-      Effect.andThen(
+  yield* fs.writeFileString(temp, encoded, { mode: 0o600 }).pipe(
+    // Windows rename can fail with EPERM while a contender or test polls the registration file.
+    Effect.andThen(
+      registrationLock(
+        options.file,
         fs.rename(temp, options.file).pipe(Effect.retry({ times: 20, schedule: Schedule.spaced("10 millis") })),
       ),
-    )
+    ),
+  )
   yield* current.pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("managed service registration check failed; shutting down", {
@@ -73,8 +75,26 @@ export const register = Effect.fnUntraced(function* (options: {
     Effect.andThen(options.shutdown),
     Effect.forkScoped,
   )
-  return current.pipe(
-    Effect.flatMap((found) => (owns(found) ? fs.remove(options.file) : Effect.void)),
-    Effect.ignore,
-  )
+  return registrationLock(
+    options.file,
+    current.pipe(Effect.flatMap((found) => (owns(found) ? fs.remove(options.file) : Effect.void))),
+  ).pipe(Effect.ignore)
 })
+
+// Shared with the client and cli-rs stop. Only participating writers are serialized; readers and
+// legacy writers keep the existing atomic-registration contract. Never hold this over shutdown.
+function registrationLock<A, E, R>(file: string, body: Effect.Effect<A, E, R>) {
+  const absolute = path.resolve(file)
+  return Effect.acquireUseRelease(
+    Effect.tryPromise(() =>
+      Flock.acquire(`service-registration:${path.basename(absolute)}`, {
+        dir: path.join(path.dirname(absolute), "locks"),
+        timeoutMs: 1_000,
+        baseDelayMs: 10,
+        maxDelayMs: 50,
+      }),
+    ),
+    () => Effect.uninterruptible(body),
+    (lease) => Effect.promise(() => lease.release()),
+  )
+}

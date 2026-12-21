@@ -1,4 +1,6 @@
 import { Effect, FileSystem, Option, Schedule, Schema } from "effect"
+import { Flock } from "@opencode/util/flock"
+import path from "node:path"
 import type { DiscoverOptions, EnsureOptions, StopOptions } from "../service.js"
 import { contenderPool, spawnServiceContender } from "../service-contender.js"
 import { defaultEnsureTiming, ensureTiming, type EnsureTiming } from "../service-timing.js"
@@ -190,11 +192,36 @@ const terminate = Effect.fnUntraced(function* (info: Info, options: { readonly f
     yield* signal(info.pid, "SIGKILL")
     yield* stopped(info.pid).pipe(Effect.retry(poll(timing)))
   }
-  const latest = yield* read(options.file)
-  if (latest === undefined || !same(latest, info)) return
   const fs = yield* FileSystem.FileSystem
-  yield* fs.remove(options.file ?? fallback()).pipe(Effect.ignore)
+  const file = options.file ?? fallback()
+  // Do not hold the registration lock while signalling or waiting for the process.
+  yield* registrationLock(
+    file,
+    Effect.gen(function* () {
+      const latest = yield* read(file)
+      if (latest === undefined || !same(latest, info)) return
+      yield* fs.remove(file)
+    }),
+  ).pipe(Effect.ignore)
 })
+
+// Keep dir/key and the bounded acquisition policy in sync with CLI registration and cli-rs stop.
+// An old writer that does not acquire this lock is not protected by it.
+function registrationLock<A, E, R>(file: string, body: Effect.Effect<A, E, R>) {
+  const absolute = path.resolve(file)
+  return Effect.acquireUseRelease(
+    Effect.tryPromise(() =>
+      Flock.acquire(`service-registration:${path.basename(absolute)}`, {
+        dir: path.join(path.dirname(absolute), "locks"),
+        timeoutMs: 1_000,
+        baseDelayMs: 10,
+        maxDelayMs: 50,
+      }),
+    ),
+    () => Effect.uninterruptible(body),
+    (lease) => Effect.promise(() => lease.release()),
+  )
+}
 
 /** Effect-based local service lifecycle operations. */
 export const Service = { discover, incumbent, ensure, stop, headers, Info }

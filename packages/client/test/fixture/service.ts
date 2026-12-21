@@ -1,7 +1,54 @@
 import { appendFile, rename, rm, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { Flock } from "../../../util/src/flock"
 
 const [registration, mode, delay] = process.argv.slice(2)
 if (registration === undefined || mode === undefined) throw new Error("Missing service fixture arguments")
+const absolute = path.resolve(registration)
+const lockKey = `service-registration:${path.basename(absolute)}`
+const lockOptions = {
+  dir: path.join(path.dirname(absolute), "locks"),
+  timeoutMs: 1_000,
+  baseDelayMs: 10,
+  maxDelayMs: 50,
+}
+if (mode === "registration-publish") {
+  if (delay === undefined) throw new Error("Missing successor registration")
+  const server = Bun.serve({ port: 0, fetch: () => new Response("successor alive") })
+  const info = { ...JSON.parse(delay), pid: process.pid, url: server.url.toString() }
+  let reported = false
+  await Flock.withLock(
+    lockKey,
+    async () => {
+      await writeFile(registration + ".successor.tmp", JSON.stringify(info), { mode: 0o600 })
+      await rename(registration + ".successor.tmp", registration)
+    },
+    {
+      ...lockOptions,
+      onWait: () => {
+        if (!reported) console.log("waiting")
+        reported = true
+      },
+    },
+  )
+  console.log("published")
+  for await (const _ of process.stdin) {
+  }
+  server.stop(true)
+  process.exit(0)
+}
+if (mode === "registration-lock") {
+  await Flock.withLock(
+    lockKey,
+    async () => {
+      console.log("locked")
+      for await (const _ of process.stdin) {
+      }
+    },
+    lockOptions,
+  )
+  process.exit(0)
+}
 if (mode === "failed") process.exit(1)
 if (mode === "stderr-failed") {
   process.stderr.write("x".repeat(16_384) + "\nactionable startup failure\n")
@@ -117,7 +164,7 @@ if (controlled !== "hang") {
 }
 
 await writeFile(
-  registration + ".tmp",
+  registration + `.${id}.tmp`,
   JSON.stringify({
     id,
     version,
@@ -127,13 +174,22 @@ await writeFile(
   }),
   { mode: 0o600 },
 )
-await rename(registration + ".tmp", registration)
+await Flock.withLock(lockKey, () => rename(registration + `.${id}.tmp`, registration), lockOptions)
 
 async function shutdown(signal?: NodeJS.Signals) {
   if (signal !== undefined) await writeFile(registration + ".signal", signal)
   // A lingering server unregisters on SIGTERM but keeps running, and holds its port, until killed.
   if (mode === "lingering") {
-    await rm(registration, { force: true })
+    await Flock.withLock(
+      lockKey,
+      async () => {
+        const current = await Bun.file(registration)
+          .json()
+          .catch(() => undefined)
+        if (current?.id === id) await rm(registration, { force: true })
+      },
+      lockOptions,
+    )
     await writeFile(registration + ".unregistered", "")
     await Bun.sleep(Number(delay))
   }
