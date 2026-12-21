@@ -950,6 +950,15 @@ test("Korean usage drills into the applied topic, feature, task and original fai
     seed: { locale: "ko" },
     folds: () => ({
       enabled: true,
+      handoff: {
+        checkpoint: "msg_latest",
+        previous: "msg_previous",
+        roots: 3,
+        requests: 2,
+        corrections: 1,
+        open: 2,
+        unresolved: ["msg_action0"],
+      },
       messageCount: 20,
       folds: grouped
         ? [
@@ -987,6 +996,14 @@ test("Korean usage drills into the applied topic, feature, task and original fai
   const panel = page.locator('[data-slot="session-usage-content"]')
   const title = (name: string) => panel.getByText(`목표: ${name}`, { exact: true })
 
+  const handoff = panel.locator('[data-slot="work-handoff"]')
+  await handoff.getByText("압축 시점의 인계 기록 · 남은 일 2개 · 확인 필요 1건").click()
+  await expect(handoff.getByText("요청 2개 · 정정과 제약 1개 · 연결된 요약 3개")).toBeVisible()
+  await handoff.getByText("msg_action0", { exact: true }).click()
+  await expect(handoff.locator("pre")).toContainText("Movement failed: expected 0.25, got 1")
+  await testInfo.attach("work-handoff-ko", { body: await panel.screenshot(), contentType: "image/png" })
+  await handoff.getByText(/압축 시점의 인계 기록/).click()
+
   const applied = panel.locator("summary").filter({ hasText: "적용된 요약" })
   await expect(applied).toHaveText(/적용된 요약 · 1\s*예상 토큰: 240 → 95/)
   await applied.click()
@@ -1004,7 +1021,7 @@ test("Korean usage drills into the applied topic, feature, task and original fai
     .filter({ has: page.locator(":scope > summary").filter({ hasText: "목표: 이동 속도" }) })
 
   await leaf.getByText("msg_action0", { exact: true }).click()
-  await expect(panel.locator("pre").filter({ hasText: "Movement failed: expected 0.25, got 1" })).toBeVisible()
+  await expect(leaf.locator("pre").filter({ hasText: "Movement failed: expected 0.25, got 1" })).toBeVisible()
   await testInfo.attach("hierarchy-usage-ko", { body: await page.screenshot(), contentType: "image/png" })
   grouped = false
   await workspace.push([

@@ -330,6 +330,8 @@ export const dict = {
   "settings.experimental.detail.action_memory":
     "접지 않은 짧은 작업도 기억합니다. 같은 프로젝트의 여러 세션에서 시도와 실패 원인, 결과를 검색하고 원본 메시지를 다시 볼 수 있습니다.",
   "settings.experimental.detail.hierarchical_action_memory": "서로 관련된 완료 항목을 기능별로 묶고, 관련 기능을 주제별로 요약합니다. 행동 단위 기억, 할 일 목록 도구, 할 일별·목표별 묶기가 모두 켜져 있어야 작동합니다.",
+  "settings.experimental.detail.hcm_v2":
+    "대화를 압축해도 사용자의 정정, 미완료 작업, 검사 결과를 유지합니다. 반복되는 진행 표시를 줄이고 캐시된 기록은 모아서 변경합니다. 행동 단위 기억이 필요합니다.",
   "settings.experimental.detail.todo_memory":
     "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다.",
   "settings.experimental.detail.marketplace": "설정 → 확장에서 추천 스킬, 플러그인, MCP 서버를 찾아 설치합니다.",
@@ -790,6 +792,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.max_failures": "백그라운드 요약 최대 실패 횟수",
   "settings.configuration.key.experimental.action_memory": "행동 단위 기억",
   "settings.configuration.key.experimental.hierarchical_action_memory": "행동 기억을 계층별로 요약",
+  "settings.configuration.key.experimental.hcm_v2": "작업 연속성 보호 (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "할 일별로 행동 기록 묶기",
   "settings.configuration.key.experimental.catalog_discovery": "MCP 및 스킬 목록 탐색",
   "settings.configuration.key.experimental.execution_proxy": "로컬 실행 프록시",
@@ -997,8 +1000,10 @@ export const dict = {
   "settings.experimental.preview.action_memory.off": "최근 작업을 메시지별로 전달",
   "settings.experimental.preview.action_memory.on": "행동별로 압축하고 원본 메시지 연결",
   "settings.experimental.preview.hierarchical_action_memory.off": "할 일별 요약 유지",
+  "settings.experimental.preview.hcm_v2.off": "기존 요약 사용",
   "settings.experimental.preview.todo_memory.off": "요청별로 행동 기록 묶기",
   "settings.experimental.preview.hierarchical_action_memory.on": "기능별·주제별로 요약",
+  "settings.experimental.preview.hcm_v2.on": "작업 근거를 함께 전달",
   "settings.experimental.preview.todo_memory.on": "할 일별로 행동 기록 묶기",
   "settings.experimental.preview.profile_import.off": "기존 앱에서만 프로필 사용",
   "settings.experimental.preview.profile_import.on": "CLI로 기존 프로필을 복사해 가져오기",

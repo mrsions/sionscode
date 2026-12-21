@@ -29,6 +29,7 @@ import type { SessionContext } from "@opencode/core/session/context"
 import { MessageDecodeError } from "@opencode/core/session/error"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionHistory } from "@opencode/core/session/history"
+import { Hcm } from "@opencode/core/session/hcm"
 import { FoldDecision } from "@opencode/core/session/fold-decision"
 import { FoldPlan } from "@opencode/core/session/fold-plan"
 import { SessionFolds } from "@opencode/core/session/folds"
@@ -214,6 +215,119 @@ function checkAction(exit: number) {
     { exit },
   )
 }
+
+test("HCM protects concurrent requests, the latest correction, reopened work and the revision at check start", () => {
+  const question = textUser("Repair PlayerMove.Move")
+  const correction = textUser("정정: normalize 말고 clamp를 써.")
+  const separate = textUser("Also check the camera")
+  const plan = todoSnapshot(["Movement", "completed"], ["Camera", "completed"])
+  const resume = todoSnapshot(["Movement", "in_progress"], ["Camera", "pending"])
+  const fail = toolAction("shell", { command: "bun test move" }, "FAIL movement expected=0.25 observed=1", { exit: 0 })
+  const pass = toolAction("shell", { command: "bun test move" }, "PASS movement", { exit: 0 })
+  const other = toolAction("shell", { command: "bun test camera" }, "PASS camera", { exit: 0 })
+  const edit = toolAction("edit", { path: "PlayerMove.ts", newString: "clamp" }, "edited")
+  const history = [question, correction, separate, fail, plan, resume, other]
+  const capture = (...tail: SessionMessage.Info[]) =>
+    Hcm.checkpoint("ses_verification", { messages: [...history, ...tail], roots: [] }, true)
+  const pending = capture()
+  expect(pending.requests.map((r) => r.source)).toEqual([question.id, correction.id, separate.id])
+  expect(pending.corrections).toEqual([{ source: correction.id, text: correction.text }])
+  expect(pending.todos.map((r) => r.text)).toEqual(["in_progress: Movement", "pending: Camera"])
+  expect(pending.checks.map((c) => c.state)).toEqual(["failed", "passed"])
+  const write = edit.content[0]
+  const run = pass.content[0]
+  if (write?.type !== "tool" || run?.type !== "tool") throw new Error("Missing tools")
+  const parallel = (start: number) => ({
+    ...pass,
+    content: [
+      { ...write, id: "write", time: { ...write.time, completed: DateTime.makeUnsafe(10) } },
+      { ...run, time: { ...run.time, ran: DateTime.makeUnsafe(start), completed: DateTime.makeUnsafe(20) } },
+    ],
+  })
+  for (const start of [5, 10]) {
+    const state = capture(parallel(start))
+    expect(state.checks.map((c) => c.state)).toEqual(["failed", "recheck", "recheck"])
+    expect(Hcm.render(state, true)).toContain("expected=0.25")
+  }
+  expect(capture(parallel(11)).checks.map((c) => c.state)).toEqual(["recheck", "passed"])
+  expect(capture(pass, edit).checks.every((c) => c.state === "recheck")).toBe(true)
+  const duplicate = capture({ ...pass, content: [...fail.content, run] })
+  expect(duplicate.checks.some((c) => c.state === "failed")).toBe(true)
+  expect(duplicate.checks.find((c) => c.source === pass.id)?.state).not.toBe("passed")
+  expect(capture(edit, pass).checks.filter((c) => c.state === "failed")).toEqual([])
+})
+
+test("HCM treats a nested failure as evidence, not the successful wrapper, and requires the same full command", () => {
+  const command = "bun test controls --seed 97"
+  const run = (cmd: string, exit: number, text = "PASS component") =>
+    toolAction("execute", { code: "test()" }, text, {
+      toolCalls: [{ tool: "shell", status: "completed", input: { command: cmd }, metadata: { exit } }],
+    })
+  const failed = run(command, 7, "bad fixture")
+  const other = run(command + " --filter camera", 0)
+  const check = (...messages: SessionMessage.Info[]) => Hcm.checkpoint("ses_nested", { messages, roots: [] }, false)
+  const interrupted = check(failed, other)
+  expect(interrupted.checks.map((c) => c.state)).toEqual(["failed", "passed"])
+  expect(Hcm.render(interrupted, false)).toContain("exit=7")
+  expect(check(failed, other, run(command, 0)).checks.map((c) => c.state)).toEqual(["passed", "passed"])
+  expect(check(failed, run(command, 0, "0 passed, 0 failed")).checks[0]?.state).toBe("failed")
+  expect(check(failed, toolAction("shell", { command }, "PASS component")).checks[0]?.state).toBe("failed")
+  const many = run(command, 0, "FAIL a\n".repeat(25) + "trailing detail")
+  expect(Hcm.guard(many)).toBeUndefined()
+  expect(Hcm.guard(toolAction("recall_action", { messageID: failed.id }, "original"))).toBeUndefined()
+})
+
+test("HCM holds a warm tool chain, switches under pressure, and compares only the contiguous prefix", () => {
+  const goal = textUser("Fix controls")
+  const open = movementAction()
+  const same = movementAction("unchanged", 30)
+  const end = cachedTurn()
+  const last = { ...end, content: movementAction("latest", 2).content }
+  const messages = [goal, open, same, last]
+  const policy = { hcm: true, protect_messages: 1, min_saved_tokens: 10, reuse_requests: 300 }
+  const { ranges } = FoldPlan.plan(messages, [], policy)
+  const candidate = FoldPlan.replace(messages, ranges)
+  const input = {
+    messages,
+    ranges,
+    policy,
+    target: { model: resolved },
+    now: 10,
+    warming: null,
+    preparing: false,
+    epoch: { current: messages, candidate },
+  }
+  expect(FoldDecision.decide(input)).toMatchObject({ apply: false, reason: "collecting" })
+  expect(FoldDecision.decide({ ...input, buffer: 190_000 })).toMatchObject({ apply: true, reason: "pressure" })
+  const settled = { ...input, messages: [goal, open, same, end] }
+  const next = FoldDecision.decide(settled)
+  expect(next).toMatchObject({ apply: true, reason: "saving" })
+  expect(next!.savedTokens + next!.rewriteTokens!).toBe(24_100 - Token.estimate(goal.text))
+  expect(FoldDecision.decide({ ...settled, epoch: { current: messages, candidate: messages } })).toMatchObject({
+    apply: false,
+    reason: "cost",
+    savedTokens: 0,
+  })
+})
+
+test("HCM keeps explicit lineage only for the current session's local checkpoint", () => {
+  const goal = textUser("Retain the exact reproduction")
+  const failure = checkAction(1)
+  const messages = [goal, failure, textUser("continue")]
+  const policy = { hcm: true, min_saved_tokens: 1, protect_messages: 1 }
+  const { ranges } = FoldPlan.plan(messages, [], policy)
+  const saved = Hcm.checkpoint("ses_owner", { messages, roots: ranges }, false)
+  expect(saved.roots).toMatchObject([{ sources: [failure.id] }])
+  const first = { ...completedSummary("all done"), metadata: { hcm: saved } }
+  const next = Hcm.checkpoint("ses_owner", { messages: [first, textUser("계속해")], roots: [] }, false)
+  expect(next.previous).toBe(first.id)
+  expect(next.roots).toEqual([])
+  expect(Hcm.render(next, false)).toContain("Assertion failed")
+  expect(Hcm.prior([first], "ses_other")).toBeUndefined()
+  expect(Hcm.prior([{ ...first, native: { messages: [] } }], "ses_owner")).toBeUndefined()
+  expect(Hcm.transport("ses_owner", [first], {})[0]).toEqual(first)
+  expect(Hcm.transport("ses_owner", [first], policy)[0]).toMatchObject({ summary: expect.stringContaining(failure.id) })
+})
 
 function cachedTurn(created = 0) {
   const end = measured("Completed turn", 2500, created)
@@ -407,7 +521,7 @@ test("warm memory compares one cache rewrite to forecast reuse, with explicit ov
   })
 })
 
-const draftSettings = (experimental: { action_memory?: boolean; todo_memory?: boolean } = {}) =>
+const draftSettings = (experimental: { action_memory?: boolean; todo_memory?: boolean; hcm_v2?: boolean } = {}) =>
   Option.getOrThrow(
     Config.parseInline(
       JSON.stringify({
@@ -2257,6 +2371,71 @@ it.effect("summary measured recovery reuses usage only for the matching agent", 
         Message.user(SessionCompaction.buildPrompt(false, false, true)),
       ],
       maxTokens: summaryBuffer,
+    })
+  }),
+)
+
+it.effect("rejects a held summary when a middle message changed but the first and kept IDs match", () =>
+  Effect.gen(function* () {
+    requests = []
+    const compaction = yield* SessionCompaction.Service
+    const session = yield* insertSession(Session.ID.create())
+    const history = precomputeHistory()
+    yield* compaction.precompute(Effect.succeed(loaded(session, history.near)))
+    const revised = history.due.map((message, i) =>
+      i === 2 && message.type === "user" ? { ...message, text: "Corrected request" } : message,
+    )
+    expect(yield* compaction.compact({ reason: "auto", context: loaded(session, revised) })).toEqual({
+      status: "completed",
+    })
+    const sent = JSON.stringify(requests.at(-1)?.messages)
+    expect(sent).toContain("Corrected request")
+    expect(sent).toContain("Third answer")
+  }),
+)
+
+testEffect(draftLayer).effect("HCM changes live, invalidates held summaries and defers to one compaction owner", () =>
+  Effect.gen(function* () {
+    requests = []
+    const config = yield* Config.Test
+    const compaction = yield* SessionCompaction.Service
+    const store = yield* SessionStore.Service
+    const folds = yield* SessionFolds.Service
+    const session = yield* insertSession(Session.ID.create())
+    const history = precomputeHistory()
+    yield* storeMessages(session.id, history.due)
+    const project = folds.project(session.id, [toolAction("echo", {}, "FAIL example")], "replay")
+    expect((yield* project).hcm).toBeUndefined()
+    yield* compaction.precompute(Effect.succeed(loaded(session, history.near)))
+    yield* config.setEntries([draftSettings({ hcm_v2: true })])
+    expect((yield* project).hcm).toBeDefined()
+    const context = { ...loaded(session, history.due), model: { ...resolved, compaction: { type: "native" as const } } }
+    expect(yield* compaction.compact({ reason: "auto", context })).toEqual({ status: "completed" })
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain("Third answer")
+    const messages = yield* store.context(session.id)
+    expect(Hcm.prior(messages, session.id)?.requests).toHaveLength(3)
+    const replay = folds.project(session.id, messages, "replay")
+    expect(JSON.stringify(toLLMMessages((yield* replay).messages, resolved.ref))).toContain("Work handoff")
+    yield* config.setEntries([draftSettings({ hcm_v2: false })])
+    expect(JSON.stringify(toLLMMessages((yield* replay).messages, resolved.ref))).not.toContain("Work handoff")
+    expect((yield* project).hcm).toBeUndefined()
+  }),
+)
+
+testEffect(draftLayer).effect("HCM rejects a checkpoint that cannot fit protected evidence in the session window", () =>
+  Effect.gen(function* () {
+    requests = []
+    const config = yield* Config.Test
+    yield* config.setEntries([draftSettings({ hcm_v2: true })])
+    const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ keep: 0 }))
+    const session = yield* insertSession(Session.ID.create())
+    const history = precomputeHistory()
+    const source = [textUser("Correction: " + tokenText(summaryWindow)), ...history.due]
+    const context = { ...loaded(session, history.due), hcm: { messages: source, roots: [] } }
+    expect(yield* compaction.compact({ reason: "auto", context })).toMatchObject({
+      status: "failed",
+      error: { type: "compaction.failed" },
     })
   }),
 )

@@ -3148,6 +3148,18 @@ pub struct ExperimentalSessionFoldsInput {
     pub session_id: SessionID,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ContextUsageInfoHandoff {
+    pub checkpoint: SessionMessageID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<SessionMessageID>,
+    pub roots: i64,
+    pub requests: i64,
+    pub corrections: i64,
+    pub open: i64,
+    pub unresolved: Vec<SessionMessageID>,
+}
+
 literal_enum! {
 ContextUsageDecisionReason {
     Immediate => "immediate",
@@ -3252,6 +3264,8 @@ pub struct ContextUsageFold {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ContextUsageInfo {
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<ContextUsageInfoHandoff>,
     #[serde(rename = "hierarchyInactive", default, skip_serializing_if = "Option::is_none")]
     pub hierarchy_inactive: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15368,6 +15382,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub todo_memory: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hierarchical_action_memory: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hcm_v2: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marketplace: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

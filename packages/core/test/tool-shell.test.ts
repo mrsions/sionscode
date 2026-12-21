@@ -56,6 +56,7 @@ import { PermissionSaved } from "@opencode/core/permission/saved"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { RipgrepBinary } from "@opencode/core/ripgrep/binary"
+import { ActionOutput } from "@opencode/core/session/action-output"
 import { Shell } from "@opencode/core/shell"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { ShellResult } from "@opencode/core/shell/result"
@@ -2528,6 +2529,30 @@ describe("ShellTool", () => {
           /^one\n\n\[line 2 of 3 cut \(\d+ bytes\); full output saved to [^\]]+\]\n\nthree$/,
         )
       })
+    }),
+  )
+
+  it.live("HCM pages the middle of truncated shell stdout by exact owner and cannot replay another call", () =>
+    withTempDir((tmp) => {
+      reset()
+      return withSession(tmp.path, (registry) =>
+        Effect.gen(function* () {
+          const file = path.join(tmp.path, "trace.txt")
+          const prefix = "frame\n".repeat(6_000)
+          yield* Effect.promise(() => Bun.write(file, prefix + "FAIL movement seed=97\n" + prefix))
+          const callID = "call-hidden"
+          const result = yield* executeTool(registry, call({ command: catCommand(file) }, callID))
+          expect(result.metadata?.truncated).toBe(true)
+          expect(JSON.stringify(result.content)).not.toContain("FAIL movement")
+          const shell = yield* Shell.Service
+          const owner = { sessionID, callID, messageID: toolIdentity.messageID }
+          const range = { call: 1, aroundError: true }
+          const center = yield* ActionOutput.shell(shell, owner, range)
+          expect(center.text).toContain("FAIL movement seed=97")
+          expect(center.next).toBeGreaterThan(center.offset)
+          expect((yield* ActionOutput.shell(shell, { ...owner, messageID: "other" }, range)).status).toBe("unavailable")
+        }),
+      )
     }),
   )
 

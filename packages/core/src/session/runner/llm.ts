@@ -21,6 +21,7 @@ import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
 import { Job } from "../../job.js"
 import { SessionHistory } from "../history.js"
+import { Hcm } from "../hcm.js"
 import { SessionFolds } from "../folds.js"
 import { SessionModelRequest } from "../model-request.js"
 import { SessionModelTransport } from "../model-transport.js"
@@ -163,6 +164,10 @@ const layer = Layer.effect(
                     })
                     // Preview updates without admitting them after the already-delivered compaction marker.
                     const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, model.ref)
+                    const projection =
+                      (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory"))
+                        ? yield* folds.project(sessionID, history.messages, "replay")
+                        : { messages: history.messages }
                     const result = yield* compaction.compact({
                       reason: "manual",
                       focus,
@@ -173,7 +178,7 @@ const layer = Layer.effect(
                         tools: selected.tools,
                         model,
                         initial: history.initial,
-                        messages: history.messages,
+                        ...projection,
                       },
                     })
                     if (result.status === "completed") mediaLimits.clearSession(sessionID)
@@ -320,6 +325,10 @@ const layer = Layer.effect(
           messages: loaded.messages,
           attachmentPaths: loaded.attachmentPaths,
         })
+        const protectedParts =
+          loaded.hcm && (yield* hooks.has("session", "context", loaded.model.ref.providerID))
+            ? Hcm.evidence(transcript.messages)
+            : undefined
         const prepared = yield* context.request
           .primary({
             session: loaded.session,
@@ -347,6 +356,15 @@ const layer = Layer.effect(
               executeTool: prepared.executeTool,
             })),
           )
+        if (protectedParts && !Hcm.preserved(protectedParts, prepared.request.messages)) {
+          return yield* new StepFailedError({
+            error: {
+              type: "hcm.evidence-missing",
+              message:
+                "A context hook changed protected evidence. Check the context plugin settings. / 컨텍스트 훅이 보호된 근거를 바꿨습니다. 컨텍스트 플러그인 설정을 확인하세요.",
+            },
+          })
+        }
         const activeCwd = yield* cwd.current(sessionID)
         const endsTurnTool =
           (yield* flags.enabled("codemode_agents")) &&
@@ -355,6 +373,7 @@ const layer = Layer.effect(
             : undefined
         const outcome = yield* steps
           .attempt({
+            retainOutput: (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory")),
             isLocationClosed: lifecycle.isClosed,
             interruption,
             stopReason,
@@ -413,7 +432,17 @@ const layer = Layer.effect(
             // The Session is about to go idle, which leaves the background summary time to finish.
             if (!outcome.needsContinuation) {
               yield* compaction.precompute(
-                store.context(sessionID).pipe(Effect.map((messages) => ({ ...loaded, messages }))),
+                store
+                  .context(sessionID)
+                  .pipe(
+                    Effect.flatMap((messages) =>
+                      loaded.hcm
+                        ? folds
+                            .project(sessionID, messages, "replay")
+                            .pipe(Effect.map((projected) => ({ ...raw, ...projected })))
+                        : Effect.succeed({ ...loaded, messages }),
+                    ),
+                  ),
               )
               if (flags.current().action_memory.enabled) yield* FiberMap.run(foldDrafts, sessionID,
                 folds.prepareDraft(SessionHistory.load(db, sessionID, loaded.model.ref).pipe(

@@ -23675,6 +23675,9 @@
               "hierarchical_action_memory": {
                 "type": "boolean"
               },
+              "hcm_v2": {
+                "type": "boolean"
+              },
               "marketplace": {
                 "type": "boolean"
               },
@@ -24783,6 +24786,45 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "handoff": {
+            "type": "object",
+            "properties": {
+              "checkpoint": {
+                "$ref": "#/components/schemas/Session.Message.ID"
+              },
+              "previous": {
+                "$ref": "#/components/schemas/Session.Message.ID"
+              },
+              "roots": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "corrections": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "open": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unresolved": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Session.Message.ID"
+                }
+              }
+            },
+            "required": ["checkpoint", "roots", "requests", "corrections", "open", "unresolved"],
+            "additionalProperties": false
           },
           "hierarchyInactive": {
             "type": "boolean"

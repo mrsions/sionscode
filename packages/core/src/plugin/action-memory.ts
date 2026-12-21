@@ -4,10 +4,16 @@ import { ToolFailure } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Session } from "@opencode/schema/session"
 import { ActionTrail } from "@opencode/util/action-trail"
-import { Effect, Schema } from "effect"
+import { FSUtil } from "@opencode/util/fs-util"
+import { Global } from "@opencode/util/global"
+import { Effect, Option, Schema } from "effect"
+import path from "node:path"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
 import { Permission } from "../permission.js"
+import { Shell } from "../shell.js"
+import { ToolOutput } from "../tool-output.js"
+import { ActionOutput } from "../session/action-output.js"
 import { FoldPolicy } from "../session/fold-policy.js"
 import { ActionSearch } from "../session/action-search.js"
 import { SessionMessage } from "../session/message.js"
@@ -62,6 +68,9 @@ export const Plugin = define({
     const permission = yield* Permission.Service
     const history = yield* SessionSearch.Service
     const config = yield* Config.Service
+    const shell = yield* Effect.serviceOption(Shell.Service)
+    const fs = yield* FSUtil.Service
+    const global = yield* Global.Service
     yield* ctx.tool
       .transform((editor) => {
         if (!flags.current().action_memory.enabled) return
@@ -108,17 +117,22 @@ export const Plugin = define({
               }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
         })
+        const pages = flags.current().hcm_v2.enabled
         editor.add({
           name: "recall_action",
           description:
-            "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. Alternatively pass sessionID and nodeID from an action path to retrieve direct children only. For more context, pass an older/newer cursor and the corresponding before/after direction.",
+            "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. Alternatively pass sessionID and nodeID from an action path to retrieve direct children only. For more context, pass an older/newer cursor and the corresponding before/after direction." +
+            (pages
+              ? " For one tool output use messageID and range: {call: 1, aroundError: true} or {call: 1, offset: 0}. Calls are 1-based. Continue with next as offset (UTF-8 bytes, max 6144 per page). Omit aroundError when continuing."
+              : ""),
           input: Schema.Struct({
             sessionID: Schema.optionalKey(Session.ID),
             nodeID: Schema.optionalKey(Schema.String),
             messageID: Schema.optionalKey(SessionMessage.ID),
             direction: Schema.optionalKey(Schema.Literals(["around", "before", "after"])),
+            range: Schema.optionalKey(ActionOutput.Range),
           }),
-          output: Schema.Union([SessionSearch.ReadOutput, ActionSearch.Children]),
+          output: Schema.Union([SessionSearch.ReadOutput, ActionSearch.Children, ActionOutput.Page]),
           execute: (input, context) =>
             Effect.gen(function* () {
               const sessionID = input.sessionID ?? context.sessionID
@@ -128,6 +142,42 @@ export const Plugin = define({
                 save: ["*"],
                 ...Permission.invocation(context),
               })
+              if (input.range) {
+                if (
+                  !input.messageID ||
+                  input.nodeID ||
+                  input.direction ||
+                  (input.range.aroundError && input.range.offset !== undefined)
+                )
+                  return yield* new ToolFailure({
+                    message:
+                      "Use messageID and range with either offset or aroundError. / messageID와 range를 지정하고 offset과 aroundError 중 하나만 사용하세요.",
+                  })
+                const unavailable = { output: { status: "unavailable", offset: 0, text: "" } } as const
+                if (!(yield* flags.enabled("hcm_v2")) || !(yield* flags.enabled("action_memory"))) return unavailable
+                const source = yield* history.original(context.sessionID, sessionID, input.messageID)
+                if (source?.type !== "assistant") return unavailable
+                const part = source.content.filter((item) => item.type === "tool")[input.range.call - 1]
+                if (!part || (part.state.status !== "completed" && part.state.status !== "error")) return unavailable
+                if (part.state.metadata?.truncated) {
+                  const owner = { sessionID, messageID: source.id, callID: part.id }
+                  if (part.name === "shell" && Option.isSome(shell))
+                    return { output: yield* ActionOutput.shell(shell.value, owner, input.range) }
+                  const output = yield* ActionOutput.retained(
+                    fs,
+                    path.join(global.data, ToolOutput.DIRECTORY),
+                    owner,
+                    part.state.metadata.actionOutput,
+                    input.range,
+                  )
+                  return { output }
+                }
+                const text =
+                  part.state.status === "error"
+                    ? part.state.error.message
+                    : part.state.content.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n")
+                return { output: ActionOutput.page(Buffer.from(text), input.range) }
+              }
               if (input.nodeID !== undefined) {
                 if (!input.sessionID || input.messageID || input.direction)
                   return yield* new ToolFailure({ message: "Use sessionID and nodeID alone to read children." })

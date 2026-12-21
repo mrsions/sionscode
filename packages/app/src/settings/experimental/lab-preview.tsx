@@ -472,6 +472,7 @@ const sketches = {
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
   hierarchical_action_memory: flow([icon("checklist"), icon("brain")], [icon("brain"), icon("brain")]),
+  hcm_v2: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(
     [icon("file-document"), icon("circle-ban-sign")],

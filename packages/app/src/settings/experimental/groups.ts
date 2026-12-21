@@ -54,6 +54,7 @@ const serverGroups = {
   action_memory: "memory",
   todo_memory: "memory",
   hierarchical_action_memory: "memory",
+  hcm_v2: "memory",
 } satisfies Record<Exclude<ConfigFlag.Key, "native_paths">, LabGroup>
 
 const groups = new Map<string, LabGroup>(Object.entries(serverGroups))

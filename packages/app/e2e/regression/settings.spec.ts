@@ -1102,6 +1102,7 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
         "codemode_repl",
         "todo_memory",
         "hierarchical_action_memory",
+        "hcm_v2",
       ] satisfies ConfigFlag.Key[]
     ).map((key) => ({
       key,
@@ -1119,8 +1120,13 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
     },
   })
 
-  const { settings } = await open(page, {
+  await mockWorkspace(page, {
+    name: "Settings demo",
+    directory,
+    projectID,
+    sessions: [],
     hostname: "My computer",
+    seed: { locale: "ko", tabs: [] },
     labs: {
       switches,
       setLab: (input) => {
@@ -1134,9 +1140,11 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
     },
   })
 
-  await settings.locator('[data-action="settings-language"]').click()
-  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await page.goto("/")
   await expect(page.locator("html")).toHaveAttribute("lang", "ko")
+  await page.getByRole("button", { name: ko["sidebar.settings"], exact: true }).click()
+  const settings = page.getByTestId("settings-screen")
+  await expect(settings).toBeFocused({ timeout: APP_READY_TIMEOUT })
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
   const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
   await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
@@ -1210,6 +1218,22 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
       preview.getByText(ko[`settings.experimental.preview.hierarchical_action_memory.${state}`], { exact: true }),
     ).toBeVisible()
     await testInfo.attach(`hierarchy-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
+  }
+
+  const hcm = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.hcm_v2"],
+    exact: true,
+  })
+
+  await expect(hcm).not.toBeChecked()
+
+  for (const enabled of [true, false]) {
+    await hcm.press("Space")
+    await expect(hcm).toBeChecked({ checked: enabled })
+    const state = enabled ? "on" : "off"
+    await expect(preview.getByText(ko[`settings.experimental.preview.hcm_v2.${state}`], { exact: true })).toBeVisible()
+    expect(updates.at(-1)).toMatchObject({ key: "hcm_v2", enabled })
+    await testInfo.attach(`hcm-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
   }
 
   await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()

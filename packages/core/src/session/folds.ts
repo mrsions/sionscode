@@ -20,6 +20,7 @@ import { SessionEvent } from "./event.js"
 import { FoldDecision } from "./fold-decision.js"
 import { FoldPlan } from "./fold-plan.js"
 import { FoldDraft } from "./fold-draft.js"
+import { Hcm } from "./hcm.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
@@ -40,6 +41,7 @@ export interface Interface {
   ) => Effect.Effect<{
     messages: Messages
     invalidateMeasurement?: boolean
+    hcm?: Hcm.Source
   }>
   readonly inspect: (
     id: SessionSchema.ID,
@@ -99,7 +101,7 @@ const layer = Layer.effect(
           .transaction(() =>
             Effect.gen(function* () {
               const history = yield* SessionHistory.load(db, id, context.model.ref)
-              const messages = yield* visible(id, history)
+              const messages = Hcm.transport(id, yield* visible(id, history), current.policy)
               const plan = FoldPlan.plan(messages, yield* saved(id), current.policy)
               const live = (yield* tree(id, messages, plan, current)).find(
                 (node) => node.fingerprint === parent.fingerprint,
@@ -141,11 +143,22 @@ const layer = Layer.effect(
       replay = false,
     ) {
       const settingsNow = yield* settings(mode)
-      const messages = yield* visible(id, history)
+      const original = yield* visible(id, history)
+      const messages = Hcm.transport(id, original, settingsNow.policy)
       const plan = FoldPlan.plan(messages, yield* saved(id), settingsNow.policy)
       const parents = yield* tree(id, messages, plan, settingsNow)
       const { index } = plan
       const now = yield* Clock.currentTimeMillis
+      // Rebuild the last committed cut from the validated versions. Only a primary
+      // request can switch cuts. Never append evidence to the durable original.
+      const annotated = Hcm.references(messages, settingsNow.policy, original, id)
+      const cut = (apply: boolean) => {
+        const roots = FoldTree.roots(plan.ranges, parents, apply)
+        return { roots, sent: roots.length ? FoldPlan.replace(annotated, roots) : annotated }
+      }
+      const current = cut(false)
+      const candidate = replay ? current : cut(true)
+      const epoch = settingsNow.policy.hcm ? { current: current.sent, candidate: candidate.sent } : undefined
       const decision = replay
         ? undefined
         : FoldDecision.decide({
@@ -160,9 +173,23 @@ const layer = Layer.effect(
             warming: warming.get(id),
             preparing: preparing.has(id),
             target,
-            context: context && messages !== history ? { ...context, messages, invalidateMeasurement: true } : context,
+            epoch,
+            context:
+              context && (epoch || messages !== history)
+                ? { ...context, messages: current.sent, invalidateMeasurement: true }
+                : context,
           })
-      return { ...plan, parents, messages, decision, now, inactive: settingsNow.inactive }
+      return {
+        ...plan,
+        parents,
+        messages,
+        original,
+        policy: settingsNow.policy,
+        decision,
+        now,
+        inactive: settingsNow.inactive,
+        ...(decision?.apply ? candidate : current),
+      }
     })
     return Service.of({
       prepareDraft: Effect.fnUntraced(function* (load) {
@@ -173,7 +200,7 @@ const layer = Layer.effect(
         if (!policy.precompute) return
         const context = yield* load
         const { session, model } = context
-        const messages = yield* visible(session.id, context.messages)
+        const messages = Hcm.transport(session.id, yield* visible(session.id, context.messages), policy)
         const cache = FoldDecision.window(messages, { model, agent: context.agent.id }, warming.get(session.id))
         if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
         const at = cache.at
@@ -208,6 +235,7 @@ const layer = Layer.effect(
             ),
           )
           if (!draft || (yield* ActionMode.read(flags)) !== mode) return
+          if (JSON.stringify((yield* settings(mode)).policy) !== JSON.stringify(policy)) return
           const outcomes = sources.flatMap((source) => source.outcomes)
           const replacement = [
             FoldPlan.heading(fold, task),
@@ -264,7 +292,10 @@ const layer = Layer.effect(
         }
         const target = context && { model: context.model, agent: context.agent.id }
         const {
-          messages: prefix,
+          roots: used,
+          sent,
+          original,
+          policy,
           ranges,
           parents,
           restored,
@@ -272,8 +303,10 @@ const layer = Layer.effect(
           now,
         } = yield* evaluate(id, messages, memory, target, context, mode === "replay")
         const apply = decision?.apply === true
-        const used = FoldTree.roots(ranges, parents, apply)
-        if (!used.length) return { messages: prefix, invalidateMeasurement: restored || prefix !== messages }
+        const source = policy.hcm ? { hcm: { messages: original, roots: used } } : {}
+        if (!used.length) {
+          return { ...source, messages: sent, invalidateMeasurement: restored || sent !== messages }
+        }
         const fresh = apply ? ranges.filter(({ fold }) => fold.status !== "applied") : []
         const promoted = apply ? parents.filter(({ fold }) => !fold.hold && fold.status !== "applied") : []
         if (fresh.length || promoted.length) {
@@ -314,22 +347,30 @@ const layer = Layer.effect(
           yield* updated(id)
         }
         // Old provider counts may describe a different prefix (including after toggling Labs). Estimate the actual projection.
-        return { messages: FoldPlan.replace(prefix, used), invalidateMeasurement: true }
+        return { ...source, messages: sent, invalidateMeasurement: true }
       }),
       inspect: Effect.fnUntraced(function* (id, history, target) {
         const mode = yield* ActionMode.read(flags)
         const enabled = mode !== "off"
-        const { messages, ranges, parents, archived, protectedFrom, decision, inactive } = yield* evaluate(
-          id,
-          history,
-          mode,
-          target,
-          undefined,
-          !enabled,
-        )
+        const { messages, original, policy, ranges, parents, archived, protectedFrom, decision, inactive } =
+          yield* evaluate(id, history, mode, target, undefined, !enabled)
         const lastMessageID = messages.at(-1)?.id
+        const handoff = policy.hcm && Hcm.prior(original, id)
         return {
           enabled,
+          ...(handoff && {
+            handoff: {
+              checkpoint: original[0]!.id,
+              previous: handoff.previous,
+              roots: handoff.roots.length,
+              requests: handoff.requests.length,
+              corrections: handoff.corrections.length,
+              open: policy.todo_memory ? handoff.todos.length : 0,
+              unresolved: [
+                ...new Set(handoff.checks.filter((item) => item.state !== "passed").map((item) => item.source)),
+              ],
+            },
+          }),
           ...(inactive ? { hierarchyInactive: true } : {}),
           ...(decision ? { decision } : {}),
           preparing: preparing.has(id),
@@ -338,7 +379,7 @@ const layer = Layer.effect(
           ...(protectedFrom ? { protectedFrom } : {}),
           folds: [
             // Archives can reference sources outside the visible prefix, including the reverted tail.
-            ...(messages === history ? archived : []),
+            ...(original === history ? archived : []),
             ...[...ranges, ...parents]
               .map(({ fold }) => (enabled ? fold : { ...fold, status: "archived" as const }))
               .filter((fold) => enabled || fold.appliedAt !== undefined),

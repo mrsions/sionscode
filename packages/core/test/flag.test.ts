@@ -36,6 +36,7 @@ const optIn = [
   "model_speeds",
   "action_memory",
   "hierarchical_action_memory",
+  "hcm_v2",
   "execution_proxy",
 ] as const
 
