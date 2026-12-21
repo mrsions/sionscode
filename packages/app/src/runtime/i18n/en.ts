@@ -179,6 +179,8 @@ export const configurationDescriptions = {
   "settings.experimental.detail.action_memory":
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
   "settings.experimental.detail.hierarchical_action_memory": "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
+  "settings.experimental.detail.hcm_v2":
+    "Protect corrections, unfinished work and check results through compaction. Reduce repeated progress output and batch changes to cached history. Requires Action memory.",
   "settings.experimental.detail.todo_memory":
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   "settings.experimental.detail.marketplace": "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
@@ -628,6 +630,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.max_failures": "compaction.precompute.max_failures",
   "settings.configuration.key.experimental.action_memory": "Action memory",
   "settings.configuration.key.experimental.hierarchical_action_memory": "Hierarchical action memory",
+  "settings.configuration.key.experimental.hcm_v2": "Work continuity (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "Group action memory by task",
   "settings.configuration.key.experimental.catalog_discovery": "MCP and skill discovery",
   "settings.configuration.key.experimental.execution_proxy": "Local execution proxy",
@@ -1981,8 +1984,10 @@ export const dict = {
   "settings.experimental.preview.action_memory.off": "Recent work as individual messages",
   "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
   "settings.experimental.preview.hierarchical_action_memory.off": "Keep individual task summaries",
+  "settings.experimental.preview.hcm_v2.off": "Use existing summaries",
   "settings.experimental.preview.todo_memory.off": "Actions grouped by request",
   "settings.experimental.preview.hierarchical_action_memory.on": "Group by feature and topic",
+  "settings.experimental.preview.hcm_v2.on": "Keep task evidence with summaries",
   "settings.experimental.preview.todo_memory.on": "Actions grouped by task",
   "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
   "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",

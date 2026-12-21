@@ -1506,6 +1506,15 @@ export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: Autom
 
 export type ContextUsageInfo = {
   enabled: boolean
+  handoff?: {
+    checkpoint: SessionMessageID
+    previous?: SessionMessageID
+    roots: number
+    requests: number
+    corrections: number
+    open: number
+    unresolved: Array<SessionMessageID>
+  }
   hierarchyInactive?: boolean
   preparing?: boolean
   decision?: ContextUsageDecision
@@ -3235,6 +3244,7 @@ export type ConfigEntry =
           action_memory?: boolean
           todo_memory?: boolean
           hierarchical_action_memory?: boolean
+          hcm_v2?: boolean
           marketplace?: boolean
           catalog_discovery?: boolean
           execution_proxy?: boolean

@@ -139,6 +139,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["compaction.precompute.max_failures", "settings.configuration.key.compaction.precompute.max_failures"],
   ["experimental.action_memory", "settings.configuration.key.experimental.action_memory"],
   ["experimental.hierarchical_action_memory", "settings.configuration.key.experimental.hierarchical_action_memory"],
+  ["experimental.hcm_v2", "settings.configuration.key.experimental.hcm_v2"],
   ["compaction.action_memory.max_depth", "settings.configuration.key.compaction.action_memory.max_depth"],
   ["experimental.todo_memory", "settings.configuration.key.experimental.todo_memory"],
   ["experimental.marketplace", "settings.configuration.key.experimental.marketplace"],

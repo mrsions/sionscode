@@ -1,5 +1,6 @@
 export * as SessionCompaction from "./compaction.js"
 
+import { createHash } from "node:crypto"
 import { buildPrompt, NUDGE, SUMMARY_TEMPLATE } from "./compaction-prompts.js"
 export { buildPrompt }
 
@@ -37,6 +38,8 @@ import { SessionCompactionSubagents } from "./compaction-subagents.js"
 import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
+import { Hcm } from "./hcm.js"
+import { ActionMode } from "./action-mode.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
@@ -127,7 +130,7 @@ type Background = {
 /** A background summary of everything before `keepID`, held until automatic compaction is due. */
 type Precomputed = {
   readonly policyKey: string
-  readonly firstID: SessionMessage.ID | undefined
+  readonly prefix: string
   readonly keepID: SessionMessage.ID
   /** The longest tail since `keepID` that compaction still accepts beside this summary. */
   readonly tailLimit: number
@@ -137,6 +140,8 @@ type Precomputed = {
   readonly fiber: Fiber.Fiber<Result, Failure>
 }
 
+const CANNOT_REDUCE =
+  "The compaction request cannot be reduced further without losing the latest exchange or checkpoint"
 const NOTHING_TO_COMPACT: Failure = { error: { type: "compaction.unavailable", message: "Nothing to compact yet" } }
 /** After each "too long" rejection, the next attempt aims at this share of the first rejected request's size. */
 const SHRINK_STEPS = [0.85, 0.7, 0.5, 0.35]
@@ -255,6 +260,24 @@ export const layer = Layer.effect(
       return { context: model === context.model ? context : { ...context, model }, cap }
     })
 
+    const draftKey = (
+      current: ReturnType<Flag.Interface["current"]>,
+      settings: Settings,
+      agent: Agent.Info | undefined,
+    ) => {
+      return JSON.stringify([
+        current.action_memory.enabled,
+        current.hcm_v2.enabled,
+        current.todo.enabled,
+        current.todo_memory.enabled,
+        current.hierarchical_action_memory.enabled,
+        current.compaction_jobs.enabled,
+        settings,
+        agent?.model,
+        agent?.system,
+      ])
+    }
+
     const compact = Effect.fn("SessionCompaction.compact")(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
       const settings = state.get()
       const context = trigger.context
@@ -268,7 +291,8 @@ export const layer = Layer.effect(
         return { status: "skipped" }
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
-      const actionMemory = flags.current().action_memory.enabled
+      const current = yield* flags.all
+      const actionMemory = current.action_memory.enabled
       const focused = trigger.reason === "manual" && !!trigger.focus
       const agent = yield* agents.get(Agent.ID.make("compaction"))
       const native =
@@ -279,7 +303,7 @@ export const layer = Layer.effect(
         !settings.summary &&
         context.model.compaction?.type === "native"
       const model = yield* selectModel(context, settings, native, agent)
-      const policyKey = JSON.stringify([actionMemory, settings, agent?.model, agent?.system])
+      const policyKey = draftKey(current, settings, agent)
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
@@ -291,20 +315,48 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
+      const mode = actionMemory && current.hcm_v2.enabled ? yield* ActionMode.read(flags) : "off"
+      const source = context.hcm ?? { messages: context.messages, roots: [] }
+      const checkpoint = mode !== "off" ? Hcm.checkpoint(context.session.id, source, mode === "task") : undefined
+      const handoff = checkpoint && Hcm.render(checkpoint, mode === "task")
+      // The next step uses the session model and rebuilds the retained tail from the original rows,
+      // even if a smaller folded projection was sent to a different summarizer.
+      const room = checkpoint
+        ? calculateCeiling(context.model.limit, settings.buffer) -
+          estimateContext({ ...context, messages: [] }) -
+          Token.estimate(handoff ?? "")
+        : Infinity
+      const fits = (result: Result) => {
+        if (!checkpoint || result.native) return true
+        const keep = result.metadata?.keepID
+        const index = keep === undefined ? source.messages.length : source.messages.findIndex((m) => m.id === keep)
+        return index >= 0 && Token.estimate(result.text) + tailTokens(source, index) < room
+      }
       const swapped =
         held && !focused
           ? yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
           : undefined
-      const compaction = swapped
-        ? Effect.succeed(swapped)
-        : native
-          ? compactNatively(selected, budget, settings.keep)
-          : summarize(selected, budget, settings, actionMemory, agent?.system)
+      const compaction =
+        swapped && fits(swapped)
+          ? Effect.succeed(swapped)
+          : native
+            ? compactNatively(selected, budget, settings.keep)
+            : summarize(selected, budget, settings, actionMemory, agent?.system)
       return yield* compaction.pipe(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
           // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) => publish(result.native === undefined ? selected : trigger, result),
+          onSuccess: (result) => {
+            if (!fits(result))
+              return publish(selected, {
+                error: { type: "compaction.failed", message: CANNOT_REDUCE },
+              })
+            if (result.native) return publish(trigger, result)
+            return publish(
+              selected,
+              checkpoint ? { ...result, metadata: { ...result.metadata, hcm: checkpoint } } : result,
+            )
+          },
           onFailure: (failure) => publish(selected, failure),
         }),
       )
@@ -327,7 +379,8 @@ export const layer = Layer.effect(
       const settings = state.get()
       if (!settings.background || !settings.auto) return
       const context = yield* load
-      const actionMemory = flags.current().action_memory.enabled
+      const current = yield* flags.all
+      const actionMemory = current.action_memory.enabled
       const agent = yield* agents.get(Agent.ID.make("compaction"))
       if (
         !agent?.system &&
@@ -354,7 +407,7 @@ export const layer = Layer.effect(
       if (anchorIndex <= 0 || anchor?.type !== "assistant" || !anchor.tokens) return
 
       const sessionID = context.session.id
-      const policyKey = JSON.stringify([actionMemory, settings, agent?.model, agent?.system])
+      const policyKey = draftKey(current, settings, agent)
       const existing = precomputed.get(sessionID)
       const exit = existing?.fiber.pollUnsafe()
       const failed = exit !== undefined && Exit.isFailure(exit)
@@ -408,7 +461,7 @@ export const layer = Layer.effect(
       )
       precomputed.set(sessionID, {
         policyKey,
-        firstID: context.messages[0]?.id,
+        prefix: prefixDigest(context, anchorIndex),
         keepID: anchor.id,
         tailLimit: tailLimit(model.cap, settings.precompute),
         failures,
@@ -714,8 +767,7 @@ export const layer = Layer.effect(
           return yield* Effect.fail<Failure>({
             error: {
               type: "compaction.failed",
-              message:
-                "The compaction request cannot be reduced further without losing the latest exchange or checkpoint",
+              message: CANNOT_REDUCE,
             },
           })
         }
@@ -989,7 +1041,9 @@ export const layer = Layer.effect(
             background: yield* SessionCompactionBackground.collect(jobs, sessionID),
           }
         : {}
-      const listed = Object.fromEntries(Object.entries(lists).filter(([, items]) => items.length > 0))
+      const listed: Record<string, unknown> = Object.fromEntries(
+        Object.entries(lists).filter(([, items]) => items.length > 0),
+      )
       const metadata = Object.keys(listed).length > 0 ? { ...listed, ...outcome.metadata } : outcome.metadata
 
       yield* bus.publish(
@@ -1042,17 +1096,20 @@ export const node = makeLocationNode({
   ],
 })
 
-/**
- * Where the messages kept beside a held summary start, or -1 when the summary no longer describes this
- * conversation: a compaction or revert since replaced its start.
- */
+// A task can be reopened or a result revised without changing either endpoint of the prefix.
+const prefixDigest = (context: SessionContext.Loaded, end: number) => {
+  const hash = createHash("sha256")
+  for (let i = 0; i < end; i++) hash.update(JSON.stringify(context.messages[i]))
+  return hash.digest("hex")
+}
+
 const heldIndex = (held: Precomputed, context: SessionContext.Loaded) => {
-  if (held.firstID !== context.messages[0]?.id) return -1
-  return context.messages.findIndex((message) => message.id === held.keepID)
+  const index = context.messages.findIndex((message) => message.id === held.keepID)
+  return index >= 0 && held.prefix === prefixDigest(context, index) ? index : -1
 }
 
 /** Estimated text a swapped-in summary keeps verbatim: every message from `index` on. */
-const tailTokens = (context: SessionContext.Loaded, index: number) =>
+const tailTokens = (context: Pick<SessionContext.Loaded, "messages">, index: number) =>
   Token.estimate(context.messages.slice(index).map(SessionRecentText.messageToText).filter(Boolean).join("\n\n"))
 
 const tailLimit = (budget: number, policy?: ConfigCompaction.Precompute) =>

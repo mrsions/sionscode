@@ -6,6 +6,7 @@ import type { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { ActionTrail } from "@opencode/util/action-trail"
 import { Token } from "../util/token.js"
 import { ActionEvidence } from "./action-evidence.js"
+import { Hcm } from "./hcm.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionFoldTable } from "./sql.js"
 import { TodoTimeline } from "./todo-timeline.js"
@@ -13,7 +14,7 @@ import { TodoTimeline } from "./todo-timeline.js"
 type Saved = typeof SessionFoldTable.$inferSelect
 type Messages = readonly SessionMessage.Info[]
 export type Range = { fold: ContextUsage.Fold; fingerprint: string; task?: TodoTimeline.Task }
-export type Policy = Partial<ConfigCompaction.ActionMemory> & { todo_memory?: boolean }
+export type Policy = Partial<ConfigCompaction.ActionMemory> & { todo_memory?: boolean; hcm?: boolean }
 
 function observation(target: string, entry: ActionEvidence.Entry, size: number) {
   const attempt = [entry.tool, target, entry.attempt, entry.change].filter(Boolean).join(" ")
@@ -70,6 +71,12 @@ export function action(message: SessionMessage.Info, policy: Policy, task?: Todo
         ? `${part.name} ${ActionTrail.excerpt(input, size)} → ${state.status === "error" ? "reported failure" : "result"}: ${ActionTrail.excerpt(output, size)}`
         : `${part.name}: ${state.status}`,
     )
+  }
+  if (policy.hcm) {
+    const facts = Hcm.guard(message)
+    if (!facts) return
+    lines.push(...facts)
+    outcomes.push(...facts)
   }
   const raw = source.join("\n")
   if (!ActionTrail.matches(raw, policy) || (policy.kinds && !policy.kinds.includes("tool"))) return
@@ -137,8 +144,9 @@ export function heading(fold: Pick<ContextUsage.Fold, "goal" | "goalID" | "sourc
 
 // Existing unversioned fingerprints cover consecutive messages only. A goal record also depends on
 // its original request and the exact ordering of its sources, not the contents of intervening tools.
-function fingerprint(messages: Messages, goal?: Goal) {
+function fingerprint(messages: Messages, goal?: Goal, hcm?: boolean) {
   const hash = createHash("sha256")
+  if (hcm) hash.update("hcm-v2:")
   if (goal) hash.update(goal.revision)
   for (const message of messages) hash.update(JSON.stringify(message))
   return (goal?.task ? "task:" : goal ? "goal:" : "") + hash.digest("hex")
@@ -186,6 +194,7 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
       fingerprint(
         positions.map((pos) => messages[pos]!),
         goal,
+        policy.hcm,
       ) === row.fingerprint
     const fold: ContextUsage.Fold = {
       status: valid ? (draft ? "prepared" : "applied") : "archived",
@@ -222,6 +231,7 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
       fingerprint: fingerprint(
         sourceIDs.map((id) => messages[index.get(id)!]!),
         goal,
+        policy.hcm,
       ),
     })
   }

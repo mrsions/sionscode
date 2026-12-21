@@ -12,6 +12,7 @@ import { ActionEvidence } from "./action-evidence.js"
 import { ActionSearch } from "./action-search.js"
 import { FoldTree } from "./fold-tree.js"
 import { FoldPlan } from "./fold-plan.js"
+import { Hcm } from "./hcm.js"
 import type { FoldPolicy } from "./fold-policy.js"
 import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
@@ -150,6 +151,11 @@ export interface ReadInput {
 }
 
 export interface Interface {
+  readonly original: (
+    caller: Session.ID,
+    sessionID: Session.ID,
+    messageID: SessionMessage.ID,
+  ) => Effect.Effect<SessionMessage.MediaInfo | undefined, SessionNotFoundError | MessageNotFoundError>
   readonly parents: (
     caller: Session.ID,
     id: Session.ID,
@@ -184,6 +190,11 @@ export const layer = Layer.effect(
     return Service.of({
       search,
       read,
+      original: (caller, sessionID, messageID) =>
+        Effect.gen(function* () {
+          const { anchor } = yield* locate(db, { sessionID, messageID }, caller)
+          if (anchor) return (yield* decodeWindowRows(db, [anchor]))[0]?.message
+        }),
       parents: (caller, id, settings) =>
         db
           .transaction(() =>
@@ -199,7 +210,7 @@ export const layer = Layer.effect(
               const nodes = yield* FoldTree.load(db, id)
               if (!nodes.length) return []
               const history = yield* SessionHistory.load(db, id, "latest").pipe(Effect.orElseSucceed(() => []))
-              const visible = FoldPlan.visible(history, session.revert?.messageID)
+              const visible = Hcm.transport(id, FoldPlan.visible(history, session.revert?.messageID), settings.policy)
               const saved = yield* db
                 .select()
                 .from(SessionFoldTable)
@@ -365,6 +376,35 @@ const searchSessions = Effect.fnUntraced(function* (
   return { results }
 })
 
+// All recall paths share the project and staged-revert boundary, including retained output pages.
+const locate = Effect.fnUntraced(function* (db: DatabaseService, input: ReadInput, caller?: Session.ID) {
+  const session = yield* db
+    .select()
+    .from(SessionTable)
+    .where(and(eq(SessionTable.id, input.sessionID), caller !== undefined ? ActionSearch.project(caller) : undefined))
+    .get()
+    .pipe(Effect.orDie)
+  if (!session) return yield* new SessionNotFoundError({ sessionID: input.sessionID })
+
+  const scope = and(
+    eq(SessionMessageTable.session_id, input.sessionID),
+    caller !== undefined && session.revert
+      ? sql`${SessionMessageTable.seq} < (select seq from ${SessionMessageTable} where id = ${session.revert.messageID} and session_id = ${session.id})`
+      : undefined,
+  )
+  const anchor = input.messageID
+    ? yield* db
+        .select()
+        .from(SessionMessageTable)
+        .where(and(scope, eq(SessionMessageTable.id, input.messageID)))
+        .get()
+        .pipe(Effect.orDie)
+    : undefined
+  if (input.messageID && !anchor)
+    return yield* new MessageNotFoundError({ sessionID: input.sessionID, messageID: input.messageID })
+  return { session, scope, anchor }
+})
+
 /**
  * Reads up to `limit` messages around, before or after `messageID`, or from the newest (around, before) or oldest
  * (after) message without one. Before and after exclude the anchor, and the cursors are the oldest and newest message
@@ -375,22 +415,9 @@ const readSession = Effect.fnUntraced(function* (
   input: ReadInput,
   caller?: Session.ID,
 ): Effect.fn.Return<ReadOutput, SessionNotFoundError | MessageNotFoundError> {
-  const session = yield* db
-    .select()
-    .from(SessionTable)
-    .where(and(eq(SessionTable.id, input.sessionID), caller !== undefined ? ActionSearch.project(caller) : undefined))
-    .get()
-    .pipe(Effect.orDie)
-  if (!session) return yield* new SessionNotFoundError({ sessionID: input.sessionID })
-
+  const { session, scope, anchor } = yield* locate(db, input, caller)
   const detail = !input.full ? "summary" : caller === undefined ? "full" : "recall"
   const visible = detail === "summary" ? VISIBLE_TYPES : VISIBLE_WITH_SYSTEM
-  const scope = and(
-    eq(SessionMessageTable.session_id, input.sessionID),
-    caller !== undefined && session.revert
-      ? sql`${SessionMessageTable.seq} < (select seq from ${SessionMessageTable} where id = ${session.revert.messageID} and session_id = ${session.id})`
-      : undefined,
-  )
   const filter = and(scope, inArray(SessionMessageTable.type, visible))
   const limit = clamp(input.limit ?? 7, 1, 50)
   const direction = input.direction ?? "around"
@@ -407,17 +434,6 @@ const readSession = Effect.fnUntraced(function* (
       .limit(count + 1)
       .all()
       .pipe(Effect.orDie)
-
-  const anchor = input.messageID
-    ? yield* db
-        .select()
-        .from(SessionMessageTable)
-        .where(and(scope, eq(SessionMessageTable.id, input.messageID)))
-        .get()
-        .pipe(Effect.orDie)
-    : undefined
-  if (input.messageID && !anchor)
-    return yield* new MessageNotFoundError({ sessionID: input.sessionID, messageID: input.messageID })
 
   if (anchor && direction === "around") {
     const beforeCount = Math.floor((limit - 1) / 2)

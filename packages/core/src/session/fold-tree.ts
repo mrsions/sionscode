@@ -10,6 +10,7 @@ import { Token } from "../util/token.js"
 import { ActionEvidence } from "./action-evidence.js"
 import type { FoldPlan } from "./fold-plan.js"
 import type { FoldPolicy } from "./fold-policy.js"
+import { Hcm } from "./hcm.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionSchema } from "./schema.js"
 import { SessionFoldNodeTable } from "./sql.js"
@@ -52,7 +53,7 @@ const generic = new Set(
 // A shared request or label is not evidence. Require a concrete scope in both
 // the goal and the recorded target, plus the same change intent. Walk from
 // the narrowest matching symbol/file outwards, never up by transcript age.
-function describe(leaves: Leaf[], byID: Map<SessionMessage.ID, SessionMessage.Info>) {
+function describe(leaves: Leaf[], byID: Map<SessionMessage.ID, SessionMessage.Info>, hcm?: boolean) {
   const title = words(leaves[0]?.task.content ?? "")
   const purpose = title.find((word) => purposes.has(word))
   if (!purpose) return
@@ -64,6 +65,11 @@ function describe(leaves: Leaf[], byID: Map<SessionMessage.ID, SessionMessage.In
     for (const id of leaf.fold.sourceIDs) {
       const message = byID.get(id)
       if (message?.type !== "assistant") return
+      if (hcm) {
+        const facts = Hcm.guard(message)
+        if (!facts) return
+        steps.push(...facts)
+      }
       for (const part of message.content) {
         if (part.type === "text" && part.text.trim()) steps.push(`report: ${ActionTrail.excerpt(part.text, 70)}`)
         if (part.type !== "tool") continue
@@ -266,7 +272,7 @@ export function build(
   )
   let nodes: Node[] = []
   for (const group of Map.groupBy(leaves, (leaf) => leaf.task.id).values()) {
-    const info = describe(group, byID)
+    const info = describe(group, byID, settings.policy.hcm)
     if (!info) continue
     for (const leaf of group) {
       const id = `mem_${hash([sessionID, leaf.task.id, leaf.fold.sourceIDs]).slice(0, 20)}`

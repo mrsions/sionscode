@@ -584,6 +584,15 @@ export type ExperimentalSessionExportOperation<E = never> = (
 export type ExperimentalSessionFoldsInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionFoldsOutput = {
   readonly enabled: boolean
+  readonly handoff?: {
+    readonly checkpoint: SessionMessage.ID
+    readonly previous?: SessionMessage.ID
+    readonly roots: number
+    readonly requests: number
+    readonly corrections: number
+    readonly open: number
+    readonly unresolved: ReadonlyArray<SessionMessage.ID>
+  }
   readonly hierarchyInactive?: boolean | undefined
   readonly preparing?: boolean
   readonly decision?: {
