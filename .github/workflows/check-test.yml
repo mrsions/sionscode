@@ -129,6 +129,26 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
 
+      - name: Install Windows ripgrep for offline unit tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Reuse Core's release pin; verify the archive before extracting or running it.
+          $release = bun -e 'import { VERSION, PLATFORM } from "./packages/core/src/ripgrep/release.ts"; console.log(JSON.stringify({ version: VERSION, ...PLATFORM[`${process.arch}-win32`] }))' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$release.sha256) { throw "Cannot read ripgrep release pin" }
+          $name = "ripgrep-$($release.version)-$($release.platform)"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest "https://github.com/BurntSushi/ripgrep/releases/download/$($release.version)/$name.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $release.sha256) { throw "ripgrep archive SHA-256 mismatch" }
+          $destination = Join-Path $env:RUNNER_TEMP "unit-ripgrep"
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $directory = Join-Path $destination $name
+          # GITHUB_PATH reaches the next Bash step and Turbo strict's inherited PATH, unlike a custom env var.
+          $directory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$directory;$env:PATH"
+          rg --version
+          if ($LASTEXITCODE -ne 0) { throw "ripgrep executable failed" }
+
       - name: Run unit tests
         timeout-minutes: 20
         run: |
