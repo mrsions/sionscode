@@ -1123,7 +1123,6 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
   await mockWorkspace(page, {
     name: "Settings demo",
     directory,
-    projectID,
     sessions: [],
     hostname: "My computer",
     seed: { locale: "ko", tabs: [] },
