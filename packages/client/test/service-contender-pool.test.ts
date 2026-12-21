@@ -40,32 +40,35 @@ test("reports a startup failure while a descendant keeps stderr open", async () 
   jest.useFakeTimers()
   const pool = contenderPool({ ...defaultEnsureTiming, spawnDelay: 0 })
   const failed = spawn(
-    `const descendant = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: ["ignore", "ignore", "inherit"] })
+    // Detach the descendant from Bun's Windows job so it survives the failing parent.
+    `const descendant = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { detached: true, stdio: ["ignore", "ignore", "inherit"] })
     console.error("descendant " + descendant.pid)
     console.error("storage initialization denied")
     process.exit(17)`,
   )
+  const closed = new Promise((resolve) => failed.child.once("close", resolve))
   pool.add(failed)
-  await Promise.all([
-    new Promise((resolve) => failed.child.once("exit", resolve)),
-    new Promise<void>((resolve) => {
-      const read = () => {
-        if (!failed.stderr().includes("storage initialization denied")) return
-        failed.child.stderr?.off("data", read)
-        resolve()
-      }
-      failed.child.stderr?.on("data", read)
-    }),
-  ])
-  expect(contenderFinished(failed)).toBe(false)
-  jest.runOnlyPendingTimers()
-  expect(contenderFinished(failed)).toBe(true)
-  const descendant = Number(failed.stderr().match(/descendant (\d+)/)?.[1])
   try {
+    await Promise.all([
+      new Promise((resolve) => failed.child.once("exit", resolve)),
+      new Promise<void>((resolve) => {
+        const read = () => {
+          if (!failed.stderr().includes("storage initialization denied")) return
+          failed.child.stderr?.off("data", read)
+          resolve()
+        }
+        failed.child.stderr?.on("data", read)
+      }),
+    ])
+    expect(contenderFinished(failed)).toBe(false)
+    expect(failed.child.stderr?.readableEnded).toBe(false)
+    jest.runOnlyPendingTimers()
+    expect(contenderFinished(failed)).toBe(true)
     const error = pool.reap()
     expect(error?.message).toContain("Server process exited with code 17")
     expect(error?.message).toContain("storage initialization denied")
   } finally {
+    const descendant = Number(failed.stderr().match(/descendant (\d+)/)?.[1])
     if (descendant) {
       try {
         process.kill(descendant, "SIGKILL")
@@ -73,6 +76,8 @@ test("reports a startup failure while a descendant keeps stderr open", async () 
         // Already exited before cleanup.
       }
     }
+    failed.child.kill("SIGKILL")
+    await closed
   }
 })
 
