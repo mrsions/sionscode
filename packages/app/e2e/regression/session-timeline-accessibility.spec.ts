@@ -239,7 +239,7 @@ for (const tabLayout of ["horizontal", "vertical"] as const) {
               content: [
                 {
                   type: "text",
-                  text: `## Design review\n\n[Review site](${address}) · [\`project/notes.md\`](notes.txt)`,
+                  text: `## Design review\n\n[Review site](${address}) · [\`project/notes.md\`](검토%20의견.txt)`,
                 },
               ],
               time: { created: 1, completed: 2 },
@@ -270,7 +270,11 @@ for (const tabLayout of ["horizontal", "vertical"] as const) {
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(address)
 
       await notes.hover()
-      await expect(tooltip).toHaveText("file:///C:/OpenCode/DesignReview/notes.txt")
+      const path = "C:\\OpenCode\\DesignReview\\검토 의견.txt"
+      await expect(tooltip).toHaveText(path)
+      await notes.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Copy link", exact: true }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path)
       await notes.click({ button: "right" })
       await expect(page.getByRole("menuitem", { name: "Open folder" })).toBeVisible()
       page.once("dialog", (dialog) => dialog.accept("review-copy.txt"))
