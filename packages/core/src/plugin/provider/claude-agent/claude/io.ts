@@ -19,8 +19,29 @@ export interface Interface {
   readonly remove: (sessionID: string, configDir?: string) => Promise<void>
 }
 
+// The SDK uses spawn without a shell. On Windows npm's claude.cmd would fail with EINVAL.
+function npmExecutable(prefix: string) {
+  return which(path.join(prefix, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe")) ?? undefined
+}
+
+export function executable(env: NodeJS.ProcessEnv) {
+  const override = env.OPENCODE_CLAUDE_PATH
+  const file = override || which("claude", env)
+  if (process.platform !== "win32") return file ?? undefined
+  if (file) {
+    if (!/\.(cmd|bat)$/i.test(file)) return file
+    const native = npmExecutable(path.dirname(file))
+    if (native || override) return native
+    // A stale shim should not hide a native installation later on PATH.
+    const next = which("claude", { PATH: env.PATH ?? env.Path, PATHEXT: ".EXE;.COM" })
+    if (next) return next
+  }
+  // The running service may predate npm's addition to PATH.
+  if (env.APPDATA) return npmExecutable(path.join(env.APPDATA, "npm"))
+}
+
 export const real: Interface = {
-  which: () => process.env.OPENCODE_CLAUDE_PATH || which("claude") || undefined,
+  which: () => executable(process.env),
   env: () => process.env,
   sessionExists: async (sessionID, configDir) => {
     if (configDir) {

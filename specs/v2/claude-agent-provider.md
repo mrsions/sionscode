@@ -155,6 +155,7 @@ Users can configure the `claude-agent` provider and its models in opencode confi
 - The provider is skipped where opencode cannot start local programs, such as hosted opencode and remote workspaces. A stub lets hosted builds work without the SDK.
 - It is registered before opencode's fallback for unknown providers (issue #42788).
 - There are no plugin options. `OPENCODE_CLAUDE_PATH` picks which `claude` to run.
+- On Windows the SDK cannot spawn a batch file directly. For npm's `claude.cmd`, use the adjacent `node_modules/@anthropic-ai/claude-code/bin/claude.exe`. Without an explicit override, also check the default npm prefix (`%APPDATA%\npm`) if PATH lookup fails.
 
 ## Testing
 
