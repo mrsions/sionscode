@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { lutimes, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises"
+import { copyFile, lutimes, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { cookieDetails } from "./cookie"
@@ -24,11 +24,11 @@ async function firefoxProfile() {
   const made = await madeUpFirefox()
   Object.assign(process.env, made.env)
 
-  return made.home
+  return made
 }
 
 test("lists a profile's sites from their hosts, and imports only the chosen ones' cookies", async () => {
-  const home = await firefoxProfile()
+  const { home } = await firefoxProfile()
 
   try {
     const hosts = await readSourceHosts("firefox", "Profiles/work.default", scratch(home))
@@ -60,10 +60,18 @@ test("lists a profile's sites from their hosts, and imports only the chosen ones
 })
 
 test("a profile that is not one this system's browsers list reads nothing", async () => {
-  const home = await firefoxProfile()
+  const { home, profile } = await firefoxProfile()
 
   try {
+    // This traversal reaches a real, readable made-up database, but profiles.ini never lists it.
+    const root = path.dirname(path.dirname(profile))
+    const elsewhere = path.resolve(root, "../../elsewhere")
+    await mkdir(elsewhere)
+    await copyFile(path.join(profile, "cookies.sqlite"), path.join(elsewhere, "cookies.sqlite"))
+    expect(await readSourceHosts("firefox", "Profiles/work.default", scratch(home))).not.toHaveProperty("failure")
     expect(await readSourceHosts("firefox", "../../elsewhere", scratch(home))).toEqual({ failure: "read" })
+    expect(await readSource("firefox", "../../elsewhere", scratch(home), siteFilter(["github.com"]))).toEqual({ failure: "read" })
+    expect(await readSourceHosts("firefox", "Profiles/missing", scratch(home))).toEqual({ failure: "read" })
     expect(await readSource("firefox", "Profiles/missing", scratch(home), siteFilter(["github.com"]))).toEqual({ failure: "read" })
   } finally {
     await rm(home, { recursive: true, force: true }).catch(() => undefined)

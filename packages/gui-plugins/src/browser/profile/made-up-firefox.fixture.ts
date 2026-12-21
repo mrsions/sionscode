@@ -31,6 +31,8 @@ export async function madeUpFirefox() {
   await writeFile(path.join(root, "profiles.ini"), "[Profile0]\nName=work\nIsRelative=1\nPath=Profiles/work.default\n")
   const db = new DatabaseSync(path.join(root, "Profiles", "work.default", "cookies.sqlite"))
 
+  // Commit each made-up database once, not each row: durable writes are costly on Windows CI.
+  db.exec("BEGIN")
   db.exec(
     "CREATE TABLE moz_cookies (host TEXT, name TEXT, value TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER, originAttributes TEXT, lastAccessed INTEGER)",
   )
@@ -44,11 +46,13 @@ export async function madeUpFirefox() {
   insert.run("github.com", "work", "container", "/", later, 1, 0, 0, "^userContextId=1", 0)
   insert.run(".bank.test", "session", "bank-secret", "/", later, 1, 1, 1, "", 9_000_000)
   insert.run("mail.test", "session", "mail-secret", "/", later, 1, 1, 1, "", 0)
+  db.exec("COMMIT")
   db.close()
 
   const places = new DatabaseSync(path.join(root, "Profiles", "work.default", "places.sqlite"))
 
   // As Firefox 147 creates it.
+  places.exec("BEGIN")
   places.exec(
     "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, rev_host LONGVARCHAR, visit_count INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0 NOT NULL, typed INTEGER DEFAULT 0 NOT NULL, frecency INTEGER DEFAULT -1 NOT NULL, last_visit_date INTEGER, guid TEXT, foreign_count INTEGER DEFAULT 0 NOT NULL, url_hash INTEGER DEFAULT 0 NOT NULL, description TEXT, preview_image_url TEXT, site_name TEXT, origin_id INTEGER, recalc_frecency INTEGER NOT NULL DEFAULT 0, alt_frecency INTEGER, recalc_alt_frecency INTEGER NOT NULL DEFAULT 0)",
   )
@@ -61,6 +65,7 @@ export async function madeUpFirefox() {
   place.run("https://www.bank.test/accounts", null, 2, 0, 0, visited(2))
   place.run("https://bookmarked.test/", "Never visited", 0, 0, 0, null)
   place.run("https://github.com/redirect", "A redirect hop", 5, 1, 0, visited(1))
+  places.exec("COMMIT")
   places.close()
 
   return { home, env, profile: path.join(root, "Profiles", "work.default") }
