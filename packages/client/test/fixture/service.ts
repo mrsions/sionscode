@@ -8,6 +8,7 @@ const absolute = path.resolve(registration)
 const lockKey = `service-registration:${path.basename(absolute)}`
 const lockOptions = {
   dir: path.join(path.dirname(absolute), "locks"),
+  recoverDeadOwner: true,
   timeoutMs: 1_000,
   baseDelayMs: 10,
   maxDelayMs: 50,
@@ -178,14 +179,14 @@ await Flock.withLock(
   lockKey,
   async () => {
     await rename(registration + `.${id}.tmp`, registration)
-    if (mode === "hanging" && delay === "hold-publication") {
+    if ((mode === "hanging" || mode === "graceful") && delay === "hold-publication") {
       await writeFile(registration + ".published", "")
       while (!(await Bun.file(registration + ".release-publication").exists())) await Bun.sleep(5)
     }
   },
   lockOptions,
 )
-if (mode === "hanging") await writeFile(registration + ".ready", "")
+if (mode === "hanging" || mode === "graceful") await writeFile(registration + ".ready", "")
 
 async function shutdown(signal?: NodeJS.Signals) {
   if (signal !== undefined) await writeFile(registration + ".signal", signal)

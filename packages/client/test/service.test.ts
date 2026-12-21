@@ -142,10 +142,17 @@ test("recovers when the starting service it waits for is stopped", async () => {
 test("replaces a crashed service whose registration names a dead process", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration
-  const crashed = fixture.spawn("graceful")
-  await fixture.waitForFile()
+  const crashed = fixture.spawn("graceful", "hold-publication")
+  await fixture.waitForFile(registration + ".published")
+  const lockDirectory = path.join(fixture.directory, "locks")
+  const [held] = await readdir(lockDirectory)
+  if (held === undefined) throw new Error("Fixture did not hold its publication lease")
+  const before = await Bun.file(path.join(lockDirectory, held, "meta.json")).json()
+  expect(before.pid).toBe(crashed.pid)
   crashed.kill("SIGKILL")
   await crashed.exited
+  expect(await Bun.file(registration + ".ready").exists()).toBe(false)
+  expect(await Bun.file(path.join(lockDirectory, held, "meta.json")).json()).toEqual(before)
 
   const starts: EnsureReason[] = []
   const endpoint = await run(

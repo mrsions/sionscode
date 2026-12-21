@@ -89,6 +89,7 @@ function registrationLock<A, E, R>(file: string, body: Effect.Effect<A, E, R>) {
     Effect.tryPromise(() =>
       Flock.acquire(`service-registration:${path.basename(absolute)}`, {
         dir: path.join(path.dirname(absolute), "locks"),
+        recoverDeadOwner: true,
         timeoutMs: 1_000,
         baseDelayMs: 10,
         maxDelayMs: 50,

@@ -122,7 +122,7 @@ fn unregister(info: &Registration, file: &Path) -> Result<(), lock::Error> {
         max_delay: Duration::from_millis(50),
         ..lock::Options::default()
     };
-    lock::with_lock(&dir, &key, &options, || {
+    lock::with_registration_lock(&dir, &key, &options, || {
         if registration::read(&file).is_some_and(|latest| latest.same(info)) {
             #[cfg(test)]
             registration_tests::before_remove();
@@ -288,6 +288,30 @@ mod registration_tests {
         std::fs::write(dir.path().join("locks"), "not a directory").unwrap();
         assert!(matches!(unregister(&stopped, &file), Err(lock::Error::Io(_))));
         assert_eq!(registration::read(&file), Some(stopped));
+    }
+
+    #[test]
+    fn recovers_a_killed_typescript_registration_owner_without_waiting_for_staleness() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        publish(&file, &stopped);
+        let mut child = fixture(&file, "registration-lock", &[]);
+        child.line("locked");
+        child.0.kill().unwrap();
+        child.0.wait().unwrap();
+        let locks = dir.path().join("locks");
+        let owner = std::fs::read_dir(&locks).unwrap().next().unwrap().unwrap().path();
+        let before = std::fs::read(owner.join("meta.json")).unwrap();
+        let breaker = owner.with_extension("lock.breaker");
+        std::fs::create_dir(&breaker).unwrap();
+        assert!(matches!(unregister(&stopped, &file), Err(lock::Error::Timeout(_))));
+        assert_eq!(registration::read(&file), Some(stopped.clone()));
+        assert_eq!(std::fs::read(owner.join("meta.json")).unwrap(), before);
+        std::fs::remove_dir(&breaker).unwrap();
+        unregister(&stopped, &file).unwrap();
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_dir(locks).unwrap().count(), 0);
     }
 }
 

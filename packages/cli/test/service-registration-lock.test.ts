@@ -7,9 +7,31 @@ import { NetAddress } from "effect/net"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { testEffect } from "../../core/test/lib/effect"
+import { serviceFixture } from "../../client/test/fixture/service-fixture"
 import { ServiceRegistration } from "../src/services/service-registration"
 
 const it = testEffect(NodeFileSystem.layer)
+
+it.live("CLI publication recovers a fixture killed while holding the registration lease", () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireRelease(
+      Effect.promise(() => serviceFixture()),
+      (fixture) => Effect.promise(() => fixture[Symbol.asyncDispose]()),
+    )
+    yield* Effect.promise(async () => {
+      const child = fixture.spawn("hanging", "hold-publication")
+      await fixture.waitForFile(fixture.registration + ".published")
+      child.kill("SIGKILL")
+      await child.exited
+      expect(await Bun.file(fixture.registration + ".ready").exists()).toBe(false)
+    })
+    const cleanup = yield* register(fixture.registration)
+    expect((yield* Effect.promise(() => Bun.file(fixture.registration).json())).id).toBe("owner")
+    yield* cleanup
+    expect(yield* Effect.promise(() => Bun.file(fixture.registration).exists())).toBe(false)
+    expect(yield* Effect.promise(() => fs.readdir(path.join(fixture.directory, "locks")))).toEqual([])
+  }),
+)
 
 function lock(file: string) {
   return {
