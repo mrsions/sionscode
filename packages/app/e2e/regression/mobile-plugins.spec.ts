@@ -421,6 +421,8 @@ test("retrying a mobile file filter keeps the query ready for keyboard selection
     fileContent: (path) => `contents:${path}`,
   })
   await openFiles(page)
+  // The closing More drawer returns focus before the filter can own keyboard input.
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
   const files = page.locator('[data-slot="session-mobile-files"]')
   const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
   await page.route("**/api/fs/find?*", (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }), {
