@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { isolatedEnv } from "../fixture/environment"
 import { tmpdir } from "../fixture/tmpdir"
 
@@ -40,7 +41,8 @@ test("run --archived archives the new session before subscribing to its prompt",
   const child = Bun.spawn(
     [
       process.execPath,
-      `--config=${path.join(import.meta.dir, "../../bunfig.toml")}`,
+      // Bun resolves bunfig's package preload from cwd, which is outside the workspace here.
+      `--preload=${fileURLToPath(import.meta.resolve("@opentui/solid/preload"))}`,
       "run",
       path.join(import.meta.dir, "../../src/index.ts"),
       "run",
