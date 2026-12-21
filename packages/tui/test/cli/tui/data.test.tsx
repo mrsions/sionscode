@@ -741,12 +741,13 @@ test("restores running manual compaction before applying live deltas", async () 
 test("reconnects the event stream and resyncs active data", async () => {
   const events = createEventStream()
   const requests = { active: 0, event: 0, message: 0, model: 0 }
+  const reconnect = Promise.withResolvers<Response>()
   let resolveActive!: (response: Response) => void
   let resolveMessages!: (response: Response) => void
   const calls = createFetch((url) => {
     if (url.pathname === "/api/event") {
       requests.event++
-      return events.v2()
+      return requests.event === 1 ? events.v2() : reconnect.promise
     }
     if (url.pathname === "/api/session/active") {
       requests.active++
@@ -817,9 +818,13 @@ test("reconnects the event stream and resyncs active data", async () => {
     expect(client.connection.attempt()).toBe(0)
 
     events.disconnect()
-    await wait(() => client.connection.status() === "reconnecting")
+    // Let the next subscription arrive before observing reconnecting. Its response stays gated so even
+    // a delayed observer cannot miss the 10ms backoff and wait forever after the stream is connected.
+    await wait(() => requests.event === 2)
+    expect(client.connection.status()).toBe("reconnecting")
     expect(client.connection.attempt()).toBe(1)
     expect(client.connection.error()).toBe("Event stream disconnected")
+    reconnect.resolve(events.v2())
 
     await wait(() => requests.active === 2 && client.connection.status() === "connected")
     resolveActive(json({ data: { "session-new": { type: "running" } } }))
