@@ -16,6 +16,7 @@ import {
   type MountedSession,
   type SessionScreen,
 } from "@opencode/plugin/gui"
+import { getFilename } from "@opencode/util/path"
 import type { OpenApp } from "./apps"
 import { useShared } from "./context"
 
@@ -363,11 +364,13 @@ export function OpenInAppContextMenuV2(
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
   const [anchor, setAnchor] = createSignal<ReturnType<typeof treeMenuAnchor>>()
+  const [filename, setFilename] = createSignal<string>()
   let target: { row: HTMLElement; item?: string; keyboard: boolean } | undefined
 
   const clearHover = () => {
     if (!target) return
     setAnchor(undefined)
+    setFilename(undefined)
     delete target.row.dataset.itemContextHover
     target = undefined
   }
@@ -454,6 +457,8 @@ export function OpenInAppContextMenuV2(
                   target = { row, item: row.dataset.itemPath, keyboard: event.button !== 2 }
 
                   if (target.keyboard && target.item) setAnchor(treeMenuAnchor(row))
+
+                  if (!target.keyboard && target.item) setFilename(getFilename(target.item))
                   row.dataset.itemContextHover = "true"
                   break
                 }
@@ -468,10 +473,22 @@ export function OpenInAppContextMenuV2(
         <Menu.Context.Portal>
           <Menu.Context.Content
             class="open-in-app-v2-menu"
+            aria-label={filename()}
             onEscapeKeyDown={() => {
               if (target) restore(target, target.keyboard)
             }}
           >
+            <Show when={filename()}>
+              {(name) => (
+                <bdi
+                  dir="auto"
+                  title={name()}
+                  class="mx-3 mt-2 max-w-[min(20rem,70vw)] line-clamp-3 whitespace-pre-wrap text-12-medium text-text-strong [overflow-wrap:anywhere]"
+                >
+                  {name()}
+                </bdi>
+              )}
+            </Show>
             <Items />
           </Menu.Context.Content>
         </Menu.Context.Portal>
