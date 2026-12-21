@@ -575,7 +575,15 @@ test.concurrent("a policy that turns off remote access refuses it before the CLI
     expect(config.remote).toBeUndefined()
     expect(config.remoteAccepted).toBeUndefined()
   } finally {
-    await stopManagedService(service)
+    try {
+      // Removing our registration lets the owner close its resources; Windows SIGTERM bypasses shutdown handlers.
+      await fs.rm(service.registration)
+      expect(await service.owner.exited).toBe(0)
+      expect(service.owner.signalCode).toBeNull()
+    } finally {
+      await stopManagedService(service)
+    }
+    await expect(fs.stat(service.root)).rejects.toMatchObject({ code: "ENOENT" })
   }
 }, 45_000)
 
