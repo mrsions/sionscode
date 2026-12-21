@@ -31,6 +31,13 @@ test("renders inline and block math", async () => {
   expect(await parser.parse("$$\nx^2\n$$\n")).toContain('<span class="katex-display">')
 })
 
+test("finds parenthesized math among literal dollars and code", async () => {
+  const html = await parser.parse("Costs $5 and $10, `\\(code\\)` then \\(x^2\\) and $y$.")
+  expect(html).toContain("Costs $5 and $10,")
+  expect(html).toContain("<code>\\(code\\)</code>")
+  expect(html.match(/<span class="katex">/g)).toHaveLength(2)
+})
+
 test.each([
   "Energy is $E = mc^2$.",
   "因此 $x^2$ 是正数",
