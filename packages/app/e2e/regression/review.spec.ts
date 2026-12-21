@@ -393,20 +393,36 @@ test("web file menus open mapped files and reveal their folder through the local
       return { left, right }
     })
 
+  const checkMenuName = async () => {
+    await page.keyboard.press("ContextMenu")
+    await expect(application).toBeVisible()
+    await expect
+      .poll(async () => {
+        const bounds = await nameBounds()
+
+        return bounds.left >= view.x && bounds.right <= view.x + view.width
+      })
+      .toBe(true)
+    await expect(application).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(file).toBeFocused()
+  }
+
   await pane.evaluate((el) => (el.scrollLeft = el.scrollWidth))
   await expect.poll(async () => (await nameBounds()).right).toBeLessThanOrEqual(view.x)
-  await page.keyboard.press("ContextMenu")
-  await expect(application).toBeVisible()
+  await checkMenuName()
+
+  // A visible suffix alone may match several files. Clip half of this name.
+  const { left, right } = await nameBounds()
+  await pane.evaluate((el, dx) => (el.scrollLeft += dx), (left + right) / 2 - view.x)
   await expect
     .poll(async () => {
       const bounds = await nameBounds()
 
-      return bounds.left >= view.x && bounds.right <= view.x + view.width
+      return bounds.left < view.x && bounds.right > view.x
     })
     .toBe(true)
-  await expect(application).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(file).toBeFocused()
+  await checkMenuName()
 
   // Continue from the original row, not the filter or the shadow host.
   await page.keyboard.press("ArrowUp")

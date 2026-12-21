@@ -731,12 +731,10 @@ export default function PierreFileTree(props: {
 
     if (row?.dataset.itemType !== "file" || !row.dataset.itemPath) return
 
-    // Scrolling can hide the focused name without another focusin. Reveal it
-    // before the menu starts watching for scrolls that hide its target.
-    if (treeNameHidden(row)) {
-      if (event.button === 2) return
-      revealName(row)
-    }
+    // Even a partially clipped name can look identical to a sibling. Apply
+    // the keyboard focus reveal before the menu starts watching for scrolls.
+    if (event.button !== 2) revealName(row)
+    else if (treeNameHidden(row)) return
 
     const rawPath = row.dataset.itemPath
     const node = pierreTreeFileNode(machine(), rawPath)
