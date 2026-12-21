@@ -1,5 +1,5 @@
 import { NodeFileSystem } from "@effect/platform-node"
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import { Effect, FileSystem } from "effect"
 import { readdir, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -111,14 +111,70 @@ test("replaces an incompatible registered service", async () => {
 test("waits for a registered service to finish starting", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration
-  const process = fixture.spawn("starting")
+  const existing = fixture.spawn("starting")
   await fixture.waitForFile()
-  const result = run(ensure({ file: registration, version: "test", command: [] }))
+  const original = await Bun.file(registration).json()
+  const fetchOriginal = globalThis.fetch
+  const health = new URL("/api/info", original.url).href
+  const waiting = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const statuses: number[] = []
+  const transport = spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    if (String(input) !== health) return fetchOriginal(input, init)
+    return fetchOriginal(input, init).then((response) => {
+      statuses.push(response.status)
+      if (response.status !== 503 || statuses.length !== 1) return response
+      const json = response.json.bind(response)
+      response.json = () =>
+        json().then(async (body) => {
+          // Gate only delivery of an already parsed HTTP body, not the request or its deadline.
+          waiting.resolve()
+          await release.promise
+          return body
+        })
+      return response
+    })
+  })
+  const lifetime = new AbortController()
+  const starts: EnsureReason[] = []
+  let settled = false
+  const result = Effect.runPromise(
+    ensure({ file: registration, version: "test", command: [], onStart: (reason) => starts.push(reason) }).pipe(
+      Effect.provide(NodeFileSystem.layer),
+    ),
+    { signal: lifetime.signal },
+  ).finally(() => {
+    settled = true
+  })
+  try {
+    await Promise.race([
+      waiting.promise,
+      result.then(() => {
+        throw new Error("Service resolved before a starting response was observed")
+      }),
+    ])
+    expect(settled).toBe(false)
+    expect(statuses).toEqual([503])
+    expect(existing.exitCode).toBe(null)
+    expect(() => process.kill(original.pid, 0)).not.toThrow()
+    expect(await Bun.file(registration).json()).toEqual(original)
+    expect(starts).toEqual([])
 
-  await fixture.waitForFile(registration + ".status-request")
-  expect(process.exitCode).toBe(null)
-  await writeFile(registration + ".release", "")
-  expect((await result).url).toBe((await Bun.file(registration).json()).url)
+    await writeFile(registration + ".release", "")
+    release.resolve()
+    const endpoint = await result
+    expect(statuses).toEqual([503, 200])
+    expect(endpoint.url).toBe(original.url)
+    expect(existing.exitCode).toBe(null)
+    expect(await Bun.file(registration).json()).toEqual(original)
+    expect(starts).toEqual([])
+    expect(await status(endpoint.url)).toMatchObject({ version: "test", pid: original.pid })
+  } finally {
+    release.resolve()
+    lifetime.abort()
+    await result.catch(() => {})
+    transport.mockRestore()
+  }
 })
 
 test("recovers when the starting service it waits for is stopped", async () => {
@@ -190,24 +246,41 @@ test("evicts an unresponsive registered service before starting its replacement"
   await using fixture = await serviceFixture()
   const registration = fixture.registration
   const existing = fixture.spawn("hanging")
-  await fixture.waitForFile()
+  await fixture.waitForFile(registration + ".ready")
   const original = await Bun.file(registration).json()
+  const fetchOriginal = globalThis.fetch
+  const health = new URL("/api/info", original.url).href
+  const probes: { timedOut: boolean }[] = []
+  const transport = spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    if (String(input) !== health) return fetchOriginal(input, init)
+    const probe = { timedOut: false }
+    probes.push(probe)
+    return fetchOriginal(input, init).catch((cause) => {
+      probe.timedOut = init?.signal?.aborted === true
+      throw cause
+    })
+  })
+  try {
+    const endpoint = await run(
+      ensure({
+        file: registration,
+        version: "test",
+        command: fixture.command("delayed", "10"),
+      }),
+    )
+    const replacement = await Bun.file(registration).json()
+    fixture.track(replacement.pid)
 
-  const endpoint = await run(
-    ensure({
-      file: registration,
-      version: "test",
-      command: fixture.command("delayed", "10"),
-    }),
-  )
-  const replacement = await Bun.file(registration).json()
-  fixture.track(replacement.pid)
-
-  expect((await Bun.file(registration + ".requests").text()).trim().split("\n")).toHaveLength(3)
-  expect(await existing.exited).toBe(stoppedExitCode)
-  expect(replacement.pid).not.toBe(original.pid)
-  expect(endpoint.url).toBe(replacement.url)
-  expect(await status(endpoint.url)).toMatchObject({ version: "test", pid: replacement.pid })
+    // A timeout need not reach the server, and SIGTERM can interrupt its async request log.
+    // Observe the client's three timed-out probes without replacing the real HTTP transport.
+    expect(probes.map((probe) => probe.timedOut)).toEqual([true, true, true])
+    expect(await existing.exited).toBe(stoppedExitCode)
+    expect(replacement.pid).not.toBe(original.pid)
+    expect(endpoint.url).toBe(replacement.url)
+    expect(await status(endpoint.url)).toMatchObject({ version: "test", pid: replacement.pid })
+  } finally {
+    transport.mockRestore()
+  }
 })
 
 test("signals an unresponsive registered service process", async () => {
