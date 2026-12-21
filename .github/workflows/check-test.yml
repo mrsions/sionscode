@@ -160,18 +160,19 @@ jobs:
             GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --dry=json > "$RUNNER_TEMP/cli-unit-plan.json"
             cli=$(bun -e 'const p = await Bun.file(process.env.RUNNER_TEMP + "/cli-unit-plan.json").json(); if (!Array.isArray(p.tasks)) throw new Error("Invalid unit task plan"); console.log(p.tasks.some(t => t.taskId === "@opencode/cli#test"))')
             echo "Windows unit routing: cli=$cli"
-            cli_pid=
-            concurrency=3
+            cli_status=0
+            cli_started=$SECONDS
             if [ "$cli" = "true" ]; then
-              GITHUB_ACTIONS=false bun run --cwd packages/cli test &
-              cli_pid=$!
-              concurrency=2
+              GITHUB_ACTIONS=false bun run --cwd packages/cli test || cli_status=$?
             fi
-            # At most three package test processes, as before. Always collect both results.
-            status=0
-            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --filter='!@opencode/cli' --concurrency="$concurrency" || status=$?
-            if [ -n "$cli_pid" ]; then wait "$cli_pid" || status=$?; fi
-            exit "$status"
+            echo "Windows unit CLI: selected=$cli exit=$cli_status elapsed_s=$((SECONDS - cli_started))"
+            # Do not overlap CLI's PowerShell startup with other packages. Collect both failures.
+            turbo_status=0
+            turbo_started=$SECONDS
+            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --filter='!@opencode/cli' --concurrency=3 || turbo_status=$?
+            echo "Windows unit Turbo: exit=$turbo_status elapsed_s=$((SECONDS - turbo_started))"
+            if [ "$cli_status" -ne 0 ]; then exit "$cli_status"; fi
+            exit "$turbo_status"
           fi
           # Each Bun test process also performs its own concurrent work.
           if [ "$AFFECTED" = "true" ]; then
