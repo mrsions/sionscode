@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { ServiceBoot } from "../src/services/service-boot"
@@ -37,73 +37,78 @@ test.skipIf(process.platform !== "win32")(
   () => {
     const diagnostics = process.env.CI === "true"
     const started = Date.now()
-    const child = [
-      ...(diagnostics
-        ? [
-            `const trace = stage => require('node:fs').writeSync(2, '[service-boot] stage='+stage+' pid='+process.pid+' ppid='+process.ppid+' t_ms='+(Date.now()-Number(process.env.SCODE_TEST_STARTED))+'\\n')`,
-            `trace('child-enter')`,
-            `process.on('exit', code => trace('child-exit code='+code))`,
-          ]
-        : []),
-      "process.stdout.write(process.env.SCODE_TEST_VALUE)",
-      "process.exit(17)",
-    ].join(";")
-    const value = "한 글 & $name; 'literal'"
+    const directory = mkdtempSync(path.join(os.tmpdir(), "service-boot-"))
+    const home = path.join(directory, "한글 & $profile [home] 'literal'")
+    mkdirSync(home)
+    const report = path.join(directory, "child.json")
+    const filename = path.join(directory, "stages.log")
+    const fd = diagnostics ? openSync(filename, "a") : undefined
+    const value = `한글 값 & $name; 'literal' "quoted" %percent% \\path`
+    const profile = "boot profile & $name; 'literal'"
+    const argv = ["space argument", "& $name; 'literal' %percent% [brackets]", "한글 경로\\tail"]
     const args = ServiceBoot.windowsArguments({
       ...job,
-      command: [process.execPath, "-e", child],
-      env: { SCODE_TEST_VALUE: value },
+      home,
+      command: [process.execPath, path.join(import.meta.dirname, "fixture", "service-boot-child.ts"), ...argv],
+      env: {
+        SCODE_TEST_VALUE: value,
+        SCODE_TEST_REPORT: report,
+        SIONS_PROFILE: profile,
+      },
     })
-    // Start-Process takes the same raw argument string as a scheduled task action.
-    // Write stages to a file while JS is blocked, then dump them even on Bun's test timeout.
-    // Inheriting the runner's stderr pipe would let an orphan child keep CI's log pipe open.
-    const script = [
-      ...(diagnostics
-        ? [
-            "function Write-BootTrace($stage) { [Console]::Error.WriteLine('[service-boot] stage='+$stage+' pid='+$PID+' t_ms='+([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()-[long]$env:SCODE_TEST_STARTED)) }",
-            "Write-BootTrace 'outer-enter'",
-          ]
-        : []),
-      "$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -ArgumentList $env:SCODE_TEST_ARGS -NoNewWindow -Wait -PassThru",
-      ...(diagnostics ? ["Write-BootTrace ('wait-returned child_pid='+$p.Id+' exit='+$p.ExitCode)"] : []),
-      "Write-Output $p.ExitCode",
-    ].join("; ")
-    const directory = diagnostics ? mkdtempSync(path.join(os.tmpdir(), "service-boot-trace-")) : undefined
-    const filename = directory ? path.join(directory, "stages.log") : undefined
-    const fd = filename ? openSync(filename, "a") : undefined
+    const powershell = path.join(
+      process.env.SystemRoot ?? "C:\\Windows",
+      "System32",
+      "WindowsPowerShell",
+      "v1.0",
+      "powershell.exe",
+    )
+    // Task Scheduler passes this argument string directly to powershell.exe, without Start-Process.
+    // One verbatim argument preserves the original string; do not split or requote it.
+    // Keep stderr in a file so a timed-out descendant cannot retain CI's log pipe.
     let passed = false
     if (diagnostics) writeSync(2, `[service-boot] stage=spawn pid=${process.pid} t_ms=${Date.now() - started}\n`)
     try {
-      const result = execFileSync("powershell.exe", ["-NoProfile", "-Command", script], {
+      const result = spawnSync(powershell, [args], {
+        windowsVerbatimArguments: true,
         encoding: "utf8",
         stdio: fd !== undefined ? ["pipe", "pipe", fd] : "pipe",
         env: {
           ...process.env,
-          SCODE_TEST_ARGS: args,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
-      expect(result.trim()).toBe(value + "17")
+      if (diagnostics)
+        writeSync(
+          2,
+          `[service-boot] stage=returned status=${result.status} pid=${result.pid} t_ms=${Date.now() - started}\n`,
+        )
+      expect(result.error).toBeUndefined()
+      expect(result.status).toBe(17)
+      expect(result.stdout).toBe(value)
+      expect(JSON.parse(readFileSync(report, "utf8"))).toEqual({
+        argv,
+        cwd: realpathSync.native(home),
+        profile,
+      })
       passed = true
     } catch (error) {
       if (!diagnostics) throw error
-      // execFileSync errors embed the whole command; do not publish it or arbitrary child output in CI.
+      // Do not publish raw spawn errors or arbitrary child output in CI.
       throw new Error("PowerShell boot action or output assertion failed; see [service-boot] stages")
     } finally {
-      if (fd !== undefined && filename) {
+      if (fd !== undefined) {
         closeSync(fd)
         // Never forward arbitrary PowerShell stderr: it can contain command lines or environment values.
         for (const line of readFileSync(filename, "utf8").split(/\r?\n/)) {
           if (
-            /^\[service-boot\] stage=(?:outer-enter|child-enter|child-exit code=-?\d+|wait-returned child_pid=\d+ exit=-?\d*) pid=\d+(?: ppid=\d+)? t_ms=\d+$/.test(
-              line,
-            )
+            /^\[service-boot\] stage=(?:child-enter|child-exit code=-?\d+) pid=\d+(?: ppid=\d+)? t_ms=\d+$/.test(line)
           )
             writeSync(2, line + "\n")
         }
       }
       // Preserve failed traces; a timed-out descendant may still hold the file handle.
-      if (passed && directory) rmSync(directory, { recursive: true })
+      if (passed) rmSync(directory, { recursive: true })
     }
   },
 )
