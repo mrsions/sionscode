@@ -28,10 +28,12 @@ import type {
 } from "@opencode/plugin/effect/session"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
+import { Provider } from "@opencode/schema/provider"
 import type { Content } from "@opencode/schema/tool"
 import { Cause, Context, Effect, Layer, Option, Result, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import pkg from "../../package.json" with { type: "json" }
 import { App } from "../app.js"
 import { Instructions } from "../instructions/index.js"
 import { Mime } from "../mime.js"
@@ -440,6 +442,18 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionModelRequest") {}
 
+// OpenCode checks its Core version for free inference. Sionscode releases have a separate version sequence.
+function userAgent(app: App.Info, model: SessionRunnerModel.Resolved) {
+  if (
+    (app.channel === "sions" || app.channel === "local") &&
+    model.ref.providerID === Provider.ID.opencode &&
+    !model.cost.some((cost) => cost.input > 0)
+  ) {
+    return `${App.useragent({ ...app, version: pkg.version })} sionscode/${app.version}`
+  }
+  return App.useragent(app)
+}
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -529,7 +543,7 @@ export const layer = Layer.effect(
             "x-session-affinity": affinity,
             "X-Session-Id": affinity,
             ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
-            "User-Agent": App.useragent(app),
+            "User-Agent": userAgent(app, model),
             "x-opencode-project": session.projectID,
             "x-opencode-session": affinity,
             "x-opencode-client": app.name,
