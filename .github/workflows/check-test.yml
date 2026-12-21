@@ -132,6 +132,27 @@ jobs:
       - name: Run unit tests
         timeout-minutes: 20
         run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # PowerShell needs the runner's normal environment, not Turbo's strict subset.
+            # Use Turbo's original plan so affected/dependency selection stays unchanged.
+            scope=()
+            if [ "$AFFECTED" = "true" ]; then scope+=(--affected); fi
+            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --dry=json > "$RUNNER_TEMP/cli-unit-plan.json"
+            cli=$(bun -e 'const p = await Bun.file(process.env.RUNNER_TEMP + "/cli-unit-plan.json").json(); if (!Array.isArray(p.tasks)) throw new Error("Invalid unit task plan"); console.log(p.tasks.some(t => t.taskId === "@opencode/cli#test"))')
+            echo "Windows unit routing: cli=$cli"
+            cli_pid=
+            concurrency=3
+            if [ "$cli" = "true" ]; then
+              GITHUB_ACTIONS=false bun run --cwd packages/cli test &
+              cli_pid=$!
+              concurrency=2
+            fi
+            # At most three package test processes, as before. Always collect both results.
+            status=0
+            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --filter='!@opencode/cli' --concurrency="$concurrency" || status=$?
+            if [ -n "$cli_pid" ]; then wait "$cli_pid" || status=$?; fi
+            exit "$status"
+          fi
           # Each Bun test process also performs its own concurrent work.
           if [ "$AFFECTED" = "true" ]; then
             GITHUB_ACTIONS=false bun turbo test --affected --concurrency=3

@@ -48,13 +48,6 @@ test.skipIf(process.platform !== "win32")(
   async () => {
     const { watchdog } = await import("./fixture/service-boot-watchdog")
     const diagnostics = process.env.CI === "true"
-    // Temporary runner diagnosis; remove with diagnose-service-boot.yml after the cross-check.
-    const mode = process.env.SCODE_BOOT_DIAGNOSTIC ?? "nul"
-    if (!["nul", "without-module-path", "minimal-with-module-path"].includes(mode))
-      throw new Error("Unknown boot diagnostic mode")
-    const inheritedModules = Object.entries(process.env).find(([key]) => key.toUpperCase() === "PSMODULEPATH")
-    if (mode === "minimal-with-module-path" && !inheritedModules?.[1])
-      throw new Error("Module path required for the restoration control")
     const started = Date.now()
     const directory = mkdtempSync(path.join(os.tmpdir(), "service-boot-"))
     const home = path.join(directory, "한글 & $profile [home] 'literal'")
@@ -64,44 +57,6 @@ test.skipIf(process.platform !== "win32")(
     const stdout = path.join(directory, "stdout")
     const output = openSync(stdout, "w")
     const fd = openSync(filename, "a")
-    const essential = new Set([
-      "SYSTEMROOT",
-      "WINDIR",
-      "USERPROFILE",
-      "HOMEDRIVE",
-      "HOMEPATH",
-      "APPDATA",
-      "LOCALAPPDATA",
-      "TEMP",
-      "TMP",
-      "PATH",
-      "COMSPEC",
-      "PROGRAMFILES",
-      "PROGRAMFILES(X86)",
-      "PROGRAMDATA",
-      "SYSTEMDRIVE",
-      "PATHEXT",
-      "OS",
-      "NUMBER_OF_PROCESSORS",
-      "PROCESSOR_ARCHITECTURE",
-      "PROGRAMW6432",
-      "COMMONPROGRAMFILES",
-      "COMMONPROGRAMFILES(X86)",
-      "COMMONPROGRAMW6432",
-      "PUBLIC",
-      "ALLUSERSPROFILE",
-    ])
-    const environment =
-      mode === "minimal-with-module-path"
-        ? Object.fromEntries(Object.entries(process.env).filter(([key]) => essential.has(key.toUpperCase())))
-        : { ...process.env }
-    if (mode === "without-module-path") {
-      for (const key of Object.keys(environment)) {
-        if (key.toUpperCase() === "PSMODULEPATH") delete environment[key]
-      }
-    }
-    if (mode === "minimal-with-module-path" && inheritedModules) environment[inheritedModules[0]] = inheritedModules[1]
-    const modules = Object.entries(environment).find(([key]) => key.toUpperCase() === "PSMODULEPATH")?.[1]
     const value = `한글 값 & $name; 'literal' "quoted" %percent% \\path`
     const profile = "boot profile & $name; 'literal'"
     const argv = ["space argument", "& $name; 'literal' %percent% [brackets]", "한글 경로\\tail"]
@@ -131,7 +86,7 @@ test.skipIf(process.platform !== "win32")(
       const changed = Object.keys(initial.env).filter((key) => process.env[key] !== initial.env[key])
       writeSync(
         2,
-        `[service-boot] stage=spawn pid=${process.pid} mode=${mode} psmodulepath_present=${modules !== undefined} psmodulepath_count=${modules?.split(";").filter(Boolean).length ?? 0} stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
+        `[service-boot] stage=spawn pid=${process.pid} stdin=ignore stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
       )
     }
     const trace = (stage: string) => {
@@ -149,7 +104,7 @@ test.skipIf(process.platform !== "win32")(
         windowsVerbatimArguments: true,
         stdio: ["ignore", output, fd],
         env: {
-          ...environment,
+          ...process.env,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
@@ -195,9 +150,8 @@ test.skipIf(process.platform !== "win32")(
         argv,
         cwd: realpathSync.native(home),
         profile,
-        // Require the exact requested handle type; never accept multiple alternatives.
+        // GetFileType: FILE_TYPE_CHAR (NUL), FILE_TYPE_DISK, FILE_TYPE_DISK; never PIPE (3).
         stdio: [2, 1, 1],
-        stdinEOF: true,
       })
       passed = true
     } catch (error) {
