@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { seed, sessionHref, type SeedInput } from "../utils/app"
+import { holdRoute, seed, sessionHref, type SeedInput } from "../utils/app"
 import { browseFiles, openFileLauncher } from "../utils/side-panel"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { fileNode } from "../utils/workspace"
@@ -346,16 +346,36 @@ test.describe("touch", () => {
     await expect(help).toBeVisible()
     expect((await settings.boundingBox())?.width).toBeGreaterThan((await help.boundingBox())?.width ?? 0)
 
+    // The drawer returns focus before a cold session route finishes loading.
+    const route = await holdRoute(page, /\/_assets\/route-[^/]+\.js/)
     await drawer.locator('[data-slot="tab-link"]').filter({ hasText: fixture.expected.sourceTitle }).click()
+    await route.arrived
     await expect(page).toHaveURL(new RegExp(`/session/${fixture.sourceID}$`))
     await expect(drawer).toBeHidden()
     await expect(trigger).toContainText(fixture.expected.sourceTitle)
+    await expect(trigger).toBeFocused()
+    route.release()
+    await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
+    await expect(
+      page.locator(`[data-timeline-row="UserMessage"][data-message-id="${fixture.expected.sourceMessageIDs.at(-1)}"]`),
+    ).toBeVisible()
     await expect(trigger).toBeFocused()
     await trigger.click()
     await drawer.getByRole("button", { name: "Home", exact: true }).click()
     await expect(page).toHaveURL("/")
     await expect(drawer).toBeHidden()
     await expect(page.locator('[data-component="home-session-row"]')).toHaveCount(rows)
+
+    // Re-entering the same session must not reuse the previous route's consumed opener.
+    await trigger.click()
+    await drawer.locator('[data-slot="tab-link"]').filter({ hasText: fixture.expected.sourceTitle }).click()
+    await expect(page).toHaveURL(new RegExp(`/session/${fixture.sourceID}$`))
+    await expect(drawer).toBeHidden()
+    await expect(trigger).toBeFocused()
+    // A deliberate tab shortcut still hands focus to the destination composer.
+    await page.keyboard.press("ControlOrMeta+2")
+    await expect(page).toHaveURL(new RegExp(`/session/${fixture.targetID}$`))
+    await expect(page.locator('[data-component="composer-editor"]')).toBeFocused()
   })
 
   test("mobile settings section menu stays above a full-width panel", async ({ page }) => {

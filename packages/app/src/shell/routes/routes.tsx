@@ -1,5 +1,5 @@
 import { Route, useParams } from "@solidjs/router"
-import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
+import { createComputed, createMemo, lazy, on, Show, Suspense, type ParentProps } from "solid-js"
 import { AutomationSourceProvider } from "@/automations/source"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
@@ -76,7 +76,7 @@ export function AppRoutes() {
               }
             >
               <TargetServerRoute>
-                <TargetSessionRouteContent />
+                <SessionRouteEntry />
               </TargetServerRoute>
             </Suspense>
           </SessionRouteFrame>
@@ -85,6 +85,32 @@ export function AppRoutes() {
       <Route path="/new-session" component={DraftRoute} />
       {Lab && <Route path="/components" component={Lab} />}
     </Route>
+  )
+}
+
+// Capture navigation before the lazy session chunk can observe focus restored by a closing drawer.
+function SessionRouteEntry() {
+  const params = useParams<{ id: string }>()
+  let opener: Element | null | undefined
+
+  createComputed(
+    on(
+      () => params.id,
+      () => {
+        opener = document.activeElement
+      },
+    ),
+  )
+
+  return (
+    <TargetSessionRouteContent
+      takeFocusOpener={() => {
+        const current = opener
+        opener = undefined
+
+        return current
+      }}
+    />
   )
 }
 
