@@ -5,6 +5,17 @@ import os from "node:os"
 import path from "node:path"
 import { ServiceBoot } from "../src/services/service-boot"
 
+const initial = {
+  executable: process.execPath,
+  cwd: process.cwd(),
+  env: Object.fromEntries(
+    ["SystemRoot", "TEMP", "TMP", "PATH", "BUN_OPTIONS", "NODE_OPTIONS", "PSModulePath", "USERPROFILE"].map((key) => [
+      key,
+      process.env[key],
+    ]),
+  ),
+}
+
 const job = {
   name: "io.sionscode.service.test",
   uid: 501,
@@ -42,7 +53,9 @@ test.skipIf(process.platform !== "win32")(
     mkdirSync(home)
     const report = path.join(directory, "child.json")
     const filename = path.join(directory, "stages.log")
-    const fd = diagnostics ? openSync(filename, "a") : undefined
+    const stdout = path.join(directory, "stdout")
+    const output = openSync(stdout, "w")
+    const fd = openSync(filename, "a")
     const value = `한글 값 & $name; 'literal' "quoted" %percent% \\path`
     const profile = "boot profile & $name; 'literal'"
     const argv = ["space argument", "& $name; 'literal' %percent% [brackets]", "한글 경로\\tail"]
@@ -65,31 +78,46 @@ test.skipIf(process.platform !== "win32")(
     )
     // Task Scheduler passes this argument string directly to powershell.exe, without Start-Process.
     // One verbatim argument preserves the original string; do not split or requote it.
-    // Keep stderr in a file so a timed-out descendant cannot retain CI's log pipe.
+    // A boot action has no interactive input. Avoid anonymous stdio pipes that another
+    // concurrent spawn could inherit: verify actual file output and Win32 handle types below.
     let passed = false
-    if (diagnostics) writeSync(2, `[service-boot] stage=spawn pid=${process.pid} t_ms=${Date.now() - started}\n`)
+    if (diagnostics) {
+      const changed = Object.keys(initial.env).filter((key) => process.env[key] !== initial.env[key])
+      writeSync(
+        2,
+        `[service-boot] stage=spawn pid=${process.pid} stdin=ignore stdout=file stderr=file runtime_changed=${process.execPath !== initial.executable} runtime_matches_argv0=${path.resolve(process.execPath).toLowerCase() === path.resolve(process.argv0).toLowerCase()} cwd_changed=${process.cwd() !== initial.cwd} env_changed=${changed.join(",") || "none"} t_ms=${Date.now() - started}\n`,
+      )
+    }
     try {
       const result = spawnSync(powershell, [args], {
         windowsVerbatimArguments: true,
         encoding: "utf8",
-        stdio: fd !== undefined ? ["pipe", "pipe", fd] : "pipe",
+        stdio: ["ignore", output, fd],
         env: {
           ...process.env,
           ...(diagnostics ? { SCODE_TEST_STARTED: String(started) } : {}),
         },
       })
-      if (diagnostics)
+      if (diagnostics) {
+        const error = result.error
+          ? "code" in result.error && typeof result.error.code === "string" && /^[A-Z0-9_]+$/.test(result.error.code)
+            ? result.error.code
+            : "unknown"
+          : "none"
         writeSync(
           2,
-          `[service-boot] stage=returned status=${result.status} pid=${result.pid} t_ms=${Date.now() - started}\n`,
+          `[service-boot] stage=returned status=${result.status} pid=${result.pid} signal=${result.signal ?? "none"} error=${error} stdout_bytes=${readFileSync(stdout).length} stderr_bytes=${readFileSync(filename).length} t_ms=${Date.now() - started}\n`,
         )
+      }
       expect(result.error).toBeUndefined()
       expect(result.status).toBe(17)
-      expect(result.stdout).toBe(value)
+      expect(readFileSync(stdout, "utf8")).toBe(value)
       expect(JSON.parse(readFileSync(report, "utf8"))).toEqual({
         argv,
         cwd: realpathSync.native(home),
         profile,
+        // GetFileType: FILE_TYPE_CHAR (NUL), FILE_TYPE_DISK, FILE_TYPE_DISK; never PIPE (3).
+        stdio: [2, 1, 1],
       })
       passed = true
     } catch (error) {
@@ -97,12 +125,15 @@ test.skipIf(process.platform !== "win32")(
       // Do not publish raw spawn errors or arbitrary child output in CI.
       throw new Error("PowerShell boot action or output assertion failed; see [service-boot] stages")
     } finally {
-      if (fd !== undefined) {
-        closeSync(fd)
+      closeSync(output)
+      closeSync(fd)
+      if (diagnostics) {
         // Never forward arbitrary PowerShell stderr: it can contain command lines or environment values.
         for (const line of readFileSync(filename, "utf8").split(/\r?\n/)) {
           if (
-            /^\[service-boot\] stage=(?:child-enter|child-exit code=-?\d+) pid=\d+(?: ppid=\d+)? t_ms=\d+$/.test(line)
+            /^\[service-boot\] stage=(?:child-enter|child-exit code=-?\d+|handles stdin=\d+ stdout=\d+ stderr=\d+) pid=\d+(?: ppid=\d+)? t_ms=\d+$/.test(
+              line,
+            )
           )
             writeSync(2, line + "\n")
         }
