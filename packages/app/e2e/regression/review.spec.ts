@@ -414,7 +414,14 @@ test("web file menus open mapped files and reveal their folder through the local
 
   // A visible suffix alone may match several files. Clip half of this name.
   const { left, right } = await nameBounds()
-  await pane.evaluate((el, dx) => (el.scrollLeft += dx), (left + right) / 2 - view.x)
+  await pane.evaluate(
+    (el, dx) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft += dx
+      }),
+    (left + right) / 2 - view.x,
+  )
   await expect
     .poll(async () => {
       const bounds = await nameBounds()
@@ -422,6 +429,17 @@ test("web file menus open mapped files and reveal their folder through the local
       return bounds.left < view.x && bounds.right > view.x
     })
     .toBe(true)
+
+  // A pointer menu must identify the file without moving the row under the mouse.
+  await expect(file).toHaveCSS("pointer-events", "auto")
+  const offset = await pane.evaluate((el) => el.scrollLeft)
+  const visible = await nameBounds()
+  await page.mouse.click((view.x + visible.right) / 2, y, { button: "right" })
+  await expect(menu.getByText("note.txt", { exact: true })).toBeVisible()
+  await expect(application).toBeVisible()
+  expect(await pane.evaluate((el) => el.scrollLeft)).toBe(offset)
+  await page.keyboard.press("Escape")
+  await expect(file).toBeFocused()
   await checkMenuName()
 
   // Continue from the original row, not the filter or the shadow host.
