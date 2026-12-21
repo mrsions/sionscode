@@ -1,7 +1,8 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { expect, test } from "bun:test"
 import { Effect, FileSystem } from "effect"
-import { writeFile } from "node:fs/promises"
+import { readdir, writeFile } from "node:fs/promises"
+import path from "node:path"
 import { Service, type EnsureReason } from "../src/effect/service"
 import {
   catchesSigterm,
@@ -205,13 +206,22 @@ test("evicts an unresponsive registered service before starting its replacement"
 test("signals an unresponsive registered service process", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration
-  const process = fixture.spawn("hanging")
-  await fixture.waitForFile()
+  const process = fixture.spawn("hanging", "hold-publication")
+  await fixture.waitForFile(registration + ".published")
+  // Rename makes the registration visible before its publication lease is released. Windows
+  // SIGTERM would kill the publisher mid-release and strand that lease, not exercise normal stop.
+  expect(await Bun.file(registration).exists()).toBe(true)
+  expect(await Bun.file(registration + ".ready").exists()).toBe(false)
+  expect(await readdir(path.join(fixture.directory, "locks"))).toHaveLength(1)
+  await writeFile(registration + ".release-publication", "")
+  await fixture.waitForFile(registration + ".ready")
+  expect(await readdir(path.join(fixture.directory, "locks"))).toEqual([])
 
   await run(Service.stop({ file: registration }))
   await process.exited
   expect(await fixture.signal()).toBe(stopSignal)
   expect(await Bun.file(registration).exists()).toBe(false)
+  expect(await readdir(path.join(fixture.directory, "locks"))).toEqual([])
 })
 
 test("stop escalates when the registration disappears before the process exits", async () => {
