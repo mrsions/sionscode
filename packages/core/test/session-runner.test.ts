@@ -1346,6 +1346,13 @@ describe("SessionRunnerLLM", () => {
     return { s, search, recall, lookup }
   })
 
+  const recallFields = Effect.gen(function* () {
+    const registry = yield* Tool.Service
+    const snapshot = yield* registry.snapshot(undefined, { tools: { direct: new Set(["recall_action"]) } })
+    const tool = snapshot.definitions.find((item) => item.name === "recall_action")
+    if (tool?.type !== "tool") throw new Error("Missing recall_action")
+    return tool.inputSchema.properties
+  })
   const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(ActionOutput.Page))
   const continuity = testEffect(
     runnerLayer(
@@ -1433,6 +1440,7 @@ describe("SessionRunnerLLM", () => {
         range: { call: 1, aroundError: true, limit: 180 },
       })
       expect(decodePage(page).text).toContain("FAIL move expected=0.25 observed=1")
+      expect(yield* recallFields).toHaveProperty("range")
     }),
   )
 
@@ -1595,6 +1603,7 @@ describe("SessionRunnerLLM", () => {
       const request = yield* s.runPrompt("Fix PlayerMove.Move")
       expect(s.requests).toHaveLength(2)
       expect(s.requests[0]?.tools.map((tool) => tool.name)).toContain(TodoTool.name)
+      expect(yield* recallFields).not.toHaveProperty("range")
       const { actions } = yield* search("PlayerMove.Move")
       expect(actions).toHaveLength(1)
       expect(actions[0]).toMatchObject({

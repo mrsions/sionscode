@@ -74,6 +74,11 @@ export const Range = Schema.Struct({
 })
 export type Range = typeof Range.Type
 
+/** Start near the diagnostic; the caller can walk the original output in either direction. */
+export function failureRange(call: number): Range {
+  return { call, aroundError: true, limit: 1536 }
+}
+
 export const Page = Schema.Struct({
   status: Schema.Literals(["ok", "unavailable", "no_match", "invalid_offset"]),
   offset: Schema.Int,

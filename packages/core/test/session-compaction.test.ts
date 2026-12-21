@@ -216,6 +216,45 @@ function checkAction(exit: number) {
   )
 }
 
+test("HCM compacts local OpenAI progress without rewriting hosted tools, signatures or original evidence", () => {
+  const counter = Array.from({ length: 600 }, (_, i) => `progress: ${i + 1}/600`)
+  const original = toolAction("shell", { command: "bun test" }, [...counter, "FAIL move", "PASS camera"].join("\n"), {
+    exit: 1,
+  })
+  const tool = original.content[0]
+  if (tool.type !== "tool" || tool.state.status !== "completed") throw new Error("Missing shell result")
+  // The shell plugin emits stdout and the nonzero exit status as separate text parts.
+  const local = {
+    ...tool,
+    native: { itemId: "fc_local" },
+    executed: false,
+    state: { ...tool.state, content: [...tool.state.content, { type: "text", text: "Exit code: 1" }] as const },
+  }
+  const hosted = { ...local, executed: true }
+  const signed = { ...local, native: { ...local.native, signature: "opaque" } }
+  const message = {
+    ...original,
+    model: { ...original.model, providerID: Provider.ID.make("openai") },
+    content: [hosted, local, signed],
+  }
+  const policy = { hcm: true }
+  const sent = Hcm.transport("ses_local", [message], policy)[0]
+  if (sent.type !== "assistant") throw new Error("Missing projection")
+  expect(sent.content[0]).toBe(hosted)
+  expect(sent.content[2]).toBe(signed)
+  const output = JSON.stringify(sent.content[1])
+  expect(output).toContain("fc_local")
+  expect(output).toContain("598 progress updates omitted")
+  expect(output).toContain("FAIL move")
+  expect(output).toContain("Exit code: 1")
+  expect(JSON.stringify(local)).toContain("progress: 301/600")
+  expect(Hcm.transport("ses_local", [message], {})[0]).toBe(message)
+  const read = movementAction("move.js", 1)
+  const attempt = { ...message, content: [...read.content, local] }
+  const handoff = Hcm.checkpoint("ses_local", { messages: [attempt], roots: [] }, false)
+  expect(Hcm.render(handoff, false)).toContain(`"messageID":"${message.id}","range":{"call":2,"aroundError":true`)
+})
+
 test("HCM protects concurrent requests, the latest correction, reopened work and the revision at check start", () => {
   const question = textUser("Repair PlayerMove.Move")
   const correction = textUser("정정: normalize 말고 clamp를 써.")

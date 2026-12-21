@@ -118,22 +118,23 @@ export const Plugin = define({
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: error.message, error }))),
         })
         const pages = flags.current().hcm_v2.enabled
+        const recall = Schema.Struct({
+          sessionID: Schema.optionalKey(Session.ID),
+          nodeID: Schema.optionalKey(Schema.String),
+          messageID: Schema.optionalKey(SessionMessage.ID),
+          direction: Schema.optionalKey(Schema.Literals(["around", "before", "after"])),
+        })
+        const paged = Schema.Struct({ ...recall.fields, range: Schema.optionalKey(ActionOutput.Range) })
         editor.add({
           name: "recall_action",
           description:
             "Reopen original messages around a source ID. Defaults to this session; pass sessionID from search_actions for another session of this project. Alternatively pass sessionID and nodeID from an action path to retrieve direct children only. For more context, pass an older/newer cursor and the corresponding before/after direction." +
             (pages
-              ? " For one tool output use messageID and range: {call: 1, aroundError: true} or {call: 1, offset: 0}. Calls are 1-based. Continue with next as offset (UTF-8 bytes, max 6144 per page). Omit aroundError when continuing."
+              ? ` For a failure, start with messageID and range: ${JSON.stringify(ActionOutput.failureRange(1))}. Calls are 1-based. For raw pages use range: {call: 1, offset: 0}, then next as offset (UTF-8 bytes, max 6144 per page).`
               : ""),
-          input: Schema.Struct({
-            sessionID: Schema.optionalKey(Session.ID),
-            nodeID: Schema.optionalKey(Schema.String),
-            messageID: Schema.optionalKey(SessionMessage.ID),
-            direction: Schema.optionalKey(Schema.Literals(["around", "before", "after"])),
-            range: Schema.optionalKey(ActionOutput.Range),
-          }),
+          input: pages ? paged : recall,
           output: Schema.Union([SessionSearch.ReadOutput, ActionSearch.Children, ActionOutput.Page]),
-          execute: (input, context) =>
+          execute: (input: typeof paged.Type, context) =>
             Effect.gen(function* () {
               const sessionID = input.sessionID ?? context.sessionID
               yield* permission.assert({
