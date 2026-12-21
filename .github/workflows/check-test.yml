@@ -121,6 +121,14 @@ jobs:
           git config --global user.email "bot@opencode.ai"
           git config --global user.name "opencode"
 
+      - name: Install ripgrep for offline unit tests
+        if: runner.os == 'Linux'
+        run: |
+          # Core isolates HOME and rejects network requests; supply rg on PATH before tests start.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
+
       - name: Run unit tests
         timeout-minutes: 20
         run: |
