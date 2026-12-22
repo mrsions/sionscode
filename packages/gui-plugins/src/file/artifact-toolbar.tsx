@@ -9,6 +9,7 @@ import { artifactKind } from "@opencode/util/artifact"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import { usePanel, usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { current, useShared } from "./context"
+import { FileName } from "./label"
 import { OpenInAppMenuItemsV2, useOpenInApp } from "./open-in-app"
 import { fileTabFolders, resolveOpenInAppPath } from "./path"
 
@@ -78,7 +79,7 @@ export function ArtifactToolbar(props: {
             <bdi>{folder() || directory().slice(0, -1)}</bdi>{folder() ? "" : "/"}
           </span>
         </Show>
-        <bdi data-slot="artifact-filename-name">{getFilename(props.path)}</bdi>
+        <FileName slot="artifact-filename-name" name={getFilename(props.path)} />
       </div>
       <div data-slot="artifact-toolbar-trailing">
         <div data-slot="artifact-metadata">
