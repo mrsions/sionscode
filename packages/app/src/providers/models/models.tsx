@@ -54,7 +54,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   const setStore = models.set
 
   const available = createMemo(() =>
-    providers.connected().flatMap((p) =>
+    providers.selectable().flatMap((p) =>
       Object.values(p.models).map((m) => ({
         ...m,
         provider: p,

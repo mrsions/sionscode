@@ -3113,6 +3113,43 @@ for (const row of ["configured", "disabled", "failure"] as const) {
   })
 }
 
+test("providers: hiding a connected provider survives reload and can be reversed", async ({ page }) => {
+  const { settings } = await open(page, {
+    provider: {
+      all: [
+        { id: "openai", name: "OpenAI", models: { gpt: { id: "gpt", name: "GPT" } } },
+        { id: "anthropic", name: "Anthropic", models: { sonnet: { id: "sonnet", name: "Sonnet" } } },
+      ],
+      connected: ["openai", "anthropic"],
+      default: {},
+    },
+  })
+
+  const providers = settings.getByRole("tab", { name: "Providers", exact: true })
+  const models = settings.getByRole("tab", { name: "Models", exact: true })
+  const checkbox = page.getByRole("checkbox", { name: "Show OpenAI in the model list" })
+  const gpt = settings.getByRole("switch", { name: "GPT", exact: true })
+
+  await providers.click()
+  await expect(checkbox).toBeChecked()
+  await settings
+    .locator(".settings-provider-row")
+    .filter({ has: checkbox })
+    .locator('[data-slot="checkbox-v2-control"]')
+    .click()
+  await expect(checkbox).not.toBeChecked()
+  await models.click()
+  await expect(settings.getByRole("switch", { name: "Sonnet", exact: true })).toBeVisible()
+  await expect(gpt).toHaveCount(0)
+  await page.reload()
+  await providers.click()
+  await expect(checkbox).not.toBeChecked()
+  await checkbox.press("Space")
+  await expect(checkbox).toBeChecked()
+  await models.click()
+  await expect(gpt).toBeVisible()
+})
+
 // Zen and the Console account share the id `opencode`: the provider comes from models.dev, the
 // integration carries the account sign-in.
 for (const row of [

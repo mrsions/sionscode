@@ -1,3 +1,4 @@
+import { useGlobal } from "@/runtime/server/runtime"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { normalizeProviderList } from "@/runtime/server/global-sync/utils"
@@ -56,6 +57,20 @@ export function useProviders(directory: Accessor<string | undefined>) {
     return data.location.provider.list(ref) !== undefined && data.location.model.list(ref) !== undefined
   }
 
+  const models = useGlobal().models
+  const visible = (id: string) => !models.store.hiddenProviders?.includes(id)
+
+  const connected = createMemo(() => {
+    const ids = new Set(providers().connected)
+
+    return pipe(
+      providers().all,
+      Iterable.map(([, p]) => p),
+      Iterable.filter((p) => ids.has(p.id)),
+      (v) => Array.from(v),
+    )
+  })
+
   return {
     ready,
     all: () => providers().all,
@@ -78,15 +93,15 @@ export function useProviders(directory: Accessor<string | undefined>) {
         (v) => [...catalog, ...v],
       )
     },
-    connected: () => {
-      const connected = new Set(providers().connected)
+    connected,
+    selectable: createMemo(() => connected().filter((p) => visible(p.id))),
+    visible,
+    setVisible(id: string, value: boolean) {
+      const hidden = new Set(models.store.hiddenProviders)
 
-      return pipe(
-        providers().all,
-        Iterable.map(([, p]) => p),
-        Iterable.filter((p) => connected.has(p.id)),
-        (v) => Array.from(v),
-      )
+      if (value) hidden.delete(id)
+      else hidden.add(id)
+      models.set("hiddenProviders", [...hidden])
     },
     // Any stored or detected connection, or a provider with models beyond the keyless OpenCode catalog.
     // Undefined until both catalogs load, so callers never mistake loading for a first run.

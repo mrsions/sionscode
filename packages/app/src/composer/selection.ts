@@ -35,7 +35,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
   const modelLabels = createMemo(() =>
     composerModelLabels(
       providers.all(),
-      providers.connected().map((provider) => provider.id),
+      providers.selectable().map((provider) => provider.id),
     ),
   )
 
@@ -59,7 +59,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
       ? [
           {
             all: providers.all(),
-            connected: providers.connected().map((provider) => provider.id),
+            connected: providers.selectable().map((provider) => provider.id),
           },
         ]
       : [undefined, ...data.session.list().map((item) => item.location)].map((location) => {
@@ -126,7 +126,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
           composerProviderName(
             key.providerID,
             providers.all(),
-            providers.connected().map((provider) => provider.id),
+            providers.selectable().map((provider) => provider.id),
           ),
         label: key && modelLabels().get(composerModelLabelKey(key.providerID, key.modelID)),
         paid: providers.paid().length > 0,
@@ -162,7 +162,7 @@ export function createComposerModelSelection(input: {
     ),
   )
   const providers = useProviders(() => sdk().directory)
-  const connected = createMemo(() => new Set(providers.connected().map((item) => item.id)))
+  const connected = createMemo(() => new Set(providers.selectable().map((item) => item.id)))
 
   const valid = (model: Pick<ModelKey, "providerID" | "modelID">) => {
     const provider = providers.all().get(model.providerID)
@@ -173,7 +173,7 @@ export function createComposerModelSelection(input: {
   const recent = () => models.recent.list().find(valid)
 
   const fallback = () =>
-    providers.connected().flatMap((provider) => {
+    providers.selectable().flatMap((provider) => {
       const modelID = Object.values(provider.models)[0]?.id
 
       return modelID ? [{ providerID: provider.id, modelID }] : []

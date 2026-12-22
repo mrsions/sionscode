@@ -2726,6 +2726,8 @@ export const dict = {
 
   "settings.providers.title": "Providers",
   "settings.providers.description": "Connect and manage model providers",
+  "settings.providers.showModels": "Show {{provider}} in the model list",
+  "settings.providers.visibilityHint": "Uncheck a provider to hide its models without disconnecting it.",
   "settings.providers.section.connected": "Connected providers",
   "settings.providers.connected.empty": "No connected providers",
   "settings.providers.connected.environmentDescription": "Connected from your environment variables",

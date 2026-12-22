@@ -1462,6 +1462,8 @@ export const dict = {
   "settings.shortcuts.group.prompt": "프롬프트",
   "settings.providers.title": "프로바이더",
   "settings.providers.description": "모델 프로바이더 연결 및 관리",
+  "settings.providers.showModels": "모델 목록에 {{provider}} 표시",
+  "settings.providers.visibilityHint": "체크를 해제하면 연결을 유지한 채 모델 목록에서 숨깁니다.",
   "settings.providers.section.connected": "연결된 프로바이더",
   "settings.providers.connected.empty": "연결된 프로바이더 없음",
   "settings.providers.section.popular": "인기 프로바이더",
