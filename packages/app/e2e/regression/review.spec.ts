@@ -454,6 +454,25 @@ test("web file menus open mapped files and reveal their folder through the local
   await expect(file).toBeFocused()
   await checkMenuName()
 
+  // A long name needs its suffix in the menu without losing the reading position.
+  await page.keyboard.press("ArrowDown")
+  await expect(report).toBeFocused()
+
+  const middle = await pane.evaluate((el) => {
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+
+    return el.scrollLeft
+  })
+
+  expect(middle).toBeGreaterThan(0)
+  await page.keyboard.press("ContextMenu")
+  await expect(caption).toHaveText(/^yearly-report-.*02481\.ts$/)
+  expect(await pane.evaluate((el) => el.scrollLeft)).toBe(middle)
+  await page.keyboard.press("Escape")
+  await expect(report).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  await expect(file).toBeFocused()
+
   // Continue from the original row, not the filter or the shadow host.
   await page.keyboard.press("ArrowUp")
   await expect(panel.getByRole("treeitem", { name: "mapped", exact: true })).toBeFocused()
