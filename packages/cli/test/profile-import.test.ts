@@ -1,5 +1,6 @@
 import { Database as Sqlite } from "bun:sqlite"
 import { expect, test } from "bun:test"
+import { realpathSync } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { parse } from "jsonc-parser"
@@ -24,6 +25,25 @@ function env(root: string) {
     OPENCODE_CONFIG: undefined,
     OPENCODE_FLAGS: undefined,
   })
+}
+
+function canonical(directory: string) {
+  return realpathSync.native(directory).replaceAll("\\", "/")
+}
+
+function worktrees(listing: string) {
+  return listing
+    .split("\0")
+    .filter((field) => field.startsWith("worktree "))
+    .map((field) => canonical(field.slice("worktree ".length)))
+}
+
+function shortPath(directory: string) {
+  const result = Bun.spawnSync(["cmd.exe", "/d", "/c", `for %I in ("${directory}") do @echo %~sI`], {
+    windowsVerbatimArguments: true,
+  })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+  return result.stdout.toString().trim()
 }
 
 async function server(root: string, database = path.join(root, "opencode.db")) {
@@ -272,11 +292,32 @@ test("migration merges all XDG profiles into the active DB and retires both lega
   expect(count()).toHaveLength(4)
 }, 30_000)
 
+// Only Windows has native 8.3 aliases. This fixture never uses an installed profile or service.
+test.skipIf(process.platform !== "win32")(
+  "worktree path comparisons resolve Windows short and long names exactly",
+  async () => {
+    await using root = await tmpdir()
+    const directory = path.join(root.path, "long profile directory", "topic")
+    const other = path.join(root.path, "another profile directory", "topic")
+    await fs.mkdir(directory, { recursive: true })
+    await fs.mkdir(other, { recursive: true })
+    const short = shortPath(directory)
+    expect(short).not.toBe(directory)
+    expect(short).toMatch(/~\d/)
+    expect(canonical(short)).toBe(canonical(directory))
+    expect(worktrees(`worktree ${short}\0HEAD fixture\0\0`)).toEqual([canonical(directory)])
+    expect(worktrees(`worktree ${directory.replaceAll("\\", "/")}\0HEAD fixture\0\0`)).toEqual([canonical(short)])
+    expect(worktrees(`worktree ${other}\0HEAD fixture\0\0`)).not.toContain(canonical(directory))
+    expect(() => canonical(path.join(root.path, "missing", "topic"))).toThrow()
+  },
+)
+
 test("migration keeps Git's reverse link to a managed worktree and its uncommitted edits", async () => {
   await using root = await tmpdir()
-  const repo = path.join(root.path, "repo")
-  const from = path.join(root.path, "data/sions/worktree/project/topic")
-  const to = path.join(root.path, "data/sionscode/worktree/project/topic")
+  const directory = process.platform === "win32" ? shortPath(root.path) : root.path
+  const repo = path.join(directory, "repo")
+  const from = path.join(directory, "data/sions/worktree/project/topic")
+  const to = path.join(directory, "data/sionscode/worktree/project/topic")
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", "-C", repo, ...args], { env: env(root.path) })
     if (result.exitCode !== 0) throw new Error(result.stderr.toString())
@@ -284,16 +325,28 @@ test("migration keeps Git's reverse link to a managed worktree and its uncommitt
   }
   await fs.mkdir(repo)
   git("init", "-q")
-  git("-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "--allow-empty", "-qm", "init")
+  await write(path.join(repo, "tracked"), "committed")
+  git("add", "tracked")
+  git("-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "init")
   git("worktree", "add", "--detach", "-q", from)
+  await write(path.join(from, "tracked"), "edited")
   await write(path.join(from, "untracked"), "draft")
+  // Capture the source while it exists: migration removes it, so realpath must not run on it afterwards.
+  const source = canonical(from)
+  const repository = canonical(repo)
+  expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
   await ok(root.path, ["migration", "--dry-run"])
-  expect(git("worktree", "list", "--porcelain")).toContain(from.replaceAll("\\", "/"))
+  expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
+  expect(await fs.readFile(path.join(from, "tracked"), "utf8")).toBe("edited")
+  expect(await fs.readFile(path.join(from, "untracked"), "utf8")).toBe("draft")
+  expect(await fs.exists(to)).toBe(false)
   await ok(root.path, ["migration"])
-  const listing = git("worktree", "list", "--porcelain")
-  expect(listing).toContain(to.replaceAll("\\", "/"))
-  expect(listing).not.toContain(from.replaceAll("\\", "/"))
-  expect(git("-C", to, "status", "--porcelain")).toContain("?? untracked")
+  const listing = worktrees(git("worktree", "list", "--porcelain", "-z"))
+  expect(listing).toEqual([repository, canonical(to)])
+  expect(listing).not.toContain(source)
+  expect(await fs.exists(from)).toBe(false)
+  expect(git("-C", to, "status", "--porcelain")).toBe(" M tracked\n?? untracked\n")
+  expect(await fs.readFile(path.join(to, "tracked"), "utf8")).toBe("edited")
   expect(await fs.readFile(path.join(to, "untracked"), "utf8")).toBe("draft")
 }, 30_000)
 
