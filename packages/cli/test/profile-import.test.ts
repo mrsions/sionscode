@@ -1,8 +1,10 @@
 import { Database as Sqlite } from "bun:sqlite"
 import { expect, test } from "bun:test"
+import { realpathSync } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { parse } from "jsonc-parser"
+import { moveWorktree } from "../src/import/relocation"
 import { isolatedEnv } from "./fixture/environment"
 import { tmpdir } from "./fixture/tmpdir"
 
@@ -25,6 +27,33 @@ function env(root: string) {
     OPENCODE_FLAGS: undefined,
   })
 }
+
+function canonical(directory: string) {
+  return realpathSync.native(directory).replaceAll("\\", "/")
+}
+
+function worktrees(listing: string) {
+  return listing
+    .split("\0")
+    .filter((field) => field.startsWith("worktree "))
+    .map((field) => canonical(field.slice("worktree ".length)))
+}
+
+function shortPath(directory: string) {
+  const result = Bun.spawnSync(["cmd.exe", "/d", "/c", `for %I in ("${directory}") do @echo %~sI`], {
+    windowsVerbatimArguments: true,
+  })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+  return result.stdout.toString().trim()
+}
+
+// 8.3 name creation can be disabled per volume. Keep the ordinary migration case on every platform.
+const aliases =
+  process.platform === "win32" &&
+  (await (async () => {
+    await using root = await tmpdir()
+    return /~\d/.test(shortPath(canonical(root.path)))
+  })())
 
 async function server(root: string, database = path.join(root, "opencode.db")) {
   // Own the test server's lifetime so Windows releases the fixture DB before tmpdir cleanup.
@@ -165,6 +194,292 @@ test("import sions previews and merges legacy XDG settings without touching shar
   expect(await fs.readFile(path.join(current, "plugins/example.ts"), "utf8")).toBe("export default {}")
   expect(await ok(root.path, args)).toContain("0 files, 1 existing files kept; global config unchanged")
 })
+
+test("migration merges all XDG profiles into the active DB and retires both legacy trees", async () => {
+  await using root = await tmpdir()
+  const at = (...parts: string[]) => path.join(root.path, ...parts)
+  const config = at("xdg-config/sionscode")
+  const current = at("opencode.db")
+  await initialize(current)
+  const old = at("data/sions/worktree/example")
+  const moved = at("data/sionscode/worktree/example")
+  await write(path.join(old, "note"), "work")
+  await write(at("xdg-config/sions/opencode.jsonc"), JSON.stringify({ username: "old", instructions: [old] }))
+  await write(at("xdg-config/opencode/config.json"), '{"model":"fixture/model"}')
+  await write(path.join(config, "globalconfig.json"), '{// keep\n"username":"new"}')
+  await write(at("xdg-config/sions/skills/shared/file"), "first")
+  await write(at("xdg-config/opencode/skills/shared/file"), "second")
+  await write(at("xdg-config/opencode/skills/shared/.extra"), "hidden")
+  await write(at("state/sions/sions/tui/view.json"), "{}")
+  await write(at("state/opencode/service.json"), '{"pid":0}')
+  await write(at("cache/opencode/bin/tool"), "binary")
+  await fs.mkdir(at("cache/sions"))
+  const sources = ["sions/opencode-sions.db", "sions/opencode-local.db", "opencode/opencode.db"]
+  for (const source of sources) {
+    const file = at("data", source)
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    const db = new Sqlite(current, { readonly: true })
+    try {
+      db.run("VACUUM INTO ?", [file])
+    } finally {
+      db.close()
+    }
+  }
+  for (const [index, file] of [current, ...sources.map((name) => at("data", name))].entries()) {
+    const db = new Sqlite(file)
+    try {
+      const directory = (index ? old : root.path).replaceAll("\\", "/")
+      db.run("INSERT INTO project (id,worktree,time_created,time_updated,sandboxes) VALUES (?,?,1,2,'[]')", [
+        `proj_${index}`,
+        directory,
+      ])
+      db.run(
+        "INSERT INTO session_v2 (id,project_id,slug,directory,title,version,time_created,time_updated) VALUES (?,?,'slug',?,'title','test',1,2)",
+        [`ses_${index}`, `proj_${index}`, directory],
+      )
+      db.run(
+        "INSERT INTO session_message (id,session_id,type,seq,time_created,time_updated,data) VALUES (?,?,'user',1,1,1,'{}')",
+        [`msg_${index}`, `ses_${index}`],
+      )
+      if (index === 0 || index === 1) {
+        db.run(
+          "INSERT INTO project (id,worktree,time_created,time_updated,sandboxes) VALUES ('proj_shared',?,1,2,'[]')",
+          [root.path],
+        )
+        db.run("INSERT INTO project_directory (project_id,directory,time_created) VALUES (?,?,1)", [
+          "proj_shared",
+          index ? directory : moved.replaceAll("\\", "/"),
+        ])
+      }
+      if (index === 2) {
+        // The local profile also has a stale copy of the release session without its last message.
+        db.run(
+          "INSERT INTO session_v2 (id,project_id,slug,directory,title,version,time_created,time_updated) VALUES ('ses_1','proj_2','slug',?,'stale','test',1,2)",
+          [directory],
+        )
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const count = () => {
+    const db = new Sqlite(current, { readonly: true })
+    try {
+      expect(db.query("PRAGMA foreign_key_check").all()).toEqual([])
+      return db
+        .query("SELECT s.id,s.directory FROM session_v2 s JOIN session_message m ON m.session_id=s.id ORDER BY s.id")
+        .all()
+    } finally {
+      db.close()
+    }
+  }
+  expect(await ok(root.path, ["migration", "--dry-run"])).toContain("opencode-sions.db")
+  expect(count()).toHaveLength(1)
+  expect(await fs.readFile(path.join(old, "note"), "utf8")).toBe("work")
+  expect(await Bun.file(path.join(config, "skills/shared/file")).exists()).toBe(false)
+  await ok(root.path, ["migration"])
+  for (const base of ["xdg-config", "state", "data", "cache"]) {
+    for (const name of ["sions", "opencode"]) expect(await fs.exists(at(base, name))).toBe(false)
+  }
+  const settings = await fs.readFile(path.join(config, "globalconfig.json"), "utf8")
+  expect(settings).toContain("// keep")
+  expect(parse(settings)).toEqual({ username: "new", instructions: [moved], model: "fixture/model" })
+  expect(await fs.readFile(path.join(config, "skills/shared/file"), "utf8")).toBe("first")
+  expect(await fs.readFile(path.join(config, "skills/shared/.extra"), "utf8")).toBe("hidden")
+  const saved = (await fs.readdir(config, { recursive: true })).find(
+    (file) => file.includes(".migration-") && file.endsWith("file"),
+  )
+  expect(saved && (await fs.readFile(path.join(config, saved), "utf8"))).toBe("second")
+  expect(await fs.readFile(path.join(moved, "note"), "utf8")).toBe("work")
+  expect(await fs.readFile(at("cache/sionscode/bin/tool"), "utf8")).toBe("binary")
+  expect(await fs.exists(at("state/sionscode/sionscode/tui/view.json"))).toBe(true)
+  expect(await fs.exists(at("state/sionscode/service.json"))).toBe(false)
+  expect(count()).toEqual(
+    [0, 1, 2, 3].map((i) => ({ id: `ses_${i}`, directory: (i ? moved : root.path).replaceAll("\\", "/") })),
+  )
+  await ok(root.path, ["migration"])
+  expect(count()).toHaveLength(4)
+}, 30_000)
+
+// Only Windows has native 8.3 aliases. This fixture never uses an installed profile or service.
+test.skipIf(!aliases)("worktree path comparisons resolve Windows short and long names exactly", async () => {
+  await using root = await tmpdir()
+  const directory = path.join(root.path, "long profile directory", "topic")
+  const other = path.join(root.path, "another profile directory", "topic")
+  await fs.mkdir(directory, { recursive: true })
+  await fs.mkdir(other, { recursive: true })
+  const short = shortPath(directory)
+  expect(short).not.toBe(directory)
+  expect(short).toMatch(/~\d/)
+  expect(canonical(short)).toBe(canonical(directory))
+  expect(worktrees(`worktree ${short}\0HEAD fixture\0\0`)).toEqual([canonical(directory)])
+  expect(worktrees(`worktree ${directory.replaceAll("\\", "/")}\0HEAD fixture\0\0`)).toEqual([canonical(short)])
+  expect(worktrees(`worktree ${other}\0HEAD fixture\0\0`)).not.toContain(canonical(directory))
+  expect(() => canonical(path.join(root.path, "missing", "topic"))).toThrow()
+})
+
+test.each(["native", ...(aliases ? ["short home", "short Git"] : [])])(
+  "migration keeps Git's reverse link to a managed worktree and its uncommitted edits (%s)",
+  async (mode) => {
+    await using root = await tmpdir()
+    const long = canonical(root.path)
+    const directory = mode === "short Git" ? shortPath(long) : long
+    const home = mode === "short home" ? shortPath(long) : long
+    const repo = path.join(directory, "repo")
+    const from = path.join(directory, "data/sions/worktree/project/topic")
+    const to = path.join(directory, "data/sionscode/worktree/project/topic")
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", "-C", repo, ...args], { env: env(root.path) })
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString()
+    }
+    await fs.mkdir(repo)
+    git("init", "-q")
+    await write(path.join(repo, "tracked"), "committed")
+    git("add", "tracked")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "init")
+    git("worktree", "add", "--detach", "-q", from)
+    await write(path.join(from, "tracked"), "edited")
+    await write(path.join(from, "untracked"), "draft")
+    const file = path.join(home, "data/sions/worktree/project/topic/.git")
+    const admin = path.resolve(from, (await fs.readFile(file, "utf8")).trim().slice("gitdir: ".length))
+    const link = path.join(admin, "gitdir")
+    const reverse = path.resolve(admin, (await fs.readFile(link, "utf8")).trimEnd())
+    expect(canonical(reverse)).toBe(canonical(file))
+    if (mode === "short home") expect(path.relative(file, reverse)).not.toBe("")
+    const metadata = await fs.readFile(file, "utf8")
+    const backlink = await fs.readFile(link, "utf8")
+    // Capture the source while it exists: migration removes it, so realpath must not run on it afterwards.
+    const source = canonical(from)
+    const repository = canonical(repo)
+    expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
+    await ok(home, ["migration", "--dry-run"])
+    expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
+    expect(await fs.readFile(path.join(from, "tracked"), "utf8")).toBe("edited")
+    expect(await fs.readFile(path.join(from, "untracked"), "utf8")).toBe("draft")
+    expect(await fs.exists(to)).toBe(false)
+    expect(await fs.readFile(file, "utf8")).toBe(metadata)
+    expect(await fs.readFile(link, "utf8")).toBe(backlink)
+    await ok(home, ["migration"])
+    const listing = worktrees(git("worktree", "list", "--porcelain", "-z"))
+    expect(listing).toEqual([repository, canonical(to)])
+    expect(listing).not.toContain(source)
+    expect(await fs.exists(from)).toBe(false)
+    expect(git("-C", to, "status", "--porcelain")).toBe(" M tracked\n?? untracked\n")
+    expect(await fs.readFile(path.join(to, "tracked"), "utf8")).toBe("edited")
+    expect(await fs.readFile(path.join(to, "untracked"), "utf8")).toBe("draft")
+    expect(await fs.readFile(path.join(to, ".git"), "utf8")).toBe(metadata)
+    expect(canonical(path.resolve(admin, (await fs.readFile(link, "utf8")).trimEnd()))).toBe(
+      canonical(path.join(to, ".git")),
+    )
+  },
+  30_000,
+)
+
+test.each([
+  "different checkout",
+  "missing checkout target",
+  "directory checkout target",
+  "invalid gitdir",
+  "wrong admin parent",
+  "missing backlink",
+  "directory backlink",
+  "directory checkout metadata",
+])("worktree relocation rejects %s without changing files", async (mode) => {
+  await using root = await tmpdir()
+  const from = path.join(root.path, "source/topic")
+  const to = path.join(root.path, "destination/topic")
+  const file = path.join(from, ".git")
+  const other = path.join(root.path, "outside/topic/.git")
+  const admin = path.join(
+    root.path,
+    "repo/.git",
+    mode === "wrong admin parent" ? "worktrees-copy" : "worktrees",
+    "topic",
+  )
+  const link = path.join(admin, "gitdir")
+  await write(file, mode === "invalid gitdir" ? "invalid" : `gitdir: ${admin}\n`)
+  await write(other, "external metadata")
+  await write(link, `${file}\n`)
+  if (mode === "different checkout") await write(link, `${other}\n`)
+  if (mode === "missing checkout target") await write(link, `${path.join(root.path, "missing/.git")}\n`)
+  if (mode === "directory checkout target") {
+    await fs.unlink(other)
+    await fs.mkdir(other)
+    await write(link, `${other}\n`)
+  }
+  if (mode === "missing backlink" || mode === "directory backlink") {
+    await fs.unlink(link)
+    if (mode === "directory backlink") await fs.mkdir(link)
+  }
+  if (mode === "directory checkout metadata") {
+    await fs.unlink(file)
+    await fs.mkdir(file)
+  }
+  const metadata = (await fs.lstat(file)).isFile() ? await fs.readFile(file, "utf8") : undefined
+  const backlink =
+    (await fs.exists(link)) && (await fs.lstat(link)).isFile() ? await fs.readFile(link, "utf8") : undefined
+  expect(await moveWorktree(from, to)).toBe(false)
+  expect(await fs.exists(from)).toBe(true)
+  expect(await fs.exists(to)).toBe(false)
+  if (metadata !== undefined) expect(await fs.readFile(file, "utf8")).toBe(metadata)
+  if (backlink !== undefined) expect(await fs.readFile(link, "utf8")).toBe(backlink)
+  if (mode !== "directory checkout target") expect(await fs.readFile(other, "utf8")).toBe("external metadata")
+})
+
+test("migration retargets links within the profile without following links into external directories", async () => {
+  await using root = await tmpdir()
+  const config = path.join(root.path, "xdg-config")
+  const from = path.join(config, "sions")
+  const to = path.join(config, "sionscode")
+  const external = path.join(root.path, "external")
+  const link = (target: string, name: string) =>
+    fs.symlink(target, name, process.platform === "win32" ? "junction" : "dir")
+  await write(path.join(external, "file"), "external")
+  await write(path.join(from, "skills/example/SKILL.md"), "local")
+  await write(path.join(from, "plugins/file"), "old-plugin")
+  await write(path.join(from, "themes/custom.json"), "{}")
+  await write(path.join(from, "opencode.jsonc"), '{"instructions":["~/xdg-config/opencode/skills/example/SKILL.md"]}')
+  await link(from, path.join(config, "opencode"))
+  await link(path.join(from, "skills/example"), path.join(from, "skills/linked"))
+  await link(external, path.join(from, "outside"))
+  await fs.mkdir(to)
+  await link(external, path.join(to, "plugins"))
+  await link(path.join(from, "themes"), path.join(to, "themes"))
+  await ok(root.path, ["migration"])
+  expect(await fs.readdir(config)).toEqual(["sionscode"])
+  expect(await fs.readFile(path.join(to, "skills/linked/SKILL.md"), "utf8")).toBe("local")
+  expect(await fs.readFile(path.join(to, "outside/file"), "utf8")).toBe("external")
+  expect(await fs.readFile(path.join(to, "themes/custom.json"), "utf8")).toBe("{}")
+  expect(await fs.readFile(path.join(external, "file"), "utf8")).toBe("external")
+  expect(parse(await fs.readFile(path.join(to, "globalconfig.json"), "utf8")).instructions).toEqual([
+    "~/xdg-config/sionscode/skills/example/SKILL.md",
+  ])
+}, 30_000)
+
+test("migration respects the Labs switch and keeps both profiles intact on invalid input or a live service", async () => {
+  await using root = await tmpdir()
+  const config = path.join(root.path, "xdg-config/sionscode/globalconfig.json")
+  const original = path.join(root.path, "xdg-config/sions/cli.json")
+  const source = path.join(root.path, "data/opencode/opencode.db")
+  const registration = path.join(root.path, "state/sions/service-sions.json")
+  await write(original, '{"theme":"test"}')
+  await write(config, '{"experimental":{"profile_import":false}}')
+  expect((await cli(root.path, ["migration", "--dry-run"])).stderr).toContain("profile_import")
+  await write(config, '{"experimental":{"profile_import":true}}')
+  await write(registration, JSON.stringify({ pid: process.pid }))
+  expect((await cli(root.path, ["migration"])).stderr).toContain("service")
+  await fs.unlink(registration)
+  await write(source, "broken")
+  expect((await cli(root.path, ["migration"])).code).not.toBe(0)
+  expect(await fs.readFile(source, "utf8")).toBe("broken")
+  expect(await fs.readFile(original, "utf8")).toBe('{"theme":"test"}')
+  expect(await fs.exists(path.join(root.path, "opencode.db"))).toBe(false)
+  await fs.unlink(source)
+  await ok(root.path, ["migration"])
+  expect(await fs.exists(original)).toBe(false)
+  expect(await fs.readFile(path.join(root.path, "xdg-config/sionscode/cli.json"), "utf8")).toBe('{"theme":"test"}')
+}, 30_000)
 
 test("OpenCode imports committed WAL, credentials, plugins, projects and session history, then merges without replacing local data", async () => {
   await using root = await tmpdir()

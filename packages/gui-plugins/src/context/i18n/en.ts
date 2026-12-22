@@ -49,6 +49,7 @@ export default {
   "fold.reason.pressure": "The request has reached the context threshold.",
   "fold.reason.cold": "No active cache was detected for this request.",
   "fold.reason.expiry": "The policy waits for the cached prefix to expire.",
+  "fold.reason.idle": "Waiting for the session to be idle before preparing older actions.",
   "fold.reason.collecting": "Waiting for related steps in the current task.",
   "fold.reason.draft": "Keeping the prefix while the model summary is pending.",
   "fold.reason.unknown": "Cache prices are unavailable. Keeping the cached prefix.",

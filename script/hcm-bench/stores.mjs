@@ -76,7 +76,7 @@ export async function contextMode(home, cwd) {
       return text
     }
     return {
-      prepare: (content) => call("ctx_index", { source: "assignment", content }),
+      prepare: (content, source = "assignment") => call("ctx_index", { source, content }),
       name: search.name,
       inputSchema: search.inputSchema,
       description:

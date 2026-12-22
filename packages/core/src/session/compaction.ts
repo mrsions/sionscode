@@ -39,6 +39,7 @@ import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
 import { Hcm } from "./hcm.js"
+import { HcmTransition } from "./hcm-transition.js"
 import { ActionMode } from "./action-mode.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -46,9 +47,11 @@ import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
+import { PromptCache } from "./prompt-cache.js"
 import { SessionStore } from "./store.js"
 import { contentFilterError, toSessionError } from "./to-session-error.js"
 import { SessionUsage } from "./usage.js"
+import { WarmingState } from "./warming-state.js"
 
 export type Settings = {
   summary?: ConfigCompaction.Summary
@@ -73,6 +76,8 @@ export type Estimate = { readonly measured: number; readonly estimated: number }
 export type Trigger =
   /** `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`. */
   | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
+  /** Before inbox delivery, replace an external compressor's view even below the normal threshold. */
+  | { readonly reason: "hcm-transition"; readonly context: SessionContext.Loaded }
   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
   | {
       readonly reason: "manual"
@@ -82,12 +87,13 @@ export type Trigger =
     }
 
 export type Outcome =
-  /** Only `auto` skips: the context fits, or automatic compaction is off. */
+  /** Automatic compaction is off, below threshold, or the visible history needs no transition. */
   | { readonly status: "skipped" }
   | { readonly status: "completed" }
-  | { readonly status: "failed"; readonly error: SessionError.Error }
+  | { readonly status: "failed"; readonly error: SessionError.Error; readonly separateModel?: boolean }
 
 export interface Interface extends State.Transformable<Editor> {
+  readonly mayTransition: (selection: SessionContext.Selection) => Effect.Effect<boolean>
   readonly compact: (trigger: Trigger) => Effect.Effect<Outcome>
   /**
    * Starts a background summary when the context nears the threshold. Never waits for it. Loads `context` only when
@@ -107,6 +113,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Se
  */
 type Result = {
   readonly text: string
+  readonly writer?: SessionContext.Loaded["model"]["ref"]
   readonly native?: SessionMessage.Native
   readonly metadata?: Record<string, unknown>
 }
@@ -130,6 +137,7 @@ type Background = {
 /** A background summary of everything before `keepID`, held until automatic compaction is due. */
 type Precomputed = {
   readonly policyKey: string
+  readonly writer: SessionContext.Loaded["model"]["ref"]
   readonly prefix: string
   readonly keepID: SessionMessage.ID
   /** The longest tail since `keepID` that compaction still accepts beside this summary. */
@@ -181,8 +189,6 @@ const AUDIO_BASE64_PER_TOKEN = 650
  * reads arrive together. How far ahead to start depends on that growth, not on the window, so the lead is fixed.
  */
 const PRECOMPUTE_LEAD = 60_000
-/** Prompt caches expire this long after their last use unless the model sets `cache.ttl`. */
-const CACHE_LIFETIME = 5 * 60_000
 /** A background summary starts only while this much of the latest response's cache lifetime is left. */
 const CACHE_MARGIN = 30_000
 /**
@@ -211,6 +217,7 @@ export const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const requests = yield* SessionModelRequest.Service
     const store = yield* SessionStore.Service
+    const warming = yield* WarmingState.Service
 
     const scope = yield* Scope.Scope
     const precomputed = new Map<SessionContext.Loaded["session"]["id"], Precomputed>()
@@ -228,11 +235,16 @@ export const layer = Layer.effect(
       }),
     })
 
+    const cacheUntil = (context: SessionContext.Loaded) => {
+      const target = { model: context.model, agent: context.agent.id }
+      return PromptCache.window(context.messages, target, warming.get(context.session.id, target))?.until ?? 0
+    }
+
     /** The model that writes the summary, and the request size it aims for. */
     const selectModel = Effect.fnUntraced(function* (
       context: SessionContext.Loaded,
       settings: Settings,
-      native: boolean,
+      useSession: boolean,
       agent: Agent.Info | undefined,
     ) {
       const agentID = Agent.ID.make("compaction")
@@ -245,10 +257,10 @@ export const layer = Layer.effect(
           .pipe(Effect.orElseSucceed(() => undefined))
       const preferred = settings.summary?.model
       let selected =
-        !native && preferred
+        !useSession && preferred
           ? yield* resolve({ id: preferred.model, providerID: preferred.providerID, variant: preferred.variant })
           : undefined
-      if (!native && !selected && settings.summary?.fallback !== "session") {
+      if (!useSession && !selected && settings.summary?.fallback !== "session") {
         if (agent?.model) selected = yield* resolve(agent.model)
       }
       const model = selected ?? context.model
@@ -268,6 +280,7 @@ export const layer = Layer.effect(
       return JSON.stringify([
         current.action_memory.enabled,
         current.hcm_v2.enabled,
+        current.cache_aware_compaction.enabled,
         current.todo.enabled,
         current.todo_memory.enabled,
         current.hierarchical_action_memory.enabled,
@@ -278,21 +291,40 @@ export const layer = Layer.effect(
       ])
     }
 
+    const mayTransition = Effect.fn("SessionCompaction.mayTransition")(function* ({
+      session,
+      tools,
+    }: SessionContext.Selection) {
+      if (session.revert || !(yield* flags.enabled("hcm_v2"))) return false
+      if (!(yield* flags.enabled("action_memory")) || HcmTransition.active(tools)) return false
+      return yield* SessionHistory.mayHaveToolText(db, session.id, HcmTransition.receipt)
+    })
+
     const compact = Effect.fn("SessionCompaction.compact")(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
       const settings = state.get()
       const context = trigger.context
 
-      // Only the user compacts when automatic compaction is off, overflow included.
-      if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
+      // billion-context disables automatic compaction on install. HCM's one-time handoff is
+      // independent of that setting; ordinary threshold and overflow handling still honor it.
+      if ((trigger.reason === "auto" || trigger.reason === "overflow") && !settings.auto) return { status: "skipped" }
       if (
         trigger.reason === "auto" &&
         !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
       )
         return { status: "skipped" }
-      const held = precomputed.get(context.session.id)
-      precomputed.delete(context.session.id)
       const current = yield* flags.all
       const actionMemory = current.action_memory.enabled
+      // Only original, settled messages after the replayable checkpoint count. Neither a receipt
+      // quoted in a summary nor a retained tail can start the same transition twice.
+      if (
+        trigger.reason === "hcm-transition" &&
+        (!actionMemory ||
+          !current.hcm_v2.enabled ||
+          !context.hcm?.messages.some((m) => m.type === "assistant" && m.content.some(HcmTransition.compressed)))
+      )
+        return { status: "skipped" }
+      const held = precomputed.get(context.session.id)
+      precomputed.delete(context.session.id)
       const focused = trigger.reason === "manual" && !!trigger.focus
       const agent = yield* agents.get(Agent.ID.make("compaction"))
       const native =
@@ -302,7 +334,8 @@ export const layer = Layer.effect(
         !actionMemory &&
         !settings.summary &&
         context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings, native, agent)
+      const cached = current.cache_aware_compaction.enabled && cacheUntil(context) > (yield* Clock.currentTimeMillis)
+      const model = yield* selectModel(context, settings, native || cached, agent)
       const policyKey = draftKey(current, settings, agent)
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
@@ -357,15 +390,16 @@ export const layer = Layer.effect(
               checkpoint ? { ...result, metadata: { ...result.metadata, hcm: checkpoint } } : result,
             )
           },
-          onFailure: (failure) => publish(selected, failure),
+          onFailure: (failure) => publish(selected, failure).pipe(Effect.map(outcome =>
+            outcome.status === "failed" && selected !== trigger ? { ...outcome, separateModel: true } : outcome)),
         }),
       )
     })
 
     /**
      * Once the context is within `PRECOMPUTE_LEAD` of the ceiling, summarizes everything before the latest response
-     * in the background. That is the prefix the provider just processed, so the summary request reads it from the
-     * prompt cache. The summary is held, not applied: swapping it in now would rewrite the prefix and throw away the
+     * in the background. Reusing the session model can hit its cached prefix. A separate writer may instead
+     * summarize a cold prefix. The summary is held: applying it now would rewrite the prefix and throw away the
      * cache for every step until compaction is actually due. One summary is held per Session until compaction takes
      * it, or until it fails or falls too far behind, when a newer response replaces it.
      *
@@ -431,12 +465,20 @@ export const layer = Layer.effect(
       }
       // After a model switch nothing is cached for the new model yet; wait until its first response has written it.
       if (anchor.model.id !== context.model.ref.id || anchor.model.variant !== context.model.ref.variant) return
-      // The same once the latest response is older than the cache lifetime, as when the user comes back from a
-      // break: the summary would write the whole prefix again, at the same time as the next request.
-      const age = (yield* Clock.currentTimeMillis) - DateTime.toEpochMillis(anchor.time.created)
-      if (age > (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? CACHE_LIFETIME) - (settings.precompute?.cache_margin_ms ?? CACHE_MARGIN)) return
-
-      const model = yield* selectModel(context, settings, false, agent)
+      const now = yield* Clock.currentTimeMillis
+      const margin = settings.precompute?.cache_margin_ms ?? CACHE_MARGIN
+      const route = current.cache_aware_compaction.enabled
+      const until = route
+        ? cacheUntil(context)
+        : DateTime.toEpochMillis(anchor.time.created) +
+          (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? PromptCache.defaultTTL)
+      const warm = now < until
+      // Near expiry wait for the next decision. Do not start an extra cold
+      // background request unless a separate summarizer is configured.
+      if (warm && until - now < margin) return
+      if (!warm && !route) return
+      const model = yield* selectModel(context, settings, route && warm, agent)
+      if (!warm && model.context === context) return
       const usage: SessionUsage.Recorded[] = []
       const fiber = yield* summarize(
         { reason: "auto", context: model.context },
@@ -461,6 +503,7 @@ export const layer = Layer.effect(
       )
       precomputed.set(sessionID, {
         policyKey,
+        writer: model.context.model.ref,
         prefix: prefixDigest(context, anchorIndex),
         keepID: anchor.id,
         tailLimit: tailLimit(model.cap, settings.precompute),
@@ -506,7 +549,7 @@ export const layer = Layer.effect(
       if (Exit.isFailure(exit)) return undefined
       // Background calls were billed as they finished; the compaction's message still shows what it cost.
       held.usage.forEach((usage) => addSpent(context.session.id, usage))
-      return { ...exit.value, metadata: { keepID: held.keepID, ...exit.value.metadata } }
+      return { ...exit.value, writer: held.writer, metadata: { keepID: held.keepID, ...exit.value.metadata } }
     })
 
     const due = (context: SessionContext.Loaded, ceiling: number, estimate?: Estimate) => {
@@ -588,7 +631,11 @@ export const layer = Layer.effect(
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
       // A hook can still make this request larger than that count; the provider then rejects it and it is resent as
       // text. An overflow already proved the count low, so it keeps the character estimate.
-      const measured = trigger.reason === "overflow" ? undefined : measuredPrompt({ ...context, messages })
+      // External usage measured the proxy's shortened request, not the restored transcript.
+      const measured =
+        trigger.reason === "overflow" || trigger.reason === "hcm-transition"
+          ? undefined
+          : measuredPrompt({ ...context, messages })
 
       // Hooks saw the request without the summary prompt, so it is appended here. A reply that ignores the
       // template gets one reminder before it counts as a failure.
@@ -1051,7 +1098,7 @@ export const layer = Layer.effect(
         {
           sessionID,
           reason,
-          model: context.model.ref,
+          model: outcome.writer ?? context.model.ref,
           native: outcome.native,
           text: outcome.text,
           ...usage,
@@ -1064,6 +1111,7 @@ export const layer = Layer.effect(
     return Service.of({
       transform: state.transform,
       reload: state.reload,
+      mayTransition,
       // A manual compaction settles through its `/compact` inbox item, which the runner owns.
       compact: (trigger) =>
         compact(trigger).pipe(
@@ -1093,6 +1141,7 @@ export const node = makeLocationNode({
     SessionModelRequest.node,
     SessionRunnerModel.node,
     SessionStore.node,
+    WarmingState.node,
   ],
 })
 

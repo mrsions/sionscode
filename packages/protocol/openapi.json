@@ -12000,6 +12000,8 @@
                     "session.execution.failed",
                     "session.execution.interrupted",
                     "session.instructions.updated",
+                    "session.fallback.planned",
+                    "session.fallback.advanced",
                     "session.synthetic",
                     "session.skill.activated",
                     "session.shell.started",
@@ -12116,6 +12118,8 @@
                           "session.execution.failed",
                           "session.execution.interrupted",
                           "session.instructions.updated",
+                          "session.fallback.planned",
+                          "session.fallback.advanced",
                           "session.synthetic",
                           "session.skill.activated",
                           "session.shell.started",
@@ -20029,6 +20033,428 @@
         }
       }
     },
+    "/api/experimental/fallback/settings": {
+      "get": {
+        "tags": ["fallback"],
+        "operationId": "experimental.fallback.settings",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModelFallback.Settings"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Get model fallback settings. Experimental: may change without compatibility guarantees.",
+        "summary": "Get model fallback settings"
+      }
+    },
+    "/api/experimental/fallback/configure": {
+      "patch": {
+        "tags": ["fallback"],
+        "operationId": "experimental.fallback.configure",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModelFallback.Settings"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Update model or account order and the write-only benchmark key. Experimental: may change without compatibility guarantees.",
+        "summary": "Update model or account order and the write-only benchmark key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelFallback.Update"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/fallback/refresh": {
+      "post": {
+        "tags": ["fallback"],
+        "operationId": "experimental.fallback.refresh",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModelFallback.Settings"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check the benchmark key and refresh Artificial Analysis data. Experimental: may change without compatibility guarantees.",
+        "summary": "Check the benchmark key and refresh Artificial Analysis data",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/fallback/usage/{credentialID}": {
+      "get": {
+        "tags": ["fallback"],
+        "operationId": "experimental.fallback.usage",
+        "parameters": [
+          {
+            "name": "credentialID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "required": true
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModelFallback.Allowance"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Get usage windows for a connected account. Experimental: may change without compatibility guarantees.",
+        "summary": "Get usage windows for a connected account"
+      }
+    },
     "/api/experimental/usage/limits": {
       "get": {
         "tags": ["usage"],
@@ -23370,6 +23796,11 @@
                     "type": "string",
                     "enum": ["economic", "cold", "immediate"]
                   },
+                  "idle_minutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
                   "reuse_requests": {
                     "type": "integer",
                     "maximum": 1000,
@@ -23648,6 +24079,9 @@
               "all_flags": {
                 "type": "boolean"
               },
+              "model_fallback": {
+                "type": "boolean"
+              },
               "workspace_temp": {
                 "type": "boolean"
               },
@@ -23676,6 +24110,9 @@
                 "type": "boolean"
               },
               "hcm_v2": {
+                "type": "boolean"
+              },
+              "cache_aware_compaction": {
                 "type": "boolean"
               },
               "marketplace": {
@@ -24691,7 +25128,18 @@
           },
           "reason": {
             "type": "string",
-            "enum": ["immediate", "pressure", "cold", "expiry", "collecting", "draft", "unknown", "cost", "saving"]
+            "enum": [
+              "immediate",
+              "pressure",
+              "cold",
+              "expiry",
+              "idle",
+              "collecting",
+              "draft",
+              "unknown",
+              "cost",
+              "saving"
+            ]
           },
           "savedTokens": {
             "type": "integer",
@@ -29299,6 +29747,327 @@
           }
         ]
       },
+      "ModelFallback.Allowance": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["available", "unsupported", "failed"]
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelFallback.Window"
+            }
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": ["status", "windows"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Benchmark": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModelFallback.Edit": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["group"]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^group:[\\w-]+$"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 200
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+\\/.+$"
+                }
+              }
+            },
+            "required": ["type", "id", "name", "members"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["rename"]
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^group:[\\w-]+$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[^/]+\\/.+$"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 200
+              }
+            },
+            "required": ["type", "id", "name"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["remove", "restore"]
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^group:[\\w-]+$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[^/]+\\/.+$"
+                  }
+                ]
+              }
+            },
+            "required": ["type", "id"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["ungroup"]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^group:[\\w-]+$"
+              }
+            },
+            "required": ["type", "id"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ModelFallback.Group": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 200
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[^/]+\\/.+$"
+            }
+          }
+        },
+        "required": ["name", "members"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Layout": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "object",
+            "patternProperties": {
+              "^group:[\\w-]+$": {
+                "$ref": "#/components/schemas/ModelFallback.Group"
+              }
+            },
+            "additionalProperties": false
+          },
+          "labels": {
+            "type": "object",
+            "patternProperties": {
+              "^[^/]+\\/.+$": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 200
+              }
+            },
+            "additionalProperties": false
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[^/]+\\/.+$"
+            }
+          }
+        },
+        "required": ["groups", "labels", "excluded"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Order": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/ModelFallback.Preset"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["preset", "models"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Preset": {
+        "type": "string",
+        "enum": ["performance", "price", "value", "custom"]
+      },
+      "ModelFallback.Route": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          },
+          "account": {
+            "type": "string"
+          }
+        },
+        "required": ["model"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Settings": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/ModelFallback.Order"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/ModelFallback.Layout"
+          },
+          "accounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "benchmarks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelFallback.Benchmark"
+            }
+          },
+          "keySource": {
+            "type": "string",
+            "enum": ["settings", "environment", "none"]
+          },
+          "updatedAt": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["order", "accounts", "benchmarks", "keySource"],
+        "additionalProperties": false
+      },
+      "ModelFallback.Update": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/ModelFallback.Order"
+          },
+          "edit": {
+            "$ref": "#/components/schemas/ModelFallback.Edit"
+          },
+          "accounts": {
+            "type": "object",
+            "properties": {
+              "integrationID": {
+                "type": "string"
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["integrationID", "ids"],
+            "additionalProperties": false
+          },
+          "apiKey": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModelFallback.Window": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["5h", "week", "month"]
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "percentRemaining": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "enum": ["percent", "USD", "requests", "credits"]
+          },
+          "limited": {
+            "type": "boolean"
+          },
+          "resetsAt": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["chat", "premium"]
+          },
+          "providerID": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "remaining", "unit", "limited"],
+        "additionalProperties": false
+      },
       "ModelNotFoundErrorEncoded": {
         "type": "object",
         "properties": {
@@ -31159,6 +31928,12 @@
             "$ref": "#/components/schemas/session.instructions.updated"
           },
           {
+            "$ref": "#/components/schemas/session.fallback.planned"
+          },
+          {
+            "$ref": "#/components/schemas/session.fallback.advanced"
+          },
+          {
             "$ref": "#/components/schemas/session.synthetic"
           },
           {
@@ -31750,6 +32525,9 @@
             "$ref": "#/components/schemas/Agent.ID"
           },
           "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          },
+          "requestedModel": {
             "$ref": "#/components/schemas/Model.Ref"
           },
           "content": {
@@ -34741,6 +35519,12 @@
             "$ref": "#/components/schemas/session.instructions.updated"
           },
           {
+            "$ref": "#/components/schemas/session.fallback.planned"
+          },
+          {
+            "$ref": "#/components/schemas/session.fallback.advanced"
+          },
+          {
             "$ref": "#/components/schemas/session.synthetic"
           },
           {
@@ -37529,6 +38313,141 @@
         "required": ["id", "created", "type", "durable", "data"],
         "additionalProperties": false
       },
+      "session.fallback.advanced": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.fallback.advanced"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "turnID": {
+                "$ref": "#/components/schemas/Session.Message.ID"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "type": "string"
+              },
+              "excludedAccount": {
+                "type": "string"
+              },
+              "excludedModel": {
+                "type": "string"
+              },
+              "minInput": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": ["sessionID", "turnID", "index", "reason", "description"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
+      "session.fallback.planned": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.fallback.planned"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "turnID": {
+                "$ref": "#/components/schemas/Session.Message.ID"
+              },
+              "requestedModel": {
+                "$ref": "#/components/schemas/Model.Ref"
+              },
+              "routes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ModelFallback.Route"
+                }
+              }
+            },
+            "required": ["sessionID", "turnID", "routes"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
       "session.folds.updated": {
         "type": "object",
         "properties": {
@@ -39102,6 +40021,9 @@
               "model": {
                 "$ref": "#/components/schemas/Model.Ref"
               },
+              "requestedModel": {
+                "$ref": "#/components/schemas/Model.Ref"
+              },
               "snapshot": {
                 "$ref": "#/components/schemas/Snapshot.ID"
               },
@@ -40655,6 +41577,10 @@
     {
       "name": "websearch",
       "description": "Location-scoped web search routes."
+    },
+    {
+      "name": "fallback",
+      "description": "Experimental model and account fallback."
     },
     {
       "name": "usage",

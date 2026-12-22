@@ -37,6 +37,7 @@ macro_rules! command {
 fn fork_commands_keep_the_typescript_grammar_and_delegate() {
     let cases: &[&[&str]] = &[
         &["import", "codex", "--dry-run"],
+        &["migration", "--dry-run"],
         &["recall", "ref", "1"],
         &["proxy", "gemini", "--", "--model", "gemini"],
         &["worker", "join", "invitation", "--replace"],

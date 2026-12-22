@@ -1493,6 +1493,7 @@ declare module "opencode:plugin" {
         }>
         group_by_goal?: boolean
         apply_when?: "economic" | "cold" | "immediate"
+        idle_minutes?: number
         reuse_requests?: number
         precompute?: boolean
         model?: ConfigModelShort | {
@@ -1545,6 +1546,7 @@ declare module "opencode:plugin" {
       portable_shell_scanner?: boolean
       codemode_vm?: boolean
       all_flags?: boolean
+      model_fallback?: boolean
       workspace_temp?: boolean
       session_temp_cleanup?: boolean
       archive_temp_compaction?: boolean
@@ -1555,6 +1557,7 @@ declare module "opencode:plugin" {
       todo_memory?: boolean
       hierarchical_action_memory?: boolean
       hcm_v2?: boolean
+      cache_aware_compaction?: boolean
       marketplace?: boolean
       catalog_discovery?: boolean
       execution_proxy?: boolean
@@ -1778,7 +1781,7 @@ declare module "opencode:plugin" {
 
   export type ContextUsageDecision = {
     apply: boolean
-    reason: "immediate" | "pressure" | "cold" | "expiry" | "collecting" | "draft" | "unknown" | "cost" | "saving"
+    reason: "immediate" | "pressure" | "cold" | "expiry" | "idle" | "collecting" | "draft" | "unknown" | "cost" | "saving"
     savedTokens: number
     reuseRequests: number
     cacheUntil?: number
@@ -2882,6 +2885,74 @@ declare module "opencode:plugin" {
     }
   }
 
+  export type ModelFallbackAllowance = {
+    status: "available" | "unsupported" | "failed"
+    windows: ModelFallbackWindow[]
+    updatedAt?: number
+  }
+
+  export type ModelFallbackBenchmark = {
+    score?: number
+    price?: number
+  }
+
+  export type ModelFallbackEdit = {
+    type: "group"
+    id: string
+    name: string
+    members: string[]
+  } | {
+    type: "rename"
+    id: string
+    name: string
+  } | {
+    type: "remove" | "restore"
+    id: string
+  } | {
+    type: "ungroup"
+    id: string
+  }
+
+  export type ModelFallbackLayout = {
+    groups: Record<string, unknown>
+    labels: Record<string, unknown>
+    excluded: string[]
+  }
+
+  export type ModelFallbackOrder = {
+    preset: ModelFallbackPreset
+    models: string[]
+  }
+
+  export type ModelFallbackPreset = "performance" | "price" | "value" | "custom"
+
+  export type ModelFallbackRoute = {
+    model: ModelRef
+    account?: string
+  }
+
+  export type ModelFallbackSettings = {
+    order: ModelFallbackOrder
+    layout?: ModelFallbackLayout
+    accounts: Record<string, string[]>
+    benchmarks: Record<string, ModelFallbackBenchmark>
+    keySource: "settings" | "environment" | "none"
+    updatedAt?: number
+    error?: string
+  }
+
+  export type ModelFallbackWindow = {
+    name: "5h" | "week" | "month"
+    remaining: number
+    percentRemaining?: number
+    unit: "percent" | "USD" | "requests" | "credits"
+    limited: boolean
+    resetsAt?: number
+    category?: "chat" | "premium"
+    providerID?: string
+    shared?: string
+  }
+
   export type ModelInfo = {
     id: string
     modelID: string
@@ -3619,6 +3690,24 @@ declare module "opencode:plugin" {
     sessionID: SessionID
   }>
 
+  export type SessionFallbackAdvanced = _Event2<"session.fallback.advanced", {
+    sessionID: SessionID
+    turnID: SessionMessageID
+    index: number
+    reason: string
+    excludedAccount?: string
+    excludedModel?: string
+    minInput?: number
+    description: string
+  }>
+
+  export type SessionFallbackPlanned = _Event2<"session.fallback.planned", {
+    sessionID: SessionID
+    turnID: SessionMessageID
+    requestedModel?: ModelRef
+    routes: ModelFallbackRoute[]
+  }>
+
   export type SessionFoldsUpdated = _Event1<"session.folds.updated", {
     sessionID: SessionID
   }>
@@ -3826,6 +3915,7 @@ declare module "opencode:plugin" {
     type: "assistant"
     agent: AgentID
     model: ModelRef
+    requestedModel?: ModelRef
     content: Array<SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool>
     snapshot?: {
       start?: SnapshotID
@@ -4269,6 +4359,7 @@ declare module "opencode:plugin" {
     assistantMessageID: SessionMessageID
     agent: AgentID
     model: ModelRef
+    requestedModel?: ModelRef
     snapshot?: SnapshotID
     started: number
   }>
@@ -4695,7 +4786,7 @@ declare module "opencode:plugin" {
     resetsAt: number
   }
 
-  export type V2Event = LocationShutdown | ModelsDevRefreshed | CredentialUpdated | CredentialSwitched | IntegrationUpdated | ProviderUpdated | ModelUpdated | AgentUpdated | SessionCreated | SessionAgentSelected | SessionModelSelected | SessionMoved | SessionRenamed | SessionMetadataUpdated | SessionPermissions | SessionViewed | SessionArchived | SessionUnarchived | SessionUsageUpdated | SessionFoldsUpdated | SessionDeleted | SessionForked | SessionInboxDelivered | SessionInboxEnqueued | SessionInboxCancelled | SessionInboxDeliveryChanged | SessionExecutionStarted | SessionExecutionSucceeded | SessionExecutionFailed | SessionExecutionInterrupted | SessionInstructionsUpdated | SessionSynthetic | SessionSkillActivated | SessionShellStarted | SessionShellEnded | SessionStepStarted | SessionStepFirstToken | SessionStepStreamed | SessionStepEnded | SessionStepFailed | SessionTextStarted | SessionTextDelta | SessionTextEnded | SessionReasoningStarted | SessionReasoningDelta | SessionReasoningEnded | SessionToolInputStarted | SessionToolInputDelta | SessionToolInputEnded | SessionToolCalled | SessionToolDurable | SessionToolProgress | SessionToolSuccess | SessionToolFailed | SessionRetryScheduled | SessionCompactionStarted | SessionCompactionDelta | SessionCompactionEnded | SessionCompactionFailed | SessionRevertStaged | SessionRevertCleared | SessionRevertCommitted | FilesystemChanged | ReferenceUpdated | PermissionAsked | PermissionReplied | PluginUpdated | ProjectUpdated | WorktreeUpdated | WorktreeResolved | CommandUpdated | ConfigUpdated | SkillUpdated | PtyCreated | PtyUpdated | PtyExited | PtyDeleted | PersistentPtyAdded | PersistentPtyRemoved | PersistentPtyUpdated | ShellCreated | ShellExited | ShellDeleted | ExperimentalJobUpdated | FormCreated | FormReplied | FormCancelled | WebsearchUpdated | ExperimentalPushUpdated | ArtifactUpdated | EnvSecretUpdated | SessionStatusUpdated | SessionIdle | TuiPromptAppend | TuiCommandExecute | TuiToastShow | TuiSessionSelect | InstallationUpdated | InstallationUpdateAvailable | VcsBranchUpdated | McpStatusChanged | McpResourcesChanged | ExperimentalMcpEvent | ExperimentalSpaceResync | ExperimentalSpaceUpdated | ExperimentalSpaceDeleted | V2EventRpc | V2EventServerConnected
+  export type V2Event = LocationShutdown | ModelsDevRefreshed | CredentialUpdated | CredentialSwitched | IntegrationUpdated | ProviderUpdated | ModelUpdated | AgentUpdated | SessionCreated | SessionAgentSelected | SessionModelSelected | SessionMoved | SessionRenamed | SessionMetadataUpdated | SessionPermissions | SessionViewed | SessionArchived | SessionUnarchived | SessionUsageUpdated | SessionFoldsUpdated | SessionDeleted | SessionForked | SessionInboxDelivered | SessionInboxEnqueued | SessionInboxCancelled | SessionInboxDeliveryChanged | SessionExecutionStarted | SessionExecutionSucceeded | SessionExecutionFailed | SessionExecutionInterrupted | SessionInstructionsUpdated | SessionFallbackPlanned | SessionFallbackAdvanced | SessionSynthetic | SessionSkillActivated | SessionShellStarted | SessionShellEnded | SessionStepStarted | SessionStepFirstToken | SessionStepStreamed | SessionStepEnded | SessionStepFailed | SessionTextStarted | SessionTextDelta | SessionTextEnded | SessionReasoningStarted | SessionReasoningDelta | SessionReasoningEnded | SessionToolInputStarted | SessionToolInputDelta | SessionToolInputEnded | SessionToolCalled | SessionToolDurable | SessionToolProgress | SessionToolSuccess | SessionToolFailed | SessionRetryScheduled | SessionCompactionStarted | SessionCompactionDelta | SessionCompactionEnded | SessionCompactionFailed | SessionRevertStaged | SessionRevertCleared | SessionRevertCommitted | FilesystemChanged | ReferenceUpdated | PermissionAsked | PermissionReplied | PluginUpdated | ProjectUpdated | WorktreeUpdated | WorktreeResolved | CommandUpdated | ConfigUpdated | SkillUpdated | PtyCreated | PtyUpdated | PtyExited | PtyDeleted | PersistentPtyAdded | PersistentPtyRemoved | PersistentPtyUpdated | ShellCreated | ShellExited | ShellDeleted | ExperimentalJobUpdated | FormCreated | FormReplied | FormCancelled | WebsearchUpdated | ExperimentalPushUpdated | ArtifactUpdated | EnvSecretUpdated | SessionStatusUpdated | SessionIdle | TuiPromptAppend | TuiCommandExecute | TuiToastShow | TuiSessionSelect | InstallationUpdated | InstallationUpdateAvailable | VcsBranchUpdated | McpStatusChanged | McpResourcesChanged | ExperimentalMcpEvent | ExperimentalSpaceResync | ExperimentalSpaceUpdated | ExperimentalSpaceDeleted | V2EventRpc | V2EventServerConnected
 
   export type V2EventRpc = {
     id: EventID
@@ -5153,7 +5244,7 @@ declare module "opencode:plugin" {
     }
     event: {
       subscribe: (input?: {
-        types?: Array<("location.shutdown" | "models-dev.refreshed" | "credential.updated" | "credential.switched" | "integration.updated" | "provider.updated" | "model.updated" | "agent.updated" | "session.created" | "session.agent.selected" | "session.model.selected" | "session.moved" | "session.renamed" | "session.metadata.updated" | "session.permissions" | "session.viewed" | "session.archived" | "session.unarchived" | "session.usage.updated" | "session.folds.updated" | "session.deleted" | "session.forked" | "session.inbox.delivered" | "session.inbox.enqueued" | "session.inbox.cancelled" | "session.inbox.delivery.changed" | "session.execution.started" | "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted" | "session.instructions.updated" | "session.synthetic" | "session.skill.activated" | "session.shell.started" | "session.shell.ended" | "session.step.started" | "session.step.first-token" | "session.step.streamed" | "session.step.ended" | "session.step.failed" | "session.text.started" | "session.text.delta" | "session.text.ended" | "session.reasoning.started" | "session.reasoning.delta" | "session.reasoning.ended" | "session.tool.input.started" | "session.tool.input.delta" | "session.tool.input.ended" | "session.tool.called" | "session.tool.durable" | "session.tool.progress" | "session.tool.success" | "session.tool.failed" | "session.retry.scheduled" | "session.compaction.started" | "session.compaction.delta" | "session.compaction.ended" | "session.compaction.failed" | "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" | "filesystem.changed" | "reference.updated" | "permission.asked" | "permission.replied" | "plugin.updated" | "project.updated" | "worktree.updated" | "worktree.resolved" | "command.updated" | "config.updated" | "skill.updated" | "pty.created" | "pty.updated" | "pty.exited" | "pty.deleted" | "persistent-pty.added" | "persistent-pty.removed" | "persistent-pty.updated" | "shell.created" | "shell.exited" | "shell.deleted" | "experimental.job.updated" | "form.created" | "form.replied" | "form.cancelled" | "websearch.updated" | "experimental.push.updated" | "artifact.updated" | "env_secret.updated" | "session.status" | "session.idle" | "tui.prompt.append" | "tui.command.execute" | "tui.toast.show" | "tui.session.select" | "installation.updated" | "installation.update-available" | "vcs.branch.updated" | "mcp.status.changed" | "mcp.resources.changed" | "experimental.mcp.event") | string>
+        types?: Array<("location.shutdown" | "models-dev.refreshed" | "credential.updated" | "credential.switched" | "integration.updated" | "provider.updated" | "model.updated" | "agent.updated" | "session.created" | "session.agent.selected" | "session.model.selected" | "session.moved" | "session.renamed" | "session.metadata.updated" | "session.permissions" | "session.viewed" | "session.archived" | "session.unarchived" | "session.usage.updated" | "session.folds.updated" | "session.deleted" | "session.forked" | "session.inbox.delivered" | "session.inbox.enqueued" | "session.inbox.cancelled" | "session.inbox.delivery.changed" | "session.execution.started" | "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted" | "session.instructions.updated" | "session.fallback.planned" | "session.fallback.advanced" | "session.synthetic" | "session.skill.activated" | "session.shell.started" | "session.shell.ended" | "session.step.started" | "session.step.first-token" | "session.step.streamed" | "session.step.ended" | "session.step.failed" | "session.text.started" | "session.text.delta" | "session.text.ended" | "session.reasoning.started" | "session.reasoning.delta" | "session.reasoning.ended" | "session.tool.input.started" | "session.tool.input.delta" | "session.tool.input.ended" | "session.tool.called" | "session.tool.durable" | "session.tool.progress" | "session.tool.success" | "session.tool.failed" | "session.retry.scheduled" | "session.compaction.started" | "session.compaction.delta" | "session.compaction.ended" | "session.compaction.failed" | "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" | "filesystem.changed" | "reference.updated" | "permission.asked" | "permission.replied" | "plugin.updated" | "project.updated" | "worktree.updated" | "worktree.resolved" | "command.updated" | "config.updated" | "skill.updated" | "pty.created" | "pty.updated" | "pty.exited" | "pty.deleted" | "persistent-pty.added" | "persistent-pty.removed" | "persistent-pty.updated" | "shell.created" | "shell.exited" | "shell.deleted" | "experimental.job.updated" | "form.created" | "form.replied" | "form.cancelled" | "websearch.updated" | "experimental.push.updated" | "artifact.updated" | "env_secret.updated" | "session.status" | "session.idle" | "tui.prompt.append" | "tui.command.execute" | "tui.toast.show" | "tui.session.select" | "installation.updated" | "installation.update-available" | "vcs.branch.updated" | "mcp.status.changed" | "mcp.resources.changed" | "experimental.mcp.event") | string>
       }) => Promise<void>
     }
     experimental: {
@@ -5282,6 +5373,40 @@ declare module "opencode:plugin" {
             env_secrets?: boolean | null
           }
         }) => Promise<void>
+      }
+      fallback: {
+        configure: (input?: {
+          location?: { directory?: string }
+          order?: ModelFallbackOrder
+          edit?: ModelFallbackEdit
+          accounts?: {
+            integrationID: string
+            ids: string[]
+          }
+          apiKey?: string
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelFallbackSettings
+        }>
+        refresh: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelFallbackSettings
+        }>
+        settings: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelFallbackSettings
+        }>
+        usage: (input: {
+          credentialID: string
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelFallbackAllowance
+        }>
       }
       file: {
         unwatch: (input: {

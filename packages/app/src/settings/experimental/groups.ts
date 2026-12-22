@@ -47,6 +47,7 @@ const serverGroups = {
   env_secrets: "configuration",
   execution_proxy: "models",
   litellm: "models",
+  model_fallback: "models",
   model_speeds: "models",
   model_promotions: "models",
   go_notices: "models",
@@ -55,6 +56,7 @@ const serverGroups = {
   todo_memory: "memory",
   hierarchical_action_memory: "memory",
   hcm_v2: "memory",
+  cache_aware_compaction: "memory",
 } satisfies Record<Exclude<ConfigFlag.Key, "native_paths">, LabGroup>
 
 const groups = new Map<string, LabGroup>(Object.entries(serverGroups))

@@ -1666,6 +1666,8 @@ pub struct SessionMessageAssistant {
     pub r#type: tag::Assistant,
     pub agent: AgentID,
     pub model: ModelRef,
+    #[serde(rename = "requestedModel", default, skip_serializing_if = "Option::is_none")]
+    pub requested_model: Option<ModelRef>,
     pub content: Vec<SessionMessageAssistantContentItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<SessionMessageAssistantSnapshot>,
@@ -3166,6 +3168,7 @@ ContextUsageDecisionReason {
     Pressure => "pressure",
     Cold => "cold",
     Expiry => "expiry",
+    Idle => "idle",
     Collecting => "collecting",
     Draft => "draft",
     Unknown2 => "unknown",
@@ -4277,6 +4280,69 @@ pub struct SessionInstructionsUpdated {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackRoute {
+    pub model: ModelRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionFallbackPlannedData {
+    #[serde(rename = "sessionID")]
+    pub session_id: SessionID,
+    #[serde(rename = "turnID")]
+    pub turn_id: SessionMessageID,
+    #[serde(rename = "requestedModel", default, skip_serializing_if = "Option::is_none")]
+    pub requested_model: Option<ModelRef>,
+    pub routes: Vec<ModelFallbackRoute>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionFallbackPlanned {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionFallbackPlanned,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionFallbackPlannedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionFallbackAdvancedData {
+    #[serde(rename = "sessionID")]
+    pub session_id: SessionID,
+    #[serde(rename = "turnID")]
+    pub turn_id: SessionMessageID,
+    pub index: i64,
+    pub reason: String,
+    #[serde(rename = "excludedAccount", default, skip_serializing_if = "Option::is_none")]
+    pub excluded_account: Option<String>,
+    #[serde(rename = "excludedModel", default, skip_serializing_if = "Option::is_none")]
+    pub excluded_model: Option<String>,
+    #[serde(rename = "minInput", default, skip_serializing_if = "Option::is_none")]
+    pub min_input: Option<i64>,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionFallbackAdvanced {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionFallbackAdvanced,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionFallbackAdvancedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionSyntheticData {
     #[serde(rename = "sessionID")]
     pub session_id: SessionID,
@@ -4401,6 +4467,8 @@ pub struct SessionStepStartedData {
     pub assistant_message_id: SessionMessageID,
     pub agent: AgentID,
     pub model: ModelRef,
+    #[serde(rename = "requestedModel", default, skip_serializing_if = "Option::is_none")]
+    pub requested_model: Option<ModelRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<SnapshotID>,
     pub started: i64,
@@ -5075,6 +5143,8 @@ pub enum SessionEventDurable {
     SessionExecutionFailed(SessionExecutionFailed),
     SessionExecutionInterrupted(SessionExecutionInterrupted),
     SessionInstructionsUpdated(SessionInstructionsUpdated),
+    SessionFallbackPlanned(SessionFallbackPlanned),
+    SessionFallbackAdvanced(SessionFallbackAdvanced),
     SessionSynthetic(SessionSynthetic),
     SessionSkillActivated(SessionSkillActivated),
     SessionShellStarted(SessionShellStarted),
@@ -5137,6 +5207,8 @@ impl SessionEventDurable {
             Some("session.execution.failed") => raw.variant().map(Self::SessionExecutionFailed),
             Some("session.execution.interrupted") => raw.variant().map(Self::SessionExecutionInterrupted),
             Some("session.instructions.updated") => raw.variant().map(Self::SessionInstructionsUpdated),
+            Some("session.fallback.planned") => raw.variant().map(Self::SessionFallbackPlanned),
+            Some("session.fallback.advanced") => raw.variant().map(Self::SessionFallbackAdvanced),
             Some("session.synthetic") => raw.variant().map(Self::SessionSynthetic),
             Some("session.skill.activated") => raw.variant().map(Self::SessionSkillActivated),
             Some("session.shell.started") => raw.variant().map(Self::SessionShellStarted),
@@ -5195,6 +5267,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.r#type.as_str(),
             Self::SessionExecutionInterrupted(value) => value.r#type.as_str(),
             Self::SessionInstructionsUpdated(value) => value.r#type.as_str(),
+            Self::SessionFallbackPlanned(value) => value.r#type.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.r#type.as_str(),
             Self::SessionSynthetic(value) => value.r#type.as_str(),
             Self::SessionSkillActivated(value) => value.r#type.as_str(),
             Self::SessionShellStarted(value) => value.r#type.as_str(),
@@ -5251,6 +5325,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.id.as_str(),
             Self::SessionExecutionInterrupted(value) => value.id.as_str(),
             Self::SessionInstructionsUpdated(value) => value.id.as_str(),
+            Self::SessionFallbackPlanned(value) => value.id.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.id.as_str(),
             Self::SessionSynthetic(value) => value.id.as_str(),
             Self::SessionSkillActivated(value) => value.id.as_str(),
             Self::SessionShellStarted(value) => value.id.as_str(),
@@ -5307,6 +5383,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.created,
             Self::SessionExecutionInterrupted(value) => value.created,
             Self::SessionInstructionsUpdated(value) => value.created,
+            Self::SessionFallbackPlanned(value) => value.created,
+            Self::SessionFallbackAdvanced(value) => value.created,
             Self::SessionSynthetic(value) => value.created,
             Self::SessionSkillActivated(value) => value.created,
             Self::SessionShellStarted(value) => value.created,
@@ -5363,6 +5441,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.metadata.as_ref(),
             Self::SessionExecutionInterrupted(value) => value.metadata.as_ref(),
             Self::SessionInstructionsUpdated(value) => value.metadata.as_ref(),
+            Self::SessionFallbackPlanned(value) => value.metadata.as_ref(),
+            Self::SessionFallbackAdvanced(value) => value.metadata.as_ref(),
             Self::SessionSynthetic(value) => value.metadata.as_ref(),
             Self::SessionSkillActivated(value) => value.metadata.as_ref(),
             Self::SessionShellStarted(value) => value.metadata.as_ref(),
@@ -5419,6 +5499,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.durable.aggregate_id.as_str(),
             Self::SessionExecutionInterrupted(value) => value.durable.aggregate_id.as_str(),
             Self::SessionInstructionsUpdated(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionFallbackPlanned(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.durable.aggregate_id.as_str(),
             Self::SessionSynthetic(value) => value.durable.aggregate_id.as_str(),
             Self::SessionSkillActivated(value) => value.durable.aggregate_id.as_str(),
             Self::SessionShellStarted(value) => value.durable.aggregate_id.as_str(),
@@ -5477,6 +5559,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.durable.seq,
             Self::SessionExecutionInterrupted(value) => value.durable.seq,
             Self::SessionInstructionsUpdated(value) => value.durable.seq,
+            Self::SessionFallbackPlanned(value) => value.durable.seq,
+            Self::SessionFallbackAdvanced(value) => value.durable.seq,
             Self::SessionSynthetic(value) => value.durable.seq,
             Self::SessionSkillActivated(value) => value.durable.seq,
             Self::SessionShellStarted(value) => value.durable.seq,
@@ -5535,6 +5619,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.durable.version,
             Self::SessionExecutionInterrupted(value) => value.durable.version,
             Self::SessionInstructionsUpdated(value) => value.durable.version,
+            Self::SessionFallbackPlanned(value) => value.durable.version,
+            Self::SessionFallbackAdvanced(value) => value.durable.version,
             Self::SessionSynthetic(value) => value.durable.version,
             Self::SessionSkillActivated(value) => value.durable.version,
             Self::SessionShellStarted(value) => value.durable.version,
@@ -5593,6 +5679,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.location.as_ref(),
             Self::SessionExecutionInterrupted(value) => value.location.as_ref(),
             Self::SessionInstructionsUpdated(value) => value.location.as_ref(),
+            Self::SessionFallbackPlanned(value) => value.location.as_ref(),
+            Self::SessionFallbackAdvanced(value) => value.location.as_ref(),
             Self::SessionSynthetic(value) => value.location.as_ref(),
             Self::SessionSkillActivated(value) => value.location.as_ref(),
             Self::SessionShellStarted(value) => value.location.as_ref(),
@@ -5649,6 +5737,8 @@ impl SessionEventDurable {
             Self::SessionExecutionFailed(value) => value.data.session_id.as_str(),
             Self::SessionExecutionInterrupted(value) => value.data.session_id.as_str(),
             Self::SessionInstructionsUpdated(value) => value.data.session_id.as_str(),
+            Self::SessionFallbackPlanned(value) => value.data.session_id.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.data.session_id.as_str(),
             Self::SessionSynthetic(value) => value.data.session_id.as_str(),
             Self::SessionSkillActivated(value) => value.data.session_id.as_str(),
             Self::SessionShellStarted(value) => value.data.session_id.as_str(),
@@ -5733,6 +5823,8 @@ impl SessionLogItem {
             | Some("session.execution.failed")
             | Some("session.execution.interrupted")
             | Some("session.instructions.updated")
+            | Some("session.fallback.planned")
+            | Some("session.fallback.advanced")
             | Some("session.synthetic")
             | Some("session.skill.activated")
             | Some("session.shell.started")
@@ -10360,6 +10452,8 @@ pub enum V2Event {
     SessionExecutionFailed(SessionExecutionFailed),
     SessionExecutionInterrupted(SessionExecutionInterrupted),
     SessionInstructionsUpdated(SessionInstructionsUpdated),
+    SessionFallbackPlanned(SessionFallbackPlanned),
+    SessionFallbackAdvanced(SessionFallbackAdvanced),
     SessionSynthetic(SessionSynthetic),
     SessionSkillActivated(SessionSkillActivated),
     SessionShellStarted(SessionShellStarted),
@@ -10481,6 +10575,8 @@ impl V2Event {
             Some("session.execution.failed") => raw.variant().map(Self::SessionExecutionFailed),
             Some("session.execution.interrupted") => raw.variant().map(Self::SessionExecutionInterrupted),
             Some("session.instructions.updated") => raw.variant().map(Self::SessionInstructionsUpdated),
+            Some("session.fallback.planned") => raw.variant().map(Self::SessionFallbackPlanned),
+            Some("session.fallback.advanced") => raw.variant().map(Self::SessionFallbackAdvanced),
             Some("session.synthetic") => raw.variant().map(Self::SessionSynthetic),
             Some("session.skill.activated") => raw.variant().map(Self::SessionSkillActivated),
             Some("session.shell.started") => raw.variant().map(Self::SessionShellStarted),
@@ -10598,6 +10694,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => value.r#type.as_str(),
             Self::SessionExecutionInterrupted(value) => value.r#type.as_str(),
             Self::SessionInstructionsUpdated(value) => value.r#type.as_str(),
+            Self::SessionFallbackPlanned(value) => value.r#type.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.r#type.as_str(),
             Self::SessionSynthetic(value) => value.r#type.as_str(),
             Self::SessionSkillActivated(value) => value.r#type.as_str(),
             Self::SessionShellStarted(value) => value.r#type.as_str(),
@@ -10713,6 +10811,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => value.id.as_str(),
             Self::SessionExecutionInterrupted(value) => value.id.as_str(),
             Self::SessionInstructionsUpdated(value) => value.id.as_str(),
+            Self::SessionFallbackPlanned(value) => value.id.as_str(),
+            Self::SessionFallbackAdvanced(value) => value.id.as_str(),
             Self::SessionSynthetic(value) => value.id.as_str(),
             Self::SessionSkillActivated(value) => value.id.as_str(),
             Self::SessionShellStarted(value) => value.id.as_str(),
@@ -10828,6 +10928,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => Some(value.created),
             Self::SessionExecutionInterrupted(value) => Some(value.created),
             Self::SessionInstructionsUpdated(value) => Some(value.created),
+            Self::SessionFallbackPlanned(value) => Some(value.created),
+            Self::SessionFallbackAdvanced(value) => Some(value.created),
             Self::SessionSynthetic(value) => Some(value.created),
             Self::SessionSkillActivated(value) => Some(value.created),
             Self::SessionShellStarted(value) => Some(value.created),
@@ -10942,6 +11044,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => value.metadata.as_ref(),
             Self::SessionExecutionInterrupted(value) => value.metadata.as_ref(),
             Self::SessionInstructionsUpdated(value) => value.metadata.as_ref(),
+            Self::SessionFallbackPlanned(value) => value.metadata.as_ref(),
+            Self::SessionFallbackAdvanced(value) => value.metadata.as_ref(),
             Self::SessionSynthetic(value) => value.metadata.as_ref(),
             Self::SessionSkillActivated(value) => value.metadata.as_ref(),
             Self::SessionShellStarted(value) => value.metadata.as_ref(),
@@ -11047,6 +11151,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionExecutionInterrupted(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionInstructionsUpdated(value) => Some(value.durable.aggregate_id.as_str()),
+            Self::SessionFallbackPlanned(value) => Some(value.durable.aggregate_id.as_str()),
+            Self::SessionFallbackAdvanced(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionSynthetic(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionSkillActivated(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionShellStarted(value) => Some(value.durable.aggregate_id.as_str()),
@@ -11162,6 +11268,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => Some(value.durable.seq),
             Self::SessionExecutionInterrupted(value) => Some(value.durable.seq),
             Self::SessionInstructionsUpdated(value) => Some(value.durable.seq),
+            Self::SessionFallbackPlanned(value) => Some(value.durable.seq),
+            Self::SessionFallbackAdvanced(value) => Some(value.durable.seq),
             Self::SessionSynthetic(value) => Some(value.durable.seq),
             Self::SessionSkillActivated(value) => Some(value.durable.seq),
             Self::SessionShellStarted(value) => Some(value.durable.seq),
@@ -11277,6 +11385,8 @@ impl V2Event {
             Self::SessionExecutionFailed(value) => Some(value.durable.version),
             Self::SessionExecutionInterrupted(value) => Some(value.durable.version),
             Self::SessionInstructionsUpdated(value) => Some(value.durable.version),
+            Self::SessionFallbackPlanned(value) => Some(value.durable.version),
+            Self::SessionFallbackAdvanced(value) => Some(value.durable.version),
             Self::SessionSynthetic(value) => Some(value.durable.version),
             Self::SessionSkillActivated(value) => Some(value.durable.version),
             Self::SessionShellStarted(value) => Some(value.durable.version),
@@ -11404,6 +11514,8 @@ pub enum EventKind {
     SessionExecutionFailed,
     SessionExecutionInterrupted,
     SessionInstructionsUpdated,
+    SessionFallbackPlanned,
+    SessionFallbackAdvanced,
     SessionSynthetic,
     SessionSkillActivated,
     SessionShellStarted,
@@ -11486,7 +11598,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 109;
+    pub const COUNT: usize = 111;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11522,6 +11634,8 @@ impl EventKind {
             "session.execution.failed" => Self::SessionExecutionFailed,
             "session.execution.interrupted" => Self::SessionExecutionInterrupted,
             "session.instructions.updated" => Self::SessionInstructionsUpdated,
+            "session.fallback.planned" => Self::SessionFallbackPlanned,
+            "session.fallback.advanced" => Self::SessionFallbackAdvanced,
             "session.synthetic" => Self::SessionSynthetic,
             "session.skill.activated" => Self::SessionSkillActivated,
             "session.shell.started" => Self::SessionShellStarted,
@@ -11644,6 +11758,8 @@ impl V2Event {
             Self::SessionExecutionFailed(_) => EventKind::SessionExecutionFailed,
             Self::SessionExecutionInterrupted(_) => EventKind::SessionExecutionInterrupted,
             Self::SessionInstructionsUpdated(_) => EventKind::SessionInstructionsUpdated,
+            Self::SessionFallbackPlanned(_) => EventKind::SessionFallbackPlanned,
+            Self::SessionFallbackAdvanced(_) => EventKind::SessionFallbackAdvanced,
             Self::SessionSynthetic(_) => EventKind::SessionSynthetic,
             Self::SessionSkillActivated(_) => EventKind::SessionSkillActivated,
             Self::SessionShellStarted(_) => EventKind::SessionShellStarted,
@@ -13828,6 +13944,302 @@ pub struct WebsearchQueryOutput {
     pub data: WebsearchQueryOutputData,
 }
 
+/// Input of `Client::experimental_fallback_settings`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalFallbackSettingsInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+/// `ModelFallback.Preset`
+ModelFallbackPreset {
+    Performance => "performance",
+    Price => "price",
+    Value => "value",
+    Custom => "custom",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFallbackOrder {
+    pub preset: ModelFallbackPreset,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackGroup {
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackLayout {
+    pub groups: IndexMap<String, ModelFallbackGroup>,
+    pub labels: IndexMap<String, String>,
+    pub excluded: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackBenchmark {
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+}
+
+literal_enum! {
+ModelFallbackSettingsKeySource {
+    Settings => "settings",
+    Environment => "environment",
+    None => "none",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFallbackSettings {
+    pub order: ModelFallbackOrder,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<ModelFallbackLayout>,
+    pub accounts: IndexMap<String, Vec<String>>,
+    pub benchmarks: IndexMap<String, ModelFallbackBenchmark>,
+    #[serde(rename = "keySource")]
+    pub key_source: ModelFallbackSettingsKeySource,
+    #[serde(
+        rename = "updatedAt",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub updated_at: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalFallbackSettingsOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelFallbackSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackEditGroup {
+    pub r#type: tag::Group,
+    pub id: String,
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackEditRename {
+    pub r#type: tag::Rename,
+    pub id: String,
+    pub name: String,
+}
+
+literal_enum! {
+ModelFallbackEditVariant3Type {
+    Remove => "remove",
+    Restore => "restore",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFallbackEditVariant3 {
+    pub r#type: ModelFallbackEditVariant3Type,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelFallbackEditUngroup {
+    pub r#type: tag::Ungroup,
+    pub id: String,
+}
+
+/// `ModelFallback.Edit`, tagged by `type`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ModelFallbackEdit {
+    Group(ModelFallbackEditGroup),
+    Rename(ModelFallbackEditRename),
+    Variant3(ModelFallbackEditVariant3),
+    Ungroup(ModelFallbackEditUngroup),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for ModelFallbackEdit {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl ModelFallbackEdit {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("type").as_str() {
+            Some("group") => raw.variant().map(Self::Group),
+            Some("rename") => raw.variant().map(Self::Rename),
+            Some("remove") | Some("restore") => raw.variant().map(Self::Variant3),
+            Some("ungroup") => raw.variant().map(Self::Ungroup),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+impl ModelFallbackEdit {
+    /// The `type` tag, also of an unknown member.
+    pub fn tag(&self) -> &str {
+        match self {
+            Self::Group(value) => value.r#type.as_str(),
+            Self::Rename(value) => value.r#type.as_str(),
+            Self::Variant3(value) => value.r#type.as_str(),
+            Self::Ungroup(value) => value.r#type.as_str(),
+            Self::Unknown(value) => value.get("type").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `id` field, also of an unknown member.
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Group(value) => value.id.as_str(),
+            Self::Rename(value) => value.id.as_str(),
+            Self::Variant3(value) => value.id.as_str(),
+            Self::Ungroup(value) => value.id.as_str(),
+            Self::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `name` field, of the members that have it.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Group(value) => Some(value.name.as_str()),
+            Self::Rename(value) => Some(value.name.as_str()),
+            Self::Variant3(_) | Self::Ungroup(_) | Self::Unknown(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalFallbackConfigureInputAccounts {
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    pub ids: Vec<String>,
+}
+
+/// Input of `Client::experimental_fallback_configure`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalFallbackConfigureInput {
+    pub location: Option<LocationQueryInput>,
+    pub order: Option<ModelFallbackOrder>,
+    pub edit: Option<ModelFallbackEdit>,
+    pub accounts: Option<ExperimentalFallbackConfigureInputAccounts>,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalFallbackConfigureOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelFallbackSettings,
+}
+
+/// Input of `Client::experimental_fallback_refresh`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalFallbackRefreshInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalFallbackRefreshOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelFallbackSettings,
+}
+
+/// Input of `Client::experimental_fallback_usage`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalFallbackUsageInput {
+    pub credential_id: CredentialID,
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+ModelFallbackAllowanceStatus {
+    Available => "available",
+    Unsupported => "unsupported",
+    Failed => "failed",
+}
+}
+
+literal_enum! {
+ModelFallbackWindowName {
+    V5h => "5h",
+    Week => "week",
+    Month => "month",
+}
+}
+
+literal_enum! {
+ModelFallbackWindowUnit {
+    Percent => "percent",
+    USD => "USD",
+    Requests => "requests",
+    Credits => "credits",
+}
+}
+
+literal_enum! {
+ModelFallbackWindowCategory {
+    Chat => "chat",
+    Premium => "premium",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFallbackWindow {
+    pub name: ModelFallbackWindowName,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub remaining: f64,
+    #[serde(
+        rename = "percentRemaining",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub percent_remaining: Option<f64>,
+    pub unit: ModelFallbackWindowUnit,
+    pub limited: bool,
+    #[serde(
+        rename = "resetsAt",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub resets_at: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<ModelFallbackWindowCategory>,
+    #[serde(rename = "providerID", default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFallbackAllowance {
+    pub status: ModelFallbackAllowanceStatus,
+    pub windows: Vec<ModelFallbackWindow>,
+    #[serde(
+        rename = "updatedAt",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub updated_at: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalFallbackUsageOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelFallbackAllowance,
+}
+
 /// Input of `Client::experimental_usage_limits`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalUsageLimitsInput {
@@ -14696,6 +15108,8 @@ pub struct ConfigEntryDocumentInfoCompactionActionMemory {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apply_when: Option<ConfigEntryDocumentInfoCompactionActionMemoryApplyWhen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_minutes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_requests: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precompute: Option<bool>,
@@ -15365,6 +15779,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_flags: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_fallback: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_temp: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_temp_cleanup: Option<bool>,
@@ -15384,6 +15800,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub hierarchical_action_memory: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hcm_v2: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_aware_compaction: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marketplace: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16427,8 +16845,8 @@ pub mod tag {
         ExperimentalSpaceResync = "experimental.space.resync", ExperimentalSpaceUpdated = "experimental.space.updated",
         Expired = "expired", External = "external", Failed = "failed", File = "file",
         FilesystemChanged = "filesystem.changed", FormCancelled = "form.cancelled", FormCreated = "form.created",
-        FormReplied = "form.replied", Git = "git", Idle = "idle", Image = "image", Incompatible = "incompatible",
-        Inline = "inline", InstallationUpdateAvailable = "installation.update-available",
+        FormReplied = "form.replied", Git = "git", Group = "group", Idle = "idle", Image = "image",
+        Incompatible = "incompatible", Inline = "inline", InstallationUpdateAvailable = "installation.update-available",
         InstallationUpdated = "installation.updated", Integer = "integer", IntegrationUpdated = "integration.updated",
         Iroh = "iroh", Json = "json", Key = "key", Local = "local", LocationShutdown = "location.shutdown",
         LocationSwitched = "location-switched", LogSynced = "log.synced", McpResourcesChanged = "mcp.resources.changed",
@@ -16442,8 +16860,8 @@ pub mod tag {
         Predicate = "predicate", ProjectUpdated = "project.updated", Prompt = "prompt",
         ProtocolError = "protocol-error", ProtocolMismatch = "protocol-mismatch", ProviderUpdated = "provider.updated",
         PtyCreated = "pty.created", PtyDeleted = "pty.deleted", PtyExited = "pty.exited", PtyUpdated = "pty.updated",
-        Reasoning = "reasoning", ReferenceUpdated = "reference.updated", Remote = "remote", Retry = "retry",
-        Running = "running", Score = "score", Sdk = "sdk", ServerConnected = "server.connected",
+        Reasoning = "reasoning", ReferenceUpdated = "reference.updated", Remote = "remote", Rename = "rename",
+        Retry = "retry", Running = "running", Score = "score", Sdk = "sdk", ServerConnected = "server.connected",
         SessionAgentSelected = "session.agent.selected", SessionArchived = "session.archived",
         SessionCompactionDelta = "session.compaction.delta", SessionCompactionEnded = "session.compaction.ended",
         SessionCompactionFailed = "session.compaction.failed", SessionCompactionStarted = "session.compaction.started",
@@ -16451,8 +16869,9 @@ pub mod tag {
         SessionExecutionFailed = "session.execution.failed",
         SessionExecutionInterrupted = "session.execution.interrupted",
         SessionExecutionStarted = "session.execution.started",
-        SessionExecutionSucceeded = "session.execution.succeeded", SessionFoldsUpdated = "session.folds.updated",
-        SessionForked = "session.forked", SessionIdle = "session.idle",
+        SessionExecutionSucceeded = "session.execution.succeeded",
+        SessionFallbackAdvanced = "session.fallback.advanced", SessionFallbackPlanned = "session.fallback.planned",
+        SessionFoldsUpdated = "session.folds.updated", SessionForked = "session.forked", SessionIdle = "session.idle",
         SessionInboxCancelled = "session.inbox.cancelled", SessionInboxDelivered = "session.inbox.delivered",
         SessionInboxDeliveryChanged = "session.inbox.delivery.changed", SessionInboxEnqueued = "session.inbox.enqueued",
         SessionInstructionsUpdated = "session.instructions.updated",
@@ -16480,9 +16899,9 @@ pub mod tag {
         Snapshot = "snapshot", Streaming = "streaming", String = "string", Subagent = "subagent", Summary = "summary",
         Synthetic = "synthetic", System = "system", Text = "text", Through = "through", Tool = "tool",
         TuiCommandExecute = "tui.command.execute", TuiPromptAppend = "tui.prompt.append",
-        TuiSessionSelect = "tui.session.select", TuiToastShow = "tui.toast.show", Unpaired = "unpaired", Uri = "uri",
-        Url = "url", User = "user", VcsBranchUpdated = "vcs.branch.updated", Video = "video", Webrtc = "webrtc",
-        WebsearchUpdated = "websearch.updated", Websocket = "websocket", WorktreeResolved = "worktree.resolved",
-        WorktreeUpdated = "worktree.updated",
+        TuiSessionSelect = "tui.session.select", TuiToastShow = "tui.toast.show", Ungroup = "ungroup",
+        Unpaired = "unpaired", Uri = "uri", Url = "url", User = "user", VcsBranchUpdated = "vcs.branch.updated",
+        Video = "video", Webrtc = "webrtc", WebsearchUpdated = "websearch.updated", Websocket = "websocket",
+        WorktreeResolved = "worktree.resolved", WorktreeUpdated = "worktree.updated",
     }
 }

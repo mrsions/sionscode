@@ -1,6 +1,7 @@
 import { existsSync } from "fs"
 import path from "path"
 import { render, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import { useKeymapSelector } from "@opentui/keymap/solid"
 import "./component/spinner-renderable"
 import { Effect, Latch } from "effect"
 import { Service, type Endpoint } from "@opencode/client/effect/service"
@@ -212,6 +213,8 @@ export type TuiInput = {
     | undefined
   >
   reconnectDelay?: number
+  /** @internal Fixture signal; terminal handoff still completes on its original frame. */
+  onAppCommandsRegistered?: () => void
   log?: LogSink
 }
 
@@ -445,7 +448,11 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                                                   packages={input.packages}
                                                                                   directories={pluginDirectories}
                                                                                 >
-                                                                                  <App />
+                                                                                  <App
+                                                                                    onCommandsRegistered={
+                                                                                      input.onAppCommandsRegistered
+                                                                                    }
+                                                                                  />
                                                                                 </PluginProvider>
                                                                               </MediaProvider>
                                                                             </PanelProvider>
@@ -500,7 +507,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
   })
 })
 
-function App() {
+function App(props: { onCommandsRegistered?: () => void }) {
   const app = useTuiApp()
   const startup = useTuiStartup()
   const config = useConfig()
@@ -1330,6 +1337,15 @@ function App() {
     mode: "global",
     commands: appCommands(),
   }))
+
+  if (props.onCommandsRegistered) {
+    const registered = useKeymapSelector((keymap) =>
+      keymap.getCommands({ visibility: "registered" }).some((command) => command.name === COMMAND_PALETTE_COMMAND),
+    )
+    createEffect(() => {
+      if (registered()) props.onCommandsRegistered?.()
+    })
+  }
 
   Keymap.createLayer(() => ({
     bindings: appBindingCommands,

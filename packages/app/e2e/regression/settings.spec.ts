@@ -103,13 +103,16 @@ test("settings has its own route and returns through app history", async ({ page
 
 test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
   const file = "/home/test/.config/sionscode/opencode.jsonc"
+  const idle = "compaction.action_memory.idle_minutes"
   const key = "agents.summary.system"
   const model = "agents.summary.model"
   const prompt = "Summarize completed work and pending decisions."
   const values: Record<string, Settings.Change["value"]> = {}
   const changes: Settings.Change[] = []
 
-  const switches = (["full_codemode", "codemode_repl", "codemode_agents"] satisfies ConfigFlag.Key[]).map((key) => ({
+  const switches = (
+    ["full_codemode", "codemode_repl", "codemode_agents", "cache_aware_compaction"] satisfies ConfigFlag.Key[]
+  ).map((key) => ({
     key,
     description: ConfigFlag.registry[key],
     enabled: false,
@@ -173,6 +176,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
           defaultValue: 15000,
         }),
         new Settings.Field({ key: "compaction.buffer", access: "edit", control: "buffer", paths: [] }),
+        new Settings.Field({ key: idle, access: "edit", control: "number", paths: [], defaultValue: 4 }),
         new Settings.Field({ key: "compaction.summary.model", access: "edit", control: "model", paths: [] }),
         new Settings.Field({ key: "compaction.summary.prompt", access: "edit", control: "multiline", paths: [] }),
         new Settings.Field({ key: model, access: "edit", control: "model", paths: [] }),
@@ -220,7 +224,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(auto.getByRole("switch")).toHaveCount(0)
   await auto.getByRole("button", { name: /이 설정 열기/ }).click()
 
-  const field = (id: "compaction.auto" | typeof model | typeof key) =>
+  const field = (id: "compaction.auto" | typeof idle | typeof model | typeof key) =>
     settings.getByRole("listitem", { name: ko[`settings.configuration.key.${id}`], exact: true })
 
   await expect(field("compaction.auto")).toBeVisible()
@@ -233,7 +237,34 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await interactive.press("Space")
   await expect(interactive).toBeChecked()
   await page.setViewportSize({ width: 1280, height: 900 })
+
+  const route = settings.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.cache_aware_compaction"],
+    exact: true,
+  })
+
+  await expect(route).not.toBeChecked()
+  await capture("cache-route-off-ko")
+  await route.press("Space")
+  await expect(route).toBeChecked()
+  await capture("cache-route-on-ko")
+  await tab(ko["settings.tab.experimental"])
+  await expect(route).toBeChecked()
+  await route.press("Space")
+  await expect(route).not.toBeChecked()
+  await tab(ko["settings.compaction.title"])
+  await expect(route).not.toBeChecked()
+
+  const delay = field(idle).getByRole("textbox")
+
+  await expect(delay).toHaveValue("4")
+  await delay.scrollIntoViewIfNeeded()
   await capture("direct-compaction-ko")
+  await delay.fill("0")
+  await field(idle).getByRole("button", { name: ko["common.save"], exact: true }).click()
+  await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  await expect(delay).toHaveValue("0")
+  await capture("idle-disabled-ko")
   await tab(ko["settings.prompts.title"])
   await expect(field("compaction.auto")).toHaveCount(0)
   const value = field(key).getByRole("textbox")
@@ -273,6 +304,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(picker).toBeVisible()
   await capture("direct-mobile-ko")
   expect(changes.map(({ key, value }) => [key, value])).toEqual([
+    [idle, 0],
     [model, "test/summary"],
     [key, custom],
     [key, null],
@@ -3750,6 +3782,111 @@ test("providers: Back from a Console connection without models returns to its si
 
   await dialog.getByRole("navigation").getByRole("button", { name: "OpenCode", exact: true }).click()
   await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
+})
+
+test("model fallback: enable from Labs, reorder accounts and freeze the active model order", async ({ page }) => {
+  const account = (id: string) => ({ type: "credential", id: `cred_${id}`, label: `${id}@example.com`, method: "key" })
+
+  const { settings } = await open(page, {
+    provider: {
+      all: [
+        { id: "openai", name: "OpenAI", models: { alpha: { id: "alpha", name: "Alpha" } } },
+        { id: "other", name: "Other", models: { beta: { id: "beta", name: "Beta" } } },
+      ],
+      connected: ["openai", "other"],
+    },
+    integrations: [{ id: "openai", name: "OpenAI", methods: [{ type: "key", label: "API key" }],
+      connections: [account("one"), account("two")] }],
+    fallback: {
+      enabled: false,
+      settings: { order: { preset: "performance", models: [] }, accounts: {}, keySource: "environment",
+        benchmarks: { alpha: { score: 90, price: 3 }, beta: { score: 60, price: 1 } } },
+      usage: {
+        cred_one: { status: "available", updatedAt: 1780000000000,
+          windows: [{ name: "5h", remaining: 0, unit: "percent", limited: true, resetsAt: 1780010000000 }] },
+        cred_two: { status: "unsupported", windows: [] },
+      },
+    },
+  })
+
+  const tab = settings.getByRole("tab", { name: "Model fallback", exact: true })
+  const experimental = settings.getByRole("tab", { name: "Experimental", exact: true })
+  await experimental.click()
+  const toggle = settings.getByRole("switch", { name: "Model fallback", exact: true })
+  await expect(toggle).not.toBeChecked()
+  await expect(tab).toHaveCount(0)
+  await toggle.press("Space")
+  await tab.click()
+  await settings.getByRole("button", { name: "Price", exact: true }).click()
+
+  const reorder = async (name: string, before: string) => {
+    const handle = settings.getByRole("button", { name: `Reorder ${name}`, exact: true })
+    const destination = settings.getByRole("button", { name: `Reorder ${before}`, exact: true })
+    const point = await destination.boundingBox()
+
+    if (!point) throw new Error("Fallback reorder target is not visible")
+    await handle.hover()
+    await page.mouse.down()
+    await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2, { steps: 12 })
+    await page.mouse.up()
+  }
+
+  const rows = settings.locator("li[data-fallback-id]")
+  await expect(rows.nth(0)).toContainText("Other / Beta")
+  await reorder("OpenAI / Alpha", "Other / Beta")
+  await expect(settings.getByRole("button", { name: "Custom", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(rows.nth(0)).toContainText("OpenAI / Alpha")
+
+  await settings.getByRole("button", { name: "OpenAI / Alpha options", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+  const name = settings.getByRole("textbox", { name: "Fallback target name" })
+  await name.fill("Primary route")
+  await name.press("Enter")
+  await expect(rows.nth(0)).toContainText("Primary route")
+  await settings.getByRole("button", { name: "Primary route options", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Create group", exact: true }).click()
+  const editor = page.getByRole("dialog", { name: "Create group", exact: true })
+  await editor.getByRole("textbox", { name: "Group name" }).fill("Shared model")
+  await editor.getByRole("button", { name: "Add Other / Beta to group" }).click()
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText("OpenAI / Alpha → Other / Beta")
+  await settings.getByRole("button", { name: "Usage limits for Shared model" }).click()
+  const detail = page.getByRole("dialog", { name: "Usage limits for Shared model", exact: true })
+  await expect(detail).toContainText("OpenAI / one@example.com")
+  await expect(detail).toContainText("0% remaining")
+  await expect(detail).toContainText("Other")
+  await page.keyboard.press("Escape")
+  await settings.getByRole("button", { name: "Shared model options", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Ungroup", exact: true }).click()
+  await expect(rows).toHaveCount(2)
+  await settings.getByRole("button", { name: "Primary route options", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Remove from fallback", exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await settings.getByText("Removed from fallback", { exact: true }).click()
+  await settings.getByRole("button", { name: "Restore", exact: true }).click()
+  await expect(rows).toHaveCount(2)
+
+  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
+  const meters = settings.getByRole("button", { name: "Usage limits for one@example.com" })
+  await meters.hover()
+  const tip = page.getByRole("tooltip").filter({ hasText: "one@example.com" })
+  await expect(tip).toContainText("0% remaining")
+  await expect(tip).toContainText("Resets ")
+  await expect(tip).toContainText("Not reported")
+  await expect(rows.nth(0)).not.toContainText("Resets")
+  await reorder("two@example.com", "one@example.com")
+  await expect(rows.nth(0)).toContainText("two@example.com")
+  await settings.getByRole("button", { name: "two@example.com options" }).click()
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Remove", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await experimental.click()
+  await toggle.press("Space")
+  await expect(tab).toHaveCount(0)
+  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
+  await expect(settings.getByRole("button", { name: "Manage OpenAI accounts" })).toHaveText("one@example.com")
 })
 
 test("providers: the account options rename and remove the active account", async ({ page }) => {

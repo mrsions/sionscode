@@ -20,7 +20,7 @@ import { SettingsServerDataScope } from "../server-scope"
 import { createAgentModelSelection } from "../roles/agent-models"
 import { SettingsSearchField } from "../search-field"
 import { SettingsSearchEmpty } from "../search-empty"
-import { InteractiveCompaction } from "../experimental/interactive-compaction"
+import { CacheAwareCompaction, InteractiveCompaction } from "../experimental/interactive-compaction"
 import { Schema } from "effect"
 import { useSettings } from "../model"
 import { useSettingsSurface } from "../surface"
@@ -95,6 +95,9 @@ export function SettingsConfiguration(props: { section?: Section; directory?: st
       <div class="settings-tab-body settings-tab-body--sectioned configuration">
         <Show when={props.section === "compaction" && !options.query}>
           <InteractiveCompaction />
+          <Show when={!props.directory}>
+            <CacheAwareCompaction />
+          </Show>
         </Show>
         <Show when={props.directory}>
           <label class="configuration-scope">

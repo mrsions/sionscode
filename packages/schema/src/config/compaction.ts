@@ -56,13 +56,17 @@ export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.
     description:
       "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
   }),
+  idle_minutes: NonNegativeInt.check(Schema.isLessThanOrEqualTo(1440)).pipe(optional).annotate({
+    description:
+      "HCM v2: minutes without input after a completed turn before preparing older actions in order (default: 4). Zero disables idle staging. Immediate mode and context pressure bypass the wait.",
+  }),
   reuse_requests: PositiveInt.check(Schema.isLessThanOrEqualTo(1000)).pipe(optional).annotate({
     description:
       "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
   }),
   precompute: Schema.Boolean.pipe(optional).annotate({
     description:
-      "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
+      "Prepare one model summary per idle turn while the cache is fresh, or with a configured model after expiry if cache-aware compaction is on. Unused drafts are billed (default: off).",
   }),
   model: ConfigModel.Selection.pipe(optional).annotate({
     description:

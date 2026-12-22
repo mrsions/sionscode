@@ -26,6 +26,7 @@ import { importDatabase, prepare, snapshot } from "./database"
 
 type Roots = Pick<Global.Interface, "config" | "data" | "state">
 type File = { from: string; to: string; mode: number }
+export const configNames: readonly string[] = ["config.json", ...Global.projectConfigNames, ...Global.configNames]
 
 export function openCodeRoots(home: string): Roots {
   return {
@@ -36,13 +37,13 @@ export function openCodeRoots(home: string): Roots {
 }
 
 // Resolve existing ancestors too: two non-existent paths under a junction can still overlap.
-async function physical(file: string): Promise<string> {
+export async function physical(file: string): Promise<string> {
   const parent = path.dirname(file)
   if ((await fileInfo(file)) || parent === file) return realpath(file)
   return path.join(await physical(parent), path.basename(file))
 }
 
-function inside(root: string, file: string) {
+export function inside(root: string, file: string) {
   const rel = path.relative(root, file)
   return !rel || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel))
 }
@@ -89,7 +90,7 @@ function fillConfig(text: string, current: Record<string, unknown>, incoming: Re
   return text
 }
 
-async function configPlan(files: string[], target: string) {
+export async function configPlan(files: string[], target: string, rewrite = (text: string) => text) {
   const current = await fileInfo(target)
   if (current && !current.isFile()) throw new Error(`Destination config is not a regular file: ${target}`)
   const before = current ? await readFile(target, "utf8") : undefined
@@ -99,7 +100,9 @@ async function configPlan(files: string[], target: string) {
     const incoming = decodeConfig(text, file)
     after = after === undefined ? text : fillConfig(after, decodeConfig(after, target), incoming)
   }
-  if (after === undefined || after === before) return
+  if (after === undefined) return
+  after = rewrite(after)
+  if (after === before) return
   const content = after
   return async () => {
     const tmp = path.join(path.dirname(target), `.import-${randomUUID()}`)
@@ -202,7 +205,6 @@ export async function importProfile({ source, target, database, dryRun }: Option
     const skipped: string[] = []
     let existing = 0
     let entries = 0
-    const names: readonly string[] = ["config.json", ...Global.projectConfigNames, ...Global.configNames]
     const configTarget = path.join(destRoots[0]!, Global.configNames.at(-1)!)
     async function walk(kind: keyof Roots, from: string, to: string, top: boolean) {
       const dest = await fileInfo(to)
@@ -221,7 +223,7 @@ export async function importProfile({ source, target, database, dryRun }: Option
         }
         if (!entry.isFile() || /\.(db|sqlite|sqlite3)-(wal|shm|journal)$/i.test(entry.name)) continue
         entries++
-        if (kind === "config" && top && names.includes(entry.name)) {
+        if (kind === "config" && top && configNames.includes(entry.name)) {
           configs.push(src)
           continue
         }
@@ -251,7 +253,7 @@ export async function importProfile({ source, target, database, dryRun }: Option
     }
     if (!entries && !present)
       throw new Error(`No profile files found at ${source.config}${profile ? ` or ${profile.data}` : ""}`)
-    configs.sort((a, b) => names.indexOf(path.basename(a)) - names.indexOf(path.basename(b)))
+    configs.sort((a, b) => configNames.indexOf(path.basename(a)) - configNames.indexOf(path.basename(b)))
     const writeConfig = await configPlan(configs, configTarget)
     const stage = await mkdtemp(path.join(target.tmp, "profile-import-"))
     try {

@@ -285,6 +285,10 @@ impl Client {
     );
     endpoint!(" `GET /api/websearch/provider` (`providers`)", websearch_providers, websearch_providers_call, json, WebsearchProvidersOutput, input: WebsearchProvidersInput);
     endpoint!(" `POST /api/websearch` (`query`)", websearch_query, websearch_query_call, json, WebsearchQueryOutput, input: WebsearchQueryInput);
+    endpoint!(" `GET /api/experimental/fallback/settings` (`settings`)", experimental_fallback_settings, experimental_fallback_settings_call, json, ExperimentalFallbackSettingsOutput, input: ExperimentalFallbackSettingsInput);
+    endpoint!(" `PATCH /api/experimental/fallback/configure` (`configure`)", experimental_fallback_configure, experimental_fallback_configure_call, json, ExperimentalFallbackConfigureOutput, input: ExperimentalFallbackConfigureInput);
+    endpoint!(" `POST /api/experimental/fallback/refresh` (`refresh`)", experimental_fallback_refresh, experimental_fallback_refresh_call, json, ExperimentalFallbackRefreshOutput, input: ExperimentalFallbackRefreshInput);
+    endpoint!(" `GET /api/experimental/fallback/usage/:credentialID` (`usage`)", experimental_fallback_usage, experimental_fallback_usage_call, json, ExperimentalFallbackUsageOutput, input: ExperimentalFallbackUsageInput);
     endpoint!(" `GET /api/experimental/usage/limits` (`limits`)", experimental_usage_limits, experimental_usage_limits_call, json, ExperimentalUsageLimitsOutput, input: ExperimentalUsageLimitsInput);
     endpoint!(" `GET /api/experimental/marketplace` (`list`)", experimental_marketplace_list, experimental_marketplace_list_call, json, ExperimentalMarketplaceListOutput, input: ExperimentalMarketplaceListInput);
     endpoint!(" `POST /api/experimental/marketplace/install` (`install`)", experimental_marketplace_install, experimental_marketplace_install_call, empty, (), input: ExperimentalMarketplaceInstallInput);

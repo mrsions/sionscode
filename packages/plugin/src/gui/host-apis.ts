@@ -1240,6 +1240,8 @@ export interface Appearance {
    * @param kind - `mono`, the terminal font.
    */
   font(kind: "mono"): string
+  /** The integrated terminal's color preset. "app" follows the interface's current color scheme. */
+  terminalTheme?(): "black" | "dark" | "light" | "app"
   /**
    * The color scheme the interface shows: the user's choice in Settings › Appearance, with "System" resolved to the
    * system's current scheme. Before the app interface mounts, the system's scheme. Reactive.

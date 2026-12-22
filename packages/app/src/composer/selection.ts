@@ -30,6 +30,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
   const data = useData()
   const providers = useProviders(() => sdk().directory)
   const models = useGlobal().models
+  const catalog = useModels()
   const usage = createUsageLimits({ model: () => (input.model ?? local.model).current(), sessionID: input.sessionID })
 
   const modelLabels = createMemo(() =>
@@ -121,6 +122,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
       },
       model: {
         selection,
+        fallbackModels: data.location.flag("model_fallback", sdk().ref) ? catalog.activeIDs : undefined,
         providerName:
           key &&
           composerProviderName(

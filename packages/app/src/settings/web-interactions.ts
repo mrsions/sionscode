@@ -9,6 +9,7 @@ export const conversationInteractions = [
   "mobilePaletteActions",
   "sessionMove",
   "sessionFolder",
+  "terminalTheme",
 ] as const
 
 export type WebInteraction = (typeof webInteractions)[number] | (typeof conversationInteractions)[number]

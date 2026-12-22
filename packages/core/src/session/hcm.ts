@@ -176,8 +176,7 @@ export function guard(message: SessionMessage.Assistant) {
     if (
       !item ||
       item.incomplete ||
-      part.executed ||
-      part.native ||
+      !localResult(message, part) ||
       part.name === "recall_action" ||
       part.name === "search_actions"
     )

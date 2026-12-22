@@ -697,6 +697,7 @@ function currentSelection(input: ComposerSubmitInput): ComposerSelection | undef
   return {
     agent,
     model: { modelID: model.id, providerID: model.provider.id },
+    ...(controls.model.fallbackModels && { fallbackModels: controls.model.fallbackModels() }),
     variant: controls.model.selection.variant.current(),
   }
 }
@@ -1043,6 +1044,7 @@ async function admitPrompt(
     attachments: request.attachments,
     agent: value.selection.agent,
     model: selectionModel(value.selection),
+    ...(value.selection.fallbackModels && { fallbackModels: value.selection.fallbackModels }),
   }
 
   const metadata =

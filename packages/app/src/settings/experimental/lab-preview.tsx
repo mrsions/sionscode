@@ -337,6 +337,11 @@ const sketches = {
       {on && t("common.cancel")}
     </Line>
   ),
+  terminalTheme: (on, t) => (
+    <Line icon="terminal" accent={on}>
+      {t(on ? "settings.appearance.terminalTheme.black" : "settings.appearance.terminalTheme.app")}
+    </Line>
+  ),
   sessionFolder: (on, t) => (
     <div class="lab-menu">
       <Line>{t("common.open")}</Line>
@@ -381,6 +386,12 @@ const sketches = {
     <Line icon="models">
       <bdi>{t("settings.experimental.preview.model")}</bdi>
       {on && <strong>{t("model.presets.offer.off", { percent: 25 })}</strong>}
+    </Line>
+  ),
+  model_fallback: (on, t) => (
+    <Line icon="models">
+      <bdi>{t("settings.experimental.preview.model")}</bdi>
+      {on && <strong>→ {t("settings.experimental.preview.fastModel")}</strong>}
     </Line>
   ),
   model_speeds: (on, t) => (
@@ -483,6 +494,7 @@ const sketches = {
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
   hierarchical_action_memory: flow([icon("checklist"), icon("brain")], [icon("brain"), icon("brain")]),
+  cache_aware_compaction: flow([icon("models"), icon("brain")], [icon("clock"), icon("models"), icon("brain")]),
   hcm_v2: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(

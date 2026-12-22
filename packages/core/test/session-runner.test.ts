@@ -72,12 +72,16 @@ import { TodoTool } from "@opencode/core/tool/plugin/todo"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
+import { Integration } from "@opencode/core/integration"
+import { fallbackAccounts } from "./fixture/fallback-accounts"
+import { FallbackSettings } from "@opencode/core/fallback-settings"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import {
   InstructionStateTable,
+  SessionFoldTable,
   SessionInboxTable,
   SessionMessageTable,
   SessionPartTable,
@@ -170,6 +174,7 @@ const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
 const replacementModel = testModel("replacement")
+const mirrorModel = LanguageModel.make({ id: model.id, provider: "mirror", api: model.api })
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
 const unknownContextModel = testModel("unknown-context", { context: 0, output: 32_000 })
@@ -258,6 +263,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    routed: new Array<[string, string | undefined]>(),
     compaction,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
@@ -327,7 +333,7 @@ const transformTools = (registry: Tool.Interface, tools: Readonly<Record<string,
   registry.transform((editor) =>
     Object.entries(tools).forEach(([name, tool]) => editor.add({ ...tool, name, options: options ?? tool.options })),
   )
-const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unwrap(
+const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory, fallback: boolean | "grouped" = false) => Layer.unwrap(
   Effect.map(RunnerState, (state) => {
     const modelTransport = Layer.succeed(
       SessionModelTransport.Service,
@@ -375,19 +381,25 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
       ),
     )
     const echoNode = makeLocationNode({ name: "test/session-runner-tools", layer: echo, deps: [Tool.node] })
+    const modelFor = (requested: Model.Ref | undefined) => {
+      if (requested?.providerID === "mirror") return mirrorModel
+      if (requested?.id === "replacement") return replacementModel
+      return state.currentModel
+    }
     const models = Layer.mock(SessionRunnerModel.Service)({
       select: (session) =>
         Effect.sync(() => {
-          const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
+          const selected = modelFor(session.model)
           return {
             info: Model.Info.default(Provider.ID.make(selected.provider), Model.ID.make(selected.id)),
             variant: session.model?.variant,
           }
         }),
-      resolve: (session) =>
+      resolve: (session, _, request) =>
         state.modelResolveHook.pipe(
           Effect.map(() => {
-            const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
+            const selected = modelFor(session.model)
+            if (request.route) state.routed.push([selected.id, request.route.account])
             return SessionRunnerModel.resolved(selected, {
               capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
               cost: [],
@@ -461,7 +473,7 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
         type: "document",
         info: new Info({
           // This harness supplies per-agent skill instructions and compares prompts without a job list.
-          experimental: new ConfigExperimental.Info({ catalog_discovery: false, compaction_jobs: false }),
+          experimental: new ConfigExperimental.Info({ model_fallback: !!fallback, catalog_discovery: false, compaction_jobs: false }),
           compaction: new ConfigCompaction.Info({
             action_memory,
             buffer: 3_000,
@@ -470,14 +482,20 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
         }),
       }),
     ])
+    const candidates = fallback === "grouped" ? [model, replacementModel, mirrorModel] : [model, replacementModel]
+    const available = fallback ? candidates.map(m => Model.Info.make({
+      ...Model.Info.default(Provider.ID.make(m.provider), ID.make(m.id)),
+      capabilities: { input: ["text"], output: ["text"], tools: true },
+      limit: modelLimits.get(m.id) ?? defaultModelLimit,
+    })) : []
     const promptModels = Layer.mock(Model.Service, {
       get: () => Effect.undefined,
       all: () => Effect.succeed([]),
-      available: () => Effect.succeed([]),
+      available: () => Effect.succeed(available),
       default: () => Effect.undefined,
       small: () => Effect.undefined,
     })
-    const replacements: LayerNode.Replacements = [
+    const replacements: Array<LayerNode.Replacements[number]> = [
       Snapshot.node.replace(Snapshot.noopLayer),
       LayerNodePlatform.aiClient.replace(testLLM),
       SessionRunnerModel.node.replace(models),
@@ -492,6 +510,21 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
       Plugin.node.replace(Layer.mock(Plugin.Service, { awaitActivation: Effect.suspend(() => state.activationHook) })),
       SessionModelTransport.node.replace(modelTransport),
     ]
+    if (fallback) {
+      const accounts = ["ACCOUNT_A", "ACCOUNT_B"].map(name => ({ type: "env" as const, name }))
+      const integration = Integration.Info.make({ id: Integration.ID.make("fake"), name: "Test", connections: accounts, methods: [] })
+      replacements.push(
+        Integration.node.replace(fallbackAccounts(integration, () => Effect.die("TestLLM does not need an API key"))),
+        Provider.node.replace(Layer.mock(Provider.Service, { snapshot: () => Effect.succeed({ records: new Map(), available: [], providers: [] }) })),
+        FallbackSettings.node.replace(Layer.mock(FallbackSettings.Service, { get: () => Effect.succeed({
+          layout: fallback === "grouped" ? { labels: {}, excluded: [], groups: {
+            "group:shared": { name: "Shared model", members: ["mirror/fake-model", "fake/fake-model"] },
+          } } : undefined,
+          order: { preset: "custom", models: ["fake/replacement"] }, accounts: { fake: ["env:ACCOUNT_B", "env:ACCOUNT_A"] }, benchmarks: {}, keySource: "none",
+        }) })),
+        Model.node.replace(promptModels),
+      )
+    }
     const runnerLayer = AppNodeBuilder.build(SessionRunnerLLM.node, [
       ...replacements,
       McpInstructions.node.replace(mcpInstructions),
@@ -591,6 +624,8 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
 const layer = runnerLayer()
 const it = testEffect(layer)
+const fallbackRunner = testEffect(runnerLayer(undefined, true))
+const groupedRunner = testEffect(runnerLayer(undefined, "grouped"))
 const sessionID = Session.ID.make("ses_runner_test")
 const otherSessionID = Session.ID.make("ses_runner_other")
 
@@ -1354,12 +1389,293 @@ describe("SessionRunnerLLM", () => {
     return tool.inputSchema.properties
   })
   const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(ActionOutput.Page))
+  const idleMemory = (idle_minutes?: number) =>
+    testEffect(
+      runnerLayer(new ConfigCompaction.ActionMemory({ idle_minutes, range_messages: 1, protect_messages: 1 })).pipe(
+        Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,hcm_v2")),
+      ),
+    )
+
+  idleMemory().effect(
+    "HCM waits four idle minutes, then stages old ranges without a model call or a replay rewrite",
+    () =>
+      Effect.gen(function* () {
+        const s = yield* setup
+        const drafts = s.db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, sessionID)).all()
+        yield* s.llm.push(
+          ...Array.from({ length: 9 }, (_, i) =>
+            TestLLM.toolCall("early-" + i, "echo", { text: "old data ".repeat(450) + "old-tail-" + i }),
+          ),
+          TestLLM.toolCall("failure", "echo", { text: "detail\n".repeat(600) + "FAIL move expected=0.25 observed=1" }),
+          TestLLM.stop(),
+        )
+        yield* s.runPrompt("Check movement")
+        // The fixture coordinator records settlements in memory. Publish the durable boundary used by production.
+        yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+        expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("old-tail")
+        const count = s.requests.length
+        yield* TestClock.adjust("239 seconds")
+        expect(yield* drafts).toHaveLength(0)
+        yield* TestClock.adjust("1 second")
+        const ready = yield* drafts
+        expect(ready).toHaveLength(10)
+        expect(ready.every((row) => row.time_applied === null)).toBe(true)
+        expect(s.requests).toHaveLength(count)
+        expect(JSON.stringify(yield* s.context)).toContain("old-tail")
+
+        yield* s.llm.push(TestLLM.stop())
+        yield* s.runPrompt("Continue")
+        const sent = JSON.stringify(s.requests.at(-1)?.messages)
+        expect(sent).toContain("Folded actions")
+        expect(sent).toContain("FAIL move expected=0.25 observed=1")
+        expect(sent).not.toContain("old-tail")
+        expect((yield* drafts).every((row) => row.time_applied !== null)).toBe(true)
+      }),
+  )
+
+  idleMemory(1).effect("HCM stops an idle countdown on durable admission and starts a fresh one after delivery", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const drafts = s.db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, sessionID)).all()
+      yield* s.llm.push(TestLLM.toolCall("big", "echo", { text: "input ".repeat(800) + "source-tail" }), TestLLM.stop())
+      yield* s.runPrompt("First")
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      yield* TestClock.adjust("59 seconds")
+      yield* s.admit("Correction: keep the original sign")
+      yield* TestClock.adjust("2 minutes")
+      expect(yield* drafts).toHaveLength(0)
+      yield* s.llm.push(TestLLM.stop())
+      yield* s.resume
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("source-tail")
+      yield* TestClock.adjust("59 seconds")
+      expect(yield* drafts).toHaveLength(0)
+      yield* TestClock.adjust("1 second")
+      expect(yield* drafts).toHaveLength(1)
+    }),
+  )
+
+  idleMemory(0).effect("HCM zero idle minutes keeps on-request folding without scheduling drafts", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* s.llm.push(TestLLM.toolCall("big", "echo", { text: "sample ".repeat(600) }), TestLLM.stop())
+      yield* s.runPrompt("Inspect")
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      yield* TestClock.adjust("5 minutes")
+      expect(yield* s.db.select().from(SessionFoldTable).all()).toHaveLength(0)
+      yield* s.llm.push(TestLLM.stop())
+      yield* s.runPrompt("Continue")
+      expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("Folded actions")
+    }),
+  )
+
   const continuity = testEffect(
     runnerLayer(
       new ConfigCompaction.ActionMemory({ apply_when: "immediate", min_saved_tokens: 1, protect_messages: 1 }),
     ).pipe(
       Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory,hierarchical_action_memory,hcm_v2")),
     ),
+  )
+
+  const billion = "[Compressed m00001–m00020, m00025–m00042 → 2 block(s), ~3100 tokens saved.]"
+  const compressor = (receipt: string, options: Tool.Options = { codemode: false }) =>
+    Tool.Service.use((registry) =>
+      transformTools(
+        registry,
+        {
+          compress: {
+            name: "compress",
+            description: "Compress context",
+            input: Schema.Struct({ content: Schema.String }),
+            output: Schema.String,
+            execute: () => Effect.succeed({ output: receipt, content: receipt }),
+          },
+        },
+        options,
+      ),
+    )
+  const externalHistory = (s: Scenario, receipt = billion) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* compressor(receipt)
+        yield* s.llm.push(
+          TestLLM.toolCall("external", "compress", { content: "m00001–m00020 Movement\nKeep analog input" }),
+          TestLLM.stop(),
+        )
+        return yield* s.runPrompt("Correction: keep analog input")
+      }),
+    )
+
+  continuity.effect("HCM checkpoints an external session before delivering the first request and concurrent steers", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const original = yield* externalHistory(s)
+      const first = yield* s.admit("Resume movement")
+      yield* s.llm.push(TestLLM.text("## Objective\n- Saved movement", "summary"), TestLLM.stop())
+      const run = yield* s.resumePaused
+      const next = yield* s.admit("Check camera too")
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([first.id, next.id])
+      expect(userTexts(s.requests[2]).at(-1)).toContain("Summarize only")
+      expect(JSON.stringify(s.requests[2].messages)).toContain(billion)
+      expect(JSON.stringify(s.requests[2].messages)).not.toContain("Resume movement")
+      yield* run.finish
+
+      expect(s.requests).toHaveLength(4)
+      expect(userTexts(s.requests[3]).slice(-2)).toEqual(["Resume movement", "Check camera too"])
+      const sent = JSON.stringify(s.requests[3].messages)
+      expect(sent).toContain("Saved movement")
+      expect(sent).toContain("Correction: keep analog input")
+      expect(sent).not.toContain(billion)
+      const checkpoint = (yield* s.messages).find((m) => m.type === "compaction")
+      expect(checkpoint).toMatchObject({
+        reason: "auto",
+        status: "completed",
+        metadata: { hcm: { version: 2, sessionID, corrections: [{ source: original.id }] } },
+      })
+      expect(yield* s.inbox).toEqual([])
+      yield* replaySessionProjection(sessionID)
+      yield* s.runPrompt("Next turn")
+      expect(s.requests).toHaveLength(5)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Next turn")
+    }),
+  )
+
+  continuity.effect("HCM recognizes an inline DCP receipt in an imported assistant message", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s, "Compressed 3 messages into [Compressed conversation section].")
+      // Session transfer stores assistant content inline, unlike live tool calls.
+      const [part] = yield* s.db.select().from(SessionPartTable).where(eq(SessionPartTable.call_id, "external"))
+      yield* s.db
+        .update(SessionMessageTable)
+        .set({ data: sql`json_set(${SessionMessageTable.data}, '$.content', json(${JSON.stringify([part.data])}))` })
+        .where(eq(SessionMessageTable.id, part.message_id))
+      yield* s.db.delete(SessionPartTable).where(eq(SessionPartTable.message_id, part.message_id))
+      yield* s.llm.push(TestLLM.text("## Objective\n- Imported work", "summary"), TestLLM.stop())
+      yield* s.runPrompt("Continue imported work")
+      expect(s.requests).toHaveLength(4)
+      expect(JSON.stringify(s.requests[3].messages)).toContain("Imported work")
+      expect(userTexts(s.requests[3]).at(-1)).toBe("Continue imported work")
+    }),
+  )
+
+  continuity.effect("HCM waits for direct and Code Mode compressors to leave even with legacy auto off", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ auto: false }))
+      yield* externalHistory(s)
+      for (const options of [{ codemode: false }, { namespace: "bili" }]) {
+        yield* Effect.scoped(compressor(billion, options).pipe(Effect.andThen(s.runPrompt("Still external"))))
+      }
+      expect(s.requests).toHaveLength(4)
+      expect((yield* s.messages).some((m) => m.type === "compaction")).toBe(false)
+      yield* s.llm.push(TestLLM.text("## Objective\n- Transitioned", "summary"), TestLLM.stop())
+      yield* s.runPrompt("Ready")
+      expect(s.requests).toHaveLength(6)
+      expect(JSON.stringify(s.requests[5].messages)).toContain("Transitioned")
+    }),
+  )
+
+  memory.effect("action memory without HCM does not take over external compression", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      yield* s.runPrompt("Continue")
+      expect(s.requests).toHaveLength(3)
+      expect(userTexts(s.requests[2]).at(-1)).toBe("Continue")
+    }),
+  )
+
+  continuity.effect("HCM ignores a rejected compression, no-op, archive tool and quoted receipts", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s, "[Compression FAILED: batch rejected]")
+      yield* externalHistory(s, "Compressed 0 messages into [Compressed conversation section].")
+      yield* externalHistory(s, "Compressed 3 files into archive.zip")
+      yield* s.llm.push(TestLLM.toolCall("quote", "echo", { text: billion }), TestLLM.stop())
+      yield* s.runPrompt("Review example")
+      yield* s.runPrompt("Continue")
+      expect(s.requests).toHaveLength(9)
+      expect((yield* s.messages).some((m) => m.type === "compaction")).toBe(false)
+    }),
+  )
+
+  continuity.effect("HCM leaves input pending when transition fails and retries from the original on resume", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      const pending = yield* s.admit("Resume after failure")
+      yield* s.llm.push(TestLLM.failAfter(providerRejected({ message: "summary unavailable" })))
+      expect((yield* s.resume.pipe(Effect.flip)).message).toContain("summary unavailable")
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([pending.id])
+      expect(s.requests).toHaveLength(3)
+      yield* s.llm.push(TestLLM.text("## Objective\n- Recovered", "summary"), TestLLM.stop())
+      yield* s.resume
+      expect(JSON.stringify(s.requests[3].messages)).toContain(billion)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after failure")
+      expect(yield* s.inbox).toEqual([])
+    }),
+  )
+
+  continuity.effect("HCM preserves input across an interrupted transition and projection replay", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      const pending = yield* s.admit("Resume after interruption")
+      yield* s.llm.push(TestLLM.text("## Objective\n- Interrupted", "summary"))
+      const gate = yield* s.llm.gate()
+      const run = yield* s.resume.pipe(Effect.forkChild)
+      yield* gate.started
+      yield* s.session.interrupt(sessionID)
+      yield* Fiber.await(run)
+      yield* gate.release
+      yield* replaySessionProjection(sessionID)
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([pending.id])
+      expect((yield* s.messages).find((m) => m.type === "compaction")).toMatchObject({
+        status: "failed",
+        error: { type: "compaction.interrupted" },
+      })
+      yield* s.llm.push(TestLLM.text("## Objective\n- Retried", "summary"), TestLLM.stop())
+      yield* s.resume
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after interruption")
+      expect(yield* s.inbox).toEqual([])
+    }),
+  )
+
+  continuity.effect("HCM lets manual compaction take priority and ignores receipts in its retained tail", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* s.runPrompt("Older work")
+      yield* externalHistory(s)
+      yield* s.admit("Resume after manual")
+      const preparing = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      s.systemLoadHook = Deferred.succeed(preparing, undefined).pipe(Effect.andThen(Deferred.await(release)))
+      yield* s.llm.push(TestLLM.text("## Objective\n- Manual", "summary"), TestLLM.stop())
+      const run = yield* s.resume.pipe(Effect.forkChild)
+      yield* Deferred.await(preparing)
+      const manual = yield* s.session.compact({ sessionID })
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(run)
+      expect((yield* s.messages).filter((m) => m.type === "compaction")).toMatchObject([
+        { id: manual.id, reason: "manual", status: "completed" },
+      ])
+      expect(s.requests).toHaveLength(5)
+      expect(JSON.stringify(s.requests[4].messages)).toContain(billion)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after manual")
+    }),
+  )
+
+  continuity.effect("HCM skips receipts removed by a revert", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const removed = yield* externalHistory(s)
+      yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: removed.id })
+      yield* s.runPrompt("New direction")
+      expect(s.requests).toHaveLength(3)
+      expect(userTexts(s.requests[2])).toEqual(["New direction"])
+    }),
   )
 
   continuity.effect("HCM stops before sending a request when a context hook drops the user correction", () =>
@@ -8124,6 +8440,101 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests).toHaveLength(1)
     expect(yield* recordedEventTypes(sessionID)).not.toContain("session.retry.scheduled.1")
   })
+
+  fallbackRunner.effect("rotates each account once, then keeps the fallback model and account through a tool step", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const failure = RequestExecutor.httpFailure({ message: "The usage limit has been reached", status: 429,
+        responseHeaders: {}, responseBody: '{"error":{"code":"usage_limit_reached","message":"The usage limit has been reached"}}',
+        url: "https://example.test/v1/chat" })
+      yield* s.llm.push(Stream.fail(failure), Stream.fail(failure), TestLLM.toolCall("one", "echo", { text: "once" }), TestLLM.text("done", "text-finish"))
+      yield* s.runPrompt("Use the ordered accounts")
+      expect(s.routed).toEqual([["fake-model", "env:ACCOUNT_B"], ["fake-model", "env:ACCOUNT_A"],
+        ["replacement", "env:ACCOUNT_B"], ["replacement", "env:ACCOUNT_B"]])
+      expect(s.executions).toEqual(["once"])
+      const store = yield* SessionStore.Service
+      expect((yield* store.lastModel(sessionID))?.id).toBe(Model.ID.make("fake-model"))
+      const types = yield* recordedEventTypes(sessionID)
+      expect(types.filter(t => t === "session.fallback.planned.1")).toHaveLength(1)
+      expect(types.filter(t => t === "session.fallback.advanced.1")).toHaveLength(2)
+      expect(types).not.toContain("session.retry.scheduled.1")
+      yield* s.llm.push(TestLLM.text("new turn", "text-new-turn"))
+      yield* s.runPrompt("One more")
+      expect(s.routed.at(-1)).toEqual(["fake-model", "env:ACCOUNT_B"])
+    }),
+  )
+
+  groupedRunner.effect("wraps the requested model's provider group before advancing to a higher-ranked unrelated model", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const failure = RequestExecutor.httpFailure({
+        message: "Usage limit reached",
+        status: 429,
+        responseHeaders: {},
+        responseBody: '{"error":{"code":"usage_limit_reached"}}',
+        url: "https://example.test/v1/chat",
+      })
+      yield* s.llm.push(Stream.fail(failure), Stream.fail(failure), Stream.fail(failure), TestLLM.text("done", "last"))
+      yield* s.runPrompt("Finish the explicit provider group")
+      expect(s.requests.map(r => `${r.model.provider}/${r.model.id}`)).toEqual([
+        "fake/fake-model", "fake/fake-model", "mirror/fake-model", "fake/replacement",
+      ])
+      expect(s.routed.map(([, account]) => account)).toEqual(["env:ACCOUNT_B", "env:ACCOUNT_A", undefined, "env:ACCOUNT_B"])
+    }),
+  )
+
+  fallbackRunner.effect("stops after account-wide credit exhaustion instead of retrying the same accounts on another model", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const failure = RequestExecutor.httpFailure({ message: "Insufficient credits", status: 402,
+        responseHeaders: {}, responseBody: '{"error":{"code":"insufficient_quota"}}', url: "https://example.test/v1/chat" })
+      yield* s.llm.push(Stream.fail(failure), Stream.fail(failure))
+      expect(yield* s.runPrompt("Out of credits").pipe(Effect.flip)).toBe(failure)
+      expect(s.routed).toEqual([["fake-model", "env:ACCOUNT_B"], ["fake-model", "env:ACCOUNT_A"]])
+      expect(yield* s.messages).toContainEqual(expect.objectContaining({ type: "system", description: expect.stringContaining("No fallback candidates remain") }))
+    }),
+  )
+
+  fallbackRunner.effect("starts with the next account until the provider's reset and then restores the first", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const failure = RequestExecutor.httpFailure({
+        message: "The usage limit has been reached",
+        status: 429,
+        responseHeaders: { "retry-after": "60" },
+        responseBody: '{"error":{"code":"usage_limit_reached"}}',
+        url: "https://example.test/v1/chat",
+      })
+      yield* s.llm.push(Stream.fail(failure), TestLLM.text("second account", "first-turn"))
+      yield* s.runPrompt("First turn")
+      yield* s.llm.push(TestLLM.text("still on the second account", "second-turn"))
+      yield* s.runPrompt("Before reset")
+      yield* TestClock.adjust("1 minute")
+      yield* s.llm.push(TestLLM.text("first account again", "third-turn"))
+      yield* s.runPrompt("After reset")
+      expect(s.routed).toEqual([
+        ["fake-model", "env:ACCOUNT_B"],
+        ["fake-model", "env:ACCOUNT_A"],
+        ["fake-model", "env:ACCOUNT_A"],
+        ["fake-model", "env:ACCOUNT_B"],
+      ])
+    }),
+  )
+
+  fallbackRunner.effect("a context overflow skips the other account for that model and respects disabled compaction", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform(editor => editor.configure({ auto: false }))
+      yield* s.llm.push(
+        TestLLM.failAfter(providerRejected({ message: "prompt too long", classification: "context-overflow" })),
+        TestLLM.text("accepted by replacement", "fits"),
+      )
+      yield* s.runPrompt("Continue on a compatible model")
+      expect(s.routed).toEqual([["fake-model", "env:ACCOUNT_B"], ["replacement", "env:ACCOUNT_B"]])
+      expect(yield* recordedEventTypes(sessionID)).not.toContain(Bus.versionedType(SessionEvent.Compaction.Started.type, 1))
+    }),
+  )
 
   scenario("records OpenCode Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {
     // The exact refusal Console sends a Go subscriber at a limit.

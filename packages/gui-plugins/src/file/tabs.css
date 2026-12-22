@@ -1,7 +1,34 @@
-/* The pill's padding sets the file icon's inset; the trigger clips anything pulled past its edge. */
-:root body #review-panel [data-component="tabs"][data-variant="normal"][data-orientation="horizontal"] [data-slot="tabs-list"] [data-slot="tabs-trigger-wrapper"][data-value^="file://"]
-{
-  padding-inline-start: 8px;
+/* Leave room for the filename ending and close button before the strip starts scrolling. */
+:root body #review-panel [data-component="tabs"][data-variant="normal"][data-orientation="horizontal"] [data-slot="tabs-list"] {
+  > [data-pane-tab^="file://"] {
+    /* Narrow panes still need room for three close buttons and the add button. */
+    min-width: clamp(72px, 25%, 96px);
+  }
+
+  [data-slot="tabs-trigger-wrapper"][data-value^="file://"] {
+    padding-inline-start: 8px;
+    gap: 7px;
+
+    /* If even the suffix cannot fit, clip its start rather than the extension. */
+    bdi {
+      justify-content: flex-end;
+
+      > :last-child {
+        flex-shrink: 0;
+      }
+    }
+  }
+}
+
+/* The icon gives up its space once the filename has shrunk to its suffix. */
+[data-slot="file-tab-icon"] {
+  container: file-tab-icon / inline-size;
+}
+
+@container file-tab-icon (width < 20px) {
+  [data-slot="file-tab-icon"] > * {
+    display: none;
+  }
 }
 
 /* The launcher reads as an action rather than a document, so its label stays muted while selected. */

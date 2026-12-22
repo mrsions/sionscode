@@ -407,6 +407,14 @@ import type {
   WebsearchProvidersOutput,
   WebsearchQueryInput,
   WebsearchQueryOutput,
+  ExperimentalFallbackSettingsInput,
+  ExperimentalFallbackSettingsOutput,
+  ExperimentalFallbackConfigureInput,
+  ExperimentalFallbackConfigureOutput,
+  ExperimentalFallbackRefreshInput,
+  ExperimentalFallbackRefreshOutput,
+  ExperimentalFallbackUsageInput,
+  ExperimentalFallbackUsageOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
   ExperimentalMarketplaceListInput,
@@ -2474,6 +2482,63 @@ export function make(options: ClientOptions) {
               requestOptions,
             ),
         },
+      },
+      fallback: {
+        settings: (input?: ExperimentalFallbackSettingsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalFallbackSettingsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/fallback/settings`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        configure: (input?: ExperimentalFallbackConfigureInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalFallbackConfigureOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/fallback/configure`,
+              query: { location: input?.["location"] },
+              body: {
+                order: input?.["order"],
+                edit: input?.["edit"],
+                accounts: input?.["accounts"],
+                apiKey: input?.["apiKey"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        refresh: (input?: ExperimentalFallbackRefreshInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalFallbackRefreshOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/fallback/refresh`,
+              query: { location: input?.["location"] },
+              body: {},
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        usage: (input: ExperimentalFallbackUsageInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalFallbackUsageOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/fallback/usage/${encodeURIComponent(input.credentialID)}`,
+              query: { location: input["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       usage: {
         limits: (input?: ExperimentalUsageLimitsInput, requestOptions?: RequestOptions) =>

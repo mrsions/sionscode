@@ -36,7 +36,7 @@ pub struct Storage {
 impl Storage {
     /// Opens `<state>/<channel>/tui`, creating it as TypeScript does.
     pub fn new(state: &Path, channel: &str) -> Result<Self, Error> {
-        let root = state.join(segment(channel)?);
+        let root = state.join(if channel == "sions" { "sionscode" } else { segment(channel)? });
         let directory = root.join("tui");
         fs::create_dir_all(&directory)?;
         Ok(Self { directory, locks: root.join("locks"), lock: lock::Options::default() })

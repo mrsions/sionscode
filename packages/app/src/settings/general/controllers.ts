@@ -161,6 +161,12 @@ export function createAppearanceSettingsController() {
   onMount(() => void theme.loadThemes())
 
   return {
+    terminalTheme: {
+      available: platform.platform === "web",
+      enabled: () => settings.general.webInteraction("terminalTheme"),
+      current: settings.appearance.terminalTheme,
+      select: settings.appearance.setTerminalTheme,
+    },
     scheme: {
       current: theme.colorScheme,
       select: (value: ColorScheme) => theme.setColorScheme(value),

@@ -391,8 +391,18 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
     const tab = closableTab()
 
-    if (tab) return actions.region.close(tab)
-    actions.region.toggle()
+    if (!tab) return actions.region.toggle()
+
+    const active = document.activeElement
+    const strip = active?.matches('[role="tab"]') ? active.closest("[data-pane-strip]") : null
+
+    actions.region.close(tab)
+
+    // Focus rescue skips tabs because focusing one selects it. Follow the pane's own selection
+    // only when closing the focused tab left the keyboard without a target.
+    if (strip?.isConnected && !active?.isConnected && document.activeElement === document.body) {
+      strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+    }
   }
 
   const openSideTab = () => actions.region.openAddMenu(focusedPane())

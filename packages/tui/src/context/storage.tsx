@@ -49,8 +49,9 @@ export function createStorage(root: string, channel: string) {
   const entries = new Map<string, { readonly value: Entry<object>; readonly reload: () => void }>()
   const memories = new Map<string, MemoryEntry<object>>()
   const pending = new Set<Promise<void>>()
-  const directory = path.join(root, segment(channel), "tui")
-  const locks = path.join(root, segment(channel), "locks")
+  const folder = path.join(root, channel === "sions" ? "sionscode" : segment(channel))
+  const directory = path.join(folder, "tui")
+  const locks = path.join(folder, "locks")
   mkdirSync(directory, { recursive: true })
 
   const storage: Storage = {

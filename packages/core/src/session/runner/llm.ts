@@ -2,7 +2,7 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
+import { Cause, Effect, Exit, FiberMap, Layer, Stream } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -16,6 +16,7 @@ import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
 import { CodeModeRepl } from "../../codemode/repl.js"
 import { SessionContext } from "../context.js"
+import { SessionFallback } from "../fallback.js"
 import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
@@ -70,6 +71,7 @@ const layer = Layer.effect(
     const hooks = yield* PluginHooks.Service
     const jobs = yield* Job.Service
     const title = yield* SessionTitle.Service
+    const openFallback = yield* SessionFallback.Service
     const steps = yield* SessionStep.make
     const cwd = yield* SessionCwd.make
     const pty = yield* PersistentPty.Service
@@ -81,6 +83,42 @@ const layer = Layer.effect(
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
     const foldDrafts = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
+    // Retain only the model reference, never a sleeping closure over a large history.
+    // The bus is process-wide; arm only sessions completed by this Location's runner.
+    const pendingFolds = new Map<SessionSchema.ID, SessionContext.Loaded["model"]["ref"]>()
+    const idleFolds = yield* FiberMap.make<SessionSchema.ID, void, never>()
+    yield* bus
+      .subscribe([
+        SessionEvent.Execution.Succeeded,
+        SessionEvent.Execution.Failed,
+        SessionEvent.Execution.Interrupted,
+        SessionEvent.Execution.Started,
+        SessionEvent.InboxEnqueued,
+        SessionEvent.Deleted,
+      ])
+      .pipe(
+        Stream.runForEach((event) => {
+          const id = event.data.sessionID
+          const ref = pendingFolds.get(id)
+          pendingFolds.delete(id)
+          if (event.type !== SessionEvent.Execution.Succeeded.type || !ref) return FiberMap.remove(idleFolds, id)
+          return FiberMap.run(
+            idleFolds,
+            id,
+            folds
+              .prepareIdle(
+                id,
+                SessionMessage.ID.fromEvent(event.id),
+                ref,
+                context.select(id).pipe(Effect.flatMap(context.load)),
+              )
+              .pipe(
+                Effect.catchCause((cause) => Effect.logDebug("idle action folds stopped", { sessionID: id, cause })),
+              ),
+          ).pipe(Effect.asVoid)
+        }),
+        Effect.forkScoped({ startImmediately: true }),
+      )
     // Completes an assistant whose step never published a terminal, so its row cannot stay open.
     const settleAssistant = (sessionID: SessionSchema.ID, assistantMessageID: SessionMessage.ID) =>
       bus.publish(SessionEvent.Step.Failed, {
@@ -158,28 +196,11 @@ const layer = Layer.effect(
                   Effect.gen(function* () {
                     yield* plugins.awaitActivation
                     const selected = yield* context.select(sessionID)
-                    const model = yield* context.resolveModel(selected.session, {
-                      kind: "compaction",
-                      agent: selected.agent.id,
-                    })
-                    // Preview updates without admitting them after the already-delivered compaction marker.
-                    const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, model.ref)
-                    const projection =
-                      (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory"))
-                        ? yield* folds.project(sessionID, history.messages, "replay")
-                        : { messages: history.messages }
                     const result = yield* compaction.compact({
                       reason: "manual",
                       focus,
                       inputID,
-                      context: {
-                        session: selected.session,
-                        agent: selected.agent,
-                        tools: selected.tools,
-                        model,
-                        initial: history.initial,
-                        ...projection,
-                      },
+                      context: yield* previewCompaction(selected),
                     })
                     if (result.status === "completed") mediaLimits.clearSession(sessionID)
                     return result
@@ -225,6 +246,19 @@ const layer = Layer.effect(
               const ready = yield* restore(
                 Effect.gen(function* () {
                   const selected = yield* prepareContext(sessionID)
+                  // Leave the new request in the inbox until the old transcript has its own checkpoint.
+                  // Re-plan after the model call: controls and steers can arrive while it is running.
+                  if ((entering || pending._tag === "Promote") && (yield* compaction.mayTransition(selected))) {
+                    const preview = yield* previewCompaction(selected)
+                    const next = yield* SessionInbox.boundary(db, sessionID, reach(at, entering, promotable))
+                    if (next._tag === "Control") return undefined
+                    const result = yield* compaction.compact({ reason: "hcm-transition", context: preview })
+                    if (result.status === "failed") return yield* new StepFailedError({ error: result.error })
+                    if (result.status === "completed") {
+                      mediaLimits.clearSession(sessionID)
+                      return undefined
+                    }
+                  }
                   // Delivery re-plans after preparation; only a fresh turn's entry may take a queued prompt.
                   const promoted = yield* inbox.promote(
                     sessionID,
@@ -237,7 +271,8 @@ const layer = Layer.effect(
                       onlyIfMissing: true,
                     })
                   if (promoted > 0) step = 1
-                  return { _tag: "Ready" as const, context: yield* loadContext(selected) }
+                  const turn = (yield* flags.enabled("model_fallback")) ? yield* openFallback(selected) : undefined
+                  return { _tag: "Ready" as const, context: turn ? yield* loadRouted(sessionID, turn) : yield* loadContext(selected), turn }
                 }),
               )
               if (ready) return ready
@@ -249,11 +284,23 @@ const layer = Layer.effect(
       while (true) {
         const next = yield* advanceToStep()
         if (next._tag !== "Ready") return next
-        const continuing = yield* runStep(next.context, step, input.interruption, input.stopReason)
+        const continuing = yield* runStep(next.context, step, input.interruption, input.stopReason, next.turn)
         step++
         at = continuing ? { _tag: "Continue", step } : { _tag: "BetweenTurns" }
         entering = false
       }
+    })
+
+    // Only settled history; preview instruction updates without admitting them after a manual marker.
+    const previewCompaction = Effect.fn("SessionRunner.previewCompaction")(function* (selected: SessionContext.Selection) {
+      const { session, agent, tools, instructions } = selected
+      const model = yield* context.resolveModel(session, { kind: "compaction", agent: agent.id })
+      const history = yield* SessionHistory.preview(db, session.id, instructions, model.ref)
+      const projection =
+        (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory"))
+          ? yield* folds.project(session.id, history.messages, "replay")
+          : { messages: history.messages }
+      return { session, agent, tools, model, initial: history.initial, ...projection }
     })
 
     const prepareContext = Effect.fn("SessionRunner.prepareContext")(function* (sessionID: SessionSchema.ID) {
@@ -281,16 +328,30 @@ const layer = Layer.effect(
       return loaded
     })
 
+    const loadRouted = Effect.fn("SessionRunner.loadRouted")(function* (sessionID: SessionSchema.ID, turn: SessionFallback.Turn) {
+      while (true) {
+        yield* plugins.awaitActivation
+        const selection = yield* context.select(sessionID, turn.route())
+        yield* InstructionState.prepare(db, bus, selection.instructions, sessionID)
+        const result = yield* loadContext(selection).pipe(Effect.result)
+        if (result._tag === "Success") return result.success
+        const error = toSessionError(result.failure)
+        if (error.type !== "provider.no-route" && error.type !== "provider.auth") return yield* Effect.fail(result.failure)
+        if (!(yield* turn.advance("unavailable", error))) return yield* Effect.fail(result.failure)
+      }
+    })
+
     /** Owns logical Step policy; each attempt owns its streaming, tools, and durable settlement. */
     const runStep = Effect.fn("SessionRunner.runStep")(function* (
       first: SessionContext.Loaded,
       step: number,
       interruption: DrainInput["interruption"],
       stopReason: DrainInput["stopReason"],
+      turn?: SessionFallback.Turn,
     ) {
       const sessionID = first.session.id
       let assistantMessageID = SessionMessage.ID.create()
-      const retry = yield* SessionRunnerRetry.make(bus, sessionID)
+      let retry = yield* SessionRunnerRetry.make(bus, sessionID)
       let initial: SessionContext.Loaded | undefined = first
       let recoverOverflow = true
       let mediaRecoveries = MAX_MEDIA_RECOVERIES
@@ -301,7 +362,7 @@ const layer = Layer.effect(
         // Reuse boundary preparation once; retries refresh context without delivering more input.
         const raw =
           initial ??
-          (yield* prepareContext(sessionID).pipe(
+          (turn ? yield* loadRouted(sessionID, turn) : yield* prepareContext(sessionID).pipe(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
@@ -309,7 +370,16 @@ const layer = Layer.effect(
         const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })
-        if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
+        if (compacted.status === "failed") {
+          const why = SessionFallback.reason(compacted.error, false)
+          if (turn && !compacted.separateModel && why && (yield* turn.advance(why, compacted.error))) {
+            retryAttempt = undefined
+            retry = yield* SessionRunnerRetry.make(bus, sessionID)
+            assistantMessageID = SessionMessage.ID.create()
+            continue
+          }
+          return yield* new StepFailedError({ error: compacted.error })
+        }
         if (compacted.status === "completed") {
           mediaLimits.clearSession(sessionID)
           assistantMessageID = SessionMessage.ID.create()
@@ -383,6 +453,7 @@ const layer = Layer.effect(
             assistantMessageID,
             agent: loaded.agent.id,
             model: loaded.model,
+            requestedModel: turn?.requestedModel,
             prepared: {
               ...prepared,
               // A tool call can arrive during a reload; its permission check reads the session's agent.
@@ -399,6 +470,10 @@ const layer = Layer.effect(
                 hook: prepared.retry,
                 retry: proposed,
               }),
+            fallback: turn && ((error, overflow) => {
+              const why = SessionFallback.reason(error, overflow)
+              return why ? turn.advance(why, error, overflow ? estimate.measured + estimate.estimated : undefined) : Effect.succeed(undefined)
+            }),
             recoverContinuation,
             recoverOverflow: Effect.suspend(() =>
               recoverOverflow
@@ -444,12 +519,23 @@ const layer = Layer.effect(
                     ),
                   ),
               )
-              if (flags.current().action_memory.enabled) yield* FiberMap.run(foldDrafts, sessionID,
-                folds.prepareDraft(SessionHistory.load(db, sessionID, loaded.model.ref).pipe(
-                  Effect.map((messages) => ({ ...raw, messages })),
-                )).pipe(Effect.catchCause((cause) => Effect.logDebug("action fold draft stopped", { sessionID, cause }))),
-                { onlyIfMissing: true },
-              )
+              const memory = flags.current()
+              if (memory.action_memory.enabled && memory.hcm_v2.enabled) pendingFolds.set(sessionID, loaded.model.ref)
+              else if (memory.action_memory.enabled)
+                yield* FiberMap.run(
+                  foldDrafts,
+                  sessionID,
+                  folds
+                    .prepareDraft(
+                      SessionHistory.load(db, sessionID, loaded.model.ref).pipe(
+                        Effect.map((messages) => ({ ...raw, messages })),
+                      ),
+                    )
+                    .pipe(
+                      Effect.catchCause((cause) => Effect.logDebug("action fold draft stopped", { sessionID, cause })),
+                    ),
+                  { onlyIfMissing: true },
+                )
             }
             return outcome.needsContinuation
           }),
@@ -500,6 +586,13 @@ const layer = Layer.effect(
             if (outcome.needsContinuation) return true
             yield* bus.publish(SessionEvent.Synthetic, { sessionID, text: CONTINUE_AFTER_OUTPUT_LIMIT })
             assistantMessageID = SessionMessage.ID.create()
+          }),
+          Fallback: Effect.fnUntraced(function* () {
+            assistantMessageID = SessionMessage.ID.create()
+            retry = yield* SessionRunnerRetry.make(bus, sessionID)
+            recoverContinuation = true
+            recoverSignature = true
+            mediaRecoveries = MAX_MEDIA_RECOVERIES
           }),
           Compacted: Effect.fnUntraced(function* () {
             recoverOverflow = false
@@ -594,6 +687,7 @@ export const node = makeLocationNode({
     aiClient,
     SessionContext.node,
     SessionFolds.node,
+    SessionFallback.node,
     SessionModelTransport.node,
     SessionStore.node,
     SessionInbox.node,

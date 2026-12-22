@@ -23,6 +23,7 @@ export const Decision = Schema.Struct({
     "pressure",
     "cold",
     "expiry",
+    "idle",
     "collecting",
     "draft",
     "unknown",
