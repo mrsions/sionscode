@@ -2516,6 +2516,66 @@ pub fn websearch_query(input: &WebsearchQueryInput) -> Call<WebsearchQueryOutput
     call
 }
 
+/// `GET /api/experimental/fallback/settings` (`settings`)
+pub fn experimental_fallback_settings(
+    input: &ExperimentalFallbackSettingsInput,
+) -> Call<ExperimentalFallbackSettingsOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/fallback/settings".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PATCH /api/experimental/fallback/configure` (`configure`)
+pub fn experimental_fallback_configure(
+    input: &ExperimentalFallbackConfigureInput,
+) -> Call<ExperimentalFallbackConfigureOutput> {
+    let mut call =
+        Call::new("PATCH", "/api/experimental/fallback/configure".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    if let Some(value) = &input.order {
+        call.field("order", value);
+    }
+    if let Some(value) = &input.edit {
+        call.field("edit", value);
+    }
+    if let Some(value) = &input.accounts {
+        call.field("accounts", value);
+    }
+    if let Some(value) = &input.api_key {
+        call.field("apiKey", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/fallback/refresh` (`refresh`)
+pub fn experimental_fallback_refresh(
+    input: &ExperimentalFallbackRefreshInput,
+) -> Call<ExperimentalFallbackRefreshOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/fallback/refresh".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `GET /api/experimental/fallback/usage/:credentialID` (`usage`)
+pub fn experimental_fallback_usage(input: &ExperimentalFallbackUsageInput) -> Call<ExperimentalFallbackUsageOutput> {
+    let mut call = Call::new("GET", String::new(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.path = format!("/api/experimental/fallback/usage/{}", call.param(&input.credential_id));
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
 /// `GET /api/experimental/usage/limits` (`limits`)
 pub fn experimental_usage_limits(input: &ExperimentalUsageLimitsInput) -> Call<ExperimentalUsageLimitsOutput> {
     let mut call =
@@ -3995,6 +4055,33 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 location: field(input, "location")?,
                 query: field(input, "query")?,
                 provider_id: field(input, "providerID")?,
+            })
+            .cast())
+        })()),
+        "experimental.fallback.settings" => Some((|| {
+            Ok(experimental_fallback_settings(&ExperimentalFallbackSettingsInput {
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.fallback.configure" => Some((|| {
+            Ok(experimental_fallback_configure(&ExperimentalFallbackConfigureInput {
+                location: field(input, "location")?,
+                order: field(input, "order")?,
+                edit: field(input, "edit")?,
+                accounts: field(input, "accounts")?,
+                api_key: field(input, "apiKey")?,
+            })
+            .cast())
+        })()),
+        "experimental.fallback.refresh" => Some((|| {
+            Ok(experimental_fallback_refresh(&ExperimentalFallbackRefreshInput { location: field(input, "location")? })
+                .cast())
+        })()),
+        "experimental.fallback.usage" => Some((|| {
+            Ok(experimental_fallback_usage(&ExperimentalFallbackUsageInput {
+                credential_id: field(input, "credentialID")?,
+                location: field(input, "location")?,
             })
             .cast())
         })()),

@@ -2,6 +2,7 @@
 
 /// Every feature flag, in registry order.
 pub const FLAGS: &[&str] = &[
+    "model_fallback",
     "workspace_temp",
     "session_temp_cleanup",
     "archive_temp_compaction",
@@ -66,6 +67,7 @@ pub const DEFAULT_ON: &[&str] = &[
 
 /// Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.
 pub const OPT_IN_ONLY: &[&str] = &[
+    "model_fallback",
     "archive_temp_compaction",
     "env_secrets",
     "model_speeds",
