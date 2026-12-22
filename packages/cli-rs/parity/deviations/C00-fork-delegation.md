@@ -1,6 +1,6 @@
 # C00: Fork commands use the TypeScript CLI
 
-The native CLI lists and parses the fork's `import`, `recall`, `proxy` and `worker`
+The native CLI lists and parses the fork's `import`, `migration`, `recall`, `proxy` and `worker`
 commands with the same grammar and help as TypeScript. Their implementations stay
 in TypeScript, like the existing `uninstall`, `plugin` and `serve` delegates.
 

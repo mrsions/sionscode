@@ -9,6 +9,27 @@ afterEach(() => {
   spyOn(fs, "watch").mockRestore()
 })
 
+test("release TUI reads the migrated sionscode channel without recreating sions", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "storage-test-"))
+  try {
+    await Bun.write(path.join(dir, "sionscode/tui/view.json"), '{"session":"ses_moved"}')
+    const result = createStorage(dir, "sions")
+    try {
+      const [view, update] = result.storage.store("view", { initial: { session: "" } })
+      expect(view.session).toBe("ses_moved")
+      await update((draft) => {
+        draft.session = "ses_next"
+      })
+      expect(await Bun.file(path.join(dir, "sionscode/tui/view.json")).json()).toEqual({ session: "ses_next" })
+      expect(fs.existsSync(path.join(dir, "sions"))).toBe(false)
+    } finally {
+      result.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("createStorage degrades gracefully when fs.watch throws (e.g. ENOSPC)", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "storage-test-"))
   // fs.watch throws synchronously when inotify_add_watch fails (e.g. the watch

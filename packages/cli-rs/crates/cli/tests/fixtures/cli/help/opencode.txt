@@ -25,6 +25,7 @@
 
 [1mSUBCOMMANDS[0m
   [36mimport[0m             Import legacy Sions configuration, an OpenCode profile, or local Claude Code / Codex conversations
+  [36mmigration[0m          Move legacy Sions and OpenCode profiles into sionscode (이전 설정과 세션을 sionscode로 이동)
   [36mrecall[0m             Read a saved Gemini action reference in the current project directory
   [36mproxy[0m              Start Gemini CLI with Sionscode's local model proxy
   [36mupgrade, update[0m    Upgrade scode to the latest or a specific version

@@ -120,6 +120,15 @@ const Root = Spec.make(CLI_NAME, {
         ),
       },
     }),
+    Spec.make("migration", {
+      description: "Move legacy Sions and OpenCode profiles into sionscode (이전 설정과 세션을 sionscode로 이동)",
+      params: {
+        dryRun: Flag.Boolean("dry-run").pipe(
+          Flag.withDescription("Preview the migration without moving files (이전 미리보기)"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("recall", {
       description: "Read a saved Gemini action reference in the current project directory",
       params: { reference: Argument.String("reference"), number: Argument.Int("number") },

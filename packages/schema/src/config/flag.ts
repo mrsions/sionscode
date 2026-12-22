@@ -11,7 +11,7 @@ export const sionscode = {
   session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
   archive_temp_compaction: "Immediately remove dependency caches, Unity Library and Temp folders, and unchanged Git files from session temporary folders on archive. Requires session temporary file cleanup.",
   close_worktree: "Back up local changes, remove the linked Git worktree, and archive the current session.",
-  profile_import: "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
+  profile_import: "Use scode migration to move Sions and OpenCode settings and sessions into sionscode, or scode import to copy a profile or Claude Code and Codex conversations.",
   native_paths: "Open files and folders on an explicitly selected local server or paired worker from the web UI.",
   action_memory:
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
