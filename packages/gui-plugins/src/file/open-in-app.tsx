@@ -61,12 +61,15 @@ function openAppsForOS(os: OS) {
 }
 
 // File manager names match the host's project menus.
-function fileManagerApp(os: OS) {
+function fileManagerApp(os: OS | undefined) {
   if (os === "macos") return { label: "open.finder", icon: "finder" } as const
 
   if (os === "windows") return { label: "open.fileExplorer", icon: "file-explorer" } as const
 
-  return { label: "open.fileManager", icon: "finder" } as const
+  // Web launches through a local bridge, so the server OS doesn't identify the user's file manager.
+  const windows = !os && navigator.platform.startsWith("Win")
+
+  return { label: "open.fileManager", icon: windows ? "file-explorer" : "folder" } as const
 }
 
 // A rejection's reason: usually an Error, else whatever the platform rejected with.
@@ -83,9 +86,8 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   const desktop = ctx.desktop
   const shared = useShared()
 
-  const os = () => desktop?.os ?? "linux"
-  const apps = createMemo(() => openAppsForOS(os()))
-  const fileManager = createMemo(() => fileManagerApp(os()))
+  const apps = createMemo(() => openAppsForOS(desktop?.os ?? "linux"))
+  const fileManager = createMemo(() => fileManagerApp(desktop?.os))
 
   // Asks the desktop which of the OS's apps are installed; each app lists once its own check answers.
   createKeyed(
@@ -96,7 +98,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   const options = createMemo(() => {
     return [
       { id: "finder", label: ctx.t(fileManager().label), icon: fileManager().icon },
-      { id: "default", label: ctx.t("open.default"), icon: fileManager().icon },
+      { id: "default", label: ctx.t("open.default"), icon: "outline-square-arrow" },
       ...apps()
         .filter((app) => shared.openInApp.installed(app.openWith))
         .map((app) => ({ ...app, label: ctx.t(app.label) })),
@@ -173,6 +175,12 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
 
 type OpenInAppState = ReturnType<typeof useOpenInApp>
 
+function openIcon(id: ReturnType<OpenInAppState["current"]>["icon"], className?: string) {
+  if (id === "folder" || id === "outline-square-arrow") return <Icon name={id} class={className} />
+
+  return <AppIcon id={id} class={className} />
+}
+
 export function OpenInAppMenuItem(props: { session: MountedSession }) {
   const ctx = usePlugin()
 
@@ -186,7 +194,7 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
   return (
     <Show when={state.canOpen() && state.current().id !== "finder"}>
       <Menu.Item disabled={state.opening()} onSelect={() => state.openPath(state.current().id)}>
-        <AppIcon id={state.current().icon} class="size-3.5 shrink-0" />
+        {openIcon(state.current().icon, "size-3.5 shrink-0")}
         {ctx.t("open.ariaLabel", { app: state.current().label })}
       </Menu.Item>
     </Show>
@@ -225,7 +233,7 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
             disabled={state.opening()}
             aria-label={ctx.t("open.ariaLabel", { app: state.current().label })}
           >
-            <Show when={state.opening()} fallback={<AppIcon id={state.current().icon} class="size-[18px]" />}>
+            <Show when={state.opening()} fallback={openIcon(state.current().icon, "size-4")}>
               <Loader class="size-3.5" />
             </Show>
           </SplitButtonAction>
@@ -284,7 +292,7 @@ export function OpenInAppMenuItemsV2(props: {
                     props.state.openPath(option.id, path(), props.reveal)
                   }}
                 >
-                  <AppIcon id={option.icon} />
+                  {openIcon(option.icon)}
                   {option.label}
                 </Menu.Item>
               )}
@@ -311,7 +319,7 @@ export function OpenInAppMenuItemsV2(props: {
                     props.state.openPath(option.id, path(), props.reveal)
                   }}
                 >
-                  <AppIcon id={option.icon} />
+                  {openIcon(option.icon)}
                   {option.label}
                 </Menu.RadioItem>
               )}
