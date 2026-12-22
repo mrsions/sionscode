@@ -180,6 +180,7 @@ const generalSchema = Persistence.struct({
   mobilePaletteActions: Persistence.optional(Schema.Boolean),
   sessionMove: Persistence.optional(Schema.Boolean),
   sessionFolder: Persistence.optional(Schema.Boolean),
+  terminalTheme: Persistence.optional(Schema.Boolean),
   // The redesigned session timeline, off until it ships.
   newTimeline: Persistence.optional(Schema.Boolean),
   // Flatten Code Mode scripts into native rows in the New timeline, off until it ships.
@@ -203,11 +204,16 @@ const generalSchema = Persistence.struct({
   questionSubmitKey: Schema.Literals(["enter", "mod+enter"]),
 })
 
+export const terminalThemes = ["black", "dark", "light", "app"] as const
+
+export type TerminalTheme = (typeof terminalThemes)[number]
+
 const appearanceSchema = Persistence.struct({
   fontSize: Schema.Number,
   mono: Schema.String,
   sans: Schema.String,
   terminal: Schema.String,
+  terminalTheme: Persistence.optional(Schema.Literals(terminalThemes)),
   // "inbox" is experimental: the vertical layout with a server-wide session inbox in place of tabs.
   tabLayout: Schema.Literals(["horizontal", "vertical", "inbox"]),
   // Prototype (local/dev desktop builds): tabs at `tabLayout`'s position, or one list of every session.
@@ -457,6 +463,7 @@ const profileFields = {
     "mono",
     "sans",
     "terminal",
+    "terminalTheme",
     "tabLayout",
     "reduceMotion",
   ]),
@@ -665,6 +672,8 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       void document.fonts?.load(`440 13px ${mono}`).catch(() => undefined)
     })
 
+    const webInteraction = (key: WebInteraction) => platform.platform === "web" && (store.general?.[key] ?? true)
+
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion)
     const systemReducedMotion = createMediaQuery("(prefers-reduced-motion: reduce)")
 
@@ -750,7 +759,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setWrapCodeBlocks(value: boolean) {
           setPreference("general", "wrapCodeBlocks", value)
         },
-        webInteraction: (key: WebInteraction) => platform.platform === "web" && (store.general?.[key] ?? true),
+        webInteraction,
         setWebInteraction(key: WebInteraction, enabled: boolean) {
           setStore("general", key, enabled)
         },
@@ -864,6 +873,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         terminalFont: withFallback(() => store.appearance?.terminal, defaultSettings.appearance.terminal),
         setTerminalFont(value: string) {
           setPreference("appearance", "terminal", value.trim() ? value : "")
+        },
+        terminalTheme: createMemo((): TerminalTheme => {
+          if (!webInteraction("terminalTheme")) return "app"
+
+          return store.appearance?.terminalTheme ?? "black"
+        }),
+        setTerminalTheme(value: TerminalTheme) {
+          setPreference("appearance", "terminalTheme", value)
         },
         // The List layout always uses the sidebar, and the prototype has no Inbox, so both read as side tabs.
         tabLayout: createMemo((): TabLayout => {

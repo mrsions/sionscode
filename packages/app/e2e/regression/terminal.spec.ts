@@ -12,6 +12,45 @@ test.beforeEach(async ({ context }) => {
 
 const SESSION = "ses_terminals"
 
+test("a light app opens a white-on-black terminal and remembers a separate color choice", async ({ page }) => {
+  // PowerShell highlights commands with ANSI bright yellow, independently of the default text color.
+  const output = "█\x1b[93m█\x1b[0m\r\n"
+
+  await openSession(page, {
+    name: "Terminals",
+    seed: { theme: { id: "oc-2", scheme: "light" } },
+    persistentPty: { initial: [{ id: "pty_colors", sessionID: SESSION, title: "Shell", output }] },
+  })
+
+  await openSide(page)
+  await showTerminal(page, "Shell", "pty_colors")
+  const screen = terminalScreen(page, "pty_colors")
+  await expect(screen).toHaveCSS("background-color", "rgb(0, 0, 0)")
+
+  // Sample the center of each solid block: default foreground, then ANSI bright yellow.
+  const blocks = () =>
+    screen.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!
+
+      return [4, 12].map((x) => Array.from(ctx.getImageData(x, 8, 1, 1).data))
+    })
+
+  await expect.poll(blocks).toEqual([
+    [255, 255, 255, 255],
+    [255, 255, 255, 255],
+  ])
+
+  await page.keyboard.press("Control+,")
+  const settings = page.getByTestId("settings-screen")
+  await settings.getByRole("tab", { name: "Appearance", exact: true }).click()
+  await settings.locator('[data-action="settings-terminal-theme"]').click()
+  await page.getByRole("option", { name: "Light", exact: true }).click()
+  await settings.getByRole("button", { name: "Back to app", exact: true }).click()
+  await expect(screen).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await page.reload()
+  await expect(screen).toHaveCSS("background-color", "rgb(255, 255, 255)")
+})
+
 test("restores a terminal from the server's snapshot after a reload", async ({ page }) => {
   const output = "first-line\r\n"
 

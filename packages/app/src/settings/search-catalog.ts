@@ -154,6 +154,14 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "open folder explorer worktree 폴더 열기 탐색기 워크트리",
     available: "web",
   },
+  {
+    tab: "experimental",
+    label: "webInteraction.terminalTheme.title",
+    description: "webInteraction.terminalTheme.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-terminalTheme",
+    available: "web",
+  },
   ...webInteractions.map(
     (key): Entry<SettingsRootTab> => ({
       tab: "features",
@@ -448,6 +456,14 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     label: "settings.general.row.terminalFont.title",
     target: "settings-terminal-font",
     keywords: "terminal typeface",
+  },
+  {
+    tab: "appearance",
+    label: "settings.appearance.terminalTheme.title",
+    description: "settings.appearance.terminalTheme.description",
+    target: "settings-terminal-theme",
+    keywords: "terminal background foreground colors black white 배경 글자 색상 검정 흰색",
+    available: "web",
   },
   {
     tab: "appearance",
