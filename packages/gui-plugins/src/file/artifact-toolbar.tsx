@@ -76,7 +76,16 @@ export function ArtifactToolbar(props: {
       <div data-slot="artifact-filename" title={props.path} data-duplicate={folder() ? "" : undefined}>
         <Show when={directory() || folder()}>
           <span data-slot="artifact-filename-directory">
-            <bdi>{folder() || directory().slice(0, -1)}</bdi>{folder() ? "" : "/"}
+            <Show
+              when={folder()}
+              fallback={
+                <>
+                  <bdi>{directory().slice(0, -1)}</bdi>/
+                </>
+              }
+            >
+              {(name) => <FileName name={name()} />}
+            </Show>
           </span>
         </Show>
         <FileName slot="artifact-filename-name" name={getFilename(props.path)} />
