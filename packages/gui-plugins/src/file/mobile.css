@@ -34,6 +34,11 @@
   height: 36px;
 }
 
+/* Let the filename shrink within the tab instead of clipping its end at the button. */
+[data-slot="session-mobile-files-header"] [data-slot="tabs-v2-trigger-content"] {
+  min-width: 0;
+}
+
 /* Search results wrap inside the mobile pane. The virtualizer measures the actual row height. */
 [data-slot="session-mobile-files"] [data-component="file-tree-v2"][role="listbox"] {
   width: 100%;

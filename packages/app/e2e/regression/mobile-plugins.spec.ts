@@ -88,6 +88,51 @@ test("mobile file results show names and distinguishing folders without sideways
   await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
 })
 
+test("mobile file tabs and the preview keep the distinguishing end of long file names visible", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  const names = ["02481.ts", "02482.ts"].map((end) => "orders-international-customer-transaction-history-" + end)
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: () => names.map((name) => fileNode(directory, "reports/" + name)),
+    fileContent: (path) => "contents:" + path,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  const tabs = files.getByRole("tablist", { name: "Open files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+
+  for (const name of names) {
+    await filter.fill("orders")
+    await files.getByRole("option", { name: "reports/" + name, exact: true }).click()
+    await expect(tabs.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true")
+
+    if (name === names[0]) await files.getByRole("button", { name: "All files", exact: true }).click()
+  }
+
+  const selected = tabs.getByRole("tab", { name: names[1], exact: true })
+  const title = files.locator('[data-slot="artifact-filename-name"]')
+
+  // Both labels contain the full text even when CSS clips the number and extension.
+  for (const label of [selected, title]) {
+    await expect(label).toHaveText(names[1])
+    await expect
+      .poll(() =>
+        label.evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          const last = Array.from(range.getClientRects()).at(-1)
+          const box = el.getBoundingClientRect()
+
+          return !!last && last.right <= box.right + 1 && last.left >= box.left - 1
+        }),
+      )
+      .toBe(true)
+  }
+})
+
 test("an expanded folder distinguishes loading, failure and an empty retry", async ({ page }) => {
   const directory = "C:/OpenCode/Archive"
   const north = "InternationalCustomerSupportReports2026North"

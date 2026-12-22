@@ -1,11 +1,35 @@
-import { Show, type JSX } from "solid-js"
+import { createMemo, Show, type JSX } from "solid-js"
 import { FileIcon } from "@opencode/ui/file-icon"
 import { getFilename } from "@opencode/util/path"
+
+// Give the number and extension priority when a tab or the preview runs
+// out of room. Split at a grapheme boundary so emoji stay intact.
+export function FileName(props: { name: string; slot?: string }) {
+  const split = createMemo(() => {
+    const name = props.name
+
+    if (name.length <= 8) return 0
+
+    const parts =
+      "Segmenter" in Intl
+        ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name), (part) => part.segment)
+        : Array.from(name)
+
+    return parts.slice(0, -8).join("").length
+  })
+
+  return (
+    <bdi data-slot={props.slot} aria-label={props.name} class="flex min-w-0 overflow-hidden whitespace-nowrap">
+      <span class="shrink-[9999] truncate">{props.name.slice(0, split())}</span>
+      <span class="truncate">{props.name.slice(split())}</span>
+    </bdi>
+  )
+}
 
 export function FileLabel(props: { path: string; folder?: string }) {
   return (
     <span dir="ltr" class="flex min-w-0 items-baseline" title={props.folder ? props.path : undefined}>
-      <bdi class="truncate">{getFilename(props.path)}</bdi>
+      <FileName name={getFilename(props.path)} />
       <Show when={props.folder}>
         {(folder) => <bdi class="ms-1 max-w-[60%] shrink-0 truncate text-v2-text-text-muted">· {folder()}</bdi>}
       </Show>
