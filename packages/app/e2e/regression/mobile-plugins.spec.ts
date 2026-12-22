@@ -120,7 +120,7 @@ test("mobile file results show names and distinguishing folders without sideways
   await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
 })
 
-test("mobile tabs distinguish same-name files even when their folders share a long prefix", async ({ page }) => {
+test("mobile tabs and preview distinguish same-name files even when their folders share a long prefix", async ({ page }) => {
   const directory = "C:/OpenCode/Regions"
   const folders = ["east", "west"].map((region) => "customer-international-transaction-report-" + region)
   const paths = folders.map((folder) => folder + "/src/orders.ts")
@@ -146,14 +146,19 @@ test("mobile tabs distinguish same-name files even when their folders share a lo
     if (path === paths[0]) await files.getByRole("button", { name: "All files", exact: true }).click()
   }
 
+  const previewFolder = files.locator('[data-slot="artifact-filename-directory"]')
   const west = tab(folders[1])
   await expect(west).toHaveAttribute("aria-selected", "true")
   await expectLabelEndVisible(west)
+  await expect(previewFolder).toHaveText(folders[1])
+  await expectLabelEndVisible(previewFolder)
 
   const east = tab(folders[0])
   await east.click()
   await expect(east).toHaveAttribute("aria-selected", "true")
   await expectLabelEndVisible(east)
+  await expect(previewFolder).toHaveText(folders[0])
+  await expectLabelEndVisible(previewFolder)
 })
 
 test("mobile file tabs and the preview keep the distinguishing end of long file names visible", async ({ page }) => {
