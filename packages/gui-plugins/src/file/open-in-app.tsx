@@ -362,25 +362,13 @@ function fitMenuFilename(label: HTMLElement, name: string) {
   label.textContent = shorten(low)
 }
 
-// A tree button spans the longest filename. Use the visible row's center
-// and leave room for half its height whether the menu opens below or above.
-function treeMenuAnchor(row: HTMLElement) {
-  const pane = row.closest("[data-file-tree-virtualized-scroll]")
-
-  if (!pane) return
-  const bounds = row.getBoundingClientRect()
-
-  return {
-    x: pane.getBoundingClientRect().left + pane.clientLeft + pane.clientWidth / 2,
-    y: bounds.top + bounds.height / 2,
-    gutter: bounds.height / 2 + 2,
-  }
-}
+type KeyboardAnchor = { x: number; y: number; gutter: number; clipped: boolean }
 
 export function OpenInAppContextMenuV2(
   props: ParentProps<{
     state?: OpenInAppState
     resolvePath: (event: MouseEvent) => string | undefined
+    keyboardAnchor?: (row: HTMLElement) => KeyboardAnchor | undefined
     watchTarget?: (row: HTMLElement, dismiss: () => void) => void
     /** Keeps the trigger within its container, for content that clips its own rows rather than scrolling sideways. */
     fit?: boolean
@@ -391,7 +379,7 @@ export function OpenInAppContextMenuV2(
   if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
-  const [anchor, setAnchor] = createSignal<ReturnType<typeof treeMenuAnchor>>()
+  const [anchor, setAnchor] = createSignal<KeyboardAnchor>()
   const [filename, setFilename] = createSignal<string>()
   let target: { row: HTMLElement; item?: string; keyboard: boolean } | undefined
 
@@ -484,9 +472,13 @@ export function OpenInAppContextMenuV2(
                 ) {
                   target = { row, item: row.dataset.itemPath, keyboard: event.button !== 2 }
 
-                  if (target.keyboard && target.item) setAnchor(treeMenuAnchor(row))
+                  if (target.item) {
+                    const point = target.keyboard ? props.keyboardAnchor?.(row) : undefined
+                    setAnchor(point)
 
-                  if (!target.keyboard && target.item) setFilename(getFilename(target.item))
+                    if (!target.keyboard || point?.clipped) setFilename(getFilename(target.item))
+                  }
+
                   row.dataset.itemContextHover = "true"
                   break
                 }

@@ -176,6 +176,25 @@ function treeNameHidden(row: HTMLElement) {
   return text.right <= left || text.left >= left + view.clientWidth
 }
 
+// A tree button spans the longest filename. Use the visible row's center
+// and leave room for half its height whether the menu opens below or above.
+function treeMenuAnchor(row: HTMLElement) {
+  const pane = row.closest("[data-file-tree-virtualized-scroll]")
+
+  if (!pane) return
+  const bounds = row.getBoundingClientRect()
+  const left = pane.getBoundingClientRect().left + pane.clientLeft
+  const text = treeNameRect(row)
+
+  return {
+    x: left + pane.clientWidth / 2,
+    y: bounds.top + bounds.height / 2,
+    gutter: bounds.height / 2 + 2,
+    // A long name can still be clipped after the keyboard focus reveal.
+    clipped: !!text && (text.left < left || text.right > left + pane.clientWidth),
+  }
+}
+
 // The menu is portaled outside the tree. Follow its original row, not the row
 // under the pointer, and leave the menu open while any of the name is visible.
 function watchTreeMenu(row: HTMLElement, dismiss: () => void) {
@@ -743,7 +762,13 @@ export default function PierreFileTree(props: {
   }
 
   return (
-    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} watchTarget={watchTreeMenu} fit>
+    <OpenInAppContextMenuV2
+      state={openIn}
+      resolvePath={resolveContextPath}
+      keyboardAnchor={treeMenuAnchor}
+      watchTarget={watchTreeMenu}
+      fit
+    >
       <Show when={notices().length}>
         <div class="max-h-[50%] shrink-0 overflow-auto">
           <For each={notices()}>
