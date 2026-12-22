@@ -25,9 +25,11 @@ export const createTabStripScroll = (input: { el: HTMLDivElement; lead: () => bo
   let prevLeadOpen = input.lead()
   const written: Record<string, string> = {}
 
+  // From the start of the strip, later tabs have negative scrollLeft in RTL.
+  const offsetLeft = (distance: number) => (input.el.matches(":dir(rtl)") ? -distance : distance)
+
   // Each edge fades by as much as the strip has scrolled past it, up to EDGE_FADE, so the masks grow in with the
   // scroll instead of popping. The end fade stops at the sticky "+", the strip's last child, which stays unmasked.
-  // RTL strips scroll to negative offsets.
   const fade = () => {
     const offset = Math.abs(input.el.scrollLeft)
     const add = input.el.lastElementChild instanceof HTMLElement ? input.el.lastElementChild.offsetWidth : 0
@@ -64,7 +66,7 @@ export const createTabStripScroll = (input: { el: HTMLDivElement; lead: () => bo
 
     if (left !== undefined) {
       input.el.scrollTo({
-        left,
+        left: offsetLeft(left),
         behavior: "smooth",
       })
     }
@@ -83,7 +85,7 @@ export const createTabStripScroll = (input: { el: HTMLDivElement; lead: () => bo
 
   const onWheel = (e: WheelEvent) => {
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
-    input.el.scrollLeft += e.deltaY > 0 ? 50 : -50
+    input.el.scrollLeft += offsetLeft(e.deltaY > 0 ? 50 : -50)
     e.preventDefault()
   }
 

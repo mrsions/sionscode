@@ -114,7 +114,7 @@ test("empty 0-tab side region shows flat launcher cards without a New tab pill a
   await expect(panel.getByRole("button", { name: /^Review/ })).toBeVisible()
 })
 
-test("numbered file tabs keep their endings visible when the strip is crowded", async ({ page }) => {
+async function openInvoices(page: Page, locale = "en") {
   await page.setViewportSize({ width: 1280, height: 700 })
   const directory = "C:/OpenCode/Invoices"
   const key = `local\u0000${base64Encode(directory)}/ses_invoices`
@@ -123,8 +123,10 @@ test("numbered file tabs keep their endings visible when the strip is crowded", 
   await openSession(page, {
     name: "Invoices",
     fileList: () => [],
+    findFiles: () => [fileNode(directory, "src/invoice-11.ts")],
     fileContent: (path) => path,
     seed: {
+      locale,
       panes: { ses_invoices: { review: true, sessionWidth: 640 } },
       storage: {
         "opencode.global.dat:layout": {
@@ -138,6 +140,13 @@ test("numbered file tabs keep their endings visible when the strip is crowded", 
   const first = side.getByRole("tab", { name: files[0], exact: true })
   const last = side.getByRole("tab", { name: files[9], exact: true })
   await expect(side.getByRole("tab")).toHaveCount(files.length)
+  await expect(first).toHaveAttribute("aria-selected", "true")
+
+  return { side, first, last }
+}
+
+test("numbered file tabs keep their endings visible when the strip is crowded", async ({ page }) => {
+  const { first, last } = await openInvoices(page)
   await first.click()
   await first.press("End")
   await expect(last).toBeFocused()
@@ -145,6 +154,32 @@ test("numbered file tabs keep their endings visible when the strip is crowded", 
   await last.press("Home")
   await expect(first).toBeFocused()
   await expectLabelEndVisible(first)
+})
+
+test("an overflowing RTL strip reveals new files and scrolls back with the wheel", async ({ page }) => {
+  const { side } = await openInvoices(page, "ar")
+  await expect(side).toHaveCSS("direction", "rtl")
+  await page.keyboard.press("ControlOrMeta+p")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  await search.fill("invoice-11")
+  await expect(dialog.getByRole("option")).toHaveText("src/invoice-11.ts")
+  await search.press("Enter")
+  await expect(dialog).toHaveCount(0)
+
+  const opened = side.getByRole("tab", { name: "invoice-11.ts", exact: true })
+  await expect(opened).toHaveAttribute("aria-selected", "true")
+
+  const strip = side.getByRole("tablist")
+  const remaining = () => strip.evaluate((el) => el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft))
+  await expect.poll(remaining).toBeLessThanOrEqual(1)
+  await expect(opened).toBeInViewport({ ratio: 1 })
+  await strip.hover()
+  await page.mouse.wheel(0, -120)
+  await expect.poll(remaining).toBeGreaterThan(1)
+  await page.mouse.wheel(0, 120)
+  await expect.poll(remaining).toBeLessThanOrEqual(1)
 })
 
 test("tabs in a narrow side strip shrink to keep their close buttons, and a tab's menu closes the others or those to its right", async ({
