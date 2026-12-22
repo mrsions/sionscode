@@ -52,7 +52,7 @@ import { playSoundById } from "@/shell/notifications/sound"
 import { showToast } from "@/shell/notifications/toast"
 import { useCurrentRoute, useLayout } from "@/shell/state/layout"
 import { sessionPaneTab, sessionTabPane, type SessionPane } from "@/shell/state/session-tabs"
-import { terminalFontFamily, useSettings } from "@/settings/model"
+import { terminalFontFamily, type TerminalTheme, useSettings } from "@/settings/model"
 import { useSettingsSurface } from "@/settings/surface"
 import { fitsSidePane } from "@/session/session-panel-width"
 import { formatKeybindParts, useCommand } from "@/shell/commands/command"
@@ -122,6 +122,7 @@ type Attached = {
   notify: (plugin: string, options: NotifyOptions) => Promise<NotifyResult>
   mobileFileRecovery: Accessor<boolean>
   font: Accessor<string>
+  terminalTheme: Accessor<TerminalTheme>
   mode: Accessor<"light" | "dark">
   routing: Accessor<boolean>
   path: Accessor<string>
@@ -369,6 +370,7 @@ export function createHostApis() {
     // Before the interface mounts, the default mono font and the system's color scheme.
     appearance: () => ({
       font: () => current()?.font() ?? terminalFontFamily(undefined),
+      terminalTheme: () => current()?.terminalTheme() ?? "black",
       mode: () => current()?.mode() ?? (systemDark() ? "dark" : "light"),
     }),
     router: () => ({
@@ -1202,6 +1204,7 @@ export function createPluginAttachment(apis: HostApis) {
     command: (id) => void run(id),
     mobileFileRecovery: () => settings.general.webInteraction("mobileFileRecovery"),
     font: () => terminalFontFamily(settings.appearance.terminalFont()),
+    terminalTheme: settings.appearance.terminalTheme,
     routing: useIsRouting(),
     path: () => `${location.pathname}${location.search}`,
     keybind: command.keybindParts,

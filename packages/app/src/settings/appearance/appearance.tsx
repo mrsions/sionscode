@@ -5,6 +5,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
+import { terminalThemes } from "@/settings/model"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
 import { ThemePicker } from "./theme-picker"
 import "@/settings/settings.css"
@@ -126,6 +127,29 @@ export const SettingsAppearance: Component = () => {
             <FontSetting kind="ui" fonts={appearance.fonts} />
             <FontSetting kind="code" fonts={appearance.fonts} />
             <FontSetting kind="terminal" fonts={appearance.fonts} />
+
+            <Show when={appearance.terminalTheme.available}>
+              <SettingsRow
+                title={language.t("settings.appearance.terminalTheme.title")}
+                description={language.t(
+                  appearance.terminalTheme.enabled()
+                    ? "settings.appearance.terminalTheme.description"
+                    : "settings.appearance.terminalTheme.disabled",
+                )}
+              >
+                <Select
+                  data-action="settings-terminal-theme"
+                  aria-label={language.t("settings.appearance.terminalTheme.title")}
+                  options={[...terminalThemes]}
+                  current={appearance.terminalTheme.current()}
+                  disabled={!appearance.terminalTheme.enabled()}
+                  placement="bottom-end"
+                  gutter={6}
+                  label={(option) => language.t(`settings.appearance.terminalTheme.${option}`)}
+                  onSelect={(option) => option && appearance.terminalTheme.select(option)}
+                />
+              </SettingsRow>
+            </Show>
 
             <Show when={appearance.zoom.available()}>
               <SettingsRow

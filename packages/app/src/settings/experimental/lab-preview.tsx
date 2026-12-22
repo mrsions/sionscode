@@ -337,6 +337,11 @@ const sketches = {
       {on && t("common.cancel")}
     </Line>
   ),
+  terminalTheme: (on, t) => (
+    <Line icon="terminal" accent={on}>
+      {t(on ? "settings.appearance.terminalTheme.black" : "settings.appearance.terminalTheme.app")}
+    </Line>
+  ),
   sessionFolder: (on, t) => (
     <div class="lab-menu">
       <Line>{t("common.open")}</Line>

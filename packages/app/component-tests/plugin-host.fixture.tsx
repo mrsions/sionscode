@@ -404,6 +404,7 @@ function standIn(overrides: Partial<Interface>): Interface {
     notify: async () => ({ notification: false, sound: false }),
     mobileFileRecovery: () => false,
     font: () => "fixture mono",
+    terminalTheme: () => "black",
     mode: () => "dark",
     routing: () => false,
     path: () => "/",

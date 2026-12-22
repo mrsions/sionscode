@@ -1,8 +1,7 @@
-import { withAlpha } from "@opencode/ui/theme/color"
 import { useTheme } from "@opencode/ui/theme/context"
 import { resolveThemeVariant } from "@opencode/ui/theme/resolve"
 import { resolveThemeVariantV2 } from "@opencode/ui/theme/v2/resolve"
-import type { HexColor, ResolvedV2Theme } from "@opencode/ui/theme/types"
+import type { ResolvedV2Theme } from "@opencode/ui/theme/types"
 import { createPersistentPtyClient } from "@opencode/client/solid"
 import type { FitAddon, Terminal as Term } from "ghostty-web"
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
@@ -25,27 +24,11 @@ import { terminalLinkLabel } from "./hover-label"
 import { consumeTerminalMetaKey, terminalKeyInput, terminalLinkTarget } from "./terminal-key-event"
 import { TerminalQuote } from "./quote"
 
-type TerminalColors = {
-  background: string
-  foreground: string
-  cursor: string
-  selectionBackground: string
-}
-
 const DEFAULT_TERMINAL_COLORS = {
-  light: {
-    background: "#fcfcfc",
-    foreground: "#211e1e",
-    cursor: "#211e1e",
-    selectionBackground: withAlpha("#211e1e", 0.2),
-  },
-  dark: {
-    background: "#191515",
-    foreground: "#d4d4d4",
-    cursor: "#d4d4d4",
-    selectionBackground: withAlpha("#d4d4d4", 0.25),
-  },
-} as const satisfies Record<"light" | "dark", TerminalColors>
+  black: { background: "#000000", foreground: "#ffffff" },
+  light: { background: "#fcfcfc", foreground: "#211e1e" },
+  dark: { background: "#191515", foreground: "#d4d4d4" },
+} as const
 
 type Loaded = Awaited<ReturnType<TerminalProps["ghostty"]>>
 
@@ -66,8 +49,6 @@ type PaneHandles = {
 }
 
 const MEASURE_REQUESTED: PaneEvent<Loaded, Term> = { type: "measure.requested" }
-
-const isHexColor = (value: string): value is HexColor => value.startsWith("#")
 
 const resolveV2Token = (tokens: ResolvedV2Theme, key: string) => {
   let current = tokens[key]
@@ -219,38 +200,43 @@ export const Terminal = (props: TerminalProps) => {
     if (current === "outdated") return plugin.t("serverOutdated")
   }
 
-  const getTerminalColors = (): TerminalColors => {
-    const mode = theme.mode() === "dark" ? "dark" : "light"
-    const fallback = DEFAULT_TERMINAL_COLORS[mode]
-    const currentTheme = theme.themes()[theme.themeId()]
+  const preset = createMemo(() => appearance.terminalTheme?.() ?? "black")
 
-    if (!currentTheme) return fallback
-    const variant = mode === "dark" ? currentTheme.dark : currentTheme.light
+  const terminalMode = createMemo(() => {
+    const selected = preset()
 
-    if (!variant?.seeds && !variant?.palette) return fallback
-    const resolved = resolveThemeVariant(variant, mode === "dark")
-    const text = resolved["text-stronger"] ?? fallback.foreground
+    if (selected === "app") return theme.mode()
+
+    return selected === "black" ? "dark" : selected
+  })
+
+  const terminalColors = createMemo(() => {
+    const mode = terminalMode()
+    const black = preset() === "black"
+    const fallback = DEFAULT_TERMINAL_COLORS[black ? "black" : mode]
+    const variant = black ? undefined : theme.themes()[theme.themeId()]?.[mode]
+    const active = variant?.seeds || variant?.palette ? variant : undefined
+    const dark = mode === "dark"
+    const foreground = (active && resolveThemeVariant(active, dark)["text-stronger"]) ?? fallback.foreground
 
     const background =
-      resolveV2Token(resolveThemeVariantV2(variant, mode === "dark"), "v2-background-bg-base") ?? fallback.background
-
-    const alpha = mode === "dark" ? 0.25 : 0.2
-    const base = isHexColor(text) ? text : fallback.foreground
-    const selectionBackground = withAlpha(base, alpha)
+      (active && resolveV2Token(resolveThemeVariantV2(active, dark), "v2-background-bg-base")) ?? fallback.background
 
     return {
       background,
-      foreground: text,
-      cursor: text,
-      selectionBackground,
+      foreground,
+      cursor: foreground,
+      selectionBackground: foreground,
+      selectionForeground: background,
+      // PowerShell colors command names with ANSI yellow even when the default foreground is white.
+      ...(black && { yellow: foreground, brightYellow: foreground }),
+      ...(!dark && { yellow: "#795500", brightYellow: "#906400" }),
     }
-  }
-
-  const terminalColors = createMemo(getTerminalColors)
+  })
 
   // The terminal follows the theme and font; it is created with the current ones, so changes before then wait.
   createKeyed(
-    () => ({ colors: terminalColors(), mode: theme.mode() === "dark" ? "dark" : "light" }),
+    () => ({ colors: terminalColors(), mode: terminalMode() }),
     (current) => {
       const term = paneTerm(untrack(paneState))
 
@@ -458,12 +444,12 @@ export const Terminal = (props: TerminalProps) => {
       allowTransparency: false,
       convertEol: false,
       theme: terminalColors(),
+      colorScheme: terminalMode(),
       scrollback: 10_000,
       ghostty: loaded.ghostty,
     })
 
     handles.cleanups.push(() => t.dispose())
-    setOptionIfSupported(t, "colorScheme", theme.mode() === "dark" ? "dark" : "light")
 
     t.attachCustomKeyEventHandler((event) => {
       const key = event.key.toLowerCase()
