@@ -1,10 +1,12 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { Service } from "@opencode/client/effect/service"
+import { Flock } from "@opencode/util/flock"
 import { expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { OPENCODE_VERSION } from "../src/version"
 import { isolatedEnv } from "./fixture/environment"
 
@@ -16,6 +18,38 @@ import { isolatedEnv } from "./fixture/environment"
 const entry = path.join(import.meta.dir, "../src/index.ts")
 const serviceTest = process.platform === "win32" ? test.skip : test.concurrent
 
+test("stopped registration retains only the empty shared lock directory", async () => {
+  await using root = await tmpdir("opencode-service-stopped-")
+  const registration = path.join(root.path, "service-local.json")
+  await Flock.withLock(
+    `service-registration:${path.basename(registration)}`,
+    () => fs.writeFile(registration, "fixture"),
+    { dir: path.join(root.path, "locks") },
+  )
+  await fs.rm(registration)
+  await stoppedRegistration(registration)
+})
+
+test.each([
+  "service-local.json",
+  "service-local.json.fixture.tmp",
+  "unexpected",
+  "locks",
+  "locks/orphan.lock/meta.json",
+  "locks/orphan.lock.breaker/heartbeat",
+])("stopped registration rejects leftover %s", async (entry) => {
+  await using root = await tmpdir("opencode-service-stopped-")
+  if (entry !== "locks") await fs.mkdir(path.join(root.path, "locks"))
+  const file = path.join(root.path, entry)
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, "leftover")
+  await expect(stoppedRegistration(path.join(root.path, "service-local.json"))).rejects.toThrow()
+})
+
+test("stopped registration rejects a missing state directory", async () => {
+  await using root = await tmpdir("opencode-service-stopped-")
+  await expect(stoppedRegistration(path.join(root.path, "missing", "service-local.json"))).rejects.toThrow()
+})
 
 serviceTest(
   "racing restarts during concurrent starts leave one new server",
@@ -114,7 +148,6 @@ serviceTest(
   },
   120_000,
 )
-
 
 serviceTest(
   "a server that fails to boot reports the failure without respawning",
@@ -241,15 +274,24 @@ async function until<A>(read: () => Promise<A | undefined>, timeout = 30_000) {
   }
 }
 
-/** Stopping leaves no server, no state files, and a free port. */
+/** Stopping leaves no server, no registration or lock files, and a free port. */
 async function stopped(home: Home) {
   await Effect.runPromise(Service.stop({ file: home.registration }).pipe(Effect.provide(NodeFileSystem.layer)))
   // Allow the OS a moment to reap exited processes; `stop` itself waits for the owner to exit.
   await until(async () => ((await servers(home)).length === 0 ? true : undefined), 2_000).catch(() => undefined)
   expect(await servers(home)).toEqual([])
-  expect(await fs.readdir(path.dirname(home.registration)).catch(() => [])).toEqual([])
+  await stoppedRegistration(home.registration)
   const server = Bun.serve({ hostname: "127.0.0.1", port: home.port, fetch: () => new Response() })
   await server.stop(true)
+}
+
+async function stoppedRegistration(registration: string) {
+  const directory = path.dirname(registration)
+  // Lease release removes individual locks, not the shared parent used by other contenders.
+  expect(await fs.readdir(directory)).toEqual(["locks"])
+  const locks = path.join(directory, "locks")
+  expect((await fs.lstat(locks)).isDirectory()).toBe(true)
+  expect(await fs.readdir(locks)).toEqual([])
 }
 
 async function snapshot(home: Home) {

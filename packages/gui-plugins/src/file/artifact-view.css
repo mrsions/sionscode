@@ -38,6 +38,16 @@
   line-height: var(--line-height-compact);
 }
 
+/* Keep the distinguishing folder on its own line when a path would be clipped. */
+[data-slot="artifact-filename"][data-duplicate] {
+  flex-direction: column;
+  align-items: start;
+
+  > * {
+    max-width: 100%;
+  }
+}
+
 /* The folder gives up its space before the file name starts to truncate. */
 [data-slot="artifact-filename-directory"] {
   display: flex;

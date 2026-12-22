@@ -4,6 +4,7 @@ import { Clock, Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
+import { ActionOutput } from "@opencode/core/session/action-output"
 import { ToolOutput } from "@opencode/core/tool-output"
 import type { Tool } from "@opencode/core/tool"
 import { FSUtil } from "@opencode/util/fs-util"
@@ -29,6 +30,57 @@ const withStore = <A, E, R>(
   })
 
 describe("ToolOutput", () => {
+  it.live("HCM enforces both preview boundaries and binds retained output to its call", () =>
+    withStore((service, fs, root) =>
+      Effect.gen(function* () {
+        const owner = { sessionID: "a", messageID: "m", callID: "b" }
+        const cut = (text: string) => service.truncate({ content: [{ type: "text", text }] }, owner)
+        for (const value of ["x\n".repeat(1_999) + "x", "a".repeat(50 * 1024)])
+          expect((yield* cut(value)).metadata?.truncated).toBe(false)
+        for (const value of ["x\n".repeat(2_000) + "y", "a".repeat(50 * 1024) + "b"]) {
+          const result = yield* cut(value)
+          expect(result.metadata?.truncated).toBe(true)
+          const dir = path.join(root, ToolOutput.DIRECTORY)
+          const file = result.metadata?.actionOutput
+          const range = { call: 1, offset: Buffer.byteLength(value) - 1 }
+          const last = yield* ActionOutput.retained(fs, dir, owner, file, range)
+          expect(last.text).toBe(value.slice(-1))
+          expect(last.next).toBeUndefined()
+          const other = yield* ActionOutput.retained(fs, dir, { ...owner, callID: "other" }, file, range)
+          expect(other.status).toBe("unavailable")
+          expect((yield* ActionOutput.retained(fs, dir, owner, file, { call: 1, aroundError: true })).status).toBe(
+            "no_match",
+          )
+        }
+        const split = yield* cut("a".repeat(50 * 1024 - 3) + " FAIL near cut")
+        expect(JSON.stringify(split.content)).toContain("FAIL near cut")
+      }),
+    ),
+  )
+
+  it.effect("HCM keeps interrupted counters and non-progress data, and rejects a cursor inside a UTF-8 character", () =>
+    Effect.sync(() => {
+      const data = [
+        "progress: 1/5",
+        "progress: 2/5",
+        "FAIL slow",
+        "progress: 3/5",
+        "progress: 4/5",
+        "progress: 5/5",
+      ].join("\r\n")
+      expect(ActionOutput.progress(data)).toBe(data)
+      const run = Array.from({ length: 6 }, (_, i) => `progress: ${i + 1}/6`).join("\r\n")
+      expect(ActionOutput.progress(run + "\r\n" + data)).toBe(
+        "progress: 1/6\r\n[4 progress updates omitted]\r\nprogress: 6/6\r\n" + data,
+      )
+      const bytes = Buffer.from("가🎮\r\n0 failed\n2 pass")
+      expect(ActionOutput.page(bytes, { call: 1, offset: 4 }).status).toBe("invalid_offset")
+      expect(ActionOutput.page(bytes, { call: 1, limit: 5 })).toMatchObject({ text: "가", next: 3 })
+      expect(ActionOutput.page(bytes, { call: 1, aroundError: true }).status).toBe("no_match")
+      expect(ActionOutput.diagnostics("10 failed\n2 pass").failed).toBe(true)
+    }),
+  )
+
   it.live("writes oversized text and returns a bounded preview", () =>
     withStore(
       (service, fs) =>

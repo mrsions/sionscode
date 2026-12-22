@@ -194,8 +194,8 @@ export interface Interface {
   // with the given status and stays observable until retention evicts it. Returns at
   // once; `wait` observes the exit. Ignored once the command has ended or is already stopping.
   readonly stop: (id: Shell.ID, reason: StopReason) => Effect.Effect<Shell.Info, NotFoundError>
-  // The daemon command a tool call started, while it is known here (including one taken back after a restart).
-  readonly byToolCall: (call: ToolCall) => Effect.Effect<Shell.Info | undefined>
+  // Recovery uses daemon commands only. A live reader may also reopen a locally spawned command.
+  readonly byToolCall: (call: ToolCall, options?: { includeSpawned?: boolean }) => Effect.Effect<Shell.Info | undefined>
   readonly output: (id: Shell.ID, input?: Shell.OutputInput) => Effect.Effect<Shell.Output, NotFoundError>
   readonly remove: (id: Shell.ID) => Effect.Effect<void, NotFoundError>
   // Clears a retained shell, so the exited cap may evict it now that its call has read the result.
@@ -1088,17 +1088,18 @@ const layer = () =>
         stop: Effect.fn("Shell.stop")((id: Shell.ID, reason: StopReason) =>
           withRun(id, (run, pool) => pool.stop(run, reason).pipe(Effect.as(run.info))),
         ),
-        byToolCall: Effect.fn("Shell.byToolCall")((call: ToolCall) =>
+        byToolCall: Effect.fn("Shell.byToolCall")((call: ToolCall, options?: { includeSpawned?: boolean }) =>
           Effect.sync(
             () =>
-              daemonRuns
-                ?.list()
-                .find(
-                  (run) =>
-                    run.toolCall?.sessionID === call.sessionID &&
-                    run.toolCall.assistantMessageID === call.assistantMessageID &&
-                    run.toolCall.callID === call.callID,
-                )?.info,
+              (options?.includeSpawned
+                ? [...spawned.runs.list(), ...(daemonRuns?.list() ?? [])]
+                : daemonRuns?.list()
+              )?.find(
+                (run) =>
+                  run.toolCall?.sessionID === call.sessionID &&
+                  run.toolCall.assistantMessageID === call.assistantMessageID &&
+                  run.toolCall.callID === call.callID,
+              )?.info,
           ),
         ),
         output,

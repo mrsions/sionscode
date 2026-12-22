@@ -1,3 +1,11 @@
+/* The palette is portalled outside the app's keyboard-sized viewport. */
+.command-palette-container {
+  --dialog-viewport-height: var(--keyboard-viewport-height, 100vh);
+  --dialog-viewport-top: var(--keyboard-viewport-top, 0px);
+  /* Give the search field and results priority over the outer margins on short screens. */
+  --dialog-viewport-gutter: clamp(16px, var(--dialog-viewport-height) - 200px, 96px);
+}
+
 .command-palette {
   overflow: hidden;
 }
@@ -82,28 +90,24 @@
 }
 
 .command-palette-file-path {
-  display: flex;
   min-width: 0;
-  align-items: baseline;
+  overflow-wrap: anywhere;
   font-size: 13px;
-  line-height: 16px;
+  line-height: var(--line-height-compact);
   letter-spacing: -0.04px;
 }
 
 .command-palette-file-dir {
-  min-width: 0;
-  overflow: hidden;
   color: var(--v2-text-text-muted);
   font-weight: 440;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .command-palette-file-name {
-  flex-shrink: 0;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
   color: var(--v2-text-text-base);
   font-weight: 440;
-  white-space: nowrap;
 }
 
 .command-palette-state {
@@ -181,6 +185,40 @@
     }
   }
 
+  &.command-palette-touch [data-slot="search-list-search"] {
+    [data-component="text-input-v2"] {
+      min-height: 44px;
+      gap: 2px;
+    }
+
+    /* Make room for the localized search scope next to Cancel. */
+    @media (max-width: 360px) {
+      [data-slot="text-input-v2-leading-icon"] {
+        display: none;
+      }
+
+      [data-slot="text-input-v2-value"] {
+        padding-inline-start: 4px;
+      }
+    }
+
+    [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  /* Keep the retry action outside the listbox, even when a session arrives after a file failure. */
+  [data-slot="search-list-body"]:has(.command-palette-file-error) {
+    [data-slot="search-list-empty"] {
+      display: none;
+    }
+
+    [data-slot="search-list-footer"] {
+      padding: 4px 12px;
+    }
+  }
+
   [data-slot="search-list-results"] {
     padding: 0 6px 6px;
   }
@@ -212,6 +250,45 @@
     &:is([data-active], :focus-visible) {
       background: var(--v2-overlay-simple-overlay-hover);
       outline: none;
+    }
+  }
+
+  &.command-palette [data-slot="search-list-row"][data-size="compact"]:has(.command-palette-file-path) {
+    height: auto;
+    padding-block: 8px;
+  }
+
+  /* Keep the folder that distinguishes a project visible even when its path wraps. */
+  &.command-palette [data-slot="search-list-row"][data-size="compact"]:has(.command-palette-project) {
+    height: auto;
+    padding-block: 5px;
+
+    .command-palette-row-main {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+    }
+
+    .command-palette-row-text {
+      flex: none;
+      flex-flow: row wrap;
+      align-items: baseline;
+      gap: 2px 6px;
+    }
+
+    .command-palette-title,
+    .command-palette-description {
+      flex: none;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .command-palette-project {
+      color: var(--v2-text-text-muted);
+      font-size: 12px;
+      line-height: 16px;
+      overflow-wrap: anywhere;
     }
   }
 

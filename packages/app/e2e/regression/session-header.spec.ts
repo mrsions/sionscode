@@ -15,7 +15,7 @@ import {
   userMessage,
 } from "../utils/timeline"
 import { expectSessionTitle } from "../utils/waits"
-import { mockRemoteServer, mockWorkspace, openSession } from "../utils/workspace"
+import { fileNode, mockRemoteServer, mockWorkspace, openSession } from "../utils/workspace"
 
 const tabs = (page: Page) => page.locator('[data-slot="titlebar-tabs"] a')
 
@@ -695,6 +695,88 @@ test.describe("location", () => {
 
   test.describe("touch", () => {
     test.use({ hasTouch: true })
+
+    test("opens the file palette from the conversation with a tap", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 670 })
+
+      const directory = "C:/OpenCode/Notes"
+
+      await openSession(page, {
+        name: "Notes",
+        directory,
+        fileList: () => [],
+        findFiles: ({ query }) => {
+          if (query !== "README") return []
+
+          return Array.from({ length: 24 }, (_, i) => fileNode(directory, `docs/README-${i + 1}.md`))
+        },
+        fileContent: (path) => `contents:${path}`,
+      })
+
+      const bar = page.locator('[data-slot="session-location-bar"]')
+      const open = bar.getByRole("button", { name: "Open file", exact: true })
+      await open.tap()
+
+      const dialog = page.getByRole("dialog")
+      const search = dialog.getByRole("combobox", { name: "Search files, commands, and sessions" })
+
+      await expect(search).toBeFocused()
+      await search.fill("missing-file-123.ts")
+      await expect(dialog.getByText("No results found", { exact: true })).toBeVisible()
+      await dialog.getByRole("button", { name: "Clear", exact: true }).tap()
+      await expect(search).toHaveValue("")
+      await expect(search).toBeFocused()
+      await search.fill("README")
+
+      const result = dialog.getByRole("option", { name: "docs/ README-1.md", exact: true })
+      await expect(result).toHaveAttribute("aria-selected", "true")
+
+      // Scrolling doesn't change the active file. Enter must show it before it can be opened.
+      await dialog.getByRole("option", { name: "docs/ README-24.md", exact: true }).scrollIntoViewIfNeeded()
+      await expect(result).not.toBeInViewport()
+      await expect(search).toBeFocused()
+      await page.keyboard.down("Enter")
+      await page.keyboard.down("Enter")
+      await page.keyboard.up("Enter")
+      await expect(result).toBeInViewport({ ratio: 1 })
+      await expect(result).toHaveAttribute("aria-selected", "true")
+      await expect(search).toBeFocused()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+      await expect(dialog).toHaveCount(0)
+      await expect(open).toBeFocused()
+
+      await open.tap()
+      await expect(search).toHaveValue("")
+      await search.fill("README")
+      await expect(result).toHaveAttribute("aria-selected", "true")
+      const last = dialog.getByRole("option", { name: "docs/ README-24.md", exact: true, selected: true })
+      await search.press("ArrowUp")
+      await expect(last).toBeInViewport({ ratio: 1 })
+
+      // A soft keyboard can shrink and pan the visual viewport without resizing the page.
+      const top = 110
+      const height = 182
+      await page.evaluate(
+        ({ top, height }) => {
+          const viewport = window.visualViewport!
+          Object.defineProperty(viewport, "height", { configurable: true, value: height })
+          viewport.dispatchEvent(new Event("resize"))
+          Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top })
+          viewport.dispatchEvent(new Event("scroll"))
+        },
+        { top, height },
+      )
+
+      const clear = dialog.getByRole("button", { name: "Clear", exact: true })
+      await expect.poll(() => clear.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(top)
+      await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top + height)
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await last.tap()
+      await expect(dialog).toHaveCount(0)
+
+      const files = page.locator('[data-slot="session-mobile-files"]')
+      await expect(files.getByText("contents:docs/README-24.md", { exact: true })).toBeInViewport()
+    })
 
     test("finds text from the mobile location bar and returns to the project", async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 })

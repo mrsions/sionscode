@@ -82,10 +82,11 @@ function mathExtension(render: (token: Tokens.Generic) => string): MarkedExtensi
       {
         name: "inlineDollarKatex",
         level: "inline",
-        // marked calls `start` again for every text token with the rest of the paragraph, so it must not try the
-        // regex at each `$`; a `$` that fails the tokenizer just stays in the merged text.
+        // marked calls `start` again for every text token with the rest of the paragraph. Find both delimiters
+        // together: a separate search for an absent `\(` rescans the whole suffix at every literal `$`.
+        // A `$` that fails the tokenizer just stays in the merged text.
         start(src) {
-          const index = src.indexOf("$")
+          const index = src.search(/\$|\\\(/)
 
           if (index === -1) return
 
@@ -109,13 +110,6 @@ function mathExtension(render: (token: Tokens.Generic) => string): MarkedExtensi
       {
         name: "inlineParenKatex",
         level: "inline",
-        start(src) {
-          const index = src.indexOf("\\(")
-
-          if (index === -1) return
-
-          return index
-        },
         tokenizer(src) {
           const match = src.match(inlineParenMathRegex)
 

@@ -5,7 +5,7 @@ import path from "node:path"
 import { Effect, FileSystem } from "effect"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import { Worker } from "@opencode/core/machine/worker"
+import { CliNode } from "@opencode/sdk/internal/cli/node"
 
 const name = "sions-worker"
 const label = "com.sions.worker"
@@ -108,9 +108,7 @@ export const manage = Effect.fn("WorkerService.manage")(function* (
     )
   const domain = `gui/${process.getuid?.()}`
   if (action === "install") {
-    const state = yield* Worker.read(directory)
-    if (!state.machine)
-      return yield* Effect.fail(new Error("Complete 'worker join' successfully before installing the service"))
+    yield* CliNode.requireWorkerRegistration(directory)
     yield* fs.makeDirectory(path.dirname(service.file), { recursive: true })
     yield* fs.writeFileString(service.file, service.content, { mode: 0o600 })
     if (process.platform === "linux") {

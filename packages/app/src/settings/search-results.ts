@@ -13,6 +13,7 @@ export type SettingsSearchResult = {
   server?: string
   project?: string
   projectName?: string
+  projectHint?: string
   projectInfo?: LocalProject
   entity?: boolean
   topLevel?: boolean
@@ -21,24 +22,42 @@ export type SettingsSearchResult = {
   view: SettingsView
 }
 
+// A project setting needs an explicit qualifier. A folder alone should find the
+// project, not every setting in it. Only search the path shown beside the name.
+function settingQuery(value: string, item: SettingsSearchResult) {
+  if (!item.projectName) return value
+  const name = normalize(item.projectName)
+  const padded = ` ${value} `
+
+  if (padded.includes(` ${name} `)) return normalize(padded.replace(` ${name} `, " "))
+
+  if (!item.projectHint) return ""
+  const path = normalize(item.projectHint)
+
+  const rest = value
+    .split(" ")
+    .filter((term) => !path.includes(term))
+    .join(" ")
+
+  return rest === value ? "" : rest
+}
+
 export function rankSettings(query: string, items: SettingsSearchResult[]) {
   const value = normalize(query)
 
   if (!value) return []
+  const pathQuery = value.replaceAll("\\", "/")
 
   return items
     .flatMap((item) => {
-      const name = item.projectName ? normalize(item.projectName) : undefined
-
-      if (name && !` ${value} `.includes(` ${name} `)) return []
-      const query = name ? normalize(` ${value} `.replace(` ${name} `, " ")) : value
+      const query = settingQuery(item.projectHint ? pathQuery : value, item)
 
       if (!query) return []
       const tokens = query.split(" ")
       const title = normalize(item.title)
       const primary = normalize(`${title} ${item.keywords}`)
       const description = normalize(item.description)
-      const context = normalize(`${item.owner} ${item.entity ? "" : item.page}`)
+      const context = normalize(`${item.owner} ${item.entity ? "" : item.page} ${item.projectHint ?? ""}`)
       const fuzzy = fuzzysort.single(query, title)?.score ?? 0
 
       // Context qualifies a setting match; a project name alone should not return all its controls.

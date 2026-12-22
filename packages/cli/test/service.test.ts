@@ -4,7 +4,7 @@ import { Service, type Info } from "@opencode/client/effect/service"
 import { Global } from "@opencode/util/global"
 import { OPENCODE_VERSION } from "../src/version"
 import { expect, test } from "bun:test"
-import { Clock, Deferred, Duration, Effect, FileSystem, Queue, Schedule, Schema } from "effect"
+import { Clock, Deferred, Duration, Effect, Exit, FileSystem, Queue, Schedule, Schema, Scope } from "effect"
 import { NetAddress } from "effect/net"
 import { TestClock } from "effect/testing"
 import fs from "node:fs/promises"
@@ -18,6 +18,7 @@ import { ServiceRegistration } from "../src/services/service-registration"
 import { isolatedEnv, transpilerCache } from "./fixture/environment"
 import { tmpdir } from "./fixture/tmpdir"
 import { testEffect } from "../../core/test/lib/effect"
+import { defaultEnsureTiming } from "../../client/src/service-timing"
 
 const it = testEffect(NodeFileSystem.layer)
 
@@ -574,7 +575,15 @@ test.concurrent("a policy that turns off remote access refuses it before the CLI
     expect(config.remote).toBeUndefined()
     expect(config.remoteAccepted).toBeUndefined()
   } finally {
-    await stopManagedService(service)
+    try {
+      // Removing our registration lets the owner close its resources; Windows SIGTERM bypasses shutdown handlers.
+      await fs.rm(service.registration)
+      expect(await service.owner.exited).toBe(0)
+      expect(service.owner.signalCode).toBeNull()
+    } finally {
+      await stopManagedService(service)
+    }
+    await expect(fs.stat(service.root)).rejects.toMatchObject({ code: "ENOENT" })
   }
 }, 45_000)
 
@@ -813,6 +822,69 @@ test.concurrent("service registration replaces a stale owner with the bound addr
   }
 })
 
+// POSIX permits replacing an open file. These exercise Windows' real replacement failure, not synthetic FS errors.
+for (const mode of ["released", "held", "readonly"] as const) {
+  const live = process.platform === "win32" ? it.live : it.live.skip
+  live(`service registration handles Windows replacement contention: ${mode}`, () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem
+      const file = path.join(yield* fileSystem.makeTempDirectoryScoped(), "service-local.json")
+      const previous = JSON.stringify({ id: "previous", url: "http://127.0.0.1:1", pid: process.pid })
+      yield* fileSystem.writeFileString(file, previous)
+      const reader = yield* Scope.fork(yield* Scope.Scope)
+      if (mode === "readonly") {
+        yield* fileSystem.chmod(file, 0o400)
+        yield* Effect.addFinalizer(() => fileSystem.chmod(file, 0o600).pipe(Effect.orDie))
+      } else {
+        yield* fileSystem.open(file, { flag: "r" }).pipe(Effect.provideService(Scope.Scope, reader))
+      }
+      let attempts = 0
+      const errors: string[] = []
+      const success = yield* ServiceRegistration.register({
+        address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 4321),
+        password: "secret",
+        id: "replacement",
+        file,
+        shutdown: Effect.never,
+      }).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fileSystem,
+          rename: (source, destination) =>
+            Effect.suspend(() => {
+              attempts++
+              return fileSystem.rename(source, destination).pipe(
+                Effect.tapError((error) =>
+                  Effect.gen(function* () {
+                    errors.push(error.reason._tag)
+                    expect(yield* fileSystem.readFileString(file)).toBe(previous)
+                    if (mode === "released" && attempts === 3) yield* Scope.close(reader, Exit.void)
+                  }),
+                ),
+              )
+            }),
+        }),
+        Effect.as(true),
+        Effect.catchTag("PlatformError", (error) =>
+          Effect.sync(() => {
+            expect(error.reason._tag).toBe("PermissionDenied")
+            return false
+          }),
+        ),
+      )
+      expect(success).toBe(mode === "released")
+      expect(attempts).toBe(mode === "released" ? 4 : 21)
+      expect(errors).toEqual(Array.from({ length: mode === "released" ? 3 : 21 }, () => "PermissionDenied"))
+      if (mode === "released") {
+        expect(JSON.parse(yield* fileSystem.readFileString(file))).toMatchObject({
+          id: "replacement",
+          pid: process.pid,
+          url: "http://127.0.0.1:4321",
+        })
+      } else expect(yield* fileSystem.readFileString(file)).toBe(previous)
+    }),
+  )
+}
+
 test.concurrent("a failed service stays registered and owns the selected port until stopped", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-failed-"))
   const port = await availablePort()
@@ -851,15 +923,18 @@ test.concurrent("a failed service stays registered and owns the selected port un
 const turn = () => new Promise((resolve) => setImmediate(resolve))
 
 async function waitForInfo(file: string, accept: (info: Info) => boolean = () => true) {
+  const fileSystem = await Effect.runPromise(FileSystem.FileSystem.pipe(Effect.provide(NodeFileSystem.layer)))
   while (true) {
-    const value = await Bun.file(file)
-      .json()
+    const value = await Effect.runPromise(fileSystem.readFileString(file))
+      .then((text) => JSON.parse(text))
       .catch(() => undefined)
     if (value !== undefined) {
       const info = await Schema.decodeUnknownPromise(Service.Info)(value)
       if (accept(info)) return info
     }
-    await turn()
+    // Match ensure()'s reader and cadence: hot-looping Bun.file over a valid old registration can starve
+    // Windows' atomic replacement. Real overlapping-handle coverage lives in the registration tests above.
+    await Bun.sleep(defaultEnsureTiming.pollInterval)
   }
 }
 

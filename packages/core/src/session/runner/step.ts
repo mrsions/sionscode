@@ -64,6 +64,7 @@ interface Input {
     retry: boolean,
   ) => Effect.Effect<{ readonly retry: false } | SessionRunnerRetry.Decision>
   readonly recoverContinuation: boolean
+  readonly retainOutput?: boolean
   /** A tool whose successful call ends this turn without another model step. */
   readonly endsTurnTool?: string
   /** The runner owns compaction policy; the attempt invokes it only before durable output. */
@@ -159,20 +160,23 @@ export const make = Effect.gen(function* () {
           yield* publisher.publish(event)
           if (firstOutputAt === undefined && publisher.outputStarted()) firstOutputAt = yield* Clock.currentTimeMillis
           if (event.type !== "tool-call" || event.providerExecuted) return
+          const owner = input.retainOutput
+            ? { sessionID: input.sessionID, messageID: input.assistantMessageID, callID: event.id }
+            : undefined
           const cancel = makeCancel()
           toolRuns.push({
             call: event,
             cancel,
             fiber: yield* Effect.uninterruptibleMask((restore) =>
               restore(executeTool(event, cancel)).pipe(
-                Effect.flatMap(toolOutput.truncate),
+                Effect.flatMap((result) => toolOutput.truncate(result, owner)),
                 Effect.flatMap((outcome) => {
                   if (input.endsTurnTool !== undefined && event.name === input.endsTurnTool) endsTurn = true
                   return publisher.toolExecution(event.id, event.name, outcome)
                 }),
                 // A failed tool's message reaches the model like its output does, so it gets the same limits.
                 Effect.catchTag("Tool.Error", (error) =>
-                  toolOutput.truncate({ content: [{ type: "text", text: error.message }] }).pipe(
+                  toolOutput.truncate({ content: [{ type: "text", text: error.message }] }, owner).pipe(
                     Effect.flatMap((bounded) =>
                       publisher.failTool(
                         event.id,
@@ -182,7 +186,7 @@ export const make = Effect.gen(function* () {
                             .flatMap((item) => (item.type === "text" ? [item.text] : []))
                             .join("\n"),
                         },
-                        error.metadata,
+                        owner && bounded.metadata?.truncated ? { ...error.metadata, ...bounded.metadata } : error.metadata,
                       ),
                     ),
                     Effect.asVoid,

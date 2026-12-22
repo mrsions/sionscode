@@ -19,7 +19,6 @@ import {
 type TreeStoreOptions = {
   normalizeDir: (input: string) => string
   list: (input: string) => Promise<FileNode[]>
-  onError: (message: string) => void
 }
 
 export function createFileTreeStore(options: TreeStoreOptions) {
@@ -47,8 +46,6 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     })
 
   const run = (effect: FileTreeEffect) => {
-    if (effect.type === "notify.error") return options.onError(effect.message)
-
     const settle = (event: Extract<FileTreeEvent, { attempt: number }>) => {
       clearTimeout(timers.get(event.attempt))
       timers.delete(event.attempt)

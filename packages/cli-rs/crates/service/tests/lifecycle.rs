@@ -416,8 +416,10 @@ async fn recovers_when_the_starting_service_it_waits_for_is_stopped() {
 async fn starts_a_service_when_the_registration_names_a_dead_process() {
     needs_bun!();
     let mut fixture = Fixture::new();
-    let crashed = fixture.spawn("graceful", &[]);
+    let crashed = fixture.spawn("graceful", &["hold-publication"]);
     fixture.wait_for_file(&fixture.registration).await;
+    fixture.wait_for_file(&fixture.file(".published")).await;
+    // Kill during publication, not after its lease is released: replacement must recover it.
     signal(crashed, Signal::KILL);
     fixture.exited(crashed).await;
     let (ensured, starts) = run_counting(&fixture.options(fixture.command("delayed", &["10"]))).await;

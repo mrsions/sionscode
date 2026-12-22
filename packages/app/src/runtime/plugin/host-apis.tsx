@@ -120,6 +120,7 @@ type Attached = {
   command: (id: string) => void
   run: (id: string) => boolean
   notify: (plugin: string, options: NotifyOptions) => Promise<NotifyResult>
+  mobileFileRecovery: Accessor<boolean>
   font: Accessor<string>
   mode: Accessor<"light" | "dark">
   routing: Accessor<boolean>
@@ -464,6 +465,7 @@ export function createHostApis() {
     // Before the interface mounts, reads return what an empty layout holds and writes wait for it.
     layout: (plugin) => ({
       narrow,
+      mobileFileRecovery: () => current()?.mobileFileRecovery() ?? false,
       fitsSide: () => fitsSidePane(document.querySelector("[data-pane-row]")?.getBoundingClientRect().width ?? 0),
       ready: () => current()?.layout.ready() ?? false,
       open: (key, session, options) => write((value) => value.layout.open(key, session, options)),
@@ -1198,6 +1200,7 @@ export function createPluginAttachment(apis: HostApis) {
       if (server) void tabs.newDraft({ server: ServerConnection.key(server), directory: input.directory }, input.prompt)
     },
     command: (id) => void run(id),
+    mobileFileRecovery: () => settings.general.webInteraction("mobileFileRecovery"),
     font: () => terminalFontFamily(settings.appearance.terminalFont()),
     routing: useIsRouting(),
     path: () => `${location.pathname}${location.search}`,

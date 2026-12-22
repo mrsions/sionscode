@@ -40,7 +40,7 @@ test("review toggle shows its tooltip with the side panel open or closed", async
 test("review rings stay visible on the mode trigger and file tree, and none surrounds the diff", async ({ page }) => {
   await openSession(page, {
     name: "ReviewModeFocus",
-    vcsDiff: [fileDiff("alpha.ts"), fileDiff("beta.ts")],
+    vcsDiff: [fileDiff("alpha.ts"), fileDiff("beta.ts"), fileDiff("z".repeat(120) + ".ts")],
   })
   await page.getByRole("button", { name: "Toggle review", exact: true }).click()
 
@@ -62,8 +62,33 @@ test("review rings stay visible on the mode trigger and file tree, and none surr
   const beta = panel.getByRole("treeitem", { name: "beta.ts", exact: true })
 
   await alpha.press("ArrowDown")
-  await expect(beta).toHaveCSS("outline-style", "solid")
-  await expect(beta).toHaveCSS("outline-offset", "-2px")
+  await expect(beta).toBeFocused()
+
+  // A row can have a solid outline in computed styles while both ends are outside the pane
+  // or under the sticky Git lane. Check the actual ring after scrolling sideways.
+  const viewport = panel.locator("[data-file-tree-virtualized-scroll]")
+  await viewport.evaluate((el) => (el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2))
+  await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  const pane = (await viewport.boundingBox())!
+  const row = (await beta.boundingBox())!
+  const clip = { x: pane.x, y: row.y, width: pane.width, height: row.height }
+  const png = await page.screenshot({ clip, scale: "css" })
+
+  const ring = await beta.evaluate(async (el, encoded) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]))
+    const { width, height } = image
+    const ctx = new OffscreenCanvas(width, height).getContext("2d")!
+    ctx.fillStyle = getComputedStyle(el).getPropertyValue("--v2-border-border-focus")
+    ctx.fillRect(0, 0, 1, 1)
+    const color = new Uint32Array(ctx.getImageData(0, 0, 1, 1).data.buffer)[0]
+    ctx.drawImage(image, 0, 0)
+    const middle = ctx.getImageData(0, Math.floor(height / 2), width, 1)
+    const pixels = new Uint32Array(middle.data.buffer)
+
+    return [pixels.slice(0, 24), pixels.slice(-24)].map((side) => side.filter((pixel) => pixel === color).length)
+  }, png.toString("base64"))
+
+  expect(ring).toEqual([2, 2])
 
   await tree.click()
   await expect(tree).toHaveAttribute("aria-expanded", "false")
@@ -268,13 +293,14 @@ test("opens file picker launchers when randomUUID is unavailable on insecure HTT
 test("web file menus open mapped files and reveal their folder through the local bridge", async ({ page }) => {
   const opens: { path: string; reveal?: boolean; machine?: string }[] = []
   const directory = "pi5:/srv/project"
+  const longName = "yearly-report-".repeat(15) + "02481.ts"
   await mockRemoteServer(page, { name: "My computer", onNativePathOpen: (input) => opens.push(input) })
   await openSession(page, {
     name: "Native files",
     directory,
     fileList: (path) =>
       path === "mapped"
-        ? [fileNode(directory, "mapped/note.txt")]
+        ? [fileNode(directory, "mapped/note.txt"), fileNode(directory, "mapped/" + longName)]
         : path
           ? []
           : [fileNode(directory, "mapped", "directory"), fileNode(directory, "outside.txt")],
@@ -299,17 +325,152 @@ test("web file menus open mapped files and reveal their folder through the local
   const panel = page.getByRole("complementary", { name: "Review and files", exact: true })
   await panel.getByRole("treeitem", { name: "mapped", exact: true }).click()
   const file = panel.getByRole("treeitem", { name: "note.txt", exact: true })
-  await file.click({ button: "right" })
+  const pane = panel.locator("[data-file-tree-virtualized-scroll]")
+  const application = page.getByRole("menuitem", { name: "Default application", exact: true })
+  await expect(file).toBeInViewport()
+
+  // A filename that overflows the menu still needs its distinguishing suffix.
+  const report = panel.getByRole("treeitem", { name: longName, exact: true })
+  await report.locator('[data-item-section="icon"]').click({ button: "right" })
+  const popup = page.getByRole("menu", { name: longName, exact: true })
+  const caption = popup.getByTitle(longName, { exact: true })
+  await expect(caption).toHaveText(/^yearly-report-.*02481\.ts$/)
+  await expect.poll(() => caption.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(popup).toBeHidden()
+
+  const idle = await file.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await file.locator('[data-item-section="icon"]').click({ button: "right" })
+  await expect(application).toBeVisible()
+
+  // The trigger is still mounted when its name scrolls out of view.
+  await pane.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft = el.scrollWidth
+      }),
+  )
+  await expect(application).toBeHidden()
+  await expect(file).toBeFocused()
+  await expect(file).toHaveCSS("background-color", idle)
+  await expect.poll(() => pane.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  await expect(file).toHaveCSS("pointer-events", "auto")
+
+  // The button still spans the pane, but its name and icon are entirely offscreen.
+  const view = (await pane.boundingBox())!
+  const row = (await file.boundingBox())!
+  const x = view.x + view.width / 2
+  const y = row.y + row.height / 2
+  await page.mouse.move(x, y)
+  await expect(file).toHaveCSS("background-color", idle)
+  await page.mouse.click(x, y, { button: "right" })
+  await expect(application).toHaveCount(0)
+
+  // Returning via the arrows scrolls the name back into view. The scroll guard
+  // must not swallow the menu key immediately after that movement.
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowUp")
+  await expect(file).toBeFocused()
+  await page.keyboard.press("ContextMenu")
+  await expect(application).toBeVisible()
+
+  // The long sibling makes every button wider than the pane. The keyboard
+  // menu should meet the visible part of this row without covering its name.
+  const menu = page.getByRole("menu")
+  await expect
+    .poll(async () => {
+      const box = (await menu.boundingBox())!
+      const center = box.x + box.width / 2
+      const gap = box.y - (row.y + row.height)
+
+      return center >= view.x && center <= view.x + view.width && gap >= 0 && gap <= 4
+    })
+    .toBe(true)
+
+  await page.keyboard.press("Escape")
+  await expect(application).toBeHidden()
+  await expect(file).toBeFocused()
+
+  // Scrolling the focused file out of sight doesn't fire another focus event.
+  // Show its name while the keyboard menu is open, before the user chooses an action.
+  const name = file.getByText("note.txt", { exact: true })
+
+  const nameBounds = () =>
+    name.evaluate((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const { left, right } = range.getBoundingClientRect()
+
+      return { left, right }
+    })
+
+  const checkMenuName = async () => {
+    await page.keyboard.press("ContextMenu")
+    await expect(application).toBeVisible()
+    await expect
+      .poll(async () => {
+        const bounds = await nameBounds()
+
+        return bounds.left >= view.x && bounds.right <= view.x + view.width
+      })
+      .toBe(true)
+    await expect(application).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(file).toBeFocused()
+  }
+
+  await pane.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await expect.poll(async () => (await nameBounds()).right).toBeLessThanOrEqual(view.x)
+  await checkMenuName()
+
+  // A visible suffix alone may match several files. Clip half of this name.
+  const { left, right } = await nameBounds()
+  await pane.evaluate(
+    (el, dx) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft += dx
+      }),
+    (left + right) / 2 - view.x,
+  )
+  await expect
+    .poll(async () => {
+      const bounds = await nameBounds()
+
+      return bounds.left < view.x && bounds.right > view.x
+    })
+    .toBe(true)
+
+  // A pointer menu must identify the file without moving the row under the mouse.
+  await expect(file).toHaveCSS("pointer-events", "auto")
+  const offset = await pane.evaluate((el) => el.scrollLeft)
+  const visible = await nameBounds()
+  await page.mouse.click((view.x + visible.right) / 2, y, { button: "right" })
+  await expect(menu.getByText("note.txt", { exact: true })).toBeVisible()
+  await expect(application).toBeVisible()
+  expect(await pane.evaluate((el) => el.scrollLeft)).toBe(offset)
+  await page.keyboard.press("Escape")
+  await expect(file).toBeFocused()
+  await checkMenuName()
+
+  // Continue from the original row, not the filter or the shadow host.
+  await page.keyboard.press("ArrowUp")
+  await expect(panel.getByRole("treeitem", { name: "mapped", exact: true })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(file).toBeFocused()
+  await page.keyboard.press("ContextMenu")
+  await expect(application).toBeVisible()
 
   const opened = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
   )
 
-  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await application.click()
   expect((await opened).status()).toBe(204)
   expect(opens).toEqual([{ path: "Z:\\mapped\\note.txt", reveal: false, machine: "desktop" }])
 
-  await file.click({ button: "right" })
+  await file.locator('[data-item-section="icon"]').click({ button: "right" })
 
   const revealed = page.waitForResponse((response) =>
     response.url().startsWith(`${REMOTE_SERVER}/api/experimental/native-paths/open`),
@@ -322,10 +483,50 @@ test("web file menus open mapped files and reveal their folder through the local
     { path: "Z:\\mapped\\note.txt", reveal: true, machine: "desktop" },
   ])
 
-  await panel.getByRole("treeitem", { name: "outside.txt", exact: true }).click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Default application", exact: true }).click()
+  await panel
+    .getByRole("treeitem", { name: "outside.txt", exact: true })
+    .locator('[data-item-section="icon"]')
+    .click({ button: "right" })
+  await application.click()
   await expect(page.getByText(/Cannot open this path.*Location mappings/)).toBeVisible()
   expect(opens).toHaveLength(2)
+})
+
+test("same-name file tabs identify the folder until only one file remains", async ({ page }) => {
+  const directory = "C:/OpenCode/TabFolders"
+  const paths = ["alpha", "bravo"].map((team) => `packages/${team}/src/components/shared/README.md`)
+
+  await openSession(page, {
+    name: "TabFolders",
+    directory,
+    fileList: () => [],
+    fileContent: (path) => `contents:${path}`,
+    findFiles: ({ query }) => paths.flatMap((path) => (path.includes(query) ? [fileNode(directory, path)] : [])),
+  })
+
+  const panel = page.locator("#review-panel")
+  const dialog = page.getByRole("dialog")
+
+  for (const path of paths) {
+    await page.keyboard.press("ControlOrMeta+p")
+    const search = dialog.getByRole("combobox")
+    await expect(search).toBeFocused()
+    await search.fill(path)
+    await expect(dialog.getByRole("option")).toHaveText(path)
+    await search.press("Enter")
+    await expect(dialog).toHaveCount(0)
+    await expect(panel.getByText(`contents:${path}`, { exact: true })).toBeVisible()
+  }
+
+  const alpha = panel.getByRole("tab", { name: /README\.md.*alpha/ })
+  const bravo = panel.getByRole("tab", { name: /README\.md.*bravo/ })
+
+  await expect(bravo).toHaveAttribute("aria-selected", "true")
+  await alpha.click()
+  await expect(alpha).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByText(`contents:${paths[0]}`, { exact: true })).toBeVisible()
+  await bravo.locator("..").getByRole("button", { name: "Close tab" }).click()
+  await expect(panel.getByRole("tab", { name: "README.md", exact: true })).toHaveAttribute("aria-selected", "true")
 })
 
 test("open file tab browses, searches, and tracks missing files", async ({ page }) => {
@@ -698,7 +899,6 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
                       status: "completed" as const,
                       reason: "manual" as const,
                       summary: "Current state",
-                      recent: "",
                       time: { created: 3 },
                     },
                   ]
@@ -780,6 +980,15 @@ test("Korean usage drills into the applied topic, feature, task and original fai
     seed: { locale: "ko" },
     folds: () => ({
       enabled: true,
+      handoff: {
+        checkpoint: "msg_latest",
+        previous: "msg_previous",
+        roots: 3,
+        requests: 2,
+        corrections: 1,
+        open: 2,
+        unresolved: ["msg_action0"],
+      },
       messageCount: 20,
       folds: grouped
         ? [
@@ -817,6 +1026,14 @@ test("Korean usage drills into the applied topic, feature, task and original fai
   const panel = page.locator('[data-slot="session-usage-content"]')
   const title = (name: string) => panel.getByText(`목표: ${name}`, { exact: true })
 
+  const handoff = panel.locator('[data-slot="work-handoff"]')
+  await handoff.getByText("압축 시점의 인계 기록 · 남은 일 2개 · 확인 필요 1건").click()
+  await expect(handoff.getByText("요청 2개 · 정정과 제약 1개 · 연결된 요약 3개")).toBeVisible()
+  await handoff.getByText("msg_action0", { exact: true }).click()
+  await expect(handoff.locator("pre")).toContainText("Movement failed: expected 0.25, got 1")
+  await testInfo.attach("work-handoff-ko", { body: await panel.screenshot(), contentType: "image/png" })
+  await handoff.getByText(/압축 시점의 인계 기록/).click()
+
   const applied = panel.locator("summary").filter({ hasText: "적용된 요약" })
   await expect(applied).toHaveText(/적용된 요약 · 1\s*예상 토큰: 240 → 95/)
   await applied.click()
@@ -834,7 +1051,7 @@ test("Korean usage drills into the applied topic, feature, task and original fai
     .filter({ has: page.locator(":scope > summary").filter({ hasText: "목표: 이동 속도" }) })
 
   await leaf.getByText("msg_action0", { exact: true }).click()
-  await expect(panel.locator("pre").filter({ hasText: "Movement failed: expected 0.25, got 1" })).toBeVisible()
+  await expect(leaf.locator("pre").filter({ hasText: "Movement failed: expected 0.25, got 1" })).toBeVisible()
   await testInfo.attach("hierarchy-usage-ko", { body: await page.screenshot(), contentType: "image/png" })
   grouped = false
   await workspace.push([
@@ -903,7 +1120,8 @@ test("file tree expands Windows paths and scrolls long names in both directions"
   await expect(frontend).toHaveAttribute("aria-expanded", "true")
 
   const nested = panel.locator('[data-type="item"][data-item-path="frontend/nested/"]')
-  await nested.click()
+  // Centering a wide row can scroll the entire name offscreen. Click its visible icon instead.
+  await nested.locator('[data-item-section="icon"]').click()
   const child = panel.locator('[data-type="item"][data-item-path="frontend/nested/child.ts"]')
   await expect(child).toBeVisible()
   await expect(child.locator('[data-item-section="spacing-item"]')).toHaveCount(2)
@@ -1008,7 +1226,7 @@ test("file tree expands Windows paths and scrolls long names in both directions"
   })
 
   await filter.fill("")
-  await panel.locator('[data-type="item"][data-item-path="frontend/app.ts"]').click()
+  await panel.getByRole("treeitem", { name: "app.ts", exact: true }).locator('[data-item-section="icon"]').click()
   await expect(panel.getByRole("tab", { name: "app.ts" })).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByText("contents:frontend/app.ts", { exact: true })).toBeVisible()
 })
@@ -1263,6 +1481,11 @@ test("artifact actions copy and download content, switch source, and follow the 
 
   const workspace = await openSession(page, {
     name: "ArtifactActions",
+    seed: {
+      storage: {
+        "opencode.global.dat:native-paths": { enabled: false, localServer: "", localMachine: "local", mappings: {} },
+      },
+    },
     fileList: () => [],
     fileContent: (path) => {
       if (path === "vector.svg") return { content: source }
@@ -1485,6 +1708,8 @@ test("Markdown and DOCX sheets stay aligned when switching at wide and narrow pr
     })
 
   await page.getByRole("link", { name: "Markdown", exact: true }).click()
+  // Each link opens asynchronously; finish the first open before the next click can replace it.
+  await expect(markdown.getByRole("heading", { name: "Document spacing", exact: true })).toBeVisible()
   await page.getByRole("link", { name: "Word", exact: true }).click()
   await expect(toolbar.getByText("sample.docx", { exact: true })).toBeVisible()
   // The real Office engine may need a cold WASM initialization before its text layer is ready.

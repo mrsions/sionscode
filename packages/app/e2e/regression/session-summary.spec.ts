@@ -3,7 +3,7 @@ import { SERVER, holdRoute, seed, sessionHref } from "../utils/app"
 import { openWithDirection } from "../utils/direction"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import { fixture, installStressSessionTabs, mockStressTimeline, pageMessages } from "../utils/session-fixture"
-import { fileDiff, openSession } from "../utils/workspace"
+import { fileDiff, fileNode, openSession } from "../utils/workspace"
 
 const cors = { "access-control-allow-origin": "*" }
 
@@ -831,6 +831,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
       { type: "document", path: `${fixture.directory}/.sionscode/opencode.jsonc`, info: { mcp: {} } },
     ],
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
+    fileList: (path) => (path ? [] : [fileNode(fixture.directory, "README.md")]),
   })
 
   await page.route(/\/api\/fs\/read\/SKILL\.md(\?|$)/, (route) => {
@@ -857,6 +858,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
   await expect(summary).toBeHidden()
   await expect(page.getByRole("tab", { name: "opencode.jsonc", exact: true })).toHaveAttribute("aria-selected", "true")
   await expect(page.getByText("contents:opencode.jsonc", { exact: true })).toBeVisible()
+  await expect(page.getByRole("treeitem", { name: "README.md", exact: true })).toBeVisible()
 
   await trigger.click()
   await row("Skills").hover()
@@ -871,8 +873,12 @@ test("Extensions lists open config files and skills in a side tab and start setu
   await row("Skills").hover()
   await list("Skills").getByRole("button", { name: "release-notes", exact: true }).click()
   await expect(summary).toBeHidden()
-  await expect(page.getByRole("tab", { name: "SKILL.md", selected: true, exact: true })).toBeVisible()
+  // Both skills use SKILL.md, so the tab strip identifies each by its containing folder.
+  await expect(page.getByRole("tab", { name: "SKILL.md · release-notes", selected: true, exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "SKILL.md · opencode", selected: false, exact: true })).toBeVisible()
   await expect(page.getByText("contents:.sionscode/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
+  await expect(page.getByText("Failed to list files", { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("extension-skill-tabs.png"), animations: "disabled" })
 
   // An empty list offers a draft session in the global configuration's directory, its prompt filled in.
   await trigger.click()

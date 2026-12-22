@@ -5,6 +5,7 @@ import { Agent } from "@opencode/schema/agent"
 import { Money } from "@opencode/schema/money"
 import { Session } from "@opencode/schema/session"
 import type { SessionRequestKind, SessionRequestMessage } from "@opencode/plugin/effect/session"
+import { App } from "@opencode/core/app"
 import { Location } from "@opencode/core/location"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Project } from "@opencode/core/project"
@@ -14,6 +15,7 @@ import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { Context, DateTime, Effect } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import pkg from "../package.json"
 import { testEffect } from "./lib/effect"
 import { PluginTestLayer } from "./plugin/fixture"
 
@@ -48,6 +50,33 @@ const transport = SessionModelTransport.Service.of({
 })
 
 describe("SessionModelRequest HTTP hooks", () => {
+  it.effect("reports the bundled Core version only for free OpenCode requests from Sionscode", () =>
+    Effect.gen(function* () {
+      const app = App.make({ name: "cli", version: "0.1.32", channel: "sions" })
+      const requests = yield* SessionModelRequest.Service.pipe(
+        Effect.provide(SessionModelRequest.layer),
+        Effect.provideService(App.Service, app),
+      )
+      const price = Money.USDPerMillionTokens
+      const userAgent = Effect.fnUntraced(function* (provider: string, input: number) {
+        const prepared = yield* requests.primary({
+          session,
+          agent: Agent.ID.make("build"),
+          model: SessionRunnerModel.resolved(LanguageModel.make({ id: "example", provider, api: ChatCompletions }), {
+            ...model,
+            cost: [{ input: price.make(input), output: price.zero, cache: { read: price.zero, write: price.zero } }],
+          }),
+          system: [],
+          messages: [],
+        })
+        return prepared.request.http?.headers?.["User-Agent"]
+      })
+      expect(yield* userAgent("opencode", 0)).toBe(`opencode/sions/${pkg.version}/cli sionscode/0.1.32`)
+      expect(yield* userAgent("opencode", 1)).toBe("opencode/sions/0.1.32/cli")
+      expect(yield* userAgent("opencode-go", 0)).toBe("opencode/sions/0.1.32/cli")
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
   it.effect("passes declared freeform formats through for the AI package to match against the model", () =>
     Effect.gen(function* () {
       const inputSchema = { type: "object", properties: { value: { type: "string" } }, required: ["value"] }

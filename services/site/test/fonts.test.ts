@@ -21,10 +21,10 @@ describe("fonts", () => {
           const bytes = new Uint8Array(await data.arrayBuffer())
           // Text files only, as grep -I reads them.
           if (bytes.subarray(0, 8000).includes(0)) return []
-          return new TextDecoder()
-            .decode(bytes)
-            .split("\n")
-            .flatMap((line, index) => (retired.test(line) ? [`${file}:${index + 1}`] : []))
+          const text = new TextDecoder().decode(bytes)
+          // Only allocate lines and collect their numbers when the full text has a match.
+          if (!retired.test(text)) return []
+          return text.split("\n").flatMap((line, index) => (retired.test(line) ? [`${file}:${index + 1}`] : []))
         }),
       )
     ).flat()

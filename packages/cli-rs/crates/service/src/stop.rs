@@ -1,6 +1,7 @@
 //! Stops the registered service and waits for its process to exit.
 
 use opencode_api::transport::Transport;
+use opencode_local::lock;
 use opencode_local::registration::{self, Registration};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -102,10 +103,216 @@ pub async fn terminate(info: &Registration, file: &Path, poll: Poll) -> Result<(
             return Err(Error::StillRunning(info.pid));
         }
     }
-    if registration::read(file).is_some_and(|latest| latest.same(info)) {
-        let _ = std::fs::remove_file(file);
-    }
+    let (info, file) = (info.clone(), file.to_owned());
+    // Cleanup is best-effort, as remove_file was. A lock error must leave the registration alone.
+    // Keep blocking lock/filesystem work off the runtime, after all signalling and exit waits.
+    let _ = tokio::task::spawn_blocking(move || unregister(&info, &file)).await;
     Ok(())
+}
+
+fn unregister(info: &Registration, file: &Path) -> Result<(), lock::Error> {
+    let file = std::path::absolute(file)?;
+    let name = file.file_name().ok_or_else(|| std::io::Error::other("registration has no filename"))?;
+    let dir = file.parent().ok_or_else(|| std::io::Error::other("registration has no parent"))?.join("locks");
+    // Same explicit dir/key as TS registration and client cleanup. Legacy writers do not participate.
+    let key = format!("service-registration:{}", name.to_string_lossy());
+    let options = lock::Options {
+        timeout: Duration::from_secs(1),
+        base_delay: Duration::from_millis(10),
+        max_delay: Duration::from_millis(50),
+        ..lock::Options::default()
+    };
+    lock::with_registration_lock(&dir, &key, &options, || {
+        if registration::read(&file).is_some_and(|latest| latest.same(info)) {
+            #[cfg(test)]
+            registration_tests::before_remove();
+            let _ = std::fs::remove_file(&file);
+        }
+    })
+}
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    use std::process::{Child, Command, Stdio};
+    use std::rc::Rc;
+
+    thread_local! {
+        static BEFORE_REMOVE: RefCell<Option<Box<dyn FnOnce()>>> = RefCell::new(None);
+    }
+
+    pub(super) fn before_remove() {
+        let hook = BEFORE_REMOVE.with(|slot| slot.borrow_mut().take());
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn info(id: &str, pid: u32) -> Registration {
+        Registration {
+            id: Some(id.into()),
+            version: Some("test".into()),
+            url: "http://127.0.0.1:1".into(),
+            pid,
+            password: None,
+        }
+    }
+
+    fn publish(file: &Path, info: &Registration) {
+        let temporary = file.with_extension(format!("{}.tmp", info.id.as_deref().unwrap()));
+        std::fs::write(&temporary, serde_json::to_vec(info).unwrap()).unwrap();
+        std::fs::rename(temporary, file).unwrap();
+    }
+
+    #[test]
+    fn removes_the_stopped_registration() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        publish(&file, &stopped);
+        unregister(&stopped, &file).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn preserves_a_successor_published_before_the_check() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        let successor = info("successor", 2);
+        publish(&file, &stopped);
+        publish(&file, &successor);
+        unregister(&stopped, &file).unwrap();
+        assert_eq!(registration::read(&file), Some(successor));
+    }
+
+    #[test]
+    fn preserves_a_typescript_successor_competing_between_check_and_remove() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        let successor = info("successor", 2);
+        publish(&file, &stopped);
+        let destination = file.clone();
+        let replacement = serde_json::to_string(&successor).unwrap();
+        let pending = Rc::new(RefCell::new(None));
+        let writer = pending.clone();
+        BEFORE_REMOVE.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(move || {
+                let mut child = fixture(&destination, "registration-publish", &[&replacement]);
+                // The writer has actually contended for our lock, not just started a process.
+                child.line("waiting");
+                *writer.borrow_mut() = Some(child);
+            }));
+        });
+        // Only temporary files are involved: no PID is probed or signalled.
+        unregister(&stopped, &file).unwrap();
+        let mut child = pending.borrow_mut().take().unwrap();
+        child.line("published");
+        let registered = registration::read(&file).unwrap();
+        assert_eq!(registered.id, successor.id);
+        assert_eq!(registered.pid, child.0.id());
+        assert!(child.0.try_wait().unwrap().is_none());
+        let url = opencode_api::js::parse_url(&registered.url).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", url.port().unwrap())).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        assert!(response.ends_with("successor alive"), "{response}");
+        assert_eq!(registration::read(&file), Some(registered));
+        drop(child.0.stdin.take());
+        assert!(child.0.wait().unwrap().success());
+    }
+
+    struct Fixture(Child);
+
+    impl Fixture {
+        fn line(&mut self, expected: &str) {
+            let mut line = String::new();
+            BufReader::new(self.0.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
+            assert_eq!(line.trim(), expected);
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            // Only the fixture child created here, never a registration's PID.
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn fixture(file: &Path, mode: &str, args: &[&str]) -> Fixture {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../client/test/fixture/service.ts");
+        Fixture(
+            Command::new("bun")
+                .arg(script)
+                .arg(file)
+                .arg(mode)
+                .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .expect("registration interop tests require Bun on PATH"),
+        )
+    }
+
+    #[test]
+    fn typescript_lock_bounds_cleanup_wait_and_preserves_registration() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        publish(&file, &stopped);
+        let mut child = fixture(&file, "registration-lock", &[]);
+        child.line("locked");
+        assert!(matches!(unregister(&stopped, &file), Err(lock::Error::Timeout(_))));
+        assert_eq!(registration::read(&file), Some(stopped.clone()));
+        drop(child.0.stdin.take());
+        assert!(child.0.wait().unwrap().success());
+        unregister(&stopped, &file).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn lock_io_error_leaves_registration_untouched() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        publish(&file, &stopped);
+        std::fs::write(dir.path().join("locks"), "not a directory").unwrap();
+        assert!(matches!(unregister(&stopped, &file), Err(lock::Error::Io(_))));
+        assert_eq!(registration::read(&file), Some(stopped));
+    }
+
+    #[test]
+    fn recovers_a_killed_typescript_registration_owner_without_waiting_for_staleness() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let file = dir.path().join("service.json");
+        let stopped = info("stopped", 1);
+        publish(&file, &stopped);
+        let mut child = fixture(&file, "registration-lock", &[]);
+        child.line("locked");
+        child.0.kill().unwrap();
+        child.0.wait().unwrap();
+        let locks = dir.path().join("locks");
+        let owner = std::fs::read_dir(&locks).unwrap().next().unwrap().unwrap().path();
+        let before = std::fs::read(owner.join("meta.json")).unwrap();
+        let breaker = owner.with_extension("lock.breaker");
+        std::fs::create_dir(&breaker).unwrap();
+        assert!(matches!(unregister(&stopped, &file), Err(lock::Error::Timeout(_))));
+        assert_eq!(registration::read(&file), Some(stopped.clone()));
+        assert_eq!(std::fs::read(owner.join("meta.json")).unwrap(), before);
+        std::fs::remove_dir(&breaker).unwrap();
+        unregister(&stopped, &file).unwrap();
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_dir(locks).unwrap().count(), 0);
+    }
 }
 
 /// Whether `info.pid` is the process that registered in `file`. On Linux, a process that started after

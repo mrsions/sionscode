@@ -71,6 +71,12 @@ export function SettingsSearch() {
 
   const matches = createMemo(() => rankSettings(search.query(), catalog()))
 
+  const scope = (item: SettingsSearchResult) => {
+    const path = item.projectHint
+
+    return path ? language.t("settings.search.projectScope", { scope: item.owner, path }) : item.owner
+  }
+
   const category = (item: SettingsSearchResult) =>
     item.topLevel
       ? "settings.search.group.pages"
@@ -144,7 +150,17 @@ export function SettingsSearch() {
               {(name) => (
                 <>
                   <Slash gap={0} />
-                  <bdi dir="auto" class="min-w-0 truncate">
+                  <bdi
+                    dir="auto"
+                    class={item.project ? "min-w-0 settings-project-scope" : "min-w-0 truncate"}
+                    ref={(element) => {
+                      if (!item.project) return
+                      createResizeObserver(element, ({ height }) => {
+                        const line = parseFloat(getComputedStyle(element).lineHeight)
+                        element.toggleAttribute("data-tall", height > 2 * line + 1)
+                      })
+                    }}
+                  >
                     {name()}
                   </bdi>
                 </>
@@ -219,13 +235,14 @@ export function SettingsSearch() {
                       : item().owner
                         ? "settings.search.result"
                         : "settings.search.result.unscoped",
-                    { title: item().title, scope: item().owner, page: item().page },
+                    { title: item().title, scope: scope(item()), page: item().page },
                   )
             }
             aria-current={search.selected() === item().id ? "location" : undefined}
             data-setting-target={item().view.target}
             data-result-id={item().id}
-            title={[item().owner, item().page].filter(Boolean).join(" › ")}
+            data-project={item().project ? "" : undefined}
+            title={[scope(item()), item().page].filter(Boolean).join(" › ")}
           >
             <span class="flex min-w-0 items-center gap-2 text-[13px] font-[440] leading-text-compact tracking-[-0.04px]">
               <Show when={iconGroups().has(category(item()))}>
@@ -238,13 +255,22 @@ export function SettingsSearch() {
                   </Show>
                 </span>
               </Show>
-              <bdi dir="auto" class="min-w-0 truncate text-v2-text-text-base">
+              <bdi dir="auto" class="min-w-0 text-v2-text-text-base" classList={{ truncate: !item().projectInfo }}>
                 <SearchHighlight text={item().title} />
               </bdi>
               <Show when={item().page !== item().title && !(item().entity && item().project)}>
                 <span class="min-w-0 truncate text-v2-text-text-muted">{item().page}</span>
               </Show>
             </span>
+            <Show when={item().projectHint}>
+              {(path) => (
+                <span class="text-12-regular text-v2-text-text-muted" classList={{ "ps-6": !!item().projectInfo }}>
+                  <bdi dir="ltr">
+                    <SearchHighlight text={path()} />
+                  </bdi>
+                </span>
+              )}
+            </Show>
           </button>
         )}
       </SearchList>

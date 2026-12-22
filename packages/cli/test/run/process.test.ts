@@ -2,12 +2,18 @@ import { expect, test } from "bun:test"
 import { closeSync, openSync } from "node:fs"
 import { symlink } from "node:fs/promises"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { isolatedEnv } from "../fixture/environment"
 import { tmpdir } from "../fixture/tmpdir"
 
-// The CLI runs in each test's temporary directory, so pass the package's Bun config explicitly.
+// Bun resolves bunfig's package preload from cwd, so resolve the real preload before leaving the workspace.
 const cli = path.join(import.meta.dir, "../..")
-const opencode = [process.execPath, `--config=${path.join(cli, "bunfig.toml")}`, "run", path.join(cli, "src/index.ts")]
+const opencode = [
+  process.execPath,
+  `--preload=${fileURLToPath(import.meta.resolve("@opentui/solid/preload"))}`,
+  "run",
+  path.join(cli, "src/index.ts"),
+]
 
 // A server that admits the prompt and then keeps the Session running until interrupted.
 async function serve(directory: string) {
@@ -84,6 +90,20 @@ function spawnRun(
   })
 }
 
+async function waitForPrompt(
+  child: Pick<ReturnType<typeof spawnRun>, "stdout" | "stderr" | "exited">,
+  prompted: Promise<void>,
+) {
+  const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+  await Promise.race([
+    prompted,
+    child.exited.then(async (exitCode) => {
+      const [stdout, stderr] = await output
+      throw new Error(`CLI exited before sending its prompt (${exitCode})\nstdout:\n${stdout}\nstderr:\n${stderr}`)
+    }),
+  ])
+}
+
 test.concurrent("run sends the message as typed with regular file attachments", async () => {
   await using directory = await tmpdir()
   const file = path.join(directory.path, "context.txt")
@@ -99,7 +119,7 @@ test.concurrent("run sends the message as typed with regular file attachments", 
     "ignore",
   )
   try {
-    await fake.prompted
+    await waitForPrompt(child, fake.prompted)
     expect(fake.requests.find((item) => item.path.endsWith("/prompt"))?.body).toMatchObject({
       text:
         `say hello world it's "quoted"\n\n<file name="context.txt">\nattached context\n</file>` +
@@ -157,7 +177,7 @@ posix(
     // A stdin pipe that stays open and silent, as with spawn's default stdio.
     const child = spawnRun(fake.server.url.toString(), directory.path, ["hello"], "pipe")
     try {
-      await fake.prompted
+      await waitForPrompt(child, fake.prompted)
       await Bun.sleep(50)
       child.kill("SIGTERM")
       expect(await child.exited).toBe(143)
@@ -242,7 +262,7 @@ posix(
       stderr: "pipe",
     })
     try {
-      await fake.prompted
+      await waitForPrompt(child, fake.prompted)
       expect(fake.requests.find((item) => item.path.endsWith("/prompt"))?.body).toMatchObject({
         text: "review\nslow context\n",
       })

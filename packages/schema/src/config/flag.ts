@@ -18,6 +18,8 @@ export const sionscode = {
   todo_memory:
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   hierarchical_action_memory: "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
+  hcm_v2:
+    "Protect corrections, unfinished work and check results through compaction. Reduce repeated progress output and batch changes to cached history. Requires Action memory.",
   marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
@@ -121,6 +123,7 @@ export const optInOnly: ReadonlySet<Key> = new Set([
   "model_speeds",
   "action_memory",
   "hierarchical_action_memory",
+  "hcm_v2",
   "execution_proxy",
 ])
 

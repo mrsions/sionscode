@@ -121,9 +121,59 @@ jobs:
           git config --global user.email "bot@opencode.ai"
           git config --global user.name "opencode"
 
+      - name: Install ripgrep for offline unit tests
+        if: runner.os == 'Linux'
+        run: |
+          # Core isolates HOME and rejects network requests; supply rg on PATH before tests start.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
+
+      - name: Install Windows ripgrep for offline unit tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Reuse Core's release pin; verify the archive before extracting or running it.
+          $release = bun -e 'import { VERSION, PLATFORM } from "./packages/core/src/ripgrep/release.ts"; console.log(JSON.stringify({ version: VERSION, ...PLATFORM[`${process.arch}-win32`] }))' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$release.sha256) { throw "Cannot read ripgrep release pin" }
+          $name = "ripgrep-$($release.version)-$($release.platform)"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest "https://github.com/BurntSushi/ripgrep/releases/download/$($release.version)/$name.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $release.sha256) { throw "ripgrep archive SHA-256 mismatch" }
+          $destination = Join-Path $env:RUNNER_TEMP "unit-ripgrep"
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $directory = Join-Path $destination $name
+          # GITHUB_PATH reaches the next Bash step and Turbo strict's inherited PATH, unlike a custom env var.
+          $directory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$directory;$env:PATH"
+          rg --version
+          if ($LASTEXITCODE -ne 0) { throw "ripgrep executable failed" }
+
       - name: Run unit tests
         timeout-minutes: 20
         run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # PowerShell needs the runner's normal environment, not Turbo's strict subset.
+            # Use Turbo's original plan so affected/dependency selection stays unchanged.
+            scope=()
+            if [ "$AFFECTED" = "true" ]; then scope+=(--affected); fi
+            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --dry=json > "$RUNNER_TEMP/cli-unit-plan.json"
+            cli=$(bun -e 'const p = await Bun.file(process.env.RUNNER_TEMP + "/cli-unit-plan.json").json(); if (!Array.isArray(p.tasks)) throw new Error("Invalid unit task plan"); console.log(p.tasks.some(t => t.taskId === "@opencode/cli#test"))')
+            echo "Windows unit routing: cli=$cli"
+            cli_status=0
+            cli_started=$SECONDS
+            if [ "$cli" = "true" ]; then
+              GITHUB_ACTIONS=false bun run --cwd packages/cli test || cli_status=$?
+            fi
+            echo "Windows unit CLI: selected=$cli exit=$cli_status elapsed_s=$((SECONDS - cli_started))"
+            # Do not overlap CLI's PowerShell startup with other packages. Collect both failures.
+            turbo_status=0
+            turbo_started=$SECONDS
+            GITHUB_ACTIONS=false bun turbo test "${scope[@]}" --filter='!@opencode/cli' --concurrency=3 || turbo_status=$?
+            echo "Windows unit Turbo: exit=$turbo_status elapsed_s=$((SECONDS - turbo_started))"
+            if [ "$cli_status" -ne 0 ]; then exit "$cli_status"; fi
+            exit "$turbo_status"
+          fi
           # Each Bun test process also performs its own concurrent work.
           if [ "$AFFECTED" = "true" ]; then
             GITHUB_ACTIONS=false bun turbo test --affected --concurrency=3

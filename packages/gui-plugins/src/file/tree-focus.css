@@ -1,6 +1,36 @@
+[data-file-tree-virtualized-scroll] {
+  container-type: inline-size;
+}
+
 button[data-type="item"]:focus-visible,
 :host(:focus-visible) button[data-type="item"][data-item-focused="true"] {
-  outline: 2px solid var(--v2-border-border-focus) !important;
-  outline-offset: -2px;
   box-shadow: none !important;
+
+  /* The row can be wider than the viewport. Anchor the ring to its sticky end,
+     above the filename fade, and mask the scrolled content outside the corners. */
+  & > [data-item-section="git"]::before {
+    inset-inline: auto calc(-1 * var(--trees-item-padding-x));
+    inline-size: 100cqi;
+    border-radius: var(--trees-border-radius);
+    z-index: 0;
+    background: transparent;
+    box-shadow:
+      -16px 0 var(--trees-bg),
+      16px 0 var(--trees-bg),
+      inset 4px 0 var(--trees-bg),
+      inset -4px 0 var(--trees-bg);
+
+    /* Forced colors remove shadows by default, exposing text outside the ring. */
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      --trees-bg: Canvas;
+      --v2-border-border-focus: CanvasText;
+    }
+  }
+
+  &:not(:has(> [data-item-section="git"])),
+  & > [data-item-section="git"]::before {
+    outline: 2px solid var(--v2-border-border-focus) !important;
+    outline-offset: -2px;
+  }
 }

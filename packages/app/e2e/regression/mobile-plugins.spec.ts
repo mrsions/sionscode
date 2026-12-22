@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
-import { sessionHref } from "../utils/app"
+import { holdRoute, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
-import { fileNode } from "../utils/workspace"
+import { fileNode, openSession } from "../utils/workspace"
 
 test.use({ viewport: { width: 390, height: 844 } })
 
@@ -15,6 +15,435 @@ async function openFiles(page: Page) {
     .getByRole("button", { name: "Files", exact: true })
     .click()
 }
+
+test("clearing a file search returns to the same place in an expanded folder", async ({ page }) => {
+  await page.clock.install()
+  const directory = "C:/OpenCode/Invoices"
+  const paths = Array.from({ length: 100 }, (_, i) => `src/invoice-${String(i).padStart(2, "0")}.ts`)
+  await openSession(page, {
+    name: "Invoices",
+    directory,
+    fileList: (path) =>
+      path === "src" ? paths.map((file) => fileNode(directory, file)) : [fileNode(directory, "src", "directory")],
+    findFiles: () => [fileNode(directory, "src/invoice-01.ts")],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await files.getByRole("treeitem", { name: "src", exact: true }).click()
+  await expect(files.getByRole("treeitem", { name: "invoice-00.ts", exact: true })).toBeInViewport()
+  const invoice = files.getByRole("treeitem", { name: "invoice-99.ts", exact: true })
+  await files.locator("[data-file-tree-virtualized-scroll]").evaluate((tree) => (tree.scrollTop = tree.scrollHeight))
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+
+  await filter.fill("invoice-01")
+  await expect(files.getByRole("option", { name: "src/invoice-01.ts", exact: true })).toBeInViewport()
+  // Keep the scroll guard's timer from expiring before we can test the first tap.
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 1_000)
+  await filter.press("Escape")
+  await expect(filter).toHaveValue("")
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  await expect(filter).toBeFocused()
+  // A locator click would wait for the row to accept input, masking a dropped tap.
+  const box = (await invoice.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await page.clock.resume()
+  await expect(files.getByText("contents:src/invoice-99.ts", { exact: true })).toBeVisible()
+})
+
+test("mobile file results show names and distinguishing folders without sideways scrolling", async ({ page }) => {
+  const directory = "C:/OpenCode/Orders"
+  const prefix = "workspaces/customer-portal/packages/components/integrations/generated"
+  const paths = ["billing", "shipping"].map((folder) => `${prefix}/${folder}/src/pages/shared/orders.ts`)
+  await openSession(page, {
+    name: "Orders",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => (path === paths[1] ? "Shipping orders" : "Billing orders"),
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await files.getByRole("combobox", { name: "Filter files", exact: true }).fill("orders")
+  const options = files.getByRole("option")
+  await expect(options).toHaveCount(2)
+
+  for (const folder of ["billing", "shipping"]) {
+    const option = options.filter({ hasText: folder })
+    await expect(option.getByText("orders.ts", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(option.getByText(folder, { exact: true })).toBeInViewport({ ratio: 1 })
+  }
+
+  await options.filter({ hasText: "shipping" }).click()
+  await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
+})
+
+test("an expanded folder distinguishes loading, failure and an empty retry", async ({ page }) => {
+  const directory = "C:/OpenCode/Archive"
+  const north = "InternationalCustomerSupportReports2026North"
+  const south = "InternationalCustomerSupportReports2026South"
+  const pending = Promise.withResolvers<void>()
+  await openSession(page, {
+    name: "Archive",
+    directory,
+    fileList: (path) => (path ? [] : [fileNode(directory, north, "directory"), fileNode(directory, south, "directory")]),
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: north, exact: true })
+  const other = files.getByRole("treeitem", { name: south, exact: true })
+  await expect(folder).toHaveAttribute("aria-expanded", "false")
+  await page.route(
+    "**/api/fs/list?*",
+    async (route) => {
+      await pending.promise
+      await route.fulfill({ status: 503, json: { name: "UnknownError", data: { message: "Archive unavailable" } } })
+    },
+    { times: 2 },
+  )
+
+  try {
+    await folder.click()
+    await expect(folder).toContainText("Loading")
+  } finally {
+    pending.resolve()
+  }
+
+  const alerts = files.getByRole("alert")
+  await expect(alerts).toContainText("Archive unavailable")
+  await other.click()
+  await expect(alerts).toHaveCount(2)
+
+  // A shared prefix is not enough to identify which folder the adjacent button retries.
+  for (const name of [north, south]) {
+    const path = alerts.getByText(name, { exact: true })
+    await expect(path).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+
+  // The remaining retry button moves under the finger as soon as the first request starts.
+  const retry = alerts.filter({ hasText: north }).getByRole("button", { name: "Try again" })
+  const box = (await retry.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  const start = Date.now() / 1000
+
+  for (const timestamp of [start, start + 0.1]) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point], timestamp })
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: timestamp + 0.04 })
+  }
+
+  await expect(folder).toContainText("Empty folder")
+  await expect(folder).toHaveAttribute("aria-expanded", "true")
+  await expect(alerts).toHaveCount(1)
+  await expect(alerts).toContainText(south)
+  await alerts.getByRole("button", { name: "Try again" }).click()
+  await expect(other).toContainText("Empty folder")
+  await expect(alerts).toHaveCount(0)
+})
+
+test("a scrolled-off folder ignores blank clicks but arrow navigation reveals its name", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  const name = "transactions-".repeat(10) + "summary.ts"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: (path) =>
+      path ? [fileNode(directory, "archive/" + name)] : [fileNode(directory, "archive", "directory")],
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: "archive", exact: true })
+  await folder.click()
+  const file = files.getByRole("treeitem", { name, exact: true })
+  await expect(file).toBeInViewport()
+  await folder.press("ArrowDown")
+  await expect(file).toBeFocused()
+  const pane = files.locator("[data-file-tree-virtualized-scroll]")
+  await pane.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener("scroll", () => resolve(), { once: true })
+        el.scrollLeft = el.scrollWidth
+      }),
+  )
+
+  // The button spans the widest row, so it intersects the pane even when its text is entirely offscreen.
+  const labelPosition = () =>
+    folder.getByText("archive", { exact: true }).evaluate((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const view = label.closest("[data-file-tree-virtualized-scroll]")!.getBoundingClientRect()
+
+      if (text.right <= view.left) return "hidden"
+
+      return text.left >= view.left && text.right <= view.right ? "visible" : "partial"
+    })
+
+  await expect.poll(labelPosition).toBe("hidden")
+  // Wait out the scroll guard, then click the blank area without a locator scrolling the name back into view.
+  await expect(folder).toHaveCSS("pointer-events", "auto")
+  const view = (await pane.boundingBox())!
+  const row = (await folder.boundingBox())!
+  await page.mouse.click(view.x + view.width / 2, row.y + row.height / 2)
+  await expect(folder).toHaveAttribute("aria-expanded", "true")
+  await expect(file).toBeFocused()
+  await expect.poll(labelPosition).toBe("hidden")
+
+  await page.keyboard.press("ArrowUp")
+  await expect(folder).toBeFocused()
+  await expect.poll(labelPosition).toBe("visible")
+})
+
+test("keyboard folder retry keeps focus on failure and returns it to the recovered folder", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: (path) =>
+      path
+        ? [fileNode(directory, "archive/summary.ts")]
+        : [fileNode(directory, "archive", "directory"), fileNode(directory, "team", "directory")],
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const folder = files.getByRole("treeitem", { name: "archive", exact: true })
+  await expect(folder).toHaveAttribute("aria-expanded", "false")
+  await page.route(
+    "**/api/fs/list?*",
+    (route) => route.fulfill({ status: 503, json: { name: "UnknownError", data: { message: "Unavailable" } } }),
+    { times: 2 },
+  )
+  await folder.click()
+  const retry = files.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await files.getByRole("combobox").focus()
+  await page.keyboard.press("Tab")
+  await expect(retry).toBeFocused()
+  const pending = await holdRoute(page, "**/api/fs/list?*")
+
+  try {
+    await page.keyboard.press("Enter")
+    await pending.arrived
+    await expect(retry).toBeFocused()
+    await expect(retry).toBeDisabled()
+  } finally {
+    pending.release()
+  }
+
+  await expect(retry).toBeEnabled()
+  await expect(retry).toBeFocused()
+  await page.keyboard.press("Space")
+  const summary = files.getByRole("treeitem", { name: "summary.ts", exact: true })
+  await expect(summary).toBeInViewport()
+  await expect(folder).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(summary).toBeFocused()
+})
+
+test("late folder contents cannot take a tap from the file they move", async ({ page }) => {
+  const directory = "C:/OpenCode/Invoices"
+  const children = Promise.withResolvers<void>()
+  await openSession(page, {
+    name: "Invoices",
+    directory,
+    fileList: async (path) => {
+      if (path !== "archive") return [fileNode(directory, "archive", "directory"), fileNode(directory, "invoice.ts")]
+      await children.promise
+
+      return [fileNode(directory, "archive/summary.ts")]
+    },
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const archive = files.getByRole("treeitem", { name: "archive", exact: true })
+  const invoice = files.getByRole("treeitem", { name: "invoice.ts", exact: true })
+  await archive.click()
+  await expect(archive).toHaveAttribute("aria-expanded", "true")
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  const box = (await invoice.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+
+  try {
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+  } finally {
+    children.resolve()
+  }
+
+  const summary = files.getByRole("treeitem", { name: "summary.ts", exact: true })
+  await expect(summary).toBeInViewport({ ratio: 1 })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(invoice).toBeInViewport({ ratio: 1 })
+  await invoice.click()
+  await expect(files.getByText("contents:invoice.ts", { exact: true })).toBeVisible()
+})
+
+test("a new file result cannot take a tap that started on the previous search", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `${query}.ts`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  const old = files.getByRole("option", { name: "report.ts", exact: true })
+  await expect(old).toHaveAttribute("aria-selected", "true")
+  const box = (await old.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const pending = await holdRoute(page, "**/api/fs/find?*")
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+
+  try {
+    await filter.fill("report-new")
+    await pending.arrived
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+  } finally {
+    pending.release()
+  }
+
+  const current = files.getByRole("option", { name: "report-new.ts", exact: true })
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue("report-new")
+  await expect(current).toBeInViewport()
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await expect(files.getByText("contents:report-new.ts", { exact: true })).toBeVisible()
+})
+
+test("refining a file search reveals the choice and clearing it forgets that choice", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => Array.from({ length: 40 }, (_, i) => fileNode(directory, `${query}-${i + 1}.ts`)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  const first = files.getByRole("option", { name: "report-1.ts", exact: true })
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await first.evaluate((row) => row.closest("[data-scrollable]")!.scrollBy(0, row.clientHeight / 2))
+  await expect(first).toBeInViewport()
+  await expect(first).not.toBeInViewport({ ratio: 1 })
+
+  await filter.fill("report-new")
+  const result = files.getByRole("option", { name: "report-new-1.ts", exact: true })
+  await expect(result).toBeInViewport({ ratio: 1 })
+  await filter.press("ArrowDown")
+  await expect(files.getByRole("option", { selected: true })).toHaveAccessibleName("report-new-2.ts")
+  await filter.press("Escape")
+  await expect(filter).toHaveValue("")
+  await filter.fill("report-new")
+  await expect(result).toHaveAttribute("aria-selected", "true")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:report-new-1.ts", { exact: true })).toBeVisible()
+})
+
+test("a scrolled file filter reveals a hidden keyboard choice before opening it", async ({ page }) => {
+  const directory = "C:/OpenCode/Reports"
+  const paths = Array.from({ length: 100 }, (_, index) => `report-${index + 1}.ts`)
+  await openSession(page, {
+    name: "Reports",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  const first = files.getByRole("option", { name: "report-1.ts", exact: true })
+  const last = files.getByRole("option", { name: "report-100.ts", exact: true })
+  // The closing More dialog returns focus to its trigger before we start typing.
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  await filter.fill("report")
+  await expect(first).toHaveAttribute("aria-selected", "true")
+
+  const scrollToEnd = async () => {
+    await files.getByRole("listbox").evaluate((list) => list.scrollIntoView({ block: "end" }))
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(first).not.toBeInViewport()
+    await expect(filter).toBeFocused()
+  }
+
+  await scrollToEnd()
+  await page.keyboard.press("ArrowUp")
+  await expect(first).toBeInViewport({ ratio: 1 })
+
+  await scrollToEnd()
+  await page.keyboard.down("Enter")
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:report-1.ts", { exact: true })).toBeVisible()
+})
+
+test("retrying a mobile file filter keeps the query ready for keyboard selection", async ({ page }) => {
+  const directory = "C:/OpenCode/Filter"
+  await openSession(page, {
+    name: "Filter",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => (query === "target" ? [fileNode(directory, "target.ts")] : []),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await openFiles(page)
+  // The closing More drawer returns focus before the filter can own keyboard input.
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  await page.route("**/api/fs/find?*", (route) => route.fulfill({ status: 503, json: { message: "Unavailable" } }), {
+    times: 1,
+  })
+  await filter.fill("target")
+  const retry = files.getByRole("button", { name: "Try again", exact: true })
+  await expect(retry).toBeVisible()
+  await retry.focus()
+  await page.keyboard.down("Enter")
+  await expect(files.getByRole("option", { name: "target.ts", exact: true })).toBeVisible()
+  await expect(filter).toHaveValue("target")
+  await expect(filter).toBeFocused()
+
+  // Holding the key that retried the search must not also open its first result.
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("contents:target.ts", { exact: true })).toBeVisible()
+})
 
 test("mobile files browse, comment, search, and close tabs", async ({ page }) => {
   await mockStressTimeline(page, {

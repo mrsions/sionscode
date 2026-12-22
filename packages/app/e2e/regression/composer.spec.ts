@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
 import { NO_PROVIDER, SERVER, T0, expectPath, holdRoute, pageMessagesFrom, provider, sessionHref } from "../utils/app"
 import { assistantMessage, sessionID, textPart, userMessage } from "../utils/timeline"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
@@ -235,7 +236,7 @@ test("the free usage limit opens the Go dialog once, swaps the composer for the 
           : []),
       ],
       connected: state.authorized ? ["opencode", "opencode-go"] : ["opencode"],
-      default: { build: "opencode/big-pickle" },
+      default: { providerID: "opencode", modelID: "big-pickle" },
     }),
     integrations: () => [
       {
@@ -419,7 +420,7 @@ for (const action of ["tray", "picker"] as const) {
           },
         ],
         connected: ["opencode", "opencode-go"],
-        default: { build: "opencode-go/glm-5-go" },
+        default: { providerID: "opencode-go", modelID: "glm-5-go" },
       }),
       pageMessages: () => ({
         items: [
@@ -526,7 +527,7 @@ test("with go_notices, a Go refusal's timeline line keeps Console's step after a
       },
     },
     time: { created: T0 + 1, completed: T0 + 2 },
-  }
+  } satisfies SessionMessageInfo
 
   await openSession(page, {
     name: "GoStep",
@@ -583,7 +584,7 @@ for (const width of [1440, 1024]) {
           },
         ],
         connected: ["opencode-go"],
-        default: { build: "opencode-go/glm-5-go" },
+        default: { providerID: "opencode-go", modelID: "glm-5-go" },
       }),
       pageMessages: () => ({
         items: [
@@ -601,7 +602,7 @@ for (const width of [1440, 1024]) {
     const failed = (
       seq: number,
       error: { type: string; message: string; status: number; retryAfterMs?: number; response: { body: string } },
-    ) => ({
+    ): Extract<OpenCodeEvent, { type: "session.step.failed" }> => ({
       id: `evt_go_notices_${seq}`,
       created: T0 + 1 + seq,
       type: "session.step.failed",

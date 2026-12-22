@@ -4,9 +4,11 @@ import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { SearchHighlight, SearchList, type SearchListRow } from "@opencode/ui/search-list"
-import { createMemo, Match, Show, Switch } from "solid-js"
+import { SearchHighlight, SearchList, type SearchListHandle, type SearchListRow } from "@opencode/ui/search-list"
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
+import { createMediaQuery } from "@solid-primitives/media"
+import { useWebInteractions } from "@/settings/web-interactions"
 import { formatKeybindParts } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -45,7 +47,7 @@ export function DialogCommandPalette() {
     ? [
         async (query: string, signal: AbortSignal) => {
           if (!query) return palette.recentFileEntries()
-          const files = await file.searchFiles(query, { signal })
+          const files = await file.searchFiles(query, { signal, throwOnError: true })
           const category = palette.language.t("palette.group.files")
 
           return files.map((path) => createCommandPaletteFileEntry(path, category))
@@ -56,8 +58,14 @@ export function DialogCommandPalette() {
   return (
     <CommandPaletteView
       placeholder={palette.language.t(file ? "palette.search.placeholder" : "palette.search.placeholder.home")}
+      compactPlaceholder={[
+        ...(file ? [palette.language.t("palette.group.files")] : []),
+        palette.language.t("palette.group.commands"),
+        palette.language.t("home.sessions.search.sessions"),
+      ].join(" · ")}
       items={items}
       sources={[...palette.sessions.sources, ...fileSources]}
+      fileSourceIndex={file ? palette.sessions.sources.length : undefined}
       highlight={palette.highlight}
       select={palette.select}
       close={palette.close}
@@ -65,10 +73,45 @@ export function DialogCommandPalette() {
   )
 }
 
+// Late results can move a different row under the finger before the browser dispatches click.
+function createPaletteTouch(items: () => CommandPaletteEntry[]) {
+  const [held, setHeld] = createSignal<CommandPaletteEntry[]>()
+  const displayed = () => held() ?? items()
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  function release() {
+    clearTimeout(timer)
+    setHeld(undefined)
+  }
+
+  onCleanup(() => clearTimeout(timer))
+
+  return {
+    displayed,
+    holding: () => held() !== undefined,
+    release,
+    events: {
+      onPointerDown(event: PointerEvent) {
+        if (event.pointerType !== "touch" || !event.isPrimary) return
+        clearTimeout(timer)
+        setHeld(displayed())
+      },
+      onPointerCancel: release,
+      onPointerUp(event: PointerEvent) {
+        if (event.pointerType !== "touch" || !event.isPrimary) return
+        // A tap that stops momentum has no click. Only unfreeze after the delayed click window.
+        timer = setTimeout(release, 350)
+      },
+    },
+  }
+}
+
 export function CommandPaletteView(props: {
   placeholder: string
+  compactPlaceholder?: string
   items: (query: string) => CommandPaletteEntry[]
   sources: ((query: string, signal: AbortSignal) => Promise<CommandPaletteEntry[]>)[]
+  fileSourceIndex?: number
   highlight: (item: CommandPaletteEntry | undefined) => void
   select: (item: CommandPaletteEntry | undefined) => void
   close: () => void
@@ -80,6 +123,9 @@ export function CommandPaletteView(props: {
 }) {
   const language = useLanguage()
   const tabs = useTabs()
+  const enabled = useWebInteractions()
+  const touch = createMediaQuery("(pointer: coarse), (max-width: 767px)")
+  const touchActions = () => touch() && enabled("mobilePaletteActions")
   const [store, setStore] = createStore({ query: "" })
 
   const openSessions = createMemo(
@@ -96,37 +142,110 @@ export function CommandPaletteView(props: {
     open: sessionOpen,
   })
 
+  const press = createPaletteTouch(search.items)
+
+  // The retry footer can shift a row under a finger just like newly arrived results.
+  const fileFailure = createMemo<"timeout" | "error" | undefined>((previous) => {
+    if (press.holding()) return previous
+
+    if (props.fileSourceIndex === undefined) return
+
+    return search.failure(props.fileSourceIndex)
+  })
+
+  let list: SearchListHandle<CommandPaletteEntry> | undefined
+
   return (
     <Dialog
       class="command-palette command-palette-compact"
-      classList={{ "command-palette-bare": props.bare }}
+      containerClass="command-palette-container"
+      classList={{
+        "command-palette-bare": props.bare || (touchActions() && !!fileFailure()),
+        "command-palette-touch": touchActions(),
+      }}
       size="large"
       fit
     >
       <DialogBody class="command-palette-body">
         <SearchList
+          ref={(handle) => (list = handle)}
           query={store.query}
-          onQuery={(query) => setStore("query", query)}
-          placeholder={props.placeholder}
-          items={search.items()}
+          onQuery={(query) => {
+            press.release()
+            setStore("query", query)
+          }}
+          clearable={touchActions()}
+          trailing={
+            <Show when={touchActions()}>
+              <Button
+                variant="ghost-muted"
+                class="h-11 min-w-11 px-1 focus-visible:-outline-offset-2"
+                onClick={props.close}
+              >
+                {language.t("common.cancel")}
+              </Button>
+            </Show>
+          }
+          anchorKeyboardSelection
+          revealBeforeSelect
+          placeholder={touchActions() ? (props.compactPlaceholder ?? props.placeholder) : props.placeholder}
+          inputLabel={props.placeholder}
+          label={props.placeholder}
+          items={press.displayed()}
           key={(entry) => entry.id}
           section={groupKey}
           header={(entry) => entry.category || undefined}
+          footer={
+            fileFailure() && (
+              <div class="command-palette-file-error flex items-center justify-between gap-2">
+                <span role="status">
+                  {language.t(fileFailure() === "timeout" ? "palette.files.timeout" : "palette.files.failed")}
+                </span>
+                <Show when={touchActions()}>
+                  <Button
+                    variant="outline"
+                    class="h-11 min-w-11 shrink-0"
+                    onClick={() => {
+                      if (props.fileSourceIndex === undefined) return
+                      list?.focus()
+                      search.retry(props.fileSourceIndex)
+                    }}
+                  >
+                    {language.t("common.retry")}
+                  </Button>
+                </Show>
+              </div>
+            )
+          }
           empty={
-            search.loading()
-              ? language.t("common.loading")
-              : search.failed()
-                ? language.t("common.requestFailed")
-                : language.t("palette.empty")
+            <div
+              class="grid place-self-stretch place-items-center"
+              {...press.events}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={press.release}
+            >
+              {/* Results held until the end of a tap are still pending for the reader. */}
+              {search.loading() || search.items().length > 0
+                ? language.t("common.loading")
+                : search.failed()
+                  ? language.t("common.requestFailed")
+                  : language.t("palette.empty")}
+            </div>
           }
           onActive={props.highlight}
-          onSelect={props.select}
+          onSelect={(item) => {
+            press.release()
+            const current = search.items().find((entry) => entry.id === item.id)
+
+            if (current) props.select(current)
+          }}
           onClose={props.close}
         >
           {(item, row) => {
             const entry = () => (
               <PaletteRow
                 row={row}
+                touch={press.events}
                 item={item()}
                 language={language}
                 sessionOpen={sessionOpen(item())}
@@ -153,8 +272,14 @@ export function CommandPaletteView(props: {
   )
 }
 
+// Allow breaks at folder boundaries without adding characters to the path or splitting the search query.
+function wrapDirectory(text: string) {
+  return text.split("/").map((part, i) => (i ? ["/", <wbr />, part] : part))
+}
+
 function PaletteRow(props: {
   row: SearchListRow
+  touch: ReturnType<typeof createPaletteTouch>["events"]
   item: CommandPaletteEntry
   language: ReturnType<typeof useLanguage>
   sessionOpen: boolean
@@ -172,6 +297,7 @@ function PaletteRow(props: {
       data-size="compact"
       aria-busy={props.busy || undefined}
       {...props.row}
+      {...props.touch}
     >
       <Switch
         fallback={
@@ -179,7 +305,7 @@ function PaletteRow(props: {
             <FileIcon node={{ path: props.item.path ?? "", type: "file" }} class="command-palette-row-icon size-4" />
             <div class="command-palette-file-path" dir="ltr">
               <span class="command-palette-file-dir">
-                <SearchHighlight text={getDirectory(props.item.path ?? "")} />
+                <SearchHighlight text={getDirectory(props.item.path ?? "")}>{wrapDirectory}</SearchHighlight>
               </span>
               <span class="command-palette-file-name">
                 <SearchHighlight text={getFilename(props.item.path ?? "")} />
@@ -202,6 +328,13 @@ function PaletteRow(props: {
                 )}
               </Show>
             </div>
+            <Show when={props.item.setting?.projectHint}>
+              {(path) => (
+                <span class="command-palette-project">
+                  <bdi dir="auto">{props.item.setting?.owner}</bdi> · <bdi dir="ltr">{path()}</bdi>
+                </span>
+              )}
+            </Show>
           </div>
           <Show when={props.item.keybind}>
             <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />

@@ -79,14 +79,30 @@ pub fn with_lock<T>(dir: &Path, key: &str, options: &Options, f: impl FnOnce() -
     Ok(value)
 }
 
+/// Registration-only recovery: prove a local owner dead, then recheck its identity under the breaker.
+/// Missing metadata and live/unknown owners are never evicted, even with an old heartbeat.
+pub fn with_registration_lock<T>(dir: &Path, key: &str, options: &Options, f: impl FnOnce() -> T) -> Result<T, Error> {
+    if !key.starts_with("service-registration:") {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a registration lock").into());
+    }
+    let lock = acquire_inner(dir, key, options, true)?;
+    let value = f();
+    lock.release()?;
+    Ok(value)
+}
+
 /// Waits for the lock for `key` in `dir`, retrying with backoff until the timeout.
 pub fn acquire(dir: &Path, key: &str, options: &Options) -> Result<Lock, Error> {
+    acquire_inner(dir, key, options, false)
+}
+
+fn acquire_inner(dir: &Path, key: &str, options: &Options, registration: bool) -> Result<Lock, Error> {
     fs::create_dir_all(dir)?;
     let lock_dir = dir.join(format!("{}.lock", hash(key)));
     let stop = Instant::now() + options.timeout;
     let mut delay = options.base_delay;
     loop {
-        if let Some(mut lock) = try_acquire(&lock_dir, options)? {
+        if let Some(mut lock) = try_acquire(&lock_dir, options, registration)? {
             lock.start_heartbeat(options.stale);
             return Ok(lock);
         }
@@ -106,19 +122,24 @@ fn jitter(delay: Duration) -> Duration {
 }
 
 /// One attempt: `None` while another owner holds a fresh lock.
-fn try_acquire(lock_dir: &Path, options: &Options) -> Result<Option<Lock>, Error> {
+fn try_acquire(lock_dir: &Path, options: &Options, registration: bool) -> Result<Option<Lock>, Error> {
     let heartbeat = lock_dir.join("heartbeat");
     let meta = lock_dir.join("meta.json");
     match make_lock_dir(lock_dir) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-            if !stale(lock_dir, options.stale)? {
+            let owner = if registration { dead_owner(lock_dir) } else { None };
+            if if registration { owner.is_none() } else { !stale(lock_dir, options.stale)? } {
                 return Ok(None);
             }
             let breaker = PathBuf::from(format!("{}.breaker", lock_dir.display()));
             match mkdir(&breaker) {
                 Ok(()) => {}
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                    // No breaker owner metadata: its age alone cannot prove the holder dead.
+                    if registration {
+                        return Ok(None);
+                    }
                     if expired([age(&breaker)], options.stale, busy::busy)? {
                         let _ = remove(&breaker);
                     }
@@ -129,7 +150,11 @@ fn try_acquire(lock_dir: &Path, options: &Options) -> Result<Option<Lock>, Error
             }
             // Owning the breaker makes this the only contender that cleans up the stale lock.
             let recreated = (|| -> io::Result<bool> {
-                if !stale(lock_dir, options.stale)? {
+                if if registration {
+                    owner.is_none() || dead_owner(lock_dir) != owner
+                } else {
+                    !stale(lock_dir, options.stale)?
+                } {
                     return Ok(false);
                 }
                 remove(lock_dir)?;
@@ -169,6 +194,67 @@ fn try_acquire(lock_dir: &Path, options: &Options) -> Result<Option<Lock>, Error
         return Err(Error::Compromised("Lock acquired but meta.json already existed (possible compromise)."));
     }
     Ok(Some(Lock { dir: lock_dir.to_path_buf(), token, heartbeat: None, released: false }))
+}
+
+fn directory_identity(path: &Path) -> Option<(u64, u64)> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    if !metadata.is_dir() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.ino() != 0).then_some((metadata.dev(), metadata.ino()))
+    }
+    #[cfg(windows)]
+    {
+        let index = opencode_util::win::file_index(path).ok()?;
+        (index != 0).then_some((0, index))
+    }
+    #[cfg(not(any(unix, windows)))]
+    None
+}
+
+fn dead_owner(path: &Path) -> Option<(String, (u64, u64))> {
+    let identity = directory_identity(path)?;
+    let meta = path.join("meta.json");
+    if !fs::symlink_metadata(&meta).ok()?.is_file() {
+        return None;
+    }
+    let body = fs::read_to_string(meta).ok()?;
+    let owner: Meta = serde_json::from_str(&body).ok()?;
+    let host = hostname();
+    if owner.token.is_empty()
+        || host.is_empty()
+        || !same_host(&owner.hostname, &host)
+        || owner.pid == 0
+        || owner.pid > i32::MAX as u32
+        || directory_identity(path)? != identity
+        || !process_dead(owner.pid)
+    {
+        return None;
+    }
+    Some((body, identity))
+}
+
+#[cfg(unix)]
+fn process_dead(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) else { return false };
+    rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH)
+}
+
+#[cfg(windows)]
+fn process_dead(pid: u32) -> bool {
+    opencode_util::win::process_dead(pid)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn process_dead(_: u32) -> bool {
+    false
+}
+
+fn same_host(left: &str, right: &str) -> bool {
+    if cfg!(windows) { left.eq_ignore_ascii_case(right) } else { left == right }
 }
 
 impl Lock {
@@ -326,6 +412,60 @@ mod tests {
             base_delay: Duration::from_millis(10),
             max_delay: Duration::from_millis(50),
         }
+    }
+
+    #[test]
+    fn registration_recovery_preserves_live_owners_despite_an_old_heartbeat() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        let held = acquire(dir.path(), "service-registration:service.json", &quick()).unwrap();
+        touch(&held.path().join("heartbeat"), SystemTime::UNIX_EPOCH).unwrap();
+        let before = fs::read(held.path().join("meta.json")).unwrap();
+        let options = Options { timeout: Duration::ZERO, stale: Duration::ZERO, ..quick() };
+        let result = with_registration_lock(dir.path(), "service-registration:service.json", &options, || {
+            panic!("live owner evicted")
+        });
+        assert!(matches!(result, Err(Error::Timeout(_))));
+        assert_eq!(fs::read(held.path().join("meta.json")).unwrap(), before);
+        held.release().unwrap();
+    }
+
+    #[test]
+    fn registration_recovery_rechecks_token_path_and_process_evidence() {
+        let dir = opencode_util::temp::tempdir().unwrap();
+        // Only this child PID is queried, after its parent has reaped it.
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        let path = dir.path().join("owner.lock");
+        fs::create_dir(&path).unwrap();
+        let meta = |token: &str, pid, host: String| {
+            serde_json::to_vec(&Meta { token: token.into(), pid, hostname: host, created_at: "fixture".into() })
+                .unwrap()
+        };
+        let original = meta("first", pid, hostname());
+        fs::write(path.join("meta.json"), &original).unwrap();
+        let before = dead_owner(&path).expect("child was reaped");
+        fs::write(path.join("meta.json"), meta("second", pid, hostname())).unwrap();
+        assert_ne!(dead_owner(&path), Some(before.clone()));
+        fs::write(path.join("meta.json"), &original).unwrap();
+        fs::rename(&path, dir.path().join("previous.lock")).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("meta.json"), &original).unwrap();
+        assert_ne!(dead_owner(&path), Some(before));
+        for body in [
+            meta("live", std::process::id(), hostname()),
+            meta("remote", pid, format!("{}-other", hostname())),
+            b"{".to_vec(),
+        ] {
+            fs::write(path.join("meta.json"), body).unwrap();
+            assert_eq!(dead_owner(&path), None);
+        }
+        fs::remove_file(path.join("meta.json")).unwrap();
+        assert_eq!(dead_owner(&path), None);
     }
 
     // The owner's heartbeat refreshes a lock it holds past the stale time. The beat is waited for, not raced: a contender

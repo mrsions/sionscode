@@ -47,6 +47,7 @@ import { SessionCwd } from "./cwd.js"
 import { SessionCwdInstructions } from "./cwd-instructions.js"
 import { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
+import type { Hcm } from "./hcm.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -66,6 +67,8 @@ export interface Selection {
 }
 
 export interface Loaded {
+  /** Visible rows before transport shaping, plus the disjoint cut sent for this step. */
+  readonly hcm?: Hcm.Source
   readonly session: SessionSchema.Info
   readonly agent: Agent.Selection & { readonly info: Agent.Info }
   readonly model: SessionRunnerModel.Resolved

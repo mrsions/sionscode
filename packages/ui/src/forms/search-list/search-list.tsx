@@ -11,6 +11,7 @@ import {
   Show,
   useContext,
 } from "solid-js"
+import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
 import { MenuScroll } from "../../components/menu-scroll"
@@ -43,6 +44,8 @@ export type SearchListField = {
 }
 
 export type SearchListHandle<T> = {
+  /** Return focus to the built-in field after an action in the list. */
+  focus: () => void
   active: () => T | undefined
   /** `pointer` marks a highlight the pointer took through a row handler of the page's own, as the row's own does. */
   setActive: (key: string | undefined, input?: "pointer") => void
@@ -59,9 +62,17 @@ const QueryContext = createContext<() => string>(() => "")
 export function SearchList<T>(props: {
   query: string
   onQuery: (query: string) => void
+  /** Keep the keyboard choice in place as results arrive or part of the query is deleted. */
+  anchorKeyboardSelection?: boolean
+  /** Enter first reveals an offscreen choice. Require a fresh key press to activate it. */
+  revealBeforeSelect?: boolean
   placeholder: string
+  /** Full accessible name when the built-in field uses a shorter placeholder. */
+  inputLabel?: string
   /** The results' accessible name; the placeholder by default. */
   label?: string
+  /** Show a clear button while the built-in field has text. */
+  clearable?: boolean
   /** Controls after the field, such as icon buttons. */
   trailing?: JSX.Element
   /** A search field of the page's own in place of the built-in one. */
@@ -96,6 +107,7 @@ export function SearchList<T>(props: {
   /** A row. `item` stays current while results with the same key replace it, so the row keeps its element. */
   children: (item: () => T, row: SearchListRow) => JSX.Element
 }) {
+  let searchInput: HTMLInputElement | undefined
   let viewport: HTMLDivElement | undefined
   let results: HTMLDivElement | undefined
   let fade: HTMLDivElement | undefined
@@ -190,10 +202,48 @@ export function SearchList<T>(props: {
     }
   }
 
+  let pointed: string | undefined
+  let height = 0
+
+  // Reveal a choice clipped by a shorter list, but don't undo a pointer highlight or
+  // a manual scroll that had already put the row outside the previous viewport.
+  const keepVisible = (previous?: number) => {
+    const item = typeahead.activeItem()
+
+    if (!viewport || item === undefined || item === rows()[0] || activeKey() === pointed) return
+    const row = document.getElementById(typeahead.optionID(item))
+
+    if (!row) return
+    const rect = row.getBoundingClientRect()
+    const top = viewport.getBoundingClientRect().top
+    const bottom = rect.bottom - top
+
+    if (previous !== undefined && bottom > previous) return
+
+    if (bottom + parseFloat(getComputedStyle(row).scrollMarginBottom) > viewport.clientHeight) reveal()
+  }
+
   const measure = () => {
     if (!viewport) return
+    const previous = height
+    height = viewport.clientHeight
+
+    const content = viewport.scrollHeight
+
+    if (height && height < previous) {
+      // When the keyboard opens, keep the last result in view only if the reader
+      // reached the end of this same list. A keyboard choice takes precedence.
+      const atEnd = maxScroll > 0 && Math.abs(viewport.scrollTop - maxScroll) < 1
+
+      if (props.anchorKeyboardSelection && !anchor && atEnd && content === previous + maxScroll) {
+        viewport.scrollTop = content - height
+      } else {
+        keepVisible(previous)
+      }
+    }
+
     const scroll = viewport.scrollTop
-    maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+    maxScroll = Math.max(0, content - height)
 
     if (topFade()) {
       const origin = viewport.getBoundingClientRect().top - scroll
@@ -226,10 +276,65 @@ export function SearchList<T>(props: {
 
   createEffect(() => props.onActive?.(typeahead.activeItem()))
 
-  // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
+  // Remember the keyboard row's position inside the viewport. Delayed results can
+  // insert a whole section above a choice without changing its key or the query.
+  let anchor: { row: HTMLElement; top: number; scroll: number; height: number } | undefined
+
+  const remember = () => {
+    const id = typeahead.activeID()
+    const row = id && document.getElementById(id)
+
+    if (!viewport || !row) return
+    const top = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    anchor = { row, top, scroll: viewport.scrollTop, height: viewport.clientHeight }
+  }
+
+  // The height that held a choice in place only applies to the original window size.
+  const releaseHeight = () => {
+    if (viewport) viewport.style.maxHeight = ""
+  }
+
+  const restore = (source: "resize" | "query" | "results") => {
+    if (!viewport || !anchor || !anchor.row.isConnected || anchor.row.id !== typeahead.activeID()) {
+      anchor = undefined
+
+      return reveal()
+    }
+
+    const rect = anchor.row.getBoundingClientRect()
+    const shift = rect.top - viewport.getBoundingClientRect().top - anchor.top
+    const growth = viewport.clientHeight - anchor.height
+
+    // Growing by less than a row clips the preceding section header and leaves
+    // too little scroll range to hold the choice. Keep this query's old height.
+    if (
+      source === "results" &&
+      shift > 0 &&
+      growth > 0 &&
+      growth < rect.height &&
+      viewport.scrollHeight > viewport.clientHeight
+    ) {
+      viewport.style.maxHeight = `${anchor.height}px`
+    }
+
+    viewport.scrollTop += shift
+    reveal()
+    remember()
+  }
+
+  createEffect(() => {
+    if (!props.anchorKeyboardSelection) return
+    makeEventListener(window, "resize", () => {
+      releaseHeight()
+
+      // Wrapping paths can push the choice out of view without changing the list height.
+      if (anchor) restore("resize")
+    })
+  })
+
+  // A fresh query reveals its active row. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
   let revealed = props.query
-  let pointed: string | undefined
 
   createEffect(
     on(
@@ -238,8 +343,12 @@ export function SearchList<T>(props: {
         const fresh = props.query !== revealed
         revealed = props.query
 
+        if (fresh && props.anchorKeyboardSelection) releaseHeight()
+
         if (!fresh && (typeahead.activeItem() === all[0] || activeKey() === pointed)) return
-        const frame = requestAnimationFrame(reveal)
+
+        if (!fresh && props.anchorKeyboardSelection && !anchor) return
+        const frame = requestAnimationFrame(() => restore(fresh ? "query" : "results"))
         onCleanup(() => cancelAnimationFrame(frame))
       },
       { defer: true },
@@ -247,17 +356,56 @@ export function SearchList<T>(props: {
   )
 
   const choose = (key: string | undefined, input?: "pointer") => {
+    anchor = undefined
     pointed = input === "pointer" ? key : undefined
     typeahead.setActive(key)
   }
 
-  props.ref?.({ active: typeahead.activeItem, setActive: choose })
+  props.ref?.({
+    focus: () => searchInput?.focus({ preventScroll: true }),
+    active: typeahead.activeItem,
+    setActive: choose,
+  })
+
+  // A reader can scroll the active row behind a sticky header without moving the selection.
+  const revealHidden = () => {
+    const id = typeahead.activeID()
+    const row = id && document.getElementById(id)
+
+    if (!viewport || !row) return false
+    const bounds = viewport.getBoundingClientRect()
+    const rect = row.getBoundingClientRect()
+    const header = row.closest('[data-slot="search-list-section"]')?.querySelector('[data-slot="search-list-header"]')
+    const top = Math.max(bounds.top, header?.getBoundingClientRect().bottom ?? bounds.top)
+
+    // Show the end of a wrapped path even when the whole row cannot fit above the keyboard.
+    const visible = rect.bottom - Math.max(rect.top, top)
+
+    if (rect.bottom <= bounds.bottom + 1 && visible > 0 && visible >= Math.min(rect.height, bounds.bottom - top) / 2) {
+      return false
+    }
+
+    choose(activeKey())
+    row.scrollIntoView({ block: "end" })
+
+    if (props.anchorKeyboardSelection) remember()
+
+    return true
+  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return
     props.onKeyDown?.(event, typeahead.activeItem())
 
     if (event.defaultPrevented || !open()) return
+
+    if (event.key === "Enter" && props.revealBeforeSelect && (event.repeat || revealHidden())) {
+      event.preventDefault()
+      event.stopPropagation()
+
+      return
+    }
+
     const move = searchListMove(event)
 
     if (!move) return typeahead.onKeyDown(event)
@@ -280,10 +428,21 @@ export function SearchList<T>(props: {
     if (target === undefined) return
     choose(props.key(target))
     reveal()
+
+    if (props.anchorKeyboardSelection) remember()
   }
 
   onMount(() => {
-    if (viewport && props.scrollTop) viewport.scrollTop = props.scrollTop
+    const top = props.scrollTop
+
+    if (top === undefined) return
+
+    // A parent can switch to a height-limited popover on mount. Restore after that layout change.
+    queueMicrotask(() => {
+      if (!viewport?.isConnected) return
+      viewport.scrollTop = top
+      keepVisible()
+    })
   })
 
   const field: SearchListField = {
@@ -299,9 +458,11 @@ export function SearchList<T>(props: {
       return open() ? typeahead.activeID() : undefined
     },
     onInput: (event) => {
-      // A new query starts again from its first row.
-      choose(undefined)
-      props.onQuery(event.currentTarget.value)
+      const query = event.currentTarget.value
+      const deleting = !event.isComposing && event.inputType?.startsWith("delete")
+
+      if (!props.anchorKeyboardSelection || !deleting || !query.trim() || pointed !== undefined) choose(undefined)
+      props.onQuery(query)
     },
     onKeyDown,
   }
@@ -321,8 +482,7 @@ export function SearchList<T>(props: {
     onMouseMove: (event) => {
       // A static cursor must not take the active row while the keyboard scrolls rows beneath it.
       if (event.movementX === 0 && event.movementY === 0) return
-      pointed = key
-      typeahead.setActive(key)
+      choose(key, "pointer")
     },
     // Focus stays in the field.
     onMouseDown: (event) => event.preventDefault(),
@@ -341,7 +501,14 @@ export function SearchList<T>(props: {
             <div data-slot="search-list-search">
               <TextInput
                 {...field}
+                ref={searchInput}
                 value={props.query}
+                showClearButton={props.clearable && !!props.query}
+                onClearClick={() => {
+                  searchInput?.focus({ preventScroll: true })
+                  choose(undefined)
+                  props.onQuery("")
+                }}
                 autofocus
                 autocomplete="off"
                 autocorrect="off"
@@ -349,7 +516,7 @@ export function SearchList<T>(props: {
                 spellcheck={false}
                 appearance="large"
                 placeholder={props.placeholder}
-                aria-label={props.placeholder}
+                aria-label={props.inputLabel ?? props.placeholder}
                 leadingIcon={<Icon name="magnifying-glass" />}
                 trailing={props.trailing}
               />
@@ -364,6 +531,9 @@ export function SearchList<T>(props: {
             viewportRef={(element) => (viewport = element)}
             onScroll={(event) => {
               const top = event.currentTarget.scrollTop
+
+              // A manual scroll hands control back to the reader until the next key.
+              if (anchor && top !== anchor.scroll) anchor = undefined
               // Callers read clean layout before edge-fade properties mutate the viewport.
               props.onScroll?.(top)
               edges(top)
@@ -430,7 +600,8 @@ export function SearchList<T>(props: {
 }
 
 /** Text with its first match for the list's query marked. One mark per row keeps short queries from speckling the list. */
-export function SearchHighlight(props: { text: string }) {
+export function SearchHighlight(props: { text: string; children?: (text: string) => JSX.Element }) {
+  const render = (text: string) => (props.children ? props.children(text) : text)
   const needle = useContext(QueryContext)
   const haystack = createMemo(() => props.text.toLowerCase())
 
@@ -444,12 +615,12 @@ export function SearchHighlight(props: { text: string }) {
   })
 
   return (
-    <Show when={match()} fallback={props.text}>
+    <Show when={match()} fallback={render(props.text)}>
       {(range) => (
         <>
-          {props.text.slice(0, range().at)}
-          <mark data-slot="search-list-match">{props.text.slice(range().at, range().end)}</mark>
-          {props.text.slice(range().end)}
+          {render(props.text.slice(0, range().at))}
+          <mark data-slot="search-list-match">{render(props.text.slice(range().at, range().end))}</mark>
+          {render(props.text.slice(range().end))}
         </>
       )}
     </Show>

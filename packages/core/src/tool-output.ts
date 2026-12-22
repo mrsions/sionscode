@@ -8,6 +8,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Identifier } from "@opencode/schema/identifier"
 import { FileRetention } from "./file-retention.js"
+import { ActionOutput } from "./session/action-output.js"
 import { State } from "./state.js"
 
 export const MAX_LINES = 2_000
@@ -29,7 +30,7 @@ export type Editor = {
 }
 
 export interface Interface extends State.Transformable<Editor> {
-  readonly truncate: (result: Result) => Effect.Effect<Result>
+  readonly truncate: (result: Result, owner?: ActionOutput.Owner) => Effect.Effect<Result>
   /** Writes bytes the model cannot receive inline to a retained file and returns its path. */
   readonly save: (bytes: Uint8Array, extension: string) => Effect.Effect<string>
   readonly cleanup: () => Effect.Effect<void>
@@ -80,7 +81,7 @@ const layer = Layer.effect(
       }),
     })
 
-    const truncate = Effect.fnUntraced(function* (result: Result) {
+    const truncate = Effect.fnUntraced(function* (result: Result, owner?: ActionOutput.Owner) {
       if (result.metadata?.truncated !== undefined) return result
       const content = result.content
       // A line break joins text parts unless the text before already ends in one.
@@ -102,7 +103,8 @@ const layer = Layer.effect(
       // start. The preview never ends on a line break.
       const end = Math.min(afterLines(text, limits.maxLines), byteBoundary(text, limits.maxBytes))
       const shown = text.slice(0, text.endsWith("\r\n", end) ? end - 2 : text.endsWith("\n", end) ? end - 1 : end)
-      const file = path.join(directory, fileName())
+      const name = fileName() + (owner ? ActionOutput.suffix(owner) : "")
+      const file = path.join(directory, name)
       const failure = yield* fs.ensureDir(directory).pipe(
         Effect.andThen(fs.writeFileString(file, text)),
         Effect.tap(() => Effect.sync(sweeper.wake)),
@@ -119,9 +121,12 @@ const layer = Layer.effect(
         !text.startsWith("\n", shown.length) &&
         !text.startsWith("\r\n", shown.length)
       const range = shownLines === 0 ? "0 lines" : `lines 1-${shownLines}`
+      const tail = owner && ActionOutput.diagnostics(text.slice(Math.max(0, end - 64)))
+      const note =
+        tail && tail.failed ? `\n[Failure near or after cut; lines relative to excerpt]\n${tail.lines.join("\n")}` : ""
       const marker = `[showing ${range} of ${totalLines}${lastLineCut ? " (last line cut)" : ""}; ${
         failure === undefined ? `full output saved to ${file}` : `full output could not be saved: ${failure}`
-      }]`
+      }]${note}`
       const bounded: Tool.Content[] = []
       let remaining = shown.length
       let separator = false
@@ -147,7 +152,12 @@ const layer = Layer.effect(
       return {
         ...result,
         content: bounded,
-        metadata: { ...result.metadata, truncated: true, ...(failure === undefined && { outputPath: file }) },
+        metadata: {
+          ...result.metadata,
+          truncated: true,
+          ...(failure === undefined && { outputPath: file }),
+          ...(owner && failure === undefined && { actionOutput: name }),
+        },
       }
     })
 

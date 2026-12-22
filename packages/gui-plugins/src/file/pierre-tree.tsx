@@ -1,7 +1,8 @@
 import "@pierre/trees/web-components"
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
+import { Button } from "@opencode/ui/button"
 import { getIcon } from "@opencode/ui/icons/catalog"
-import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
+import { createMemo, createSignal, createUniqueId, For, onCleanup, onMount, Show, untrack } from "solid-js"
 import { builtinContext } from "@opencode/plugin/gui/builtin"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
@@ -83,6 +84,10 @@ const TREE_UNSAFE_CSS = `
     --row-overlay: var(--v2-overlay-simple-overlay-hover);
     background-color: var(--row-overlay) !important;
   }
+  button[data-type="item"][data-name-hidden]:hover {
+    --row-overlay: transparent;
+    background-color: var(--trees-bg) !important;
+  }
   button[data-type="item"][data-item-selected="true"], button[data-type="item"][data-item-selected="true"]:hover {
     --row-overlay: var(--v2-overlay-simple-overlay-pressed);
     color: var(--v2-text-text-base) !important; background-color: var(--row-overlay) !important;
@@ -135,7 +140,7 @@ function isDirectoryHandle(handle: FileTreeItemHandle | null | undefined): handl
   return Boolean(handle?.isDirectory())
 }
 
-function findTreeItemButton(event: Event) {
+export function findTreeItemButton(event: Event) {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
   }
@@ -147,6 +152,142 @@ function findFileButtonPath(event: Event) {
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
 
+// The content box stretches to fill the widest row. Only the text tells us
+// whether a short name is still on screen after scrolling sideways.
+function treeNameRect(row: HTMLElement) {
+  const label = row.querySelector('[data-item-section="content"]')
+
+  if (!label) return
+  const range = document.createRange()
+  range.selectNodeContents(label)
+
+  return range.getBoundingClientRect()
+}
+
+function treeNameHidden(row: HTMLElement) {
+  const view = row.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  if (!view?.scrollLeft) return false
+  const text = treeNameRect(row)
+
+  if (!text) return false
+  const left = view.getBoundingClientRect().left + view.clientLeft
+
+  return text.right <= left || text.left >= left + view.clientWidth
+}
+
+// The menu is portaled outside the tree. Follow its original row, not the row
+// under the pointer, and leave the menu open while any of the name is visible.
+function watchTreeMenu(row: HTMLElement, dismiss: () => void) {
+  const view = row.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  if (!view) return
+  const path = row.dataset.itemPath
+  // A keyboard menu can queue a scroll event before it opens at the pane edge.
+  let left = view.scrollLeft
+
+  const onScroll = () => {
+    if (!row.isConnected || row.dataset.itemPath !== path) return dismiss()
+
+    if (left === view.scrollLeft) return
+    left = view.scrollLeft
+
+    if (treeNameHidden(row)) dismiss()
+  }
+
+  view.addEventListener("scroll", onScroll)
+  onCleanup(() => view.removeEventListener("scroll", onScroll))
+}
+
+// A sideways scroll can hide or reveal the name without moving the pointer.
+// Measure only the hovered row, not every mounted item.
+function syncTreeHover(event: Event) {
+  const view = event.currentTarget
+
+  if (!(view instanceof HTMLElement)) return
+  const row = view.querySelector<HTMLElement>('button[data-type="item"]:hover')
+  row?.toggleAttribute("data-name-hidden", treeNameHidden(row))
+}
+
+// Stop focus on mousedown and activation on click, including permanent open on double-click.
+// Keyboard and assistive technology clicks have detail 0.
+const guardBlankTreeRow = {
+  capture: true,
+  handleEvent(event: MouseEvent) {
+    if (!event.detail) return
+    const row = findTreeItemButton(event)
+
+    if (!row || !treeNameHidden(row)) return
+    event.preventDefault()
+    event.stopPropagation()
+  },
+}
+
+// Pierre focuses the full-width button without scrolling. Its name can be offscreen
+// even when the focus ring is visible. Preserve the reading position within long names.
+function treeNameOffset(view: HTMLElement, row: HTMLElement) {
+  if (!view.scrollLeft) return
+  const text = treeNameRect(row)
+  const icon = row.querySelector('[data-item-section="icon"]')
+
+  if (!text || !icon) return
+  const bounds = view.getBoundingClientRect()
+  const left = bounds.left + view.clientLeft
+  const right = left + view.clientWidth
+  const rtl = view.matches(":dir(rtl)")
+  // Leave room for the scroller and row padding at the start of the focus ring.
+  const start = rtl ? right - 16 : left + 16
+
+  if (rtl ? text.right <= start : text.left >= start) return
+
+  if (text.width > view.clientWidth && (rtl ? text.left < start : text.right > start)) return
+  const glyph = icon.getBoundingClientRect()
+  const gutter = view.offsetWidth - view.clientWidth
+
+  return (rtl ? glyph.right + gutter : glyph.left - gutter) - start
+}
+
+export interface FileTreePosition {
+  session: string
+  root: string
+  active: string
+  top: number
+  left: number
+  width: number
+}
+
+// Pierre disables hit testing during scrolling. An instant restore or keyboard reveal
+// is already stationary, so release only its first scroll's pointer guard.
+function scrollTree(scroller: HTMLElement, position: ScrollToOptions) {
+  const top = scroller.scrollTop
+  const left = scroller.scrollLeft
+  scroller.scrollTo({ ...position, behavior: "instant" })
+
+  const y = scroller.scrollTop
+  const x = scroller.scrollLeft
+
+  if (top === y && left === x) return
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  const options = { signal: controller.signal, passive: true }
+
+  scroller.addEventListener("touchmove", cancel, options)
+  scroller.addEventListener("wheel", cancel, options)
+  scroller.addEventListener("keydown", cancel, options)
+  scroller.addEventListener(
+    "scroll",
+    () => {
+      cancel()
+
+      if (scroller.scrollTop !== y || scroller.scrollLeft !== x) return
+      scroller.querySelector("[data-file-tree-virtualized-list]")?.removeAttribute("data-is-scrolling")
+    },
+    options,
+  )
+
+  return cancel
+}
+
 export default function PierreFileTree(props: {
   session: MountedSession
   screen: SessionScreen
@@ -155,6 +296,9 @@ export default function PierreFileTree(props: {
   kinds?: ReadonlyMap<string, ChangeKind>
   labels?: ReadonlyMap<string, string>
   draggable?: boolean
+  onFocusFilter?: () => void
+  initialPosition?: FileTreePosition
+  onPosition?: (position: FileTreePosition) => void
   onFileClick?: (file: FileNode) => void
   onFileDoubleClick?: (file: FileNode) => void
 }) {
@@ -188,9 +332,44 @@ export default function PierreFileTree(props: {
     return paths ? buildAllowedTreeInput(paths) : undefined
   })
 
-  const liveModel = createMemo(() =>
-    live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined,
-  )
+  const liveListing = createMemo(() => {
+    if (!live()) return
+    const vacant: string[] = []
+
+    const model = buildLiveTreeInput((path) => {
+      const children = file.tree.list(path)
+
+      if (!children.length) vacant.push(normalizeFileTreeV2Path(path))
+
+      return children
+    }, expanded)
+
+    return { model, vacant }
+  })
+
+  const liveModel = () => liveListing()?.model
+
+  // A directory without visible children may still be loading. Read only its listing state,
+  // without walking the file list again or resetting Pierre's rows when the request settles.
+  const listings = createMemo(() => {
+    const labels = new Map<string, string>()
+    const failures: string[] = []
+
+    for (const path of liveListing()?.vacant ?? []) {
+      const state = file.tree.state(path)
+
+      if (state?.error !== undefined) {
+        labels.set(path, ctx.t("tree.failed"))
+        failures.push(path)
+      } else if (state?.loaded) {
+        labels.set(path, ctx.t("tree.empty"))
+      } else if (state?.loading) {
+        labels.set(path, ctx.t("common.loading") + ctx.t("common.loading.ellipsis"))
+      }
+    }
+
+    return { labels, failures }
+  })
 
   // The workspace tree and props as the tree should show them; the machine diffs each new one against the tree.
   const input = createMemo((): PierreTreeInput | undefined => {
@@ -217,6 +396,7 @@ export default function PierreFileTree(props: {
   let tree: FileTree | undefined
   let widthHost: HTMLElement | undefined
   let widen: ResizeObserver | undefined
+  let cancelScroll: (() => void) | undefined
 
   const dispatch = (event: PierreTreeEvent) => {
     const previous = untrack(machine)
@@ -323,7 +503,30 @@ export default function PierreFileTree(props: {
     if (wrapper) current.render({ containerWrapper: wrapper })
   }
 
+  const revealName = (row: HTMLElement) => {
+    const view = viewport()
+
+    if (!view) return
+    const offset = treeNameOffset(view, row)
+
+    if (!offset) return
+    cancelScroll?.()
+    cancelScroll = scrollTree(view, { left: view.scrollLeft + offset })
+  }
+
+  const onTreeFocus = (event: FocusEvent) => {
+    const row = event.target
+
+    if (row instanceof HTMLElement && row.matches('button[data-type="item"]:focus-visible')) revealName(row)
+  }
+
   const teardown = () => {
+    const scroller = viewport()
+    scroller?.removeEventListener("focusin", onTreeFocus)
+    scroller?.removeEventListener("pointerover", syncTreeHover)
+    scroller?.removeEventListener("scroll", syncTreeHover)
+    cancelScroll?.()
+    cancelScroll = undefined
     widen?.disconnect()
     widen = undefined
     // `cleanUp` unmounts the tree but leaves its container in the wrapper, where a remount would stack another.
@@ -334,13 +537,33 @@ export default function PierreFileTree(props: {
     host?.remove()
   }
 
+  const viewport = () =>
+    tree?.getFileTreeContainer()?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
+
+  // Filtering unmounts the tree. Resume reading unless the user opened a different file during the search.
+  const restorePosition = () => {
+    const saved = props.initialPosition
+    const state = untrack(machine)
+
+    if (!saved || state.status !== "live" || saved.session !== props.session.key) return
+
+    if (saved.root !== state.root || saved.active !== state.active) return
+    const scroller = viewport()
+
+    if (!scroller) return
+
+    if (state.scroll.status === "pending") dispatch({ type: "scroll.flushed", attempt: state.scroll.attempt })
+
+    if (saved.left) dispatch({ type: "list.measured", width: saved.width })
+    cancelScroll?.()
+    cancelScroll = scrollTree(scroller, { top: saved.top, left: saved.left })
+  }
+
   const scheduleScroll = (path: string, attempt: number) => {
     queueMicrotask(() => {
       if (!shouldScrollPierreTree(untrack(machine), attempt)) return
 
-      const scroller = tree
-        ?.getFileTreeContainer()
-        ?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
+      const scroller = viewport()
 
       const scrollTop = scroller?.scrollTop ?? 0
       const viewportHeight = scroller?.clientHeight || 600
@@ -382,7 +605,11 @@ export default function PierreFileTree(props: {
       gitStatus: effect.gitStatus.length > 0 ? effect.gitStatus : undefined,
       dragAndDrop: draggable() ? { canDrag: () => true, canDrop: () => false } : false,
       unsafeCSS: TREE_UNSAFE_CSS,
-      renderRowDecoration: ({ row }) => pierreTreeRowDecoration(untrack(machine), row),
+      renderRowDecoration: ({ row }) => {
+        const label = row.kind === "directory" && untrack(listings).labels.get(normalizeFileTreeV2Path(row.path))
+
+        return label ? { text: label } : pierreTreeRowDecoration(untrack(machine), row)
+      },
       onExpansionChange: (change) =>
         dispatch({ type: "tree.expansion-changed", path: change.path, expanded: change.expanded }),
       onSelectionChange: (selected) => dispatch({ type: "tree.selection-changed", selected }),
@@ -400,6 +627,10 @@ export default function PierreFileTree(props: {
 
     if (!list || !scroller) return
 
+    scroller.addEventListener("focusin", onTreeFocus)
+    scroller.addEventListener("pointerover", syncTreeHover)
+    scroller.addEventListener("scroll", syncTreeHover)
+
     // Only some rows render, so the list's own width follows the rows on screen. Rows wider than the pane widen the
     // tree, which keeps that width while they scroll out of view; otherwise the scroll position would snap back.
     widen = new ResizeObserver(() => {
@@ -416,11 +647,30 @@ export default function PierreFileTree(props: {
     const event = synced()
 
     if (event) dispatch(event)
+    restorePosition()
   })
 
   createKeyed(() => mounted() && synced(), dispatch)
+  // Loading, failure and empty results can change without adding or removing any tree rows.
+  createKeyed(listings, () => run({ type: "rerender" }))
 
-  onCleanup(() => dispatch({ type: "disposed" }))
+  onCleanup(() => {
+    const state = untrack(machine)
+    const scroller = viewport()
+
+    if (state.status === "live" && scroller) {
+      props.onPosition?.({
+        session: props.session.key,
+        root: state.root,
+        active: state.active,
+        top: scroller.scrollTop,
+        left: scroller.scrollLeft,
+        width: state.widest,
+      })
+    }
+
+    dispatch({ type: "disposed" })
+  })
 
   // The live tree lists the root whenever it is not loaded, e.g. again after the workspace's tree resets.
   createKeyed(
@@ -433,22 +683,129 @@ export default function PierreFileTree(props: {
     () => void file.tree.sync(""),
   )
 
-  const resolveContextPath = (event: MouseEvent) => {
-    const rawPath = findFileButtonPath(event)
+  // Keep a keyboard retry in its original Tab position until the result can take focus.
+  const [retrying, setRetrying] = createSignal<{ path: string; index: number }>()
 
-    if (!rawPath) return
+  const notices = createMemo(() => {
+    const { failures } = listings()
+    const pending = retrying()
+
+    if (!pending || failures.includes(pending.path)) return failures
+
+    return failures.toSpliced(pending.index, 0, pending.path)
+  })
+
+  const retry = async (path: string, index: number, button: HTMLButtonElement, keyboard: boolean) => {
+    if (file.tree.state(path)?.loading) return
+
+    if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
+
+    if (!keyboard) return file.tree.sync(path)
+    const pending = { path, index }
+    setRetrying(pending)
+
+    try {
+      await file.tree.sync(path)
+
+      if (!button.matches(":focus") || !file.tree.state(path)?.loaded) return
+
+      // Pierre updates the roving item on scroll, but deliberately skips DOM focus.
+      // Wait for its virtual rows, then honor any move the user made while waiting.
+      if (path) tree?.scrollToPath(path + "/", { focus: true, offset: "nearest" })
+      else tree?.focusFirstItem()
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+      if (!button.matches(":focus")) return
+      const selector = path ? `[data-item-path="${CSS.escape(path + "/")}"]` : '[role="treeitem"][tabindex="0"]'
+      const row = viewport()?.querySelector<HTMLButtonElement>(selector)
+
+      if (row) row.focus({ preventScroll: true })
+      else props.onFocusFilter?.()
+    } finally {
+      if (retrying() === pending) setRetrying(undefined)
+    }
+  }
+
+  const resolveContextPath = (event: MouseEvent) => {
+    const row = findTreeItemButton(event)
+
+    if (row?.dataset.itemType !== "file" || !row.dataset.itemPath) return
+
+    // Even a partially clipped name can look identical to a sibling. Apply
+    // the keyboard focus reveal before the menu starts watching for scrolls.
+    if (event.button !== 2) revealName(row)
+    else if (treeNameHidden(row)) return
+
+    const rawPath = row.dataset.itemPath
     const node = pierreTreeFileNode(machine(), rawPath)
 
     return resolveOpenInAppPath(file.root, node.absolute || node.path)
   }
 
   return (
-    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
+    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} watchTarget={watchTreeMenu} fit>
+      <Show when={notices().length}>
+        <div class="max-h-[50%] shrink-0 overflow-auto">
+          <For each={notices()}>
+            {(path, index) => {
+              const busy = () => retrying()?.path === path
+              const id = createUniqueId()
+              const name = path || file.root
+
+              return (
+                <div role="alert" class="flex items-center gap-2 px-2 py-1">
+                  <div id={id} class="min-w-0 flex-1">
+                    <div class="text-12-medium text-text-strong">
+                      {busy() ? ctx.t("common.loading") : ctx.t("tree.failed")}
+                    </div>
+                    <bdi dir="ltr" class="block text-12-medium text-text-base whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {name}
+                    </bdi>
+                    <Show when={file.tree.state(path)?.error}>
+                      {(error) => (
+                        <div class="line-clamp-2 text-12-regular text-text-weak break-words" title={error()}>
+                          {error()}
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                  <Button
+                    size="normal"
+                    variant={busy() ? "loading" : "outline"}
+                    class="min-h-11 min-w-11 shrink-0"
+                    data-action="folder-retry"
+                    aria-describedby={id}
+                    aria-disabled={busy()}
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (event.repeat && event.key === "Enter") event.preventDefault()
+                    }}
+                    onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+                      if (!busy()) void retry(path, index(), event.currentTarget, event.detail === 0)
+                    }}
+                  >
+                    {ctx.t("common.retry")}
+                  </Button>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+      </Show>
+      <Show when={notices().length === 0 && listings().labels.get("")}>
+        {(label) => (
+          <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
+            {label()}
+          </div>
+        )}
+      </Show>
       <div
         ref={wrapper}
         data-component="file-tree-v2"
         data-total-rows={live() ? (liveModel()?.paths.length ?? 0) : (allowedModel()?.total ?? 0)}
         class="group/file-tree-v2"
+        on:mousedown={guardBlankTreeRow}
+        on:click={guardBlankTreeRow}
+        on:dblclick={guardBlankTreeRow}
         on:keydown={{
           capture: true,
           handleEvent(event: KeyboardEvent) {

@@ -1,7 +1,7 @@
 import path from "path"
 import os from "os"
 import { randomBytes, randomUUID } from "crypto"
-import { mkdir, readFile, rm, stat, utimes, writeFile } from "fs/promises"
+import { lstat, mkdir, readFile, rm, stat, utimes, writeFile } from "fs/promises"
 import { Hash } from "./hash.js"
 
 export type FlockGlobal = {
@@ -38,6 +38,8 @@ export namespace Flock {
   export type Wait = (input: WaitEvent) => void | Promise<void>
 
   export interface Options {
+    /** Registration locks only: reclaim a proven-dead local owner, never an old heartbeat alone. */
+    recoverDeadOwner?: boolean
     dir?: string
     signal?: AbortSignal
     staleMs?: number
@@ -48,6 +50,7 @@ export namespace Flock {
   }
 
   type Opts = {
+    recoverDeadOwner: boolean
     staleMs: number
     timeoutMs: number
     baseDelayMs: number
@@ -161,6 +164,49 @@ export namespace Flock {
     return now - dir.mtimeMs > staleMs
   }
 
+  // Missing/partial metadata, remote hosts, symlinks and all process-query errors except ESRCH
+  // are unknown, not evidence of death. PID reuse is conservative: a live replacement blocks us.
+  async function deadOwner(lockDir: string) {
+    try {
+      const directory = await lstat(lockDir, { bigint: true })
+      if (!directory.isDirectory() || directory.ino === 0n) return
+      const metaPath = path.join(lockDir, "meta.json")
+      if (!(await lstat(metaPath)).isFile()) return
+      const body = await readFile(metaPath, "utf8")
+      const owner: unknown = JSON.parse(body)
+      if (
+        typeof owner !== "object" ||
+        owner === null ||
+        !("token" in owner) ||
+        typeof owner.token !== "string" ||
+        owner.token.length === 0 ||
+        !("hostname" in owner) ||
+        typeof owner.hostname !== "string" ||
+        !(process.platform === "win32"
+          ? owner.hostname.toLowerCase() === os.hostname().toLowerCase()
+          : owner.hostname === os.hostname()) ||
+        owner.hostname === "" ||
+        !("createdAt" in owner) ||
+        typeof owner.createdAt !== "string" ||
+        !("pid" in owner) ||
+        typeof owner.pid !== "number" ||
+        !Number.isInteger(owner.pid) ||
+        owner.pid <= 0 ||
+        owner.pid > 2_147_483_647
+      )
+        return
+      const current = await lstat(lockDir, { bigint: true })
+      if (!current.isDirectory() || current.dev !== directory.dev || current.ino !== directory.ino) return
+      try {
+        process.kill(owner.pid, 0)
+      } catch (error) {
+        if (code(error) === "ESRCH") return { body, dev: directory.dev, ino: directory.ino }
+      }
+    } catch {
+      // An unreadable or changing owner must not be evicted.
+    }
+  }
+
   async function tryAcquireLockDir(lockDir: string, opts: Opts): Promise<Owned | { acquired: false }> {
     const token = randomUUID?.() ?? randomBytes(16).toString("hex")
     const metaPath = path.join(lockDir, "meta.json")
@@ -173,7 +219,10 @@ export namespace Flock {
         throw err
       }
 
-      if (!(await stale(lockDir, heartbeatPath, metaPath, opts.staleMs))) {
+      const owner = opts.recoverDeadOwner ? await deadOwner(lockDir) : undefined
+      if (
+        opts.recoverDeadOwner ? owner === undefined : !(await stale(lockDir, heartbeatPath, metaPath, opts.staleMs))
+      ) {
         return { acquired: false }
       }
 
@@ -183,6 +232,8 @@ export namespace Flock {
       } catch (claimErr) {
         const errCode = code(claimErr)
         if (errCode === "EEXIST") {
+          // A slow breaker has no owner metadata. Registration recovery cannot prove it dead.
+          if (opts.recoverDeadOwner) return { acquired: false }
           const breaker = await stats(breakerPath)
           if (breaker && wall() - breaker.mtimeMs > opts.staleMs) {
             await rm(breakerPath, { recursive: true, force: true }).catch(() => undefined)
@@ -199,7 +250,17 @@ export namespace Flock {
 
       try {
         // Breaker ownership ensures only one contender performs stale cleanup.
-        if (!(await stale(lockDir, heartbeatPath, metaPath, opts.staleMs))) {
+        if (opts.recoverDeadOwner) {
+          const current = await deadOwner(lockDir)
+          if (
+            owner === undefined ||
+            current === undefined ||
+            current.body !== owner.body ||
+            current.dev !== owner.dev ||
+            current.ino !== owner.ino
+          )
+            return { acquired: false }
+        } else if (!(await stale(lockDir, heartbeatPath, metaPath, opts.staleMs))) {
           return { acquired: false }
         }
 
@@ -325,7 +386,10 @@ export namespace Flock {
 
   export async function acquire(key: string, input: Options = {}): Promise<Lease> {
     input.signal?.throwIfAborted()
+    if (input.recoverDeadOwner && !key.startsWith("service-registration:"))
+      throw new Error("Dead-owner recovery is restricted to service registration locks")
     const cfg: Opts = {
+      recoverDeadOwner: input.recoverDeadOwner ?? false,
       staleMs: input.staleMs ?? defaultOpts.staleMs,
       timeoutMs: input.timeoutMs ?? defaultOpts.timeoutMs,
       baseDelayMs: input.baseDelayMs ?? defaultOpts.baseDelayMs,

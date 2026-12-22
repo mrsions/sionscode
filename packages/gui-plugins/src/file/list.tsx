@@ -1,11 +1,11 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
-import { resolveOpenInAppPath } from "./path"
+import { distinguishingFolders, resolveOpenInAppPath } from "./path"
 import { FILE_TREE_ROW_HEIGHT, kindChange, normalizeFileTreeV2Path } from "./tree-model"
 
 const kindLabel = (kind: ChangeKind) => {
@@ -18,6 +18,47 @@ const kindLabel = (kind: ChangeKind) => {
 
 function virtualScrollElement(root: HTMLElement | undefined) {
   return root?.isConnected ? root.closest<HTMLDivElement>("[data-scrollable]") : null
+}
+
+// A manual scroll leaves the keyboard choice in place. Check the filename as well as the row:
+// a long directory can push the entire name past the inline edge of the pane.
+export function ensureFileOptionVisible(id: string) {
+  const row = document.getElementById(id)
+  const viewport = row?.closest<HTMLElement>("[data-scrollable]")
+  const name = row?.querySelector('[data-slot="file-tree-v2-filename"]')
+  const end = row?.querySelector('[data-slot="file-tree-v2-end"], [data-slot="file-tree-v2-change"]')
+
+  if (!row || !viewport || !name || !end) return false
+  const bounds = viewport.getBoundingClientRect()
+  const top = bounds.top + viewport.clientTop
+  const left = bounds.left + viewport.clientLeft
+  const rect = row.getBoundingClientRect()
+  const label = name.getBoundingClientRect()
+  const dy = revealOffset(rect.top, rect.bottom, top, top + viewport.clientHeight)
+  // The sticky end (or change badge) fades the 16px before it in file-tree.css.
+  const edge = end.getBoundingClientRect()
+  const right = left + viewport.clientWidth
+
+  const dx = viewport.matches(":dir(rtl)")
+    ? revealOffset(label.left, label.right, Math.max(left, edge.right + 16), right)
+    : revealOffset(label.left, label.right, left, Math.min(right, edge.left - 16))
+
+  if (!dx && !dy) return true
+  viewport.scrollBy({ top: dy, left: dx, behavior: "instant" })
+
+  return false
+}
+
+// For names wider than the pane, reveal the suffix so similar files can be distinguished.
+function revealOffset(start: number, end: number, low: number, high: number) {
+  const before = start - low
+  const after = end - high
+
+  if (after > 1) return after
+
+  if (before < -1 && after < -1) return Math.max(before, after)
+
+  return 0
 }
 
 // Drives the highlight/selection of the flat search-result list from the filter
@@ -55,6 +96,7 @@ export default function SessionFileList(props: {
   session: MountedSession
   screen: SessionScreen
   files: readonly string[]
+  mobile?: boolean
   active?: string
   highlighted?: string
   kinds?: ReadonlyMap<string, ChangeKind>
@@ -74,6 +116,7 @@ export default function SessionFileList(props: {
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
   const normalized = createMemo(() => props.files.map(normalizeFileTreeV2Path))
+  const folders = createMemo(() => (props.mobile ? distinguishingFolders(normalized()) : undefined))
   const [root, setRoot] = createSignal<HTMLDivElement>()
   const [focused, setFocused] = createSignal<string>()
   const iconResolver = createFileTreeIconResolver("complete")
@@ -85,7 +128,7 @@ export default function SessionFileList(props: {
     },
     getScrollElement: () => virtualScrollElement(root()),
     initialRect: { width: 0, height: 600 },
-    estimateSize: () => FILE_TREE_ROW_HEIGHT,
+    estimateSize: () => (props.mobile ? 44 : FILE_TREE_ROW_HEIGHT),
     gap: 2,
     overscan: 10,
     get getItemKey() {
@@ -93,31 +136,48 @@ export default function SessionFileList(props: {
 
       return (index: number) => files[index] ?? index
     },
-    rangeExtractor: (range) => {
-      const indexes = defaultRangeExtractor(range)
-      const path = focused()
-      const index = path ? props.files.indexOf(path) : -1
+    // The filter's aria-activedescendant must still point to a real row after a manual scroll.
+    get rangeExtractor(): typeof defaultRangeExtractor {
+      const choice = normalized().indexOf(highlighted())
+      const focus = focused()
+      const pinned = focus ? props.files.indexOf(focus) : -1
 
-      if (index < 0 || indexes.includes(index)) return indexes
+      return (range) => {
+        const indexes = defaultRangeExtractor(range)
 
-      return [...indexes, index].sort((a, b) => a - b)
+        const count = indexes.length
+
+        if (choice >= 0 && !indexes.includes(choice)) indexes.push(choice)
+
+        if (pinned >= 0 && !indexes.includes(pinned)) indexes.push(pinned)
+
+        return indexes.length === count ? indexes : indexes.sort((a, b) => a - b)
+      }
     },
   })
 
-  // Keeps the highlighted result in the virtualized viewport.
+  // The virtual range includes partially clipped rows. Check the pinned option itself
+  // when the choice changes, leaving manual scrolling alone between searches.
   createKeyed(
     () => {
       const index = normalized().indexOf(highlighted())
 
-      return index < 0 ? undefined : { index }
+      return index < 0 ? undefined : index
     },
-    (target) =>
+    (index) =>
       queueMicrotask(() => {
-        const range = virtualizer.range
+        const path = props.files[index]
 
-        if (range && target.index >= range.startIndex && target.index <= range.endIndex) return
+        if (!path || highlighted() !== normalizeFileTreeV2Path(path)) return
+        const id = props.optionID?.(path)
 
-        virtualizer.scrollToIndex(target.index, { align: "auto" })
+        if (index === 0) {
+          const viewport = virtualScrollElement(root())
+
+          if (viewport) viewport.scrollTop = 0
+        }
+
+        if (id) ensureFileOptionVisible(id)
       }),
   )
 
@@ -156,18 +216,26 @@ export default function SessionFileList(props: {
             const kind = () => props.kinds?.get(value)
             const directory = () => (value.includes("/") ? getDirectory(value) : undefined)
             const filename = () => getFilename(value)
+            const folder = () => folders()?.get(value) ?? getFilename(directory())
 
             return (
               <Show when={virtualItemByKey().get(key)}>
                 {(item) => (
                   <div
+                    ref={(row) => {
+                      if (!props.mobile) return
+
+                      onMount(() => virtualizer.measureElement(row))
+                      onCleanup(() => queueMicrotask(() => virtualizer.measureElement(null)))
+                    }}
+                    data-index={item().index}
                     style={{
                       position: "absolute",
                       top: "0",
                       "inset-inline-start": "0",
                       width: "100%",
-                      "min-width": "max-content",
-                      height: `${item().size}px`,
+                      "min-width": props.mobile ? undefined : "max-content",
+                      height: props.mobile ? undefined : `${item().size}px`,
                       transform: `translateY(${item().start}px)`,
                     }}
                   >
@@ -176,6 +244,7 @@ export default function SessionFileList(props: {
                       id={props.optionID?.(path)}
                       role={props.role ? "option" : undefined}
                       aria-selected={props.role ? selected() : undefined}
+                      aria-label={props.mobile ? path : undefined}
                       data-slot="file-tree-v2-row"
                       data-path={path}
                       data-selected={selected() ? "" : undefined}
@@ -198,10 +267,30 @@ export default function SessionFileList(props: {
                         <use href={`#${icon().name}`} />
                       </svg>
                       <span data-slot="file-tree-v2-label" class="flex flex-1 shrink-0 items-center whitespace-nowrap">
-                        <Show when={directory()}>
-                          {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
+                        <Show
+                          when={props.mobile}
+                          fallback={
+                            <bdi dir="ltr" class="flex shrink-0">
+                              <Show when={directory()}>
+                                {(value) => <span class="text-12-medium text-text-muted shrink-0">{value()}</span>}
+                              </Show>
+                              <span data-slot="file-tree-v2-filename" class="text-12-medium text-text-base shrink-0">
+                                {filename()}
+                              </span>
+                            </bdi>
+                          }
+                        >
+                          <bdi dir="ltr" data-slot="file-tree-v2-filename" class="text-13-medium text-text-base">
+                            {filename()}
+                          </bdi>
+                          <Show when={folder()}>
+                            {(label) => (
+                              <bdi dir="ltr" class="text-12-regular text-text-weak">
+                                {label()}
+                              </bdi>
+                            )}
+                          </Show>
                         </Show>
-                        <span class="text-12-medium text-text-base shrink-0">{filename()}</span>
                       </span>
                       <Show when={kind()} fallback={<span data-slot="file-tree-v2-end" />}>
                         {(value) => (

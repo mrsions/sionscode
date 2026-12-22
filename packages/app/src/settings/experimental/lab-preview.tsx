@@ -305,6 +305,27 @@ const sketches = {
       {on && <Icon name="magnifying-glass" size="small" />}
     </Line>
   ),
+  mobileFileSearch: (on, t) => (
+    <Line icon="folder">
+      <bdi dir="ltr">web</bdi>
+      {on && <Icon name="file-document" size="small" />}
+      {on && t("command.file.open")}
+    </Line>
+  ),
+  mobileFileRecovery: (on, t) => (
+    <Line icon="file-document">
+      <bdi dir="ltr">README.md</bdi>
+      {on && t("common.retry")}
+      {on && <Icon name="magnifying-glass" size="small" />}
+    </Line>
+  ),
+  mobilePaletteActions: (on, t) => (
+    <Line icon="magnifying-glass">
+      <bdi dir="ltr">README</bdi>
+      {on && <Icon name="close" size="small" />}
+      {on && t("common.cancel")}
+    </Line>
+  ),
   sessionFolder: (on, t) => (
     <div class="lab-menu">
       <Line>{t("common.open")}</Line>
@@ -451,6 +472,7 @@ const sketches = {
     [icon("checklist"), icon("link"), icon("prompt")],
   ),
   hierarchical_action_memory: flow([icon("checklist"), icon("brain")], [icon("brain"), icon("brain")]),
+  hcm_v2: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   todo_memory: flow([icon("prompt"), icon("brain")], [icon("checklist"), icon("brain")]),
   profile_import: flow(
     [icon("file-document"), icon("circle-ban-sign")],

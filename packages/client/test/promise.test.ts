@@ -58,9 +58,11 @@ test("exposes every standard HTTP API group", () => {
     "voice",
     "integration",
     "mcp",
+    "project",
     "file",
     "skill",
     "persistentPty",
+    "nativePaths",
     "media",
     "blob",
     "browser",
@@ -73,8 +75,24 @@ test("exposes every standard HTTP API group", () => {
     "space",
     "migration",
     "usage",
+    "marketplace",
     "flag",
+    "settings",
     "config",
+  ])
+  expect(Object.keys(client.experimental.project)).toEqual(["logo"])
+  expect(Object.keys(client.experimental.nativePaths)).toEqual(["open"])
+  expect(Object.keys(client.experimental.marketplace)).toEqual(["list", "install"])
+  expect(Object.keys(client.experimental.settings)).toEqual([
+    "boot",
+    "setBoot",
+    "labs",
+    "setLab",
+    "catalog",
+    "inspect",
+    "checkRule",
+    "preview",
+    "apply",
   ])
   expect(Object.keys(client.experimental.job)).toEqual(["list", "cancel"])
   expect(Object.keys(client.experimental.machine)).toEqual(["list", "add", "remove", "update", "file"])
@@ -82,6 +100,9 @@ test("exposes every standard HTTP API group", () => {
     "stats",
     "import",
     "export",
+    "folds",
+    "cachePolicy",
+    "warming",
     "skill",
     "wait",
     "contextUsage",
@@ -91,7 +112,18 @@ test("exposes every standard HTTP API group", () => {
   ])
   expect(Object.keys(client.experimental.voice)).toEqual(["models", "session"])
   expect(Object.keys(client.experimental.usage)).toEqual(["limits"])
-  expect(Object.keys(client.experimental.mcp)).toEqual(["add", "remove", "connect", "disconnect", "app", "client"])
+  expect(Object.keys(client.experimental.mcp)).toEqual([
+    "toolUsage",
+    "inventory",
+    "register",
+    "pin",
+    "add",
+    "remove",
+    "connect",
+    "disconnect",
+    "app",
+    "client",
+  ])
   expect(Object.keys(client.experimental.integration.wellknown)).toEqual(["add"])
   expect(Object.keys(client.experimental.file)).toEqual(["write", "watch", "unwatch"])
   expect(Object.keys(client.experimental.media)).toEqual(["get"])

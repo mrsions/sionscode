@@ -716,7 +716,19 @@ test("a long press archives a session from the mobile tab drawer", async ({ page
   })
   const archive = page.getByRole("menuitem", { name: "Archive", exact: true })
   await expect(archive).toBeVisible()
+
+  // The release's compatibility mouse events must not dismiss the drawer behind its open menu.
+  const released = page.evaluate(
+    () => new Promise<void>((resolve) => document.addEventListener("mouseup", () => resolve(), { once: true })),
+  )
+
+  // Confirm the observer is installed before CDP delivers the release.
+  await page.evaluate(() => undefined)
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await released
+  // A click during the drawer's exit animation used to hide the unintended dismissal on fast runners.
+  await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  await expect(page.locator('[data-slot="mobile-tabs-trigger"]')).toHaveAttribute("aria-expanded", "true")
 
   const request = page.waitForRequest(
     (req) => req.method() === "PATCH" && new URL(req.url()).pathname === `/api/session/${a.id}`,
@@ -810,9 +822,21 @@ test("mobile drawer keeps tabs sorted by activity until manual ordering is resto
   ])
   await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
 
-  await page.reload()
+  // Open the drawer before the cold session route mounts, as a slow lazy chunk permits after reload.
+  const route = await holdRoute(page, /(?:\/_assets\/route-[^/]+\.js|\/src\/session\/route\.tsx)(?:\?|$)/)
+
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await route.arrived
   await trigger.click()
   await expect(sort).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator('[data-slot="mobile-tabs-drawer"]')).toBeFocused()
+  route.release()
+
+  const editor = page.locator('[data-component="composer-editor"]')
+
+  await expect(editor).toBeEditable()
+  await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  await expect(page.locator('[data-slot="mobile-tabs-drawer"]')).toBeFocused()
   await expect(rows).toHaveText([/Tab A session/, /Tab C session/, /Tab B session/])
   await sort.click()
   await expect(sort).toHaveAttribute("aria-pressed", "false")
@@ -820,6 +844,13 @@ test("mobile drawer keeps tabs sorted by activity until manual ordering is resto
 
   await dragFirstToLast()
   await expect(rows).toHaveText([/Tab B session/, /Tab C session/, /Tab A session/])
+
+  // The drawer's ownership ends on dismissal; a normal tab shortcut still hands focus to its composer.
+  await page.keyboard.press("Escape")
+  await expect(drawer).toBeHidden()
+  await page.keyboard.press("ControlOrMeta+2")
+  await expectPath(page, sessionHref(c.id))
+  await expect(editor).toBeFocused()
 })
 
 for (const row of [
@@ -2573,12 +2604,14 @@ test("opening a session from the inbox keeps the list's scroll position and rows
   await expect(target).toBeInViewport({ ratio: 1 })
   // Git metadata must load for an unopened worktree, not only after selecting its session.
   await target.locator('[data-component="tooltip-v2-trigger"]:has(use[href="#opencode-v2-icon-branch"])').hover()
-  await expect(page.getByRole("tooltip")).toHaveText("dev")
+  // The session's link-address tooltip can also be visible; assert the branch tooltip's identity.
+  await expect(page.getByRole("tooltip", { name: "dev", exact: true })).toHaveText("dev")
   const offset = await list.evaluate((element) => element.scrollTop)
   expect(offset).toBeGreaterThan(0)
   const row = await target.elementHandle()
 
-  await target.click()
+  // Click the visible title so Playwright's card alignment does not change the scroll baseline.
+  await target.getByText("Inbox session 14", { exact: true }).click()
   await expectPath(page, sessionHref("ses_inbox_14"))
   await expect(target).toHaveAttribute("data-state", "active")
   // Opening a session loads it into the client, which updates every section.

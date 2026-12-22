@@ -1,13 +1,8 @@
 import { DatabaseSync } from "node:sqlite"
 import { chmod, copyFile, link, mkdir, mkdtemp, rm } from "node:fs/promises"
 import path from "node:path"
-import { Effect, Layer } from "effect"
-import { Database as Store } from "@opencode/core/database/database"
-import { importLegacyCredentials } from "@opencode/core/database/migration/20260805200742_import_legacy_credentials"
-import { V1Migration } from "@opencode/core/database/v1-migration"
-import { Project } from "@opencode/core/project"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { FSUtil } from "@opencode/util/fs-util"
+import { Effect } from "effect"
+import { CliNode } from "@opencode/sdk/internal/cli/node"
 import { Global } from "@opencode/util/global"
 import { fileInfo } from "./file-info"
 
@@ -34,24 +29,7 @@ export async function prepare(
   const original = source && merging ? path.join(stage, "original.db") : undefined
   if (source) snapshot(source, original ?? file)
   if (original) await copyFile(original, file)
-  const auth = path.join(data, "auth.json")
-  const hasAuth = (await fileInfo(auth))?.isFile()
-  const next = path.join(data, "opencode-next.db")
-  const nextDatabasePath = (await fileInfo(next))?.isFile() ? next : path.join(stage, "no-next.db")
-  const layer = LayerNode.compile(LayerNode.group([Store.node, Project.node, Global.node, FSUtil.node]), {
-    replacements: [
-      Store.node.replace(Store.configured({ path: file })),
-      Global.node.replace(Layer.succeed(Global.Service, { ...global, data: stage })),
-    ],
-  })
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const { db } = yield* Store.Service
-      // This also covers an auth.json written after the source DB's credential migration.
-      if (hasAuth) yield* db.transaction((tx) => importLegacyCredentials(tx, auth))
-      yield* V1Migration.run({ nextDatabasePath })
-    }).pipe(Effect.provide(layer)),
-  )
+  await Effect.runPromise(CliNode.prepareImportDatabase({ file, sourceData: data, global }))
   return { file, original }
 }
 

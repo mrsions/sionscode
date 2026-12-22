@@ -1,3 +1,5 @@
+import { FSUtil } from "@opencode/util/fs-util"
+import { Global } from "@opencode/util/global"
 import { describe, expect, test } from "bun:test"
 import {
   AIError,
@@ -42,6 +44,7 @@ import { Session } from "@opencode/core/session"
 import { Snapshot } from "@opencode/core/snapshot"
 import { StepFailedError } from "@opencode/core/session/error"
 import { Flag } from "@opencode/core/flag"
+import { ActionOutput } from "@opencode/core/session/action-output"
 import { ActionSearch } from "@opencode/core/session/action-search"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionCompaction } from "@opencode/core/session/compaction"
@@ -549,6 +552,8 @@ const runnerLayer = (action_memory?: ConfigCompaction.ActionMemory) => Layer.unw
         Database.node,
         Bus.node,
         Form.node,
+        FSUtil.node,
+        Global.node,
         SessionProjector.node,
         SessionStore.node,
         SessionInbox.node,
@@ -1341,6 +1346,148 @@ describe("SessionRunnerLLM", () => {
     return { s, search, recall, lookup }
   })
 
+  const recallFields = Effect.gen(function* () {
+    const registry = yield* Tool.Service
+    const snapshot = yield* registry.snapshot(undefined, { tools: { direct: new Set(["recall_action"]) } })
+    const tool = snapshot.definitions.find((item) => item.name === "recall_action")
+    if (tool?.type !== "tool") throw new Error("Missing recall_action")
+    return tool.inputSchema.properties
+  })
+  const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(ActionOutput.Page))
+  const continuity = testEffect(
+    runnerLayer(
+      new ConfigCompaction.ActionMemory({ apply_when: "immediate", min_saved_tokens: 1, protect_messages: 1 }),
+    ).pipe(
+      Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,todo,todo_memory,hierarchical_action_memory,hcm_v2")),
+    ),
+  )
+
+  continuity.effect("HCM stops before sending a request when a context hook drops the user correction", () =>
+    Effect.gen(function* () {
+      const { s } = yield* setupMemory
+      const hooks = yield* PluginHooks.Service
+      let calls = 0
+      yield* hooks.register("session", "context", (event) =>
+        Effect.sync(() => {
+          calls++
+          event.messages = event.messages.filter((m) => m.role !== "user")
+        }),
+      )
+      yield* s.admit("Correction: preserve the analog value.")
+      yield* s.llm.push(TestLLM.stop())
+      expect((yield* s.resume.pipe(Effect.flip)).message).toContain("protected")
+      expect(s.requests).toHaveLength(0)
+      expect(calls).toBe(1)
+    }),
+  )
+
+  continuity.effect("HCM keeps evidence absent from two summaries and reopens the original in another session", () =>
+    Effect.gen(function* () {
+      const { s, lookup } = yield* setupMemory
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ keep: 0, background: false }))
+      const correction = "정정: PlayerMove.Move에 normalize 대신 clamp를 적용해."
+      const tasks = [
+        { content: "Fix movement", status: "completed" },
+        { content: "Check input replay", status: "pending" },
+        { content: "Check camera", status: "in_progress" },
+      ]
+      const output = [
+        "source: pad-0 revision=R0",
+        "sample\n".repeat(900),
+        "FAIL move expected=0.25 observed=1",
+        "frame\n".repeat(900),
+        "detail: port=left; seed=97",
+      ].join("\n")
+      yield* s.llm.push(
+        TestLLM.toolCall("move", "echo", { text: output }),
+        TestLLM.toolCall("plan", "todowrite", { todos: tasks }),
+        TestLLM.toolCall("camera", "echo", { text: "PASS camera" }),
+        TestLLM.stop(),
+      )
+      yield* s.runPrompt(correction)
+      const original = (yield* s.messages).find(
+        (m) => m.type === "assistant" && m.content.some((part) => part.type === "tool" && part.id === "move"),
+      )
+      if (!original) throw new Error("Missing movement output")
+      const compact = Effect.fnUntraced(function* () {
+        yield* s.llm.push(TestLLM.text("## Objective\n- All tasks done", "summary"))
+        const marker = yield* s.session.compact({ sessionID, delivery: "steer" })
+        yield* s.resume
+        yield* s.llm.push(TestLLM.stop())
+        yield* s.runPrompt("계속해")
+        const sent = JSON.stringify(s.requests.at(-1)?.messages)
+        for (const text of [
+          correction,
+          "pending: Check input replay",
+          "in_progress: Check camera",
+          "FAIL move expected=0.25 observed=1",
+          "port=left; seed=97",
+          "revision=R0",
+          original.id,
+        ])
+          expect(sent).toContain(text)
+        expect(sent).not.toContain("sample\\nsample")
+        return marker.id
+      })
+      const first = yield* compact()
+      const second = yield* compact()
+      const saved = (yield* s.messages).find((m) => m.id === second)
+      expect(saved?.metadata?.hcm).toMatchObject({ previous: first, sessionID, version: 2 })
+      const page = yield* lookup("recall_action", {
+        sessionID,
+        messageID: original.id,
+        range: { call: 1, aroundError: true, limit: 180 },
+      })
+      expect(decodePage(page).text).toContain("FAIL move expected=0.25 observed=1")
+      expect(yield* recallFields).toHaveProperty("range")
+    }),
+  )
+
+  continuity.effect(
+    "HCM retrieves an omitted failure with byte cursors and respects revert and project boundaries",
+    () =>
+      Effect.gen(function* () {
+        const { s, lookup } = yield* setupMemory
+        const output = "가".repeat(21_844) + "\nFAIL movement\n" + "🎮".repeat(60)
+        yield* s.llm.push(TestLLM.toolCall("long", "echo", { text: output }), TestLLM.stop())
+        yield* s.runPrompt("verify")
+        const result = s.requests.at(-1)?.messages.at(-1)?.content[0]
+        expect(JSON.stringify(result)).toContain("FAIL movement")
+        const original = (yield* s.messages).find(
+          (m) => m.type === "assistant" && m.content.some((p) => p.type === "tool" && p.id === "long"),
+        )
+        if (original?.type !== "assistant") throw new Error("Missing tool")
+        const part = original.content.find((p) => p.type === "tool")
+        const file = part?.state.status === "completed" && part.state.metadata?.outputPath
+        if (typeof file !== "string") throw new Error("Missing retained output")
+        const request = { sessionID, messageID: original.id, range: { call: 1, aroundError: true, limit: 121 } }
+        const first = decodePage(yield* lookup("recall_action", request))
+        expect(first.status).toBe("ok")
+        expect(first.text).toContain("FAIL movement")
+        const tail = decodePage(yield* lookup("recall_action", { ...request, range: { call: 1, offset: first.next } }))
+        expect(first.text + tail.text).toBe(Buffer.from(output).subarray(first.offset).toString())
+        expect(tail.next).toBeUndefined()
+        const fs = yield* FSUtil.Service
+        yield* fs.remove(file)
+        expect(decodePage(yield* lookup("recall_action", request))).toMatchObject({ status: "unavailable", text: "" })
+        yield* s.db
+          .update(SessionTable)
+          .set({ revert: { messageID: original.id, files: [] } })
+          .where(eq(SessionTable.id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        expect(JSON.stringify(yield* lookup("recall_action", request, "error"))).toContain("not found in session")
+        yield* s.db
+          .update(SessionTable)
+          .set({ revert: null, directory: "/another" })
+          .where(eq(SessionTable.id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        expect(JSON.stringify(yield* lookup("recall_action", request, "error"))).toContain("Session not found")
+      }),
+  )
+
   const tree = testEffect(
     runnerLayer(
       new ConfigCompaction.ActionMemory({
@@ -1456,6 +1603,7 @@ describe("SessionRunnerLLM", () => {
       const request = yield* s.runPrompt("Fix PlayerMove.Move")
       expect(s.requests).toHaveLength(2)
       expect(s.requests[0]?.tools.map((tool) => tool.name)).toContain(TodoTool.name)
+      expect(yield* recallFields).not.toHaveProperty("range")
       const { actions } = yield* search("PlayerMove.Move")
       expect(actions).toHaveLength(1)
       expect(actions[0]).toMatchObject({

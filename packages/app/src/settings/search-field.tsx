@@ -28,6 +28,7 @@ export function SettingsSearchField(props: {
   const clear = () => {
     props.onInput("")
     input?.focus({ preventScroll: true })
+    input?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
 
   createEffect(on(() => props.value, updateOverflow))
@@ -52,7 +53,7 @@ export function SettingsSearchField(props: {
       event.stopPropagation()
       const value = `${props.value}${event.key}`
       props.onInput(value)
-      input?.focus({ preventScroll: true })
+      input?.focus()
       queueMicrotask(() => input?.setSelectionRange(value.length, value.length))
     })
   })
@@ -71,7 +72,11 @@ export function SettingsSearchField(props: {
         data-overflow-start={state.overflow.start}
         data-overflow-end={state.overflow.end}
         onScroll={updateOverflow}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
+        onInput={(event) => {
+          // The list can scroll behind the sticky header while the field still owns focus.
+          event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })
+          props.onInput(event.currentTarget.value)
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
           event.preventDefault()

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import type { ExperimentalMcpRegisterInput, ExperimentalMcpPinInput, McpInventoryItem } from "@opencode/client/promise"
+import type { ExperimentalMcpRegisterInput, ExperimentalMcpPinInput, MarketplaceItem, McpInventoryItem } from "@opencode/client/promise"
 import type { OpenCodeEvent, AutomationInfo, ContextUsageInfo, ContextUsageWarming, ContextUsageCachePolicy, McpToolUsage, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { Settings } from "@opencode/schema/settings"
@@ -51,7 +51,7 @@ export type MockFileContent =
   | undefined
 
 export interface MockServerConfig {
-  /** Supply the same map to model two devices connected to one server. */
+  /** Reads default to empty spaces; writes require a map. Share it to model two devices on one server. */
   spaces?: Map<string, { revision: number; rows: Map<string, string> }>
   server?: string
   // The machine name `/api/info` reports; omitted like a server that predates it.
@@ -205,6 +205,8 @@ export interface MockServerConfig {
   automations?: AutomationInfo[]
   // Serves `/api/experimental/flag`; every flag is off unless named here.
   flags?: Record<string, boolean>
+  marketplace?: MarketplaceItem[]
+  marketplaceInstallFails?: (id: string) => boolean
   // Serves the session-scoped persistent PTY routes and their connect WebSockets (`e2e/utils/persistent-pty.ts`).
   // Without it, the server has a working daemon and no terminals; `capability: false` makes the routes answer 503.
   persistentPty?: MockPersistentPtyConfig
@@ -1045,8 +1047,6 @@ function mockHandlers(
           }),
         configShells: () => Effect.succeed(config.shells ?? []),
         spaceSync: ({ payload }) => {
-          if (!config.spaces) return unsupported("sync spaces", "spaces")
-
           const pages = payload.spaces.map(({ space, cursor }) => {
             const bucket = config.spaces?.get(space)
             const revision = bucket?.revision ?? 0
@@ -1100,6 +1100,17 @@ function mockHandlers(
           Effect.sync(() => ({ location: location(config), data: resolve(config.websearchProviders ?? []) })),
         // No scenario signs in to an OpenCode Console workspace, so none has usage limits.
         usageLimits: () => Effect.succeed({ location: location(config), data: null }),
+        marketplaceList: () => Effect.succeed(config.marketplace ?? []),
+        marketplaceInstall: (ctx) => {
+          const item = config.marketplace?.find((entry) => entry.id === ctx.payload.id)
+
+          if (!item || config.marketplaceInstallFails?.(item.id))
+            return Effect.fail(new MockBadRequest({ message: "Installation failed" }))
+
+          item.installed = true
+
+          return noContent
+        },
         flagList: (ctx) =>
           Effect.sync(() => ({
             location: location(config, requestDirectory(config, ctx.request)),

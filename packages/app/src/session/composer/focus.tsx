@@ -29,8 +29,10 @@ export type ComposerFocus = ReturnType<typeof createComposerFocus>
 const ComposerFocusContext = createContext<ComposerFocus>()
 
 // One machine for the session route, so focus outlives the pending composer until the session composer mounts.
-export function ComposerFocusProvider(props: ParentProps<{ sessionID: string }>) {
-  const focus = createComposerFocus()
+export function ComposerFocusProvider(
+  props: ParentProps<{ sessionID: string; takeOpener?: () => Element | null | undefined }>,
+) {
+  const focus = createComposerFocus(props.takeOpener)
 
   // A computation, not an effect: the target changes before the new session's composers mount and report to it.
   createComputed(() => focus.dispatch({ type: "target.changed", target: props.sessionID }))
@@ -55,7 +57,7 @@ export function isTitlebarTabLink(element: Element) {
   return element.matches("[data-titlebar-tab-link]") && !element.closest('[role="dialog"]')
 }
 
-function createComposerFocus() {
+function createComposerFocus(takeOpener?: () => Element | null | undefined) {
   const dialog = useDialog()
   const [state, setState] = createSignal(createComposerFocusState())
   let frame: number | undefined
@@ -72,7 +74,12 @@ function createComposerFocus() {
 
     if (result.state === previous) return
 
-    if (event.type === "target.changed") opener = document.activeElement
+    if (event.type === "target.changed") {
+      // The route entry captures once per navigation. A boundary retry falls back to its own opener.
+      const captured = takeOpener?.()
+      opener = captured === undefined ? document.activeElement : captured
+    }
+
     setState(result.state)
     result.effects.forEach(run)
   }
@@ -119,6 +126,9 @@ function createComposerFocus() {
 
     // The user already put the caret in this composer.
     if (active && element.contains(active)) return "focused"
+
+    // A dialog owns focus even when this route mounted late and captured its control as the opener.
+    if (active?.closest('[role="dialog"]')) return "claimed"
 
     // A control chosen while the session was loading owns focus now.
     if (active && active !== document.body && active !== opener && !isTitlebarTabLink(active)) return "claimed"

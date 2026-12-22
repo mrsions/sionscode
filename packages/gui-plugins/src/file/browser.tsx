@@ -11,6 +11,7 @@ import {
   type Accessor,
 } from "solid-js"
 import { createStore } from "solid-js/store"
+import { makeEventListener } from "@solid-primitives/event-listener"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "@opencode/session-ui/v2/session-file-panel-v2"
@@ -28,10 +29,10 @@ import {
   type SessionScreen,
 } from "@opencode/plugin/gui"
 import { current, useShared } from "./context"
-import SessionFileList, { applyFileListKeyDown } from "./list"
+import SessionFileList, { applyFileListKeyDown, ensureFileOptionVisible } from "./list"
 import OpenInAppButton, { useOpenInApp } from "./open-in-app"
 import { fileTabPath, isFileTab } from "./path"
-import PierreFileTree from "./pierre-tree"
+import PierreFileTree, { findTreeItemButton, type FileTreePosition } from "./pierre-tree"
 import {
   fileSearchView,
   INITIAL_FILE_SEARCH_STATE,
@@ -45,6 +46,57 @@ import {
 import { SessionFileView } from "./view"
 
 const emptyFiles: readonly string[] = []
+
+// A folder listing or search response can replace the row under a finger before the
+// compatibility mouse events arrive. Compare paths, since the tree can reuse row buttons.
+function guardFileTaps(viewport: HTMLDivElement) {
+  const targetAt = (event: MouseEvent) => {
+    const element = event.target instanceof Element ? event.target : undefined
+
+    return (
+      element?.closest('[data-action="folder-retry"]') ??
+      element?.closest<HTMLElement>('[role="option"]')?.dataset.path ??
+      findTreeItemButton(event)?.dataset.itemPath
+    )
+  }
+
+  let press: { pointer: number; target: ReturnType<typeof targetAt> } | undefined
+  let retried = false
+
+  makeEventListener(
+    viewport,
+    "pointerdown",
+    (event) => {
+      if (!event.isPrimary) return
+      press = event.pointerType === "touch" ? { pointer: event.pointerId, target: targetAt(event) } : undefined
+    },
+    { capture: true },
+  )
+  makeEventListener(viewport, "pointercancel", (event) => {
+    if (press?.pointer === event.pointerId) press = undefined
+  })
+
+  const guard = (event: MouseEvent) => {
+    if (!press || event.detail === 0) return
+    const target = targetAt(event)
+
+    // Retry removes its row immediately. Keep the rest of that native multi-tap from
+    // activating whatever moved under it, without delaying a new single tap elsewhere.
+    if ((retried && event.detail > 1) || (target && target !== press.target)) {
+      event.preventDefault()
+      event.stopPropagation()
+
+      return
+    }
+
+    if (event.type === "click") retried = target instanceof Element
+  }
+
+  // Block focus transfer as well as preview and permanent open. Keyboard clicks have detail 0.
+  makeEventListener(viewport, "mousedown", guard, { capture: true })
+  makeEventListener(viewport, "click", guard, { capture: true })
+  makeEventListener(viewport, "dblclick", guard, { capture: true })
+}
 
 export function SessionFileBrowserTab(props: {
   session: MountedSession
@@ -64,10 +116,16 @@ export function SessionFileBrowserTab(props: {
   const ctx = usePlugin()
   const shared = useShared()
   const file = props.screen.file
+  let treePosition: FileTreePosition | undefined
   const resultsID = `session-file-browser-results-${createUniqueId()}`
   const [store, setStore] = createStore<{ explicitHighlight?: string; input?: HTMLInputElement }>({})
   const filter = () => shared.filter.get(props.session.key)
-  const setFilter = (value: string) => shared.filter.set(props.session.key, value)
+
+  const setFilter = (value: string) => {
+    if (!value.trim()) setStore("explicitHighlight", undefined)
+    shared.filter.set(props.session.key, value)
+  }
+
   const setExplicitHighlight = (value: string) => setStore("explicitHighlight", value)
   const sidebarOpened = () => props.placeholder || props.state.opened()
   const query = createMemo(() => filter().trim())
@@ -226,9 +284,23 @@ export function SessionFileBrowserTab(props: {
     }
 
     if (!query()) return
+
+    // Enter on Retry moves focus here. Only a fresh press can open the returned file.
+    if (event.key === "Enter" && event.repeat) {
+      event.preventDefault()
+
+      return
+    }
+
     applyFileListKeyDown(event, files(), highlighted(), {
-      onHighlight: setExplicitHighlight,
-      onSelect: props.onSelectPermanent,
+      onHighlight: (path) => {
+        setExplicitHighlight(path)
+        // At either end an arrow can pick the same path, so no reactive highlight change will reveal it.
+        queueMicrotask(() => ensureFileOptionVisible(optionID(path)))
+      },
+      onSelect: (path) => {
+        if (ensureFileOptionVisible(optionID(path))) props.onSelectPermanent(path)
+      },
     })
   }
 
@@ -263,6 +335,7 @@ export function SessionFileBrowserTab(props: {
           onFilterChange={setFilter}
           onFilterKeyDown={onFilterKeyDown}
           filterRef={(element) => setStore("input", element)}
+          viewportRef={guardFileTaps}
           filterControls={resultsID}
           filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
           filterExpanded={query().length > 0 && files().length > 0}
@@ -277,6 +350,11 @@ export function SessionFileBrowserTab(props: {
                 active={props.active}
                 kinds={props.kinds}
                 draggable={!props.mobile}
+                onFocusFilter={() => store.input?.focus({ preventScroll: true })}
+                initialPosition={treePosition}
+                onPosition={(position) => {
+                  if (query()) treePosition = position
+                }}
                 onFileClick={(node) => props.onSelect(node.path)}
                 onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
               />
@@ -300,7 +378,15 @@ export function SessionFileBrowserTab(props: {
                     <div class="text-12-medium text-text-strong">{ctx.t("search.failed")}</div>
                     <div class="text-12-regular text-text-weak break-words">{failureText(failure())}</div>
                   </div>
-                  <Button size="small" variant="outline" onClick={() => dispatchSearch({ type: "retry" })}>
+                  <Button
+                    size={props.mobile ? "normal" : "small"}
+                    variant="outline"
+                    class={props.mobile ? "min-h-11 min-w-11" : undefined}
+                    onClick={() => {
+                      store.input?.focus({ preventScroll: true })
+                      dispatchSearch({ type: "retry" })
+                    }}
+                  >
                     {ctx.t("common.retry")}
                   </Button>
                 </div>
@@ -323,6 +409,7 @@ export function SessionFileBrowserTab(props: {
                     aria-busy={results().stale || undefined}
                   >
                     <SessionFileList
+                      mobile={props.mobile}
                       session={props.session}
                       screen={props.screen}
                       id={resultsID}

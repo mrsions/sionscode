@@ -2,6 +2,7 @@ import type { SettingsPage } from "@opencode/plugin/gui"
 import type { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { displayName } from "@opencode/ui/project-avatar"
+import { directoryHints } from "@/workspaces/directory-hints"
 import { clientSettings, projectSettings, serverSettings } from "./search-catalog"
 import { configurationDescription, configurationLabel } from "./configuration/labels"
 import { configurationDestination } from "./configuration/destination"
@@ -52,6 +53,7 @@ export function settingsSearchIndex(input: {
     server?: string,
     project?: string,
     projectName?: string,
+    projectHint?: string,
   ) => {
     const page =
       !server && view.tab === "general" && view.target
@@ -75,6 +77,7 @@ export function settingsSearchIndex(input: {
       server,
       project,
       projectName,
+      projectHint,
       topLevel: !view.target && !view.subtab && !project,
       icon: pageIcons[view.tab],
       view,
@@ -335,6 +338,8 @@ export function settingsSearchIndex(input: {
         addPlugin(item, entry, view("servers", entry.id), item.value.title, server.name, server.key),
       )
     })
+
+    const hints = directoryHints(server.projects, displayName, (project) => project.worktree)
     server.projects.forEach((project) => {
       const destination: SettingsView = {
         type: "project",
@@ -344,17 +349,19 @@ export function settingsSearchIndex(input: {
       }
 
       const name = displayName(project)
+      const hint = hints.get(project.worktree)
       items.push({
         id: `project:${server.key}:${project.worktree}`,
         entity: true,
         title: name,
         description: "",
-        keywords: "",
+        keywords: hint ?? "",
         owner: server.name,
         page: input.translate("settings.tab.projects"),
         server: server.key,
         project: project.worktree,
         projectInfo: project,
+        projectHint: hint,
         view: destination,
       })
       projectSettings.forEach((entry) => {
@@ -366,6 +373,7 @@ export function settingsSearchIndex(input: {
           server.key,
           project.worktree,
           name,
+          hint,
         )
       })
     })

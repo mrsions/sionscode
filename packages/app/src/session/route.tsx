@@ -35,7 +35,7 @@ import { PreparingComposer } from "./preparing-composer"
 import { ComposerFocusProvider } from "./composer/focus"
 import { INITIAL_SESSION_VIEWED_STATE, transitionSessionViewed, type SessionViewedState } from "./viewed-machine"
 
-export function TargetSessionRouteContent() {
+export function TargetSessionRouteContent(props: { takeFocusOpener: () => Element | null | undefined }) {
   const params = useParams<{ serverKey: string; id: string }>()
   const data = useData()
   const server = useServer()
@@ -90,7 +90,7 @@ export function TargetSessionRouteContent() {
       <ModelsProvider directory={modelDirectory()}>
         <TargetSessionSettingsCommand />
         <SessionRouteErrorBoundary sessionID={params.id} serverKey={requireServerKey(params.serverKey)}>
-          <ComposerFocusProvider sessionID={params.id}>
+          <ComposerFocusProvider sessionID={params.id} takeOpener={props.takeFocusOpener}>
             <Switch>
               <Match when={view().type === "incompatible"}>
                 <SessionStatePanel>

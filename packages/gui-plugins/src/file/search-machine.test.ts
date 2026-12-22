@@ -59,6 +59,16 @@ describe("transitionFileSearch", () => {
     ])
   })
 
+  test("an empty result does not answer the next query while it loads", () => {
+    const empty = play(INITIAL_FILE_SEARCH_STATE, typed("authh"), found(1))
+
+    expect(fileSearchView(empty.state)).toEqual({ status: "results", files: [], stale: false })
+
+    const corrected = play(empty.state, typed("aut"), typed("auth"))
+
+    expect(fileSearchView(corrected.state)).toEqual({ status: "loading" })
+  })
+
   // Enter used to open the previous query's first result while the new query loaded.
   test("the previous query's results stay shown but cannot be picked until the new ones arrive", () => {
     const typing = play(INITIAL_FILE_SEARCH_STATE, typed("a"), found(1, "a.ts"), typed("ab"))

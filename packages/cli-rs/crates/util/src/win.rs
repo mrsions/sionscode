@@ -13,7 +13,7 @@ use std::ptr::NonNull;
 use std::time::{Duration, SystemTime};
 use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, FILETIME, FreeLibrary, STILL_ACTIVE, WAIT_FAILED, WAIT_OBJECT_0,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, FreeLibrary, STILL_ACTIVE, WAIT_FAILED, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 use windows_sys::Win32::Storage::FileSystem::{
@@ -52,6 +52,21 @@ pub fn process_alive(pid: u32) -> bool {
     let ok = unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) };
     // An exited process keeps its handle until the last one closes; its exit code tells it apart.
     ok == 0 || code == STILL_ACTIVE as u32
+}
+
+/// Positive evidence that a valid PID has exited. Access/query errors are unknown, never death.
+pub fn process_dead(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    let process = match open(pid, PROCESS_QUERY_LIMITED_INFORMATION) {
+        Ok(process) => process,
+        Err(error) => return error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32),
+    };
+    let mut code = 0;
+    // SAFETY: the query handle is owned here, and the exit-code output outlives the call.
+    let ok = unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) };
+    ok != 0 && code != STILL_ACTIVE as u32
 }
 
 /// Ends process `pid` with exit code 1 (`TerminateProcess`, what libuv does for every signal but 0).

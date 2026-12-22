@@ -1,9 +1,20 @@
-import type { JSX } from "solid-js"
+import { Show, type JSX } from "solid-js"
 import { FileIcon } from "@opencode/ui/file-icon"
 import { getFilename } from "@opencode/util/path"
 
+export function FileLabel(props: { path: string; folder?: string }) {
+  return (
+    <span dir="ltr" class="flex min-w-0 items-baseline" title={props.folder ? props.path : undefined}>
+      <bdi class="truncate">{getFilename(props.path)}</bdi>
+      <Show when={props.folder}>
+        {(folder) => <bdi class="ms-1 max-w-[60%] shrink-0 truncate text-v2-text-text-muted">· {folder()}</bdi>}
+      </Show>
+    </span>
+  )
+}
+
 /** A file tab's trigger content. The selected tab's icon colour comes from the tab CSS. */
-export function FileVisual(props: { path: string; temporary?: boolean; notFound?: boolean }): JSX.Element {
+export function FileVisual(props: { path: string; folder?: string; temporary?: boolean; notFound?: boolean }): JSX.Element {
   return (
     <div class="flex items-center gap-x-2 min-w-0">
       <span class="relative inline-flex size-4 shrink-0">
@@ -15,7 +26,7 @@ export function FileVisual(props: { path: string; temporary?: boolean; notFound?
         classList={{ italic: props.temporary, "line-through": props.notFound }}
         data-file-not-found={props.notFound ? "" : undefined}
       >
-        {getFilename(props.path)}
+        <FileLabel path={props.path} folder={props.folder} />
       </span>
     </div>
   )

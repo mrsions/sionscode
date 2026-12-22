@@ -11,16 +11,13 @@ type Call = { dir: string; resolve: (nodes: FileNode[]) => void; reject: (error:
 
 function setup() {
   const calls: Call[] = []
-  const errors: string[] = []
 
   return createRoot((dispose) => ({
     calls,
-    errors,
     dispose,
     store: createFileTreeStore({
       normalizeDir: (input) => input,
       list: (dir) => new Promise((resolve, reject) => calls.push({ dir, resolve, reject })),
-      onError: (message) => errors.push(message),
     }),
   }))
 }
@@ -63,7 +60,7 @@ describe("file tree store", () => {
     await flush()
     const joined = tree.store.listDir("")
     expect(tree.calls).toHaveLength(2)
-    expect(tree.errors).toEqual([])
+    expect(tree.store.dirState("")?.error).toBeUndefined()
 
     tree.calls[1]!.resolve([file("b.ts")])
     await joined
@@ -85,10 +82,10 @@ describe("file tree store", () => {
 
     await flush()
     expect(tree.store.dirState("")?.error).toBe("boom")
-    expect(tree.errors).toEqual(["boom"])
     expect(reads).toEqual([false])
 
     tree.store.reset()
+    expect(tree.store.dirState("")?.error).toBeUndefined()
     expect(reads).toEqual([false, false])
     tree.dispose()
   })
@@ -99,8 +96,7 @@ describe("file tree store", () => {
     const hung = tree.store.listDir("src")
     vi.advanceTimersToNextTimer()
     await hung
-    expect(tree.store.dirState("src")).toMatchObject({ loaded: false, loading: false })
-    expect(tree.errors).toEqual([""])
+    expect(tree.store.dirState("src")).toMatchObject({ loaded: false, loading: false, error: "" })
 
     const disposed = tree.store.listDir("lib")
     tree.dispose()
@@ -108,6 +104,6 @@ describe("file tree store", () => {
     vi.advanceTimersToNextTimer()
     tree.calls[1]!.reject(new Error("late"))
     await Promise.resolve()
-    expect(tree.errors).toEqual([""])
+    expect(tree.store.dirState("lib")).toBeUndefined()
   })
 })

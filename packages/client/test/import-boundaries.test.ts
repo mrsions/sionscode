@@ -9,9 +9,11 @@ const schema = resolve(import.meta.dir, "../../schema")
 const protocol = resolve(import.meta.dir, "../../protocol")
 const core = resolve(import.meta.dir, "../../core")
 const server = resolve(import.meta.dir, "../../server")
+const util = resolve(import.meta.dir, "../../util")
 
 describe("public import boundaries", () => {
-  test("isolates each public entrypoint", async () => {
+  // Build sequentially, but give each entrypoint its own default test deadline.
+  test("isolates @opencode/client in browsers", async () => {
     const root = await bundleInputs("@opencode/client", "browser")
 
     expect(within(root.all, effect)).toEqual([])
@@ -19,7 +21,10 @@ describe("public import boundaries", () => {
     expect(within(root.all, protocol)).toEqual([])
     expect(within(root.all, core)).toEqual([])
     expect(within(root.all, server)).toEqual([])
+    expect(within(root.all, util)).toEqual([])
+  })
 
+  test("isolates @opencode/client/effect in browsers", async () => {
     const network = await bundleInputs("@opencode/client/effect", "browser")
 
     expect(within(network.eager, effect).length).toBeGreaterThan(0)
@@ -27,7 +32,10 @@ describe("public import boundaries", () => {
     expect(within(network.eager, protocol).length).toBeGreaterThan(0)
     expect(within(network.all, core)).toEqual([])
     expect(within(network.all, server)).toEqual([])
+    expect(within(network.all, util)).toEqual([])
+  })
 
+  test("isolates @opencode/client/service in Bun", async () => {
     const promiseService = await bundleInputs("@opencode/client/service", "bun")
 
     expect(within(promiseService.all, effect)).toEqual([])
@@ -35,13 +43,21 @@ describe("public import boundaries", () => {
     expect(within(promiseService.all, protocol)).toEqual([])
     expect(within(promiseService.all, core)).toEqual([])
     expect(within(promiseService.all, server)).toEqual([])
+    expect(within(promiseService.all, util)).toEqual([])
+  })
 
+  test("isolates @opencode/client/effect/service in Bun", async () => {
     const effectService = await bundleInputs("@opencode/client/effect/service", "bun")
 
     expect(within(effectService.eager, effect).length).toBeGreaterThan(0)
     expect(within(effectService.all, core)).toEqual([])
     expect(within(effectService.all, server)).toEqual([])
+    expect(within(effectService.all, util).sort()).toEqual(
+      [resolve(util, "src/flock.ts"), resolve(util, "src/hash.ts")].sort(),
+    )
+  })
 
+  test("isolates @opencode/client/mcp in browsers", async () => {
     const mcp = await bundleInputs("@opencode/client/mcp", "browser")
 
     // The MCP entrypoint is dependency-free: only the generated entry and mcp.ts itself.

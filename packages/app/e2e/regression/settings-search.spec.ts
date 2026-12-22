@@ -237,6 +237,97 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
   await expect(page.getByRole("textbox", { name: /Search sessions/ })).toBeFocused()
 })
 
+test.describe("touch settings search", () => {
+  test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("same-name projects have distinct folder hints and open the chosen folder", async ({ page }) => {
+    const projects = ["alpha", "bravo", "delta"].map((team) =>
+      project({ id: `proj_${team}`, directory: `/work/${team}/services/atlas`, name: "Atlas" }),
+    )
+
+    const { settings } = await openSettings(page, { name: "OpenCode", directory, projects, provider: NO_PROVIDER })
+    const search = settings.getByRole("combobox", { name: "Search", exact: true })
+    await search.fill("Atlas")
+    const target = settings.getByRole("option", { name: /Atlas, This computer .*bravo\/services\/atlas, Projects/ })
+    await expect(target.getByText("bravo/services/atlas", { exact: true })).toBeInViewport()
+    await target.tap()
+    await expect(settings.getByText("/work/bravo/services/atlas", { exact: true })).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await expect(search).toBeFocused()
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await search.fill("Atlas name")
+    await expect(settings.getByRole("option", { name: /Project name, .*bravo\/services\/atlas/ })).toBeVisible()
+  })
+
+  test("rotating a short search list keeps keyboard navigation on the selected project", async ({ page }) => {
+    const view = await open(page, { count: 30 })
+    await view.search.fill("OpenCode")
+    await expect(view.projects).toHaveCount(30)
+    const options = view.results.getByRole("option")
+    const target = options.nth(10)
+
+    for (let i = 0; i < 10; i++) await view.search.press("ArrowDown")
+
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+
+    await page.setViewportSize({ width: 670, height: 320 })
+    await expect(view.search).toBeFocused()
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+
+    await page.keyboard.press("ArrowDown")
+    const next = options.nth(11)
+    await expect(next).toHaveAttribute("aria-selected", "true")
+    await expect(next).toBeInViewport({ ratio: 1 })
+  })
+
+  test("a touch near the bottom of a project result returns to the same row", async ({ page }) => {
+    const view = await open(page, { count: 30 })
+    await view.search.fill("OpenCode")
+    await expect(view.projects).toHaveCount(30)
+    const target = view.results.getByRole("option", { name: /^OpenCode 17,/ })
+    await target.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(target).toBeInViewport({ ratio: 1 })
+    const scroll = await view.viewport.evaluate((list) => list.scrollTop)
+
+    const before = await target.evaluate((row) => {
+      const rect = row.getBoundingClientRect()
+
+      return { top: rect.top, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })
+
+    await page.touchscreen.tap(before.x, before.y + 20)
+    await expect(view.settings.getByRole("heading", { name: "OpenCode 17", exact: true })).toBeVisible()
+    await view.settings.getByRole("button", { name: "Back to settings", exact: true }).tap()
+    await expect(view.search).toBeFocused()
+    await expect(view.search).toHaveValue("OpenCode")
+    await expect(target).toHaveAttribute("aria-selected", "true")
+    await expect(target).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => view.viewport.evaluate((list) => list.scrollTop)).toBe(scroll)
+    expect(await target.evaluate((row) => row.getBoundingClientRect().top)).toBeCloseTo(before.top, 0)
+  })
+
+  test("clearing global search near the button edge keeps the current settings page", async ({ page }) => {
+    const { settings, search, results, projects } = await open(page)
+    await search.fill("terminal font")
+    await results.getByRole("option", { name: "Terminal Font, Appearance", exact: true }).tap()
+    const font = settings.getByRole("textbox", { name: "Terminal Font", exact: true })
+    await expect(font).toBeInViewport()
+
+    await search.fill("OpenCode")
+    await expect(projects).toBeVisible()
+    const clear = settings.getByRole("button", { name: "Clear", exact: true })
+    await clear.tap({ position: { x: 3, y: 34 } })
+    await expect(search).toHaveValue("")
+    await expect(search).toBeFocused()
+    await expect(search).toHaveAttribute("aria-expanded", "false")
+    await expect(results).toBeHidden()
+    await expect(font).toBeInViewport()
+  })
+})
+
 test("the narrow layout floats the results in the shared search list popover", async ({ page }) => {
   const view = await open(page, { count: 30 })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -280,8 +371,9 @@ test("a category's results stay under one run of headers when its groups interle
     pageMessages: () => ({ items: [] }),
   })
   const view = await open(page, { seed: { servers: [{ url: REMOTE_SERVER, name: "Build server" }] } })
-  // With two servers, "e" ranks a This computer setting between unscoped settings and the project results.
-  await view.search.fill("e")
+  // "ode" ranks OpenCode between Code Font and the server's Title generation model, below the 60-result limit.
+  await view.search.fill("ode")
+  await expect(view.projects).toHaveCount(1)
   const headers = view.results.locator('[data-slot="search-list-header"]')
   await expect(headers.filter({ hasText: "This computer" })).not.toHaveCount(0)
 
@@ -300,7 +392,7 @@ test("a long empty-state query keeps its closing quote beside the ellipsis while
   const view = await open(page)
   const query = "zzzz 🧑🏽‍💻 ".repeat(40)
   await view.search.fill(query)
-  const status = view.settings.getByRole("status")
+  const status = view.settings.locator('[data-slot="search-list-empty"]').getByRole("status")
   const quoted = status.locator("bdi")
 
   // Rects, not clientWidth: the centred quote is exactly as wide as its text, and clientWidth rounds.
@@ -619,7 +711,7 @@ test("multi-server results follow the selected server and keep the query on retu
   })
 
   await view.search.fill("Remote app")
-  await expect(view.results.getByRole("option")).toHaveCount(0)
+  await expect(view.projects).toHaveCount(0)
   await view.search.fill("MCPs")
   await expect(view.results.getByRole("option")).toHaveCount(1)
   await view.search.clear()

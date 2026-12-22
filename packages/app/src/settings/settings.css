@@ -1101,6 +1101,10 @@
     min-width: 0;
     padding: 8px var(--settings-mobile-inner-inset, 16px);
     flex-shrink: 0;
+
+    @media (hover: none), (pointer: coarse) {
+      padding-block: 0;
+    }
   }
 
   .settings-nav {
@@ -1369,6 +1373,61 @@
 
 .settings-filter-search [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
   margin-inline-end: -4px;
+}
+
+/* A project name may differ only at the end. Keep its identifying path on a separate line. */
+.settings-search [data-slot="search-list-row"][data-project] {
+  height: auto;
+  min-height: 36px;
+  padding-block: 4px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-search [data-slot="search-list-header"]:has(.settings-project-scope) {
+  min-height: 28px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+/* A tall sticky heading and its fade would cover the active row in a short viewport. */
+.settings-search [data-slot="search-list-header"]:has(.settings-project-scope[data-tall]) {
+  position: static;
+}
+
+.settings-search [data-slot="search-list-scroll"]:has(.settings-project-scope[data-tall]) [data-slot="search-list-fade"] {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .settings-search [data-component="text-input-v2"] {
+    height: 44px;
+  }
+
+  .settings-search [data-slot="search-list-row"] {
+    height: 44px;
+  }
+
+  .settings-search [data-slot="search-list-row"][data-project] {
+    min-height: 44px;
+  }
+
+  /* Keep taps on the bottom corners of Clear from being redirected to the results. */
+  .settings-search [data-component="search-list"][data-popover] {
+    padding-block-end: 4px;
+  }
+
+  /* The 36px tab filter has room for the target to extend 4px on each side. */
+  :is(.settings-search, .settings-filter-search) [data-slot="text-input-v2-icon-button"][data-variant="clear"] {
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -8px;
+    border-radius: 0;
+    color: var(--v2-icon-icon-muted);
+  }
 }
 
 .settings-tab-search-empty {
@@ -2258,6 +2317,121 @@
 
 .settings-subtabs > [data-slot="tabs-v2-content"]:focus-visible {
   outline-offset: -2px;
+}
+
+/* Keep the filter and its results in place when the two-line progress message clears. */
+.settings-marketplace-context {
+  display: grid;
+  align-content: center;
+  min-height: 48px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Reveal the progress message above the search field, below the sticky header and fade. */
+@media (height > 480px) {
+  .settings-marketplace .settings-filter-search input {
+    scroll-margin-block-start: calc(var(--settings-tab-header-height, 0px) + 84px);
+  }
+}
+
+@media (height <= 480px) {
+  /* Let the heading scroll away so the progress, filter and first result fit together. */
+  .settings-tab-header:has(+ .settings-tab-body .settings-marketplace) {
+    top: auto;
+  }
+
+  .settings-marketplace {
+    gap: 8px;
+  }
+
+  @container settings-screen (max-width: 799px) {
+    .settings-marketplace .settings-filter-search input {
+      scroll-margin-block-start: 64px;
+    }
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  /* Keep the same action column while installing, and give the description the full row. */
+  .settings-marketplace .settings-extension-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .settings-marketplace-copy {
+    display: contents;
+  }
+
+  .settings-marketplace-description {
+    grid-column: 1 / -1;
+  }
+
+  .settings-marketplace-install,
+  .settings-marketplace-installed {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-width: 6em;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .settings-marketplace-install[aria-busy="true"] {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
+
+/* Keep the outcome visible while long recommendation names and recovery advice wrap. */
+.toast-v2.marketplace-result {
+  @media (hover: none), (pointer: coarse) {
+    /* Grow into the toast padding and column gap without displacing the text. */
+    > [data-close-button] {
+      width: 44px;
+      height: 44px;
+      margin: -12px;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  [data-title] {
+    flex-shrink: 0;
+  }
+
+  [data-description] {
+    white-space: pre-line;
+    max-height: 5lh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline-offset: -2px;
+  }
+}
+
+@media (height > 480px) {
+  /* The last button also needs room to scroll past the toast. */
+  .settings-marketplace {
+    padding-block-end: 80px;
+  }
+
+  .settings-marketplace-install {
+    scroll-margin-block-end: 200px;
+  }
+}
+
+@media (height <= 480px) {
+  /* Use the header area instead of covering the only visible result. */
+  .toast-v2-region[data-y-position="bottom"]:has(> .marketplace-result[data-front="true"]) {
+    bottom: calc(100dvh - 160px);
+  }
+
+  .settings-marketplace-install {
+    scroll-margin-block-end: 16px;
+  }
 }
 
 .settings-extension-row {

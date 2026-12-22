@@ -56,6 +56,8 @@ export interface FileShared {
   /** The tab is the session's selected side tab. */
   active(session: MountedSession, id: string): boolean
   open(session: MountedSession, path: string, options?: OpenOptions): void
+  /** Open the file picker with the filter focused on this query. */
+  openPicker(session: MountedSession, query: string): void
 }
 
 export const FileContext = createContext<FileShared>()

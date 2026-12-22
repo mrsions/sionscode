@@ -73,6 +73,15 @@ export type Warming = typeof Warming.Type
 
 export const Info = Schema.Struct({
   enabled: Schema.Boolean,
+  handoff: Schema.optionalKey(Schema.Struct({
+    checkpoint: SessionMessage.ID,
+    previous: Schema.optionalKey(SessionMessage.ID),
+    roots: Schema.Int,
+    requests: Schema.Int,
+    corrections: Schema.Int,
+    open: Schema.Int,
+    unresolved: Schema.Array(SessionMessage.ID),
+  })),
   hierarchyInactive: Schema.Boolean.pipe(optional),
   preparing: Schema.optionalKey(Schema.Boolean),
   decision: Schema.optionalKey(Decision),

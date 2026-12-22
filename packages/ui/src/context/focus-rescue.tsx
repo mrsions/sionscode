@@ -224,7 +224,8 @@ function usable(element: HTMLElement) {
 function holds(element: HTMLElement) {
   return (
     element === document.activeElement &&
-    element.matches('[tabindex]:not(:disabled)') &&
+    // Focus inside a shadow tree reports its host, even when the host has no tabindex.
+    (element.shadowRoot?.activeElement || element.matches('[tabindex]:not(:disabled)')) &&
     element.checkVisibility() &&
     !element.closest("[inert]")
   )

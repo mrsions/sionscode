@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test"
 import { EmbeddedTerminalRenderable, type Renderable } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
 import { Effect, FileSystem } from "effect"
+import { Flock } from "@opencode/util/flock"
 import { Global } from "@opencode/util/global"
 import * as Open from "@opencode/util/open"
 import { waitForGoUpsellConnect } from "../src/component/dialog-go-upsell"
@@ -2127,7 +2128,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
   using _now = spyOn(Date, "now").mockImplementation(() => currentNow)
   using openSpy = spyOn(Open, "openUrl").mockResolvedValue(undefined as never)
   const session = {
-    id: "ses_free_limit_key",
+    id: `ses_free_limit_key_${path.basename(state.path)}`,
     projectID: "proj_test",
     location: { directory },
     title: "Free limit no Go subscription",
@@ -2173,6 +2174,22 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
   let modelSyncGate = Promise.resolve()
   let onModelSyncRequest: (() => void) | undefined
   let failModelSync = false
+  // Claiming the offer awaits a file lock and an atomic write, not a rendered frame.
+  // Observe only this fixture's writes so parallel tests keep their real lock behavior.
+  const withLock = Flock.withLock
+  let claim = Promise.resolve()
+  using _claim = spyOn(Flock, "withLock").mockImplementation(
+    <T,>(key: string, fn: () => Promise<T>, options?: Flock.Options) => {
+      const operation = withLock(key, fn, options)
+      if (key === path.join(state.path, "test", "tui", "go-upsell.json")) {
+        claim = operation.then(
+          () => undefined,
+          () => undefined,
+        )
+      }
+      return operation
+    },
+  )
   let connected = false
   let needsAuth = false
   let goEntitled = false
@@ -2280,6 +2297,11 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
       return undefined
     },
   })
+  const waitForOffer = () =>
+    setup.waitForFrame(async (frame) => {
+      await claim
+      return frame.includes("Free limit reached")
+    })
   await setup.ready
   await setup.waitForFrame((frame) => frame.includes("Refactor the parser"))
 
@@ -2296,7 +2318,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 1, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   setup.mockInput.pressEnter()
   expect(openSpy).toHaveBeenCalledWith("https://opencode.ai/go")
   await setup.waitForFrame((frame) => frame.includes("Connect an integration"))
@@ -2335,7 +2357,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 3, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_2", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => frame.includes("Waiting for authorization…"))
   await midSyncStarted.promise
@@ -2368,7 +2390,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 5, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_3", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   setup.mockInput.pressEnter()
   await setup.waitForFrame(
     (frame) => !frame.includes("Waiting for authorization…") && frame.includes("UnexpectedStatus: 500"),
@@ -2409,7 +2431,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 7, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_expired", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   const oauthCallsBeforeExpired = oauthConnectCalls
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => frame.includes("Waiting for authorization…") && frame.includes("NOGO-5678"))
@@ -2442,7 +2464,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 9, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_4", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   needsAuth = false
   const oauthCallsBeforeCachedExpired = oauthConnectCalls
   setup.mockInput.pressEnter()
@@ -2471,7 +2493,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 11, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_5", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   setup.mockInput.pressEnter()
   await promptResent.promise
   await setup.waitForFrame((frame) => !frame.includes("Free limit reached") && frame.includes("GLM-5 Go"))
@@ -2496,7 +2518,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
     durable: { aggregateID: session.id, seq: 13, version: 1 },
     data: { sessionID: session.id, assistantMessageID: "msg_free_assistant_6", error },
   })
-  await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
+  await waitForOffer()
   setup.mockInput.pressArrow("right")
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => !frame.includes("Free limit reached"))

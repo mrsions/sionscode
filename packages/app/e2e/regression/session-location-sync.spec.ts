@@ -114,6 +114,7 @@ test("replaces the composer when the location is not found and recovers by movin
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveCount(0)
   // A typed not-found answer is final; retrying cannot succeed until the folder changes.
   expect(requests).toBe(1)
+  await page.screenshot({ path: test.info().outputPath("location-missing.png") })
 
   const connection = await transport.waitForConnection()
   await page.getByRole("button", { name: "Choose worktree", exact: true }).click()
@@ -148,6 +149,7 @@ test("replaces the composer when the location is not found and recovers by movin
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
   await expect(status).toHaveCount(0)
   await expect(page.getByText("Keep this session history", { exact: true })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("location-restored.png") })
 })
 
 test("follows a live session move while the agent catalog is still loading", async ({ page }) => {

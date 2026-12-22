@@ -36,6 +36,7 @@
     "typecheck:tsc": "tsc --noEmit"
   },
   "dependencies": {
+    "@opencode/util": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/protocol": "workspace:*"
   },

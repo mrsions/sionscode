@@ -1,3 +1,6 @@
+import { useContextMenuContext } from "@kobalte/core/context-menu"
+import { useMenuContext } from "@kobalte/core/menu"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { AppIcon } from "@opencode/ui/app-icon"
 import { Icon } from "@opencode/ui/icon"
@@ -14,6 +17,7 @@ import {
   type MountedSession,
   type SessionScreen,
 } from "@opencode/plugin/gui"
+import { getFilename } from "@opencode/util/path"
 import type { OpenApp } from "./apps"
 import { useShared } from "./context"
 
@@ -331,10 +335,53 @@ export function OpenInAppMenuItemsV2(props: {
   )
 }
 
+// Measure with the menu's actual font and wrapping. Only shorten names that
+// overflow the three lines, keeping both ends without splitting a grapheme.
+function fitMenuFilename(label: HTMLElement, name: string) {
+  if (label.textContent !== name) label.textContent = name
+
+  if (label.scrollHeight <= label.clientHeight) return
+
+  const parts =
+    "Segmenter" in Intl
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name), (part) => part.segment)
+      : Array.from(name)
+
+  const shorten = (count: number) => parts.slice(0, count).join("") + "…" + parts.slice(-count).join("")
+  let low = 1
+  let high = Math.floor((parts.length - 1) / 2)
+
+  while (low < high) {
+    const count = Math.ceil((low + high) / 2)
+    label.textContent = shorten(count)
+
+    if (label.scrollHeight <= label.clientHeight) low = count
+    else high = count - 1
+  }
+
+  label.textContent = shorten(low)
+}
+
+// A tree button spans the longest filename. Use the visible row's center
+// and leave room for half its height whether the menu opens below or above.
+function treeMenuAnchor(row: HTMLElement) {
+  const pane = row.closest("[data-file-tree-virtualized-scroll]")
+
+  if (!pane) return
+  const bounds = row.getBoundingClientRect()
+
+  return {
+    x: pane.getBoundingClientRect().left + pane.clientLeft + pane.clientWidth / 2,
+    y: bounds.top + bounds.height / 2,
+    gutter: bounds.height / 2 + 2,
+  }
+}
+
 export function OpenInAppContextMenuV2(
   props: ParentProps<{
     state?: OpenInAppState
     resolvePath: (event: MouseEvent) => string | undefined
+    watchTarget?: (row: HTMLElement, dismiss: () => void) => void
     /** Keeps the trigger within its container, for content that clips its own rows rather than scrolling sideways. */
     fit?: boolean
   }>,
@@ -344,12 +391,16 @@ export function OpenInAppContextMenuV2(
   if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
-  let hoveredRow: HTMLElement | undefined
+  const [anchor, setAnchor] = createSignal<ReturnType<typeof treeMenuAnchor>>()
+  const [filename, setFilename] = createSignal<string>()
+  let target: { row: HTMLElement; item?: string; keyboard: boolean } | undefined
 
   const clearHover = () => {
-    if (!hoveredRow) return
-    delete hoveredRow.dataset.itemContextHover
-    hoveredRow = undefined
+    if (!target) return
+    setAnchor(undefined)
+    setFilename(undefined)
+    delete target.row.dataset.itemContextHover
+    target = undefined
   }
 
   onCleanup(clearHover)
@@ -359,10 +410,47 @@ export function OpenInAppContextMenuV2(
     clearHover()
   }
 
+  // The overlay sees only the shadow host. Restore the original tree button
+  // before focus rescue falls back to the filter, unless the row was recycled.
+  const restore = (source: NonNullable<typeof target>, visible: boolean) => {
+    const { row, item } = source
+
+    if (!item || !row.isConnected || row.dataset.itemPath !== item) return
+    row.focus({ preventScroll: true, focusVisible: visible })
+  }
+
+  const Items = () => {
+    const menu = useMenuContext()
+    const context = useContextMenuContext()
+    createKeyed(
+      () => menu.isOpen() && path(),
+      () => {
+        const source = target
+
+        if (!source) return
+        const point = anchor()
+
+        if (point) context.setAnchorRect({ x: point.x, y: point.y })
+
+        props.watchTarget?.(source.row, () => {
+          const focused = menu.contentRef()?.contains(document.activeElement)
+          menu.close()
+
+          if (focused) restore(source, false)
+        })
+      },
+    )
+
+    return <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
+  }
+
   return (
     <Show when={state.options().length > 0} fallback={props.children}>
       <Menu.Context
         modal={false}
+        placement={anchor() ? "bottom" : undefined}
+        gutter={anchor()?.gutter}
+        shift={anchor() ? 0 : undefined}
         onOpenChange={(next) => {
           setOpen(next)
 
@@ -389,13 +477,17 @@ export function OpenInAppContextMenuV2(
                 return
               }
 
-              for (const target of event.composedPath()) {
+              for (const row of event.composedPath()) {
                 if (
-                  target instanceof HTMLElement &&
-                  (target.dataset.type === "item" || target.dataset.slot === "file-tree-v2-row")
+                  row instanceof HTMLElement &&
+                  (row.dataset.type === "item" || row.dataset.slot === "file-tree-v2-row")
                 ) {
-                  hoveredRow = target
-                  target.dataset.itemContextHover = "true"
+                  target = { row, item: row.dataset.itemPath, keyboard: event.button !== 2 }
+
+                  if (target.keyboard && target.item) setAnchor(treeMenuAnchor(row))
+
+                  if (!target.keyboard && target.item) setFilename(getFilename(target.item))
+                  row.dataset.itemContextHover = "true"
                   break
                 }
               }
@@ -407,8 +499,26 @@ export function OpenInAppContextMenuV2(
           {props.children}
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
-          <Menu.Context.Content class="open-in-app-v2-menu">
-            <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
+          <Menu.Context.Content
+            class="open-in-app-v2-menu"
+            aria-label={filename()}
+            onEscapeKeyDown={() => {
+              if (target) restore(target, target.keyboard)
+            }}
+          >
+            <Show when={filename()} keyed>
+              {(name) => (
+                <bdi
+                  ref={(label) => createResizeObserver(label, () => fitMenuFilename(label, name))}
+                  dir="auto"
+                  title={name}
+                  class="mx-3 mt-2 max-w-[min(20rem,70vw)] line-clamp-3 whitespace-pre-wrap text-12-medium text-text-strong [overflow-wrap:anywhere]"
+                >
+                  {name}
+                </bdi>
+              )}
+            </Show>
+            <Items />
           </Menu.Context.Content>
         </Menu.Context.Portal>
       </Menu.Context>

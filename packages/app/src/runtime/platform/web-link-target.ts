@@ -1,5 +1,5 @@
 import type { Files, MountedSession } from "@opencode/plugin/gui"
-import { encodeFilePath, getDirectory, getFilename, isMachinePath, parsePathLineSuffix } from "@opencode/util/path"
+import { getDirectory, getFilename, isMachinePath, parsePathLineSuffix } from "@opencode/util/path"
 import { sessionURL } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"
 
@@ -40,7 +40,8 @@ export function findWebLink(target: EventTarget | null): WebLink | undefined {
     const path = scope.files.resolve(parsed.path)
     const absolute = scope.files.absolute(path) ? path : `${session.directory.replace(/[\\/]+$/, "")}/${path}`
     const machine = isMachinePath(absolute)
-    const address = (machine ? absolute : `file://${encodeFilePath(absolute)}`) + local.slice(parsed.path.length)
+    const windows = /^[A-Za-z]:[\\/]/.test(absolute) || /^[\\/]{2}/.test(absolute)
+    const address = (windows ? absolute.replaceAll("/", "\\") : absolute) + local.slice(parsed.path.length)
     const isDirectory = /[\\/]$/.test(parsed.path)
     const directory = isDirectory ? absolute : getDirectory(absolute)
     const native = session.server.nativePaths

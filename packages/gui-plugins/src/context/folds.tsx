@@ -388,6 +388,33 @@ export function FoldInspector(props: Target & { last?: SessionMessageInfo; model
                 first: info().protectedFrom ?? "—",
               })}
             </details>
+            <Show when={info().handoff}>
+              {(handoff) => (
+                <details class="break-all" data-slot="work-handoff">
+                  <summary class="cursor-pointer">
+                    {ctx.t("fold.handoff", { open: handoff().open, checks: handoff().unresolved.length })}
+                  </summary>
+                  <div>
+                    {ctx.t("fold.handoffCounts", {
+                      requests: handoff().requests,
+                      corrections: handoff().corrections,
+                      roots: handoff().roots,
+                    })}
+                  </div>
+                  <Show when={handoff().unresolved.length}>
+                    <strong>{ctx.t("fold.handoffChecks")}</strong>
+                    <For each={handoff().unresolved}>
+                      {(id) => <Source session={props.session} sessionID={props.sessionID} messageID={id} />}
+                    </For>
+                  </Show>
+                  <strong>{ctx.t("fold.handoffSources")}</strong>
+                  <Source session={props.session} sessionID={props.sessionID} messageID={handoff().checkpoint} />
+                  <Show when={handoff().previous}>
+                    {(id) => <Source session={props.session} sessionID={props.sessionID} messageID={id()} />}
+                  </Show>
+                </details>
+              )}
+            </Show>
             <Show when={info().decision}>{(value) => <Decision value={value()} />}</Show>
             <Show when={info().preparing}>
               <div>{ctx.t("fold.preparing")}</div>

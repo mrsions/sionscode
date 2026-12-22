@@ -6,8 +6,8 @@ import {
   openPaletteWorkspace,
   paletteSession,
 } from "../utils/command-palette"
-import { REMOTE_SERVER, SERVER } from "../utils/app"
-import { mockRemoteServer, mockWorkspace } from "../utils/workspace"
+import { REMOTE_SERVER, SERVER, project } from "../utils/app"
+import { fileNode, mockRemoteServer, mockWorkspace, openSession, openSettings } from "../utils/workspace"
 
 test.use({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] })
 
@@ -38,8 +38,9 @@ test("home commands do not wait for session search", async ({ page }) => {
     await route.fallback()
   })
   await input.fill("open settings")
-  await expect(dialog.getByRole("option")).toHaveText([/^Open settings/, /^Open settings in new window/])
-  await expect(dialog.getByRole("option").first()).toHaveAttribute("aria-selected", "true")
+  const commands = dialog.getByRole("group", { name: "Commands", exact: true }).getByRole("option")
+  await expect(commands).toHaveText([/^Open settings/, /^Open settings in new window/])
+  await expect(commands.first()).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(page).toHaveURL("/settings")
   await expect(page.getByTestId("settings-screen").getByRole("tab", { name: "Preferences", exact: true })).toBeVisible()
@@ -80,6 +81,82 @@ test("finds a setting and opens Settings with its row in view and highlighted", 
   const row = page.getByTestId("settings-screen").locator('[data-search-target="row"]')
   await expect(row).toContainText("Theme")
   await expect(row).toBeInViewport()
+})
+
+test("the palette distinguishes same-name project settings by folder even after filtering", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 480 })
+
+  const folder = "customer-experience/platform-integrations/services/atlas"
+
+  const projects = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"].map((team) =>
+    project({ id: `proj_${team}`, directory: `/work/${team}/${folder}`, name: "Atlas" }),
+  )
+
+  const { settings } = await openSettings(page, { name: "Palette", projects })
+  await page.keyboard.press("ControlOrMeta+K")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+
+  // A late search response would trigger its own scroll adjustment after the resize.
+  const sessions = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+
+    return url.pathname === "/api/session" && url.searchParams.get("search") === "Atlas name"
+  })
+
+  await search.fill("Atlas name")
+  await sessions
+  const results = dialog.getByRole("group", { name: "Settings", exact: true })
+  await expect(results.getByRole("option")).toHaveCount(6)
+  const target = results.getByRole("option", { name: /Project name.*foxtrot\/customer-experience/ })
+
+  for (let i = 1; i < projects.length; i++) await search.press("ArrowDown")
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+
+  // Narrow the palette without changing its height. The preceding paths now wrap.
+  await page.setViewportSize({ width: 320, height: 480 })
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+  await expect(target.getByText(`foxtrot/${folder}`, { exact: true })).toBeInViewport()
+  await search.fill("foxtrot name")
+  await expect(results.getByRole("option")).toHaveCount(1)
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await search.press("Enter")
+  await expect(settings.getByText(`/work/foxtrot/${folder}`, { exact: true })).toBeVisible()
+  await expect(settings.locator('[data-search-target="row"]')).toContainText("Project name")
+})
+
+test("deleting a palette filter keeps the chosen folder in place when earlier results return", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 360 })
+
+  const projects = Array.from({ length: 20 }, (_, i) => {
+    const team = `team-${String(i + 1).padStart(2, "0")}`
+
+    return project({ id: `proj_${i}`, directory: `/work/${team}/atlas`, name: "Atlas" })
+  })
+
+  const { settings } = await openSettings(page, { name: "Palette", projects })
+  await page.keyboard.press("ControlOrMeta+K")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  await search.fill("name team-1")
+  const results = dialog.getByRole("option")
+  await expect(results).toHaveCount(10)
+
+  for (let i = 0; i < 7; i++) await search.press("ArrowDown")
+  const target = dialog.getByRole("option", { name: /Project name.*team-17\// })
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+  const top = await target.evaluate((row) => row.getBoundingClientRect().top)
+  await search.press("Backspace")
+  await expect(results).toHaveCount(20)
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => target.evaluate((row) => row.getBoundingClientRect().top)).toBe(top)
+  await search.press("Enter")
+  await expect(settings.getByText("/work/team-17/atlas", { exact: true })).toBeVisible()
 })
 
 test("opens from the Settings page and finds another setting", async ({ page }) => {
@@ -501,6 +578,57 @@ test("lists commands above matching sessions and jumps between sections with Alt
   await expect(commands.first()).toHaveAttribute("aria-selected", "true")
 })
 
+test("narrow palette rows show which folder contains each same-name file", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+
+  const directory = "C:/OpenCode/Palette"
+
+  const paths = ["alpha", "bravo"].map(
+    (folder) => `packages/customer-experience/platform-integrations/${folder}/src/README.md`,
+  )
+
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.keyboard.press("ControlOrMeta+Shift+P")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+
+  await expect(search).toBeFocused()
+  await search.fill("README")
+  const target = dialog.getByRole("option", { name: /bravo\/src\/ README\.md/ })
+
+  await expect(dialog.getByRole("option", { name: /README\.md/ })).toHaveCount(2)
+  await search.press("ArrowDown")
+  await expect(target).toHaveAttribute("aria-selected", "true")
+  await expect(target).toBeInViewport({ ratio: 1 })
+
+  // The accessible name still contains the folder even when an ellipsis hides it.
+  const folder = target.getByText("packages/customer-experience/platform-integrations/bravo/src/", { exact: true })
+
+  const fits = await folder.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = node.getBoundingClientRect()
+
+    return Array.from(range.getClientRects()).every((rect) => rect.left >= box.left - 1 && rect.right <= box.right + 1)
+  })
+
+  expect(fits).toBe(true)
+
+  await search.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(files.getByText(`contents:${paths[1]}`, { exact: true })).toBeInViewport()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator("#review-panel").getByText(`contents:${paths[1]}`, { exact: true })).toBeVisible()
+})
+
 test("selects the first session when it arrives above automatically selected files", async ({ page }) => {
   const { dialog, input } = await openCommandPalette(page)
   const sessions = Promise.withResolvers<void>()
@@ -540,7 +668,63 @@ test("selects the first session when it arrives above automatically selected fil
   await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
 })
 
+test("a late session cannot take a tap that started on a file", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: () => [fileNode(directory, "docs/README.md")],
+    fileContent: (path) => `contents:${path}`,
+  })
+
+  const touch = await page.context().newCDPSession(page)
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  const sessions = Promise.withResolvers<void>()
+  await page.route("**/api/session?*", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("search") !== "README") return route.fallback()
+    await sessions.promise
+    await route.fulfill({
+      json: { data: [{ ...paletteSession, location: { directory }, title: "README work" }] },
+    })
+  })
+
+  try {
+    const response = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+
+      return url.pathname === "/api/session" && url.searchParams.get("search") === "README"
+    })
+
+    await search.fill("README")
+    const file = dialog.getByRole("option", { name: "docs/ README.md", exact: true })
+    await file.click({ trial: true })
+    const box = (await file.boundingBox())!
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+
+    sessions.resolve()
+    await (await response).finished()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+
+    const files = page.locator('[data-slot="session-mobile-files"]')
+    await expect(files.getByText("contents:docs/README.md", { exact: true })).toBeInViewport()
+  } finally {
+    sessions.resolve()
+  }
+})
+
 test("keeps a keyboard-selected file when session results arrive later", async ({ page }) => {
+  // The file group just fits; a late session needs scrolling until the window grows.
+  await page.setViewportSize({ width: 1280, height: 430 })
+
   const warnings = captureConsoleWarnings(page)
   const { dialog, input } = await openCommandPalette(page)
   const sessions = Promise.withResolvers<void>()
@@ -550,6 +734,7 @@ test("keeps a keyboard-selected file when session results arrive later", async (
         data: [
           { path: "README.txt", type: "file" },
           { path: "README.md", type: "file" },
+          ...Array.from({ length: 5 }, (_, i) => ({ path: `docs/${i}/README.md`, type: "file" })),
         ],
       },
     }),
@@ -570,8 +755,16 @@ test("keeps a keyboard-selected file when session results arrive later", async (
   )
   await input.press("ArrowDown")
   await expect(file).toHaveAttribute("aria-selected", "true")
+  const top = await file.evaluate((row) => row.getBoundingClientRect().top)
   sessions.resolve()
-  await expect(dialog.getByRole("option", { name: /README work/ })).toBeVisible()
+  const session = dialog.getByRole("option", { name: /README work/ })
+
+  await expect(session).toBeVisible()
+  await expect(file).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => file.evaluate((row) => row.getBoundingClientRect().top)).toBe(top)
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(session).toBeInViewport({ ratio: 1 })
   await expect(file).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(dialog).toHaveCount(0)
@@ -645,6 +838,166 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
     "true",
   )
   expect(warnings).toEqual([])
+})
+
+test("recovers a mobile file read in the same tab and searches by name if the file disappears", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  const path = "docs/README.md"
+  const other = "src/README.md"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, query === "README.md" ? other : path)],
+    fileContent: (name) => `contents:${name}`,
+  })
+  let reads = 0
+  await page.route("**/api/fs/read/**", (route) => {
+    if (!decodeURIComponent(new URL(route.request().url()).pathname).endsWith(path)) return route.fallback()
+    reads++
+
+    if (reads === 1) return route.fulfill({ status: 503, json: { message: "Unavailable" } })
+
+    return route.fulfill({
+      status: 404,
+      // SAFETY: the server's wire body for a missing file, decoded by the client.
+      // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
+      json: { _tag: "FileNotFoundError", path, message: `File not found: ${path}` },
+    })
+  })
+
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("combobox").fill("README")
+  await dialog.getByRole("option", { name: "docs/ README.md", exact: true }).click()
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  await expect(files.getByText("Unavailable", { exact: true })).toBeVisible()
+  const retry = files.getByRole("button", { name: "Try again", exact: true })
+  await retry.focus()
+  await page.keyboard.press("Enter")
+  await expect(files.getByText("File not found: README.md", { exact: true })).toBeVisible()
+  await expect(retry).toBeFocused()
+  await expect(files.getByRole("tab")).toHaveCount(1)
+  expect(reads).toBe(2)
+
+  await files.getByRole("button", { name: "Search by name", exact: true }).click()
+  const filter = files.getByRole("combobox")
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue("README.md")
+  await files.getByRole("option").filter({ hasText: "README.md" }).click()
+  await expect(files.getByText("contents:src/README.md", { exact: true })).toBeInViewport()
+})
+
+test("retries only the failed file search without retyping or losing session results", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `docs/${query}.md`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const input = dialog.getByRole("combobox")
+  await expect(input).toBeFocused()
+
+  const queries: string[] = []
+  let sessions = 0
+  await page.route("**/api/fs/find?*", (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get("query") ?? "")
+
+    if (queries.length > 1) return route.fallback()
+
+    return route.fulfill({ status: 503, json: { message: "Unavailable" } })
+  })
+  await page.route("**/api/session?*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("search") !== "README-ko") return route.fallback()
+    sessions++
+
+    return route.fulfill({
+      json: { data: [{ ...paletteSession, location: { directory }, title: "README-ko work" }] },
+    })
+  })
+
+  await input.fill("README-ko")
+  const session = dialog.getByRole("option", { name: /README-ko work/ })
+  await expect(session).toBeVisible()
+  await expect(dialog.getByText("File search failed", { exact: true })).toBeVisible()
+  await dialog.getByRole("button", { name: "Try again", exact: true }).click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue("README-ko")
+  const file = dialog.getByRole("option", { name: "docs/ README-ko.md", exact: true })
+  await expect(file).toBeVisible()
+  await expect(session).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0)
+  expect(queries).toEqual(["README-ko", "README-ko"])
+  expect(sessions).toBe(1)
+  await file.click()
+  await expect(page.getByText("contents:docs/README-ko.md", { exact: true })).toBeInViewport()
+})
+
+test("a refined file search cannot open an unrelated result while it waits", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const directory = "C:/OpenCode/Palette"
+  await openSession(page, {
+    name: "Palette",
+    directory,
+    fileList: () => [],
+    findFiles: ({ query }) => [fileNode(directory, `docs/${query}.md`)],
+    fileContent: (path) => `contents:${path}`,
+  })
+  await page.getByRole("button", { name: "Open file", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const input = dialog.getByRole("combobox")
+  await expect(input).toBeFocused()
+  await input.fill("README")
+  const old = dialog.getByRole("option", { name: "docs/ README.md", exact: true })
+  await expect(old).toHaveAttribute("aria-selected", "true")
+
+  const pending = Promise.withResolvers<void>()
+  await page.route("**/api/fs/find?*", async (route) => {
+    await pending.promise
+    await route.fallback()
+  })
+
+  try {
+    const response = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+
+      return url.pathname === "/api/fs/find" && url.searchParams.get("query") === "README-ko"
+    })
+
+    await input.fill("README-ko")
+    const loading = dialog.getByText("Loading", { exact: true })
+    await expect(loading).toBeVisible()
+    await expect(old).toHaveCount(0)
+    await input.press("Enter")
+    await expect(input).toBeFocused()
+
+    // A response arriving under a finger on the loading message must not take the tap.
+    const touch = await page.context().newCDPSession(page)
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+    const box = (await loading.boundingBox())!
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+    pending.resolve()
+    await (await response).finished()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  } finally {
+    pending.resolve()
+  }
+
+  const current = dialog.getByRole("option", { name: "docs/ README-ko.md", exact: true })
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await expect(input).toBeFocused()
+  await input.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("contents:docs/README-ko.md", { exact: true })).toBeInViewport()
 })
 
 test("keeps matching session and file results steady across keystrokes while searches are pending", async ({
@@ -821,6 +1174,17 @@ test("titlebar session search shrinks with results while its field stays anchore
   await expect(last).toBeInViewport()
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await expect.poll(async () => (await geometry()).inputTop).toBeCloseTo(initial.inputTop, 0)
+  await expect(input).toBeFocused()
+
+  // The keyboard shortens the list without changing the query or selecting the row the reader scrolled to.
+  const height = 300
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!
+    Object.defineProperty(viewport, "height", { configurable: true, value: height })
+    viewport.dispatchEvent(new Event("resize"))
+  }, height)
+  await expect.poll(async () => (await geometry()).height).toBeLessThan(height)
+  await expect(last).toBeInViewport({ ratio: 1 })
   await expect(input).toBeFocused()
 })
 

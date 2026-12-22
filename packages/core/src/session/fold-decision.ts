@@ -67,6 +67,28 @@ function previewTokens(messages: Messages, target: Target, cache: ReturnType<typ
   }, measured)
 }
 
+// Compare the two disjoint cuts after the same ingress and evidence passes. A later
+// matching message does not restore cache reuse beyond the first changed message.
+function compare(epoch: { current: Messages; candidate: Messages }, target: Target) {
+  const before = toLLMMessages(epoch.current, target.model.ref)
+  const after = toLLMMessages(epoch.candidate, target.model.ref)
+  let at = 0
+  for (; at < Math.min(before.length, after.length); at++) {
+    const a = before[at]!
+    const b = after[at]!
+    if (a.role !== b.role || JSON.stringify(a.content) !== JSON.stringify(b.content)) break
+  }
+  const tokens = (messages: typeof before) =>
+    messages.reduce(
+      (total, message) => total + message.content.reduce((sum, part) => sum + SessionCompaction.estimatePart(part), 0),
+      0,
+    )
+  return {
+    prefix: tokens(before.slice(0, at)),
+    saved: tokens(before.slice(at)) - tokens(after.slice(at)),
+  }
+}
+
 /** One prefix is rewritten once, even if several (possibly interleaved) groups get smaller. */
 export function decide(input: {
   messages: Messages
@@ -78,14 +100,18 @@ export function decide(input: {
   preparing: boolean
   target?: Target
   context?: SessionContext.Loaded
+  epoch?: { current: Messages; candidate: Messages }
 }): ContextUsage.Decision | undefined {
   const { messages, policy, target } = input
   const pending = input.ranges.filter(({ fold }) => fold.status !== "applied" && !fold.hold)
   const first = pending[0]?.fold
   if (!first) return
-  const savedTokens = pending.reduce((sum, { fold }) => sum + fold.originalTokens - fold.replacementTokens, 0)
+  const difference = input.epoch && target && compare(input.epoch, target)
+  const savedTokens =
+    difference?.saved ?? pending.reduce((sum, { fold }) => sum + fold.originalTokens - fold.replacementTokens, 0)
   const reuseRequests = policy.reuse_requests ?? 3
   const base = { savedTokens, reuseRequests }
+  if (difference && savedTokens <= 0) return { ...base, apply: false, reason: "cost" }
   if (policy.apply_when === "immediate") return { ...base, apply: true, reason: "immediate" }
 
   const cache = window(messages, target, input.warming)
@@ -100,7 +126,7 @@ export function decide(input: {
     first.goalID === lastGoal?.id &&
     first.sourceIDs.length < (policy.range_messages ?? 3) &&
     first.status === "candidate"
-  if (!warm && !collecting) return { ...base, apply: true, reason: "cold" }
+  if (!warm && !collecting && !policy.hcm) return { ...base, apply: true, reason: "cold" }
 
   if (target) {
     const ceiling = SessionCompaction.calculateCeiling(target.model.limit, input.buffer)
@@ -109,6 +135,13 @@ export function decide(input: {
       ? SessionCompaction.estimateContext(input.context)
       : previewTokens(messages, target, cache)
     if (size >= ceiling) return { ...base, apply: true, reason: "pressure" }
+  }
+  if (policy.hcm) {
+    // Within a tool chain extend the epoch instead of invalidating the prefix
+    // each time a single old call leaves the protected tail.
+    if (continuing && (warm || pending.length < 2))
+      return { ...base, apply: false, reason: "collecting", ...(warm && { cacheUntil: warm.until }) }
+    if (!warm) return { ...base, apply: true, reason: "cold" }
   }
   if (!warm) return { ...base, apply: false, reason: "collecting" }
   const held = { ...base, apply: false, cacheUntil: warm.until }
@@ -124,13 +157,14 @@ export function decide(input: {
     target && start?.type === "assistant" && start.tokens && matches(start, target)
       ? SessionCompaction.promptTokens(start.tokens)
       : 0
-  const rewriteTokens = Math.max(0, warm.cached - untouched - savedTokens)
+  const rewriteTokens = Math.max(0, warm.cached - (difference?.prefix ?? untouched) - savedTokens)
   const price = target && SessionUsage.rate(target.model.cost, SessionCompaction.promptTokens(warm.tokens))
   if (!price || !(price.cache.write || price.input)) return { ...held, rewriteTokens, reason: "unknown" }
   const write = price.cache.write || price.input
   const rewriteUSD = (rewriteTokens * Math.max(0, write - price.cache.read)) / 1_000_000
   const savingsUSD = (savedTokens * price.cache.read * reuseRequests) / 1_000_000
-  const generation = pending.reduce((total, {fold}) => total + (fold.generationUSD ?? 0), 0)
+  // Preparing a draft already incurred this cost. It cannot be saved by declining it now.
+  const generation = policy.hcm ? 0 : pending.reduce((total, { fold }) => total + (fold.generationUSD ?? 0), 0)
   const apply = savingsUSD > rewriteUSD + generation
   return { ...held, rewriteTokens, rewriteUSD, savingsUSD, apply, reason: apply ? "saving" : "cost" }
 }

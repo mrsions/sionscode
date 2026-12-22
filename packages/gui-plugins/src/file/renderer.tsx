@@ -74,7 +74,7 @@ import {
   type OpenInAppEffect,
   type OpenInAppEvent,
 } from "./open-in-app-machine"
-import { fileTabId, fileTabPath, isFileTab, openInAppParentPath } from "./path"
+import { fileTabFolders, fileTabId, fileTabPath, isFileTab, openInAppParentPath } from "./path"
 import {
   createPickerState,
   pickerBrowsing,
@@ -139,14 +139,16 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
   // Tab objects per session screen, which stays while it routes another session, reused so neither strip updates nor a
   // session switch rebuild a trigger. `close` prunes them.
-  const tabs = new WeakMap<SessionScreen, Map<string, BuiltinPanelTab>>()
+  type CachedTab = { tab: BuiltinPanelTab; folder?: string }
+
+  const tabs = new WeakMap<SessionScreen, Map<string, CachedTab>>()
 
   const tabsOf = (screen: SessionScreen) => {
     const existing = tabs.get(screen)
 
     if (existing) return existing
 
-    const created = new Map<string, BuiltinPanelTab>()
+    const created = new Map<string, CachedTab>()
 
     tabs.set(screen, created)
 
@@ -356,6 +358,11 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     shared.reveal.run(session.key, path)
   }
 
+  // A foreground open on mobile switches views without opening the side region used by wide screens.
+  const revealWhenWide = (session: MountedSession) => {
+    if (layout.narrow() && !layout.side.opened(session)) layout.side.toggle(session)
+  }
+
   // Reuses the selected launcher; otherwise wide screens add another one beside the open tabs, so several can stay
   // open. Narrow screens never store a launcher, so they keep the one.
   const openPicker = (session: MountedSession, query: string, options?: OpenOptions & { another?: boolean }) => {
@@ -379,11 +386,12 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       if (selected || narrow) layout.open(`file:${tab}`, session, { tab: "preview", background: options?.background })
       else layout.open(`file:${tab}`, session, { tab: "select" })
 
-      if (!options?.background && narrow && !layout.side.opened(session)) layout.side.toggle(session)
+      if (!options?.background) revealWhenWide(session)
     })
   }
 
   const shared: FileShared = {
+    openPicker,
     changes: ctx.use(Changes),
     browser: ctx.use(Browser),
     filter: {
@@ -488,20 +496,20 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     dom: { panel: TABPANEL },
   })
 
-  const fileTab = (files: Files, id: string): BuiltinPanelTab => {
+  const fileTab = (files: Files, id: string, folder?: string): BuiltinPanelTab => {
     const path = () => fileTabPath(files, id)
     const missing = () => files.missing(path())
 
     return {
       id,
       get title() {
-        const name = getFilename(path())
+        const name = folder ? `${getFilename(path())} · ${folder}` : getFilename(path())
 
         return missing() ? ctx.t("tab.notFound", { name }) : name
       },
       label: (state) => (
         <>
-          <FileVisual path={path()} temporary={state.preview} notFound={missing()} />
+          <FileVisual path={path()} folder={folder} temporary={state.preview} notFound={missing()} />
           <Show when={unseen[`${state.session.key}\n${id}`]}>
             <span
               role="img"
@@ -543,17 +551,20 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       icon: "folder",
     },
     list(input) {
+      const folders = fileTabFolders(input.screen.file, input.open)
+      const cache = tabsOf(input.screen)
+
       return input.open.flatMap((id) => {
         if (!isLauncher(id) && !isFileTab(id)) return []
 
-        const cache = tabsOf(input.screen)
+        const folder = isFileTab(id) ? folders.get(fileTabPath(input.screen.file, id)) : undefined
         const existing = cache.get(id)
 
-        if (existing) return [existing]
+        if (existing && existing.folder === folder) return [existing.tab]
 
-        const created = isLauncher(id) ? launcher(id) : fileTab(input.screen.file, id)
+        const created = isLauncher(id) ? launcher(id) : fileTab(input.screen.file, id, folder)
 
-        cache.set(id, created)
+        cache.set(id, { tab: created, folder })
 
         return [created]
       })
@@ -971,7 +982,13 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
     if (!routed || !screen) return
 
-    if (effect.type === "open-exact") return open(routed, effect.path, { background: effect.background })
+    if (effect.type === "open-exact") {
+      open(routed, effect.path, { background: effect.background })
+
+      if (!effect.background) revealWhenWide(routed)
+
+      return
+    }
 
     if (effect.type === "open-source") return openSource(routed, effect.path, { background: effect.background })
 
@@ -982,9 +999,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     batch(() => {
       applySelection(routed, screen.file, effect.path, effect.selection)
       layout.open(key(screen.file, effect.path), routed, { background: effect.background })
-
-      // A tapped link switches the narrow-screen view; the side region still opens for when the window is wide.
-      if (layout.narrow() && !layout.side.opened(routed)) layout.side.toggle(routed)
+      revealWhenWide(routed)
     })
     // After the batch, as in `open`: the mobile tab strip registers the tab before it leaves the browser.
     dispatchPicker({ type: "file.opened", sessionKey: routed.key })

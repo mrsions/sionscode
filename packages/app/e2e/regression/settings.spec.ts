@@ -4,7 +4,6 @@ import type {
   ExperimentalMcpRegisterInput,
   McpInventoryItem,
   OpenCodeEvent,
-  SessionMessageInfo,
   WorktreeDirectory,
 } from "@opencode/client/promise"
 import { Settings } from "@opencode/schema/settings"
@@ -864,7 +863,7 @@ for (const [locale, dict] of [
       ],
       sessionStatus: { [id]: { type: "busy" }, [childID]: { type: "busy" } },
       seed: { locale },
-      pageMessages: () => ({
+      pageMessages: (): ReturnType<NonNullable<WorkspaceInput["pageMessages"]>> => ({
         items: [
           { id: "msg_activity_user", type: "user", text: "Inspect the activity capsule", time: { created: 1 } },
           {
@@ -1103,6 +1102,7 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
         "codemode_repl",
         "todo_memory",
         "hierarchical_action_memory",
+        "hcm_v2",
       ] satisfies ConfigFlag.Key[]
     ).map((key) => ({
       key,
@@ -1120,8 +1120,12 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
     },
   })
 
-  const { settings } = await open(page, {
+  await mockWorkspace(page, {
+    name: "Settings demo",
+    directory,
+    sessions: [],
     hostname: "My computer",
+    seed: { locale: "ko", tabs: [] },
     labs: {
       switches,
       setLab: (input) => {
@@ -1135,9 +1139,11 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
     },
   })
 
-  await settings.locator('[data-action="settings-language"]').click()
-  await page.getByRole("listbox").getByRole("option", { name: "한국어", exact: true }).click()
+  await page.goto("/")
   await expect(page.locator("html")).toHaveAttribute("lang", "ko")
+  await page.getByRole("button", { name: ko["sidebar.settings"], exact: true }).click()
+  const settings = page.getByTestId("settings-screen")
+  await expect(settings).toBeFocused({ timeout: APP_READY_TIMEOUT })
   await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
   const other = settings.getByRole("region", { name: ko["settings.experimental.group.other"], exact: true })
   await expect(other.getByRole("switch", { name: "future_feature" })).toBeDisabled()
@@ -1211,6 +1217,22 @@ test("Labs groups server switches and omits graduated native paths", async ({ pa
       preview.getByText(ko[`settings.experimental.preview.hierarchical_action_memory.${state}`], { exact: true }),
     ).toBeVisible()
     await testInfo.attach(`hierarchy-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
+  }
+
+  const hcm = memory.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.hcm_v2"],
+    exact: true,
+  })
+
+  await expect(hcm).not.toBeChecked()
+
+  for (const enabled of [true, false]) {
+    await hcm.press("Space")
+    await expect(hcm).toBeChecked({ checked: enabled })
+    const state = enabled ? "on" : "off"
+    await expect(preview.getByText(ko[`settings.experimental.preview.hcm_v2.${state}`], { exact: true })).toBeVisible()
+    expect(updates.at(-1)).toMatchObject({ key: "hcm_v2", enabled })
+    await testInfo.attach(`hcm-${state}-ko`, { body: await memory.screenshot(), contentType: "image/png" })
   }
 
   await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
@@ -1493,7 +1515,7 @@ test("project list menus rename, edit, add, and stay inside the scrollport", asy
   await addTrigger.focus()
   await addTrigger.press("Enter")
   const menu = page.getByRole("menu")
-  await expect(menu.getByRole("menuitem")).toHaveText(["Add project", "Edit", "Rename"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Add project", "Edit", "Rename", "Open containing folder"])
   const addProject = menu.getByRole("menuitem", { name: "Add project", exact: true })
   await expect(addProject).toBeFocused()
   await addProject.press("Enter")
@@ -1505,7 +1527,13 @@ test("project list menus rename, edit, add, and stay inside the scrollport", asy
   const card = panel.getByRole("listitem").filter({ hasText: "rebase" })
   const more = card.getByRole("button", { name: "More options", exact: true })
   await more.click()
-  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Rename", "Clear notifications", "Close"])
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Edit",
+    "Rename",
+    "Open containing folder",
+    "Clear notifications",
+    "Close",
+  ])
   await menu.getByRole("menuitem", { name: "Edit", exact: true }).click()
   await expect(panel.getByRole("heading", { name: "rebase", exact: true })).toBeVisible()
   await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
@@ -1590,7 +1618,7 @@ test("project settings open as a nested view that keeps its route", async ({ pag
   await expect(settings.getByRole("tab", { name: "Scripts", exact: true })).toHaveCount(0)
   const menu = page.getByRole("menu")
   await settings.locator(".settings-tab-header").getByRole("button", { name: "More options", exact: true }).click()
-  await expect(menu.getByRole("menuitem")).toHaveText(["Clear notifications", "Close"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open containing folder", "Clear notifications", "Close"])
   // Escape must reach the menu, not the settings screen behind it.
   await expect.poll(() => menu.evaluate((element) => element.contains(document.activeElement))).toBe(true)
   await page.keyboard.press("Escape")
@@ -2149,6 +2177,285 @@ test("a settings page takes focus from a click on its text without a ring around
   await page.keyboard.press("ArrowDown")
   await expect(panel).toBeFocused()
   await expect(panel).toHaveCSS("outline-style", "none")
+})
+
+test("typing from a scrolled marketplace result reveals the search and first match", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace: Array.from({ length: 10 }, (_, index) => ({
+      id: `notes-${index}`,
+      type: "skill",
+      title: `Notes ${index}`,
+      description: "Review discussions and prepare action items.",
+      installed: false,
+    })),
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const search = page.getByRole("searchbox", { name: "Search recommendations" })
+  const last = page.getByRole("button", { name: "Install Notes 9", exact: true })
+  await last.focus()
+  await expect(last).toBeInViewport()
+  await expect(search).not.toBeInViewport()
+
+  // Every item still matches, so the list won't shrink and reveal the field by itself.
+  await page.keyboard.press("n")
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("n")
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
+
+  // Scrolling doesn't move focus, and clearing "n" doesn't shorten this list.
+  await last.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }))
+  await expect(search).not.toBeInViewport()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("button", { name: "Install Notes 0", exact: true })).toBeInViewport({ ratio: 1 })
+})
+
+test("marketplace keeps keyboard position through a failed install and a successful retry", async ({ page }) => {
+  const marketplace = ["Plan", "Review", "Share"].map((title) => ({
+    id: title.toLowerCase(),
+    type: "skill" as const,
+    title: `Notes ${title}`,
+    description: "Meeting notes",
+    installed: false,
+  }))
+
+  let attempts = 0
+
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace,
+    marketplaceInstallFails: () => {
+      if (++attempts !== 1) return false
+      marketplace[1].description = "Check your connection"
+
+      return true
+    },
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const search = page.getByRole("searchbox", { name: "Search recommendations" })
+  await search.fill("notes")
+  const review = page.getByRole("button", { name: "Install Notes Review", exact: true })
+  await page.getByRole("button", { name: "Install Notes Plan", exact: true }).press("Tab")
+  await expect(review).toBeFocused()
+
+  const install = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+  await page.keyboard.press("Enter")
+  await install.arrived
+
+  try {
+    await expect(review).toHaveAttribute("aria-busy", "true")
+    await expect(review).toBeDisabled()
+    await expect(review).toBeFocused()
+  } finally {
+    install.release()
+  }
+
+  await expect(page.getByText("Check your connection", { exact: true })).toBeVisible()
+  await expect(review).toBeEnabled()
+  await expect(review).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Installed", { exact: true })).toBeFocused()
+  await expect(search).toHaveValue("notes")
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Install Notes Share", exact: true })).toBeFocused()
+})
+
+test("marketplace notifications distinguish success and failure for long names on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  const title = "Project Meeting Notes and Follow-up Automation · Seoul Team"
+  let attempts = 0
+
+  await mockWorkspace(page, {
+    name: "Atlas",
+    flags: { marketplace: true },
+    marketplace: [{ id: "notes", type: "skill", title, description: "Review discussions", installed: false }],
+    marketplaceInstallFails: () => ++attempts === 1,
+  })
+  await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+  const install = page.getByRole("button", { name: `Install ${title}`, exact: true })
+  const notice = page.locator('[data-sonner-toast][data-front="true"]')
+
+  for (const outcome of ["Installation failed", "Installation complete"]) {
+    await install.click()
+    await expect(notice.getByText(outcome, { exact: true })).toBeVisible()
+    const details = notice.locator("[data-description]")
+    await expect(details).toContainText(title)
+
+    if (outcome === "Installation failed") await expect(details).toContainText("Check the source and server settings.")
+
+    await expect
+      .poll(() => details.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight))
+      .toBe(true)
+  }
+})
+
+test.describe("touch marketplace", () => {
+  test.use({ viewport: { width: 320, height: 670 }, hasTouch: true, isMobile: true })
+
+  test("clearing marketplace search near the edge restores the first result in place", async ({ page }) => {
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: ["Notes", "Calendar"].map((title) => ({
+        id: title.toLowerCase(),
+        title,
+        type: "skill",
+        description: "Team tools",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const search = page.getByRole("searchbox", { name: "Search recommendations" })
+    const notes = page.getByRole("button", { name: "Install Notes", exact: true })
+    const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
+    await search.fill("calendar")
+    await expect(notes).toHaveCount(0)
+    await expect(calendar).toBeInViewport({ ratio: 1 })
+    const before = await calendar.evaluate((button) => button.getBoundingClientRect().top)
+    const clear = page.getByRole("button", { name: "Clear", exact: true })
+    await clear.tap({ position: { x: 40, y: 38 } })
+    await expect(search).toHaveValue("")
+    await expect(search).toBeFocused()
+    await expect(notes).toBeInViewport({ ratio: 1 })
+    expect(await notes.evaluate((button) => button.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+  })
+
+  test("marketplace explains why a different search result must wait during installation", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 400 })
+    const longTitle = "Project Meeting Notes with Follow-up Automation for Developers"
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: [longTitle, "Calendar"].map((title, index) => ({
+        id: index === 0 ? "notes" : "calendar",
+        title,
+        type: "skill",
+        description: "Team tools",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+    const search = page.getByRole("searchbox", { name: "Search recommendations" })
+    const notes = page.getByRole("button", { name: `Install ${longTitle}`, exact: true })
+    const calendar = page.getByRole("button", { name: "Install Calendar", exact: true })
+    const top = () => calendar.evaluate((button) => button.getBoundingClientRect().top)
+    await notes.click()
+    await request.arrived
+
+    let before: number
+
+    try {
+      await search.fill("calendar")
+      await expect(notes).toHaveCount(0)
+      await expect(calendar).toBeDisabled()
+      const progress = page.getByRole("status").filter({ hasText: `Installing ${longTitle}` })
+      await expect(progress).toBeInViewport()
+      await expect(calendar).toHaveAccessibleDescription(`Installing ${longTitle}. Install one extension at a time.`)
+      await expect(search).toBeFocused()
+
+      before = await top()
+    } finally {
+      request.release()
+    }
+
+    await expect(calendar).toBeEnabled()
+    await expect(calendar).toHaveAccessibleDescription("")
+    await expect(page.getByText(`Installing ${longTitle}.`, { exact: true })).toHaveCount(0)
+    await expect(search).toHaveValue("calendar")
+    await expect(search).toBeFocused()
+    expect(await top()).toBeCloseTo(before, 0)
+  })
+
+  test("a slow install keeps the next marketplace button in place", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 670 })
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: Array.from({ length: 8 }, (_, index) => ({
+        id: `notes-${index}`,
+        type: "skill",
+        title: `Project Meeting Notes ${index}`,
+        description: "Summarize and share meeting notes.",
+        installed: false,
+      })),
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const install = page.getByRole("button", { name: "Install Project Meeting Notes 3", exact: true })
+    const next = page.getByRole("button", { name: "Install Project Meeting Notes 4", exact: true })
+    await install.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(next).toBeInViewport({ ratio: 1 })
+    const top = () => next.evaluate((button) => button.getBoundingClientRect().top)
+    const before = await top()
+    const request = await holdRoute(page, /\/api\/experimental\/marketplace\/install\b/, { method: "POST" })
+    await install.tap()
+    await request.arrived
+
+    try {
+      await expect(install).toHaveText("Installing…")
+      expect(await top()).toBeCloseTo(before, 0)
+    } finally {
+      request.release()
+    }
+
+    await expect(page.getByText("Installed", { exact: true })).toBeVisible()
+    expect(await top()).toBeCloseTo(before, 0)
+  })
+
+  test("identify and install the intended same-name extension from the edge of its button", async ({ page }) => {
+    const requests: string[] = []
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: ["notes-dev", "notes-test", "notes-prod"].map((id) => ({
+        id,
+        type: "skill",
+        title: "Meeting notes",
+        description: "Summarize discussions",
+        installed: false,
+      })),
+      marketplaceInstallFails: (id) => {
+        requests.push(id)
+
+        return false
+      },
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    const target = page.getByRole("button", { name: "Install Meeting notes (notes-test)", exact: true })
+    await expect(target).toBeEnabled()
+    await page.getByRole("searchbox", { name: "Search recommendations" }).fill("notes-test")
+
+    await expect(page.getByText("notes-prod", { exact: true })).toHaveCount(0)
+    // Playwright checks that the button itself receives the tap near its lower edge.
+    await target.tap({ position: { x: 20, y: 40 } })
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Installation complete" })
+    await expect(notice).toContainText("Meeting notes (notes-test)")
+    expect(requests).toEqual(["notes-test"])
+  })
+
+  test("dismiss an installation notice near the edge of the touch target", async ({ page }) => {
+    await mockWorkspace(page, {
+      name: "Atlas",
+      flags: { marketplace: true },
+      marketplace: [{ id: "notes", type: "skill", title: "Notes", description: "Meeting notes", installed: false }],
+    })
+    await page.goto(`/settings?server=${encodeURIComponent(SERVER)}&tab=extensions&subtab=marketplace`)
+    await page.getByRole("button", { name: "Install Notes", exact: true }).tap()
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Installation complete" })
+    const dismiss = notice.getByRole("button", { name: "Dismiss", exact: true })
+
+    // Exercise the corner of the 44px touch target, outside the icon itself.
+    await dismiss.tap({ position: { x: 40, y: 40 } })
+    await expect(notice).toHaveCount(0)
+    await expect(page.getByText("Installed", { exact: true })).toBeVisible()
+  })
 })
 
 test.describe("pages open before slow data", () => {

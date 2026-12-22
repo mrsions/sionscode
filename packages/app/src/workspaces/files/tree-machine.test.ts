@@ -174,7 +174,7 @@ describe("file tree machine", () => {
 
     expect(isDirectoryLoaded(dir(failed.state, "src"))).toBe(false)
     expect(selectDirectoryError(dir(failed.state, "src"))).toBe("boom")
-    expect(failed.effects.at(-1)).toEqual({ type: "notify.error", message: "boom" })
+    expect(failed.effects).toEqual([list("src", 1)])
 
     // Opening the directory again retries it.
     expect(transitionFileTree(failed.state, { type: "dir.expanded", dir: "src", list: true }).effects).toEqual([
@@ -222,7 +222,8 @@ describe("file tree machine", () => {
     const loading = replay([{ type: "list.requested", dir: "src", force: false }]).state
     const failed = transitionFileTree(loading, { type: "list.timed-out", dir: "src", attempt: 1 })
     expect(dir(failed.state, "src")).toEqual({ status: "failed", expanded: false, error: undefined })
-    expect(failed.effects).toEqual([{ type: "notify.error", message: "" }])
+    expect(selectDirectoryError(dir(failed.state, "src"))).toBe("")
+    expect(failed.effects).toEqual([])
 
     const refreshing = replay(
       [
