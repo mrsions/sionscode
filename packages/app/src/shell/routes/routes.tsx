@@ -3,9 +3,11 @@ import { createComputed, createMemo, lazy, on, Show, Suspense, type ParentProps 
 import { AutomationSourceProvider } from "@/automations/source"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
+import { useRouteAutofocus } from "@/runtime/platform/keyboard"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerUnauthorized } from "@/runtime/server/health-machine"
+import type { SessionFocusOpener } from "@/session/composer/focus"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
 import { ServerSignedOutPanel } from "@/session/server-unavailable-panel"
 import { sessionKeyOpen } from "@/shell/state/helpers"
@@ -91,13 +93,14 @@ export function AppRoutes() {
 // Capture navigation before the lazy session chunk can observe focus restored by a closing drawer.
 function SessionRouteEntry() {
   const params = useParams<{ id: string }>()
-  let opener: Element | null | undefined
+  const autofocus = useRouteAutofocus()
+  let opener: SessionFocusOpener | undefined
 
   createComputed(
     on(
       () => params.id,
       () => {
-        opener = document.activeElement
+        opener = { element: document.activeElement, autofocus: autofocus() }
       },
     ),
   )

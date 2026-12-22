@@ -1,6 +1,7 @@
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { useNewSessionLocationDialog } from "@/new-session/location/dialog"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
+import { useRouteAutofocus } from "@/runtime/platform/keyboard"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createResource, on, untrack } from "solid-js"
@@ -17,6 +18,8 @@ export default function NewSessionPage(props: { draftId: string }) {
   const [search, setSearch] = useSearchParams<{ draftId?: string; prompt?: string }>()
   const tabs = useTabs()
   const layout = useLayout()
+  const autofocus = useRouteAutofocus()
+  const focusOnOpen = autofocus()
 
   const draftTab = createMemo(() =>
     tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === search.draftId),
@@ -129,7 +132,7 @@ export default function NewSessionPage(props: { draftId: string }) {
         return
       }
 
-      model.focusDraft()
+      if (focusOnOpen) model.focusDraft()
     }),
   )
   createEffect(() => {

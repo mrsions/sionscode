@@ -7,6 +7,7 @@ import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
 import { ServerProvider } from "@/runtime/server/current"
+import { useRouteAutofocus } from "@/runtime/platform/keyboard"
 import { useServers } from "@/runtime/server/registry"
 import { ProjectLanding } from "./projects/landing"
 import { createHomeController } from "./model"
@@ -35,6 +36,7 @@ export function Home() {
 function HomeOverview() {
   const layout = useLayout()
   const location = useLocation<{ homeSession?: HomeSessionPosition }>()
+  const autofocus = useRouteAutofocus()
   const restore = untrack(() => location.state?.homeSession)
   const settings = useSettings()
   const home = createHomeController()
@@ -51,7 +53,9 @@ function HomeOverview() {
   onMount(() => {
     if (layout.home.searchFocus.take()) return search.query.focus()
 
-    if (search.query.restore()) return
+    const focus = autofocus()
+
+    if (search.query.restore(focus) || !focus) return
 
     if ((!restore || restore.search) && settings.appearance.homeSearch()) search.query.focus()
   })

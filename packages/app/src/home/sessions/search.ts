@@ -274,7 +274,7 @@ export function createHomeSessionSearchController(
     onCleanup(() => cancelAnimationFrame(frame))
   })
 
-  function restore() {
+  function restore(autofocus: boolean) {
     const point = history?.restore
     const search = point?.search
 
@@ -282,7 +282,8 @@ export function createHomeSessionSearchController(
     dispatch({ type: "input.changed", value: search.value })
 
     if (inline()) return true
-    focus()
+
+    if (autofocus) focus()
 
     if (search.option) {
       dispatch({ type: "highlight.changed", key: search.option })

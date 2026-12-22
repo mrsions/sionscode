@@ -1629,7 +1629,7 @@ test.describe("touch keyboard", () => {
 
     const bar = page.locator('[data-slot="composer-touch-bar"]')
 
-    // Opening the session focuses the editor without a keyboard; the touch bar waits for a press into the editor.
+    // The touch bar waits for a press into the editor.
     await expect(bar).toHaveCount(0)
     await view.editor.tap()
     await expect(bar).toBeVisible()
@@ -1973,13 +1973,14 @@ test.describe("touch keyboard", () => {
     await expect(editor).toHaveText("Review drawing")
   })
 
-  test("a new draft focuses the editor but waits for a tap to show the touch bar", async ({ page }) => {
+  test("a new draft waits for a tap to focus the editor and show the touch bar", async ({ page }) => {
     const view = await openDraft(page, { name: "ComposerTouchDraft" })
     const bar = page.locator('[data-slot="composer-touch-bar"]')
 
-    await expect(view.editor).toBeFocused()
+    await expect(view.editor).not.toBeFocused()
     await expect(bar).toHaveCount(0)
     await view.editor.tap()
+    await expect(view.editor).toBeFocused()
     await expect(bar).toBeVisible()
   })
 })

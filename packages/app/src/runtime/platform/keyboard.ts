@@ -1,4 +1,17 @@
+import { openGesture } from "@opencode/ui/context/overlay-focus"
 import { onCleanup, onMount } from "solid-js"
+import { usePlatform } from "./platform"
+
+// Even a single frame of focus can open the software keyboard before a drawer restores focus.
+// Read the gesture at navigation time, before lazy loading or waiting for the draft.
+export function useRouteAutofocus() {
+  const platform = usePlatform()
+
+  return () =>
+    platform.platform === "desktop" ||
+    !window.matchMedia("(hover: none) and (pointer: coarse)").matches ||
+    openGesture() === "keyboard"
+}
 
 export function KeyboardInsets() {
   onMount(() => {

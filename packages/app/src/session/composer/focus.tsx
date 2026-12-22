@@ -9,6 +9,7 @@ import {
   type ParentProps,
 } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { useRouteAutofocus } from "@/runtime/platform/keyboard"
 import { setCursorPosition } from "@/composer/editor/dom"
 import {
   createComposerFocusState,
@@ -24,13 +25,15 @@ type ComposerSurface = {
   editable?: Accessor<boolean>
 }
 
+export type SessionFocusOpener = { element: Element | null; autofocus: boolean }
+
 export type ComposerFocus = ReturnType<typeof createComposerFocus>
 
 const ComposerFocusContext = createContext<ComposerFocus>()
 
 // One machine for the session route, so focus outlives the pending composer until the session composer mounts.
 export function ComposerFocusProvider(
-  props: ParentProps<{ sessionID: string; takeOpener?: () => Element | null | undefined }>,
+  props: ParentProps<{ sessionID: string; takeOpener?: () => SessionFocusOpener | undefined }>,
 ) {
   const focus = createComposerFocus(props.takeOpener)
 
@@ -57,8 +60,9 @@ export function isTitlebarTabLink(element: Element) {
   return element.matches("[data-titlebar-tab-link]") && !element.closest('[role="dialog"]')
 }
 
-function createComposerFocus(takeOpener?: () => Element | null | undefined) {
+function createComposerFocus(takeOpener?: () => SessionFocusOpener | undefined) {
   const dialog = useDialog()
+  const autofocus = useRouteAutofocus()
   const [state, setState] = createSignal(createComposerFocusState())
   let frame: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -66,7 +70,7 @@ function createComposerFocus(takeOpener?: () => Element | null | undefined) {
   let real: ComposerSurface | undefined
   // What held focus when the session opened, such as a control a tab shortcut was pressed in. Like the tab link, it
   // passes focus on.
-  let opener: Element | null = null
+  let opener: SessionFocusOpener | undefined
 
   const dispatch = (event: ComposerFocusEvent) => {
     const previous = untrack(state)
@@ -76,8 +80,10 @@ function createComposerFocus(takeOpener?: () => Element | null | undefined) {
 
     if (event.type === "target.changed") {
       // The route entry captures once per navigation. A boundary retry falls back to its own opener.
-      const captured = takeOpener?.()
-      opener = captured === undefined ? document.activeElement : captured
+      opener = takeOpener?.() ?? { element: document.activeElement, autofocus: autofocus() }
+    } else if (event.type === "preparing.focused" && opener) {
+      // A tap into the pending composer should carry the caret into its replacement.
+      opener.autofocus = true
     }
 
     setState(result.state)
@@ -127,11 +133,13 @@ function createComposerFocus(takeOpener?: () => Element | null | undefined) {
     // The user already put the caret in this composer.
     if (active && element.contains(active)) return "focused"
 
+    if (!opener?.autofocus) return "claimed"
+
     // A dialog owns focus even when this route mounted late and captured its control as the opener.
     if (active?.closest('[role="dialog"]')) return "claimed"
 
     // A control chosen while the session was loading owns focus now.
-    if (active && active !== document.body && active !== opener && !isTitlebarTabLink(active)) return "claimed"
+    if (active && active !== document.body && active !== opener.element && !isTitlebarTabLink(active)) return "claimed"
     element.focus({ preventScroll: true })
     setCursorPosition(element, effect.cursor)
 
