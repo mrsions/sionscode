@@ -230,7 +230,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.all_flags":
     "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
   "settings.configuration.detail.experimental.profile_import":
-    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI. Enabled by default.",
+    "Use scode migration to move Sions and OpenCode settings and sessions into sionscode, or scode import to copy a profile or Claude Code and Codex conversations. Enabled by default.",
   "settings.configuration.detail.experimental.native_paths":
     "Allow connected clients to open files in the default app and folders in the file manager on this server or its selected worker.",
   "settings.configuration.detail.experimental.web_settings":
@@ -288,7 +288,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.policies":
     "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
   "settings.experimental.detail.profile_import":
-    "Import legacy Sions settings, OpenCode profiles, and Claude Code or Codex conversation histories with the CLI.",
+    "Use scode migration to move Sions and OpenCode settings and sessions into sionscode, or scode import to copy a profile or Claude Code and Codex conversations.",
   "settings.experimental.detail.model_promotions": "Send a model's promotion from models.dev with it (free, or a share off its price until a day), for the model picker to show what's on offer.",
   "settings.experimental.detail.model_speeds": "Offer a model's faster and slower service tiers (fast, flex…) as speeds of that model: one entry in the model picker with a speed selector, instead of a separate entry per tier such as gpt-5.5-fast.",
   "settings.experimental.detail.litellm": "Offer LiteLLM in /connect, by signing in through the proxy or with a key, and load the models it allows with their limits, tool and image support.",
@@ -1999,7 +1999,7 @@ export const dict = {
   "settings.experimental.preview.hcm_v2.on": "Keep task evidence with summaries",
   "settings.experimental.preview.todo_memory.on": "Actions grouped by task",
   "settings.experimental.preview.profile_import.off": "Old profiles stay in the source app",
-  "settings.experimental.preview.profile_import.on": "Import a copy with the CLI",
+  "settings.experimental.preview.profile_import.on": "Copy or move with the CLI",
   "settings.experimental.preview.shell_noninteractive.off": "Commands can wait for input",
   "settings.experimental.preview.shell_noninteractive.on": "Run without prompts or pagers",
   "settings.experimental.preview.restart_after_update.off": "Apply on next start",

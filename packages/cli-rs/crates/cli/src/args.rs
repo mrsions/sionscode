@@ -333,6 +333,9 @@ pub static ROOT: Spec = Spec::new("scode", "scode command line interface")
             Param::Flag(string("directory", "Import Claude or Codex conversations under this directory instead of their recorded cwd")),
             Param::Flag(boolean("dry-run", "Preview the import without saving it")),
         ]),
+        Spec::new("migration", "Move legacy Sions and OpenCode profiles into sionscode (이전 설정과 세션을 sionscode로 이동)").params(&[
+            Param::Flag(boolean("dry-run", "Preview the migration without moving files (이전 미리보기)")),
+        ]),
         Spec::new("recall", "Read a saved Gemini action reference in the current project directory").params(&[
             Param::Arg(arg("reference", "")),
             Param::Arg(Arg { kind: Kind::Int, ..arg("number", "") }),
@@ -1068,7 +1071,7 @@ fn permissions(values: &mut Values) -> PermissionFlags {
 fn command(path: &[&str], v: &mut Values) -> Option<Command> {
     Some(match path {
         [] => return None,
-        ["import" | "recall" | "proxy"] | ["worker", ..] => Command::Fork,
+        ["import" | "migration" | "recall" | "proxy"] | ["worker", ..] => Command::Fork,
         ["upgrade"] => Command::Upgrade(UpgradeArgs {
             target: v.string("target"),
             method: v.string("method"),

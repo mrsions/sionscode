@@ -31,7 +31,21 @@ curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | ba
 - 워크스페이스 설정 폴더는 `.sionscode/`만 사용합니다. 프로젝트의 `opencode.json`과 `opencode.jsonc`도 읽으며, 같은 항목은 `.sionscode/` 안의 설정을 우선합니다.
 - 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
 
-**기존 세션 이전:** 업데이트 전에 모든 클라이언트와 서비스를 종료하고 기존 데이터 폴더를 백업합니다. 새 데이터 폴더가 비어 있으면 기존 `~/.local/share/sions` 또는 `~/.local/share/opencode`의 내용을 `~/.local/share/sionscode`로 복사합니다. 기존 폴더는 자동으로 읽지 않습니다. 이미 새 데이터가 있다면 덮어쓰지 마세요.
+### 기존 설정과 세션을 한 번에 이전하기
+
+업데이트 전에 열려 있는 클라이언트를 닫고 구버전에서 `scode service stop`을 실행하세요. OpenCode도 사용 중이면 해당 서비스도 종료합니다. 이미 업데이트했다면 새 서비스도 종료하세요. 새 버전에서 다음을 실행합니다.
+
+```sh
+scode migration --dry-run   # 이전할 폴더와 세션 DB 확인
+scode migration             # 병합 후 구버전 폴더 제거
+scode session list          # 현재 프로젝트의 대화 확인
+```
+
+- `~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache` 각각의 `sions`와 `opencode` 폴더를 같은 위치의 `sionscode`로 옮깁니다. `XDG_*_HOME`을 지정했다면 해당 위치를 사용합니다. 실행 중인 서비스가 감지되면 이전을 중단합니다.
+- `config.json`, `opencode.json(c)`, `globalconfig.json`의 설정을 `globalconfig.json`에 합칩니다. 같은 설정이나 파일은 `sionscode`, `sions`, `opencode` 순으로 우선합니다.
+- `opencode.db`와 `opencode-*.db`의 대화를 `scode debug paths`에 표시되는 DB로 합칩니다. 같은 ID의 대화는 새 버전의 기록을 유지합니다. 구버전 사본끼리 겹치면 Sions 정식판을 우선합니다. 원본 DB와 설정, 이름이 겹친 파일은 각 `sionscode` 아래의 `.migration-*` 폴더에 보관합니다.
+- 설정의 경로와 세션의 작업 디렉터리를 새 위치로 바꿉니다. 연결된 Git 작업 트리는 `git worktree move`로 옮겨 저장소와의 연결을 유지합니다.
+- 이전이 끝난 폴더는 삭제합니다. 중단되면 오류를 해결한 후 같은 명령을 다시 실행할 수 있습니다. 설정 → 기능 환경 설정의 **프로필 및 대화 가져오기**에서 이 명령을 켜거나 끌 수 있습니다(기본값: 켜짐).
 
 프로필 가져오기는 원본 경로를 직접 지정합니다. `scode import opencode --from <원본 홈> --dry-run`은 원본 홈의 `.config/sionscode`, `.local/share/sionscode`, `.local/state/sionscode`를 확인합니다. 기존 설정 폴더만 가져오려면 `scode import sions --from <설정 폴더> --dry-run`을 사용합니다. 미리보기 결과를 확인한 뒤 `--dry-run`을 빼고 실행합니다.
 

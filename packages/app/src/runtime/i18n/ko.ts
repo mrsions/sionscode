@@ -382,7 +382,7 @@ export const dict = {
   "settings.configuration.detail.experimental.all_flags":
     "OPENCODE_FLAGS=all처럼 모든 빌드 채널에서 명시적 동의가 필요한 기능을 제외한 모든 플래그를 켭니다. 개별 플래그 설정이 all_flags보다 우선하며, false이면 빌드 기본값을 유지합니다.",
   "settings.configuration.detail.experimental.profile_import":
-    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다. 기본적으로 켜져 있습니다.",
+    "scode migration은 이전 Sions와 OpenCode의 설정·세션을 sionscode로 옮깁니다. scode import는 프로필이나 Claude Code·Codex 대화를 복사합니다. 기본적으로 켜져 있습니다.",
   "settings.configuration.detail.experimental.native_paths":
     "이 서버에 연결한 모든 클라이언트에 적용됩니다. 파일은 서버나 선택한 워커의 기본 앱에서, 폴더는 파일 관리자에서 엽니다.",
   "settings.configuration.detail.experimental.web_settings":
@@ -441,7 +441,7 @@ export const dict = {
   "settings.configuration.detail.experimental.policies":
     "이전 설정입니다. 구성된 리소스에 대한 접근 정책은 최상위 policies에 순서대로 지정하세요.",
   "settings.experimental.detail.profile_import":
-    "CLI에서 이전 Sions 설정, OpenCode 프로필, Claude Code 또는 Codex 대화 기록을 가져옵니다.",
+    "scode migration은 이전 Sions와 OpenCode의 설정·세션을 sionscode로 옮깁니다. scode import는 프로필이나 Claude Code·Codex 대화를 복사합니다.",
   "settings.experimental.detail.model_promotions": "모델 목록에 models.dev에서 제공하는 무료 이용 또는 기간 한정 할인 정보를 표시합니다.",
   "settings.experimental.detail.model_speeds": "같은 모델의 서비스 등급을 별도 모델로 나열하지 않고 모델 목록에서 fast, flex 등의 응답 속도를 선택할 수 있게 합니다.",
   "settings.experimental.detail.litellm": "/connect에서 프록시 로그인이나 키로 LiteLLM에 연결하고 허용된 모델과 사용 한도, 도구 및 이미지 지원 여부를 불러옵니다.",
@@ -1014,7 +1014,7 @@ export const dict = {
   "settings.experimental.preview.hcm_v2.on": "작업 근거를 함께 전달",
   "settings.experimental.preview.todo_memory.on": "할 일별로 행동 기록 묶기",
   "settings.experimental.preview.profile_import.off": "기존 앱에서만 프로필 사용",
-  "settings.experimental.preview.profile_import.on": "CLI로 기존 프로필을 복사해 가져오기",
+  "settings.experimental.preview.profile_import.on": "CLI로 프로필 복사 또는 이동",
   "settings.experimental.preview.shell_noninteractive.off": "명령이 입력을 기다릴 수 있음",
   "settings.experimental.preview.shell_noninteractive.on": "입력 없이 실행하고 결과 출력",
   "settings.experimental.preview.restart_after_update.off": "다음 시작 때 새 버전 적용",
