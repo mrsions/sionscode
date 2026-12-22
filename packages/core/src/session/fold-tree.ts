@@ -200,6 +200,7 @@ function parentOf(
     policy.instruction,
     policy.max_output_tokens,
     !!policy.precompute,
+    ...(policy.cache_aware_compaction ? ["cache_aware_compaction"] : []),
   ])
   const previous = saved.get(id)
   const valid =

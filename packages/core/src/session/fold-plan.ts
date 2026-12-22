@@ -14,7 +14,11 @@ import { TodoTimeline } from "./todo-timeline.js"
 type Saved = typeof SessionFoldTable.$inferSelect
 type Messages = readonly SessionMessage.Info[]
 export type Range = { fold: ContextUsage.Fold; fingerprint: string; task?: TodoTimeline.Task }
-export type Policy = Partial<ConfigCompaction.ActionMemory> & { todo_memory?: boolean; hcm?: boolean }
+export type Policy = Partial<ConfigCompaction.ActionMemory> & {
+  todo_memory?: boolean
+  hcm?: boolean
+  cache_aware_compaction?: boolean
+}
 
 /** Zero retains the ordinary on-request policy. Explicit immediate never waits. */
 export function idleMinutes(policy: Policy) {

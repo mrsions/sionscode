@@ -13,6 +13,7 @@ pub const FLAGS: &[&str] = &[
     "todo_memory",
     "hierarchical_action_memory",
     "hcm_v2",
+    "cache_aware_compaction",
     "marketplace",
     "catalog_discovery",
     "execution_proxy",
@@ -74,6 +75,7 @@ pub const OPT_IN_ONLY: &[&str] = &[
     "action_memory",
     "hierarchical_action_memory",
     "hcm_v2",
+    "cache_aware_compaction",
     "execution_proxy",
 ];
 

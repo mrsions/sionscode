@@ -21,6 +21,8 @@ export const sionscode = {
   hierarchical_action_memory: "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
   hcm_v2:
     "Protect corrections, unfinished work and check results through compaction. Reduce repeated progress output and batch changes to cached history. Requires Action memory.",
+  cache_aware_compaction:
+    "When the current model’s prompt cache is likely still valid, use that model for summaries. Otherwise use the configured compaction model. Also applies to enabled action summaries.",
   marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
@@ -127,6 +129,7 @@ export const optInOnly: ReadonlySet<Key> = new Set([
   "action_memory",
   "hierarchical_action_memory",
   "hcm_v2",
+  "cache_aware_compaction",
   "execution_proxy",
 ])
 

@@ -31,12 +31,14 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
   })
 
 const optIn = [
+  "model_fallback",
   "archive_temp_compaction",
   "env_secrets",
   "model_speeds",
   "action_memory",
   "hierarchical_action_memory",
   "hcm_v2",
+  "cache_aware_compaction",
   "execution_proxy",
 ] as const
 

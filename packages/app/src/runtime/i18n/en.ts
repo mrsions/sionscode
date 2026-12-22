@@ -156,7 +156,7 @@ export const configurationDescriptions = {
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
     "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
   "settings.configuration.detail.compaction.action_memory.precompute":
-    "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
+    "Prepare one model summary per idle turn while the cache is fresh, or with a configured model after expiry if cache-aware compaction is on. Unused drafts are billed (default: off).",
   "settings.configuration.detail.compaction.action_memory.model":
     "Model for action summaries. A different model receives only the selected actions and a short goal cue.",
   "settings.configuration.detail.compaction.action_memory.max_output_tokens": "Maximum output tokens for one prepared action fold (default: 384).",
@@ -181,6 +181,8 @@ export const configurationDescriptions = {
   "settings.experimental.detail.action_memory":
     "Remember work even when it is too short to fold. Search attempts, failures and results across sessions in this project and reopen the original messages.",
   "settings.experimental.detail.hierarchical_action_memory": "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
+  "settings.experimental.detail.cache_aware_compaction":
+    "When the current model’s prompt cache is likely still valid, use that model for summaries. Otherwise use the configured compaction model. Also applies to enabled action summaries.",
   "settings.experimental.detail.hcm_v2":
     "Protect corrections, unfinished work and check results through compaction. Reduce repeated progress output and batch changes to cached history. Requires Action memory.",
   "settings.experimental.detail.todo_memory":
@@ -635,6 +637,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.max_failures": "compaction.precompute.max_failures",
   "settings.configuration.key.experimental.action_memory": "Action memory",
   "settings.configuration.key.experimental.hierarchical_action_memory": "Hierarchical action memory",
+  "settings.configuration.key.experimental.cache_aware_compaction": "Choose the summary model by cache status",
   "settings.configuration.key.experimental.hcm_v2": "Work continuity (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "Group action memory by task",
   "settings.configuration.key.experimental.catalog_discovery": "MCP and skill discovery",
@@ -1993,6 +1996,8 @@ export const dict = {
   "settings.experimental.preview.action_memory.off": "Recent work as individual messages",
   "settings.experimental.preview.action_memory.on": "Condensed actions link back to messages",
   "settings.experimental.preview.hierarchical_action_memory.off": "Keep individual task summaries",
+  "settings.experimental.preview.cache_aware_compaction.off": "Configured summary model",
+  "settings.experimental.preview.cache_aware_compaction.on": "Current model while cached",
   "settings.experimental.preview.hcm_v2.off": "Use existing summaries",
   "settings.experimental.preview.todo_memory.off": "Actions grouped by request",
   "settings.experimental.preview.hierarchical_action_memory.on": "Group by feature and topic",

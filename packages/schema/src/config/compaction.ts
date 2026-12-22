@@ -66,7 +66,7 @@ export class ActionMemory extends Schema.Class<ActionMemory>("Config.Compaction.
   }),
   precompute: Schema.Boolean.pipe(optional).annotate({
     description:
-      "Prepare one model summary per idle turn while the cache is fresh. The call is billed even if the draft is never applied (default: off).",
+      "Prepare one model summary per idle turn while the cache is fresh, or with a configured model after expiry if cache-aware compaction is on. Unused drafts are billed (default: off).",
   }),
   model: ConfigModel.Selection.pipe(optional).annotate({
     description:

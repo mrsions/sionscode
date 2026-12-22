@@ -1557,6 +1557,7 @@ declare module "opencode:plugin" {
       todo_memory?: boolean
       hierarchical_action_memory?: boolean
       hcm_v2?: boolean
+      cache_aware_compaction?: boolean
       marketplace?: boolean
       catalog_discovery?: boolean
       execution_proxy?: boolean

@@ -307,7 +307,7 @@ export const dict = {
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
     "캐시 비용을 비교할 때 줄어든 앞부분을 다시 사용할 것으로 예상하는 요청 횟수입니다(기본값: 3).",
   "settings.configuration.detail.compaction.action_memory.precompute":
-    "캐시가 유효하면 턴이 끝날 때 모델 요약 하나를 준비합니다. 적용하지 않은 초안도 비용이 발생합니다(기본값: 끔).",
+    "유휴 상태에서 캐시가 유효하면 모델로 요약 하나를 준비합니다. 캐시에 따른 모델 자동 선택을 켜면 만료 후에도 설정한 압축 모델로 준비합니다. 사용하지 않은 초안도 비용이 발생합니다(기본값: 끔).",
   "settings.configuration.detail.compaction.action_memory.model":
     "행동 요약 모델입니다. 다른 모델에는 선택한 행동과 짧은 목표 단서만 보냅니다.",
   "settings.configuration.detail.compaction.action_memory.max_output_tokens": "미리 준비하는 행동 구간 요약 하나의 최대 출력 토큰 수입니다(기본값: 384).",
@@ -332,6 +332,8 @@ export const dict = {
   "settings.experimental.detail.action_memory":
     "접지 않은 짧은 작업도 기억합니다. 같은 프로젝트의 여러 세션에서 시도와 실패 원인, 결과를 검색하고 원본 메시지를 다시 볼 수 있습니다.",
   "settings.experimental.detail.hierarchical_action_memory": "서로 관련된 완료 항목을 기능별로 묶고, 관련 기능을 주제별로 요약합니다. 행동 단위 기억, 할 일 목록 도구, 할 일별·목표별 묶기가 모두 켜져 있어야 작동합니다.",
+  "settings.experimental.detail.cache_aware_compaction":
+    "현재 모델의 프롬프트 캐시가 유효할 것으로 예상되면 그 모델로 요약합니다. 만료됐거나 확인할 수 없으면 설정한 압축 모델을 사용합니다. 행동 구간 요약을 켠 경우에도 적용됩니다.",
   "settings.experimental.detail.hcm_v2":
     "대화를 압축해도 사용자의 정정, 미완료 작업, 검사 결과를 유지합니다. 반복되는 진행 표시를 줄이고 캐시된 기록은 모아서 변경합니다. 행동 단위 기억이 필요합니다.",
   "settings.experimental.detail.todo_memory":
@@ -796,6 +798,7 @@ export const dict = {
   "settings.configuration.key.compaction.precompute.max_failures": "백그라운드 요약 최대 실패 횟수",
   "settings.configuration.key.experimental.action_memory": "행동 단위 기억",
   "settings.configuration.key.experimental.hierarchical_action_memory": "행동 기억을 계층별로 요약",
+  "settings.configuration.key.experimental.cache_aware_compaction": "캐시에 따라 요약 모델 자동 선택",
   "settings.configuration.key.experimental.hcm_v2": "작업 연속성 보호 (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "할 일별로 행동 기록 묶기",
   "settings.configuration.key.experimental.catalog_discovery": "MCP 및 스킬 목록 탐색",
@@ -1008,6 +1011,8 @@ export const dict = {
   "settings.experimental.preview.action_memory.off": "최근 작업을 메시지별로 전달",
   "settings.experimental.preview.action_memory.on": "행동별로 압축하고 원본 메시지 연결",
   "settings.experimental.preview.hierarchical_action_memory.off": "할 일별 요약 유지",
+  "settings.experimental.preview.cache_aware_compaction.off": "설정한 요약 모델",
+  "settings.experimental.preview.cache_aware_compaction.on": "캐시 유효 시 현재 모델",
   "settings.experimental.preview.hcm_v2.off": "기존 요약 사용",
   "settings.experimental.preview.todo_memory.off": "요청별로 행동 기록 묶기",
   "settings.experimental.preview.hierarchical_action_memory.on": "기능별·주제별로 요약",

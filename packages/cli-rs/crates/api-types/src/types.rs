@@ -15801,6 +15801,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hcm_v2: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_aware_compaction: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marketplace: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_discovery: Option<bool>,

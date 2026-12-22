@@ -221,7 +221,14 @@ export const Plugin = define({
                 cacheUntil: now + ttlMs,
                 nextAt: now + intervalMs,
               }
-              state.set(event.sessionID, { owner, location: session.location, duration, window })
+              state.set(event.sessionID, {
+                owner,
+                location: session.location,
+                duration,
+                window,
+                agent: event.agent,
+                variant: event.model.variant,
+              })
               outlived.delete(event.sessionID)
               if (!(yield* FiberMap.has(loops, event.sessionID)))
                 yield* Effect.logInfo("scheduled session warming", {

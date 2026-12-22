@@ -24112,6 +24112,9 @@
               "hcm_v2": {
                 "type": "boolean"
               },
+              "cache_aware_compaction": {
+                "type": "boolean"
+              },
               "marketplace": {
                 "type": "boolean"
               },

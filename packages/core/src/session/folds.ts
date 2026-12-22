@@ -25,6 +25,7 @@ import { FoldDraft } from "./fold-draft.js"
 import { Hcm } from "./hcm.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
+import { PromptCache } from "./prompt-cache.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import type { SessionSchema } from "./schema.js"
 import { SessionFoldNodeTable, SessionFoldTable, SessionMessageTable, SessionTable } from "./sql.js"
@@ -85,6 +86,7 @@ const layer = Layer.effect(
       context: SessionContext.Loaded,
       parent: FoldTree.Parent,
       policy: FoldPlan.Policy,
+      route: FoldDraft.Route,
     ) {
       const id = context.session.id
       if (preparing.has(id)) return
@@ -94,6 +96,7 @@ const layer = Layer.effect(
         const draft = yield* write({
           context,
           policy,
+          route,
           prefix: [],
           sources: [],
           children: parent.children.map((child) => ({ id: child.id, summary: child.fold.replacement })),
@@ -169,7 +172,7 @@ const layer = Layer.effect(
         context && (settingsNow.policy.hcm || messages !== history)
           ? { ...context, messages: current.sent, invalidateMeasurement: true }
           : context
-      const warm = warming.get(id)
+      const warm = warming.get(id, target)
       const idle = !replay && FoldPlan.idleMinutes(settingsNow.policy) > 0
       const pending = (range: FoldPlan.Range) => range.fold.status === "candidate" && !range.fold.hold
       const pressure =
@@ -226,18 +229,29 @@ const layer = Layer.effect(
       if (!policy.precompute) return
       const context = yield* load
       const { session, model } = context
-      const messages = Hcm.transport(session.id, yield* visible(session.id, context.messages), policy)
-      const cache = FoldDecision.window(messages, { model, agent: context.agent.id }, warming.get(session.id))
-      if (!cache || cache.until - (yield* Clock.currentTimeMillis) <= (policy.cache_margin_ms ?? 30_000)) return
-      const at = cache.at
+      const original = yield* visible(session.id, context.messages)
+      const messages = Hcm.transport(session.id, original, policy)
+      const target = { model, agent: context.agent.id }
+      const cache = PromptCache.window(messages, target, warming.get(session.id, target))
+      const now = yield* Clock.currentTimeMillis
+      const warm = cache && cache.until > now
+      if (warm && cache.until - now <= (policy.cache_margin_ms ?? 30_000)) return
+      if (!warm && !policy.cache_aware_compaction) return
+      const route = policy.cache_aware_compaction ? (warm ? "primary" : "summary") : undefined
+      const at = cache?.at ?? messages.findLastIndex((m) => m.type === "assistant")
+      const anchor = messages[at]
+      if (anchor?.type !== "assistant" || anchor.error || !anchor.time.completed) return
       const stored = yield* saved(session.id)
       const plan = FoldPlan.plan(messages, stored, policy)
       const { ranges } = plan
       const candidate = ranges.find(({ fold }) => fold.status === "candidate")
       const parents = yield* tree(session.id, messages, plan, current)
       const parent = parents.find((node) => node.fold.hold === "draft")
-      if (parent) return yield* prepareParent(context, parent, current.level(parent.level))
-      if (!candidate) return
+      if (parent) {
+        const level = current.level(parent.level)
+        if (route !== "summary" || level.model) return yield* prepareParent(context, parent, level, route)
+      }
+      if (!candidate || (route === "summary" && !policy.model)) return
       const { fold, fingerprint, task } = candidate
       const [first] = fold.sourceIDs
       if (!first) return
@@ -248,12 +262,18 @@ const layer = Layer.effect(
         .filter((m) => ids.has(m.id))
         .flatMap((m) => FoldPlan.action(m, policy, task) ?? [])
       if (sources.length !== ids.size) return
-      const prefix = FoldPlan.replace(messages.slice(0, at), FoldTree.roots(ranges, parents, false))
+      const prefix =
+        route === "summary"
+          ? []
+          : FoldPlan.replace(
+              Hcm.references(messages, policy, original, session.id).slice(0, at),
+              FoldTree.roots(ranges, parents, false),
+            )
       if (preparing.has(session.id)) return
       preparing.add(session.id)
       yield* Effect.gen(function* () {
         yield* updated(session.id)
-        const draft = yield* write({ context, prefix, sources, goal: fold.goal, task, policy }).pipe(
+        const draft = yield* write({ context, prefix, sources, goal: fold.goal, task, policy, route }).pipe(
           Effect.catch((error) =>
             Effect.logWarning("could not prepare action fold", { sessionID: session.id, error }).pipe(
               Effect.as(undefined),

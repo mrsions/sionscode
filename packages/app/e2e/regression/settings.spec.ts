@@ -110,7 +110,9 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   const values: Record<string, Settings.Change["value"]> = {}
   const changes: Settings.Change[] = []
 
-  const switches = (["full_codemode", "codemode_repl", "codemode_agents"] satisfies ConfigFlag.Key[]).map((key) => ({
+  const switches = (
+    ["full_codemode", "codemode_repl", "codemode_agents", "cache_aware_compaction"] satisfies ConfigFlag.Key[]
+  ).map((key) => ({
     key,
     description: ConfigFlag.registry[key],
     enabled: false,
@@ -235,6 +237,24 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await interactive.press("Space")
   await expect(interactive).toBeChecked()
   await page.setViewportSize({ width: 1280, height: 900 })
+
+  const route = settings.getByRole("switch", {
+    name: ko["settings.configuration.key.experimental.cache_aware_compaction"],
+    exact: true,
+  })
+
+  await expect(route).not.toBeChecked()
+  await capture("cache-route-off-ko")
+  await route.press("Space")
+  await expect(route).toBeChecked()
+  await capture("cache-route-on-ko")
+  await tab(ko["settings.tab.experimental"])
+  await expect(route).toBeChecked()
+  await route.press("Space")
+  await expect(route).not.toBeChecked()
+  await tab(ko["settings.compaction.title"])
+  await expect(route).not.toBeChecked()
+
   const delay = field(idle).getByRole("textbox")
 
   await expect(delay).toHaveValue("4")

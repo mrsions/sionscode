@@ -42,6 +42,7 @@ import { SessionRecentText } from "@opencode/core/session/recent-text"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
+import { WarmingState } from "@opencode/core/session/warming-state"
 import { SessionStore } from "@opencode/core/session/store"
 import { Session } from "@opencode/core/session"
 import { Location } from "@opencode/core/location"
@@ -117,7 +118,28 @@ const resolved = SessionRunnerModel.resolved(model, {
   cost,
   limit: { context: 200_000, output: 32_000 },
 })
-const buildLayer = (config?: ReturnType<typeof Config.testLayer>) =>
+const alternate = LanguageModel.make({
+  id: "compaction-model",
+  provider: "test",
+  api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+})
+const compactionResolver = SessionRunnerModel.node.replace(
+  Layer.succeed(
+    SessionRunnerModel.Service,
+    SessionRunnerModel.Service.of({
+      select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
+      resolve: () =>
+        Effect.succeed(
+          SessionRunnerModel.resolved(alternate, {
+            capabilities: { tools: true, input: ["text"], output: ["text"] },
+            cost: [],
+            limit: { context: 200_000, output: 32_000 },
+          }),
+        ),
+    }),
+  ),
+)
+const buildLayer = (config?: ReturnType<typeof Config.testLayer>, separate = false) =>
   AppNodeBuilder.build(
     LayerNode.group([
       Database.node,
@@ -126,6 +148,7 @@ const buildLayer = (config?: ReturnType<typeof Config.testLayer>) =>
       SessionProjector.node,
       SessionStore.node,
       SessionFolds.node,
+      WarmingState.node,
       SessionCompaction.node,
       SessionModelRequest.node,
       PluginHooks.node,
@@ -135,6 +158,7 @@ const buildLayer = (config?: ReturnType<typeof Config.testLayer>) =>
       aiClient.replace(client),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
       ...(config ? [Config.node.replace(config)] : []),
+      ...(separate ? [compactionResolver] : []),
     ],
   )
 const layer = buildLayer()
@@ -2099,29 +2123,7 @@ testEffect(
       Bus.node.replace(Bus.configured({ persist: true })),
       aiClient.replace(client),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
-      SessionRunnerModel.node.replace(
-        Layer.succeed(
-          SessionRunnerModel.Service,
-          SessionRunnerModel.Service.of({
-            select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
-            resolve: () =>
-              Effect.succeed(
-                SessionRunnerModel.resolved(
-                  LanguageModel.make({
-                    id: "compaction-model",
-                    provider: "test",
-                    api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
-                  }),
-                  {
-                    capabilities: { tools: true, input: ["text"], output: ["text"] },
-                    cost: [],
-                    limit: { context: 200_000, output: 32_000 },
-                  },
-                ),
-              ),
-          }),
-        ),
-      ),
+      compactionResolver,
     ],
   ),
 ).effect("a window supplied by a compaction hook replays on the session's model", () =>
@@ -2236,6 +2238,165 @@ const precomputeHistory = () => {
   const due = [...near, anchor, textUser("Third question"), measured("Third answer", 182_000)]
   return { near: [...near, anchor], due, anchor }
 }
+
+const routedConfig = Config.testLayer([
+  Option.getOrThrow(
+    Config.parseInline(
+      JSON.stringify({
+        compaction: { action_memory: { precompute: true }, summary: { model: "test/compaction-model" } },
+      }),
+    ),
+  ),
+])
+const routedLayer = (flags: string) =>
+  testEffect(buildLayer(routedConfig, true).pipe(Layer.provide(Layer.succeed(Flag.Overrides, flags))))
+const routed = routedLayer("cache_aware_compaction")
+const routing = Effect.gen(function* () {
+  requests = []
+  const compaction = yield* SessionCompaction.Service
+  yield* compaction.transform((editor) =>
+    editor.configure({
+      summary: { model: { providerID: Provider.ID.make("test"), model: Model.ID.make("compaction-model") } },
+    }),
+  )
+  return compaction
+})
+
+routedLayer("-cache_aware_compaction").effect("cache routing off keeps the configured writer on a warm prompt", () =>
+  Effect.gen(function* () {
+    yield* routing
+    const session = yield* insertSession(Session.ID.create())
+    yield* compactManually(session, [textUser("Old question"), cachedTurn()])
+    expect(requests.map((request) => request.model.id)).toEqual([alternate.id])
+  }),
+)
+
+routed.effect("cache routing requires a measured hit or write for the same agent, provider, model and variant", () =>
+  Effect.gen(function* () {
+    yield* routing
+    const summarize = Effect.fnUntraced(function* (last: SessionMessage.Assistant) {
+      const session = yield* insertSession(Session.ID.create())
+      const messages = [textUser("Old question"), last]
+      expect(yield* compactManually(session, messages)).toEqual({ status: "completed" })
+      return requests.at(-1)?.model.id
+    })
+    const warm = cachedTurn()
+    expect(yield* summarize(warm)).toBe(model.id)
+    expect(yield* summarize({ ...warm, tokens: { ...warm.tokens, cache: { read: 0, write: 1000 } } })).toBe(model.id)
+    expect(yield* summarize(measured("No cache", 200))).toBe(alternate.id)
+    expect(yield* summarize({ ...warm, agent: Agent.ID.make("other") })).toBe(alternate.id)
+    expect(yield* summarize({ ...warm, model: { ...warm.model, providerID: Provider.ID.make("other") } })).toBe(
+      alternate.id,
+    )
+    expect(yield* summarize({ ...warm, model: { ...warm.model, id: Model.ID.make("other") } })).toBe(alternate.id)
+    expect(yield* summarize({ ...warm, model: { ...warm.model, variant: Model.VariantID.make("low") } })).toBe(
+      alternate.id,
+    )
+    yield* TestClock.adjust("299999 millis")
+    expect(yield* summarize(warm)).toBe(model.id)
+    yield* TestClock.adjust("1 millis")
+    expect(yield* summarize(warm)).toBe(alternate.id)
+  }),
+)
+
+routed.effect("cache routing uses only a successful warming extension for the same session, agent and variant", () =>
+  Effect.gen(function* () {
+    yield* routing
+    const state = yield* WarmingState.Service
+    yield* TestClock.adjust("6 minutes")
+    const window: WarmingState.Window = {
+      providerID: resolved.ref.providerID,
+      modelID: resolved.ref.id,
+      status: "waiting",
+      attempts: 1,
+      maxAttempts: null,
+      ttlMs: 300_000,
+      ttlKnown: true,
+      intervalMs: 240_000,
+      activity: "requests",
+      until: 900_000,
+      cacheUntil: 540_000,
+      nextAt: 480_000,
+    }
+    const run = Effect.fnUntraced(function* (options: Partial<WarmingState.Window>, variant?: string) {
+      const session = yield* insertSession(Session.ID.create())
+      state.set(session.id, {
+        location: session.location,
+        duration: 900_000,
+        owner: Symbol(),
+        agent: Agent.defaultID,
+        variant,
+        window: { ...window, ...options },
+      })
+      yield* compactManually(session, [textUser("Check the output"), cachedTurn()])
+      return requests.at(-1)?.model.id
+    })
+    expect(yield* run({})).toBe(model.id)
+    expect(yield* run({ status: "miss" })).toBe(alternate.id)
+    expect(yield* run({ attempts: 0 })).toBe(alternate.id)
+    expect(yield* run({}, "high")).toBe(alternate.id)
+    expect(yield* run({ cacheUntil: 360_000 })).toBe(alternate.id)
+  }),
+)
+
+routed.effect("cache routing preserves the actual background writer across expiry and never generates twice", () =>
+  Effect.gen(function* () {
+    const compaction = yield* routing
+    const session = yield* insertSession(Session.ID.create())
+    const history = precomputeHistory()
+    const anchor = { ...history.anchor, tokens: { ...cachedTurn().tokens, input: 135_000 } }
+    const messages = [...history.near.slice(0, -1), anchor]
+    const input = loaded(session, messages)
+    const context = { ...input, model: { ...input.model, cache: { ttl: "1m" as const } } }
+    yield* compaction.precompute(Effect.succeed(context))
+    yield* TestClock.adjust("1 minute")
+    const due = [...messages, ...history.due.slice(history.near.length)]
+    expect(yield* compaction.compact({ reason: "auto", context: { ...context, messages: due } })).toEqual({
+      status: "completed",
+    })
+    expect(requests.map((r) => r.model.id)).toEqual([model.id])
+    const store = yield* SessionStore.Service
+    expect((yield* store.context(session.id))[0]).toMatchObject({ type: "compaction", model: resolved.ref })
+    const next = yield* insertSession(Session.ID.create())
+    const expired = { ...context, session: next }
+    yield* compaction.precompute(Effect.succeed(expired))
+    yield* compaction.compact({ reason: "auto", context: { ...expired, messages: due } })
+    expect(requests.map((r) => r.model.id)).toEqual([model.id, alternate.id])
+    expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("Third question")
+  }),
+)
+
+routedLayer("action_memory,hcm_v2,cache_aware_compaction").effect(
+  "cache routing replays the prefix for warm action drafts and sends only sources to the cold writer",
+  () =>
+    Effect.gen(function* () {
+      const folds = yield* SessionFolds.Service
+      const draft = Effect.fnUntraced(function* () {
+        requests = []
+        const session = yield* insertSession(Session.ID.create())
+        const messages = [
+          textUser("Fix movement"),
+          movementAction(),
+          textUser("one"),
+          textUser("unrelated tail"),
+          textUser("three"),
+          cachedTurn(),
+        ]
+        yield* storeMessages(session.id, messages)
+        yield* folds.prepareDraft(Effect.succeed(loaded(session, messages)))
+        expect(requests).toHaveLength(1)
+        return requests[0]!
+      })
+      const warm = yield* draft()
+      expect(warm.model.id).toBe(model.id)
+      expect(JSON.stringify(warm.messages)).toContain("unrelated tail")
+      yield* TestClock.adjust("5 minutes")
+      const cold = yield* draft()
+      expect(cold.model.id).toBe(alternate.id)
+      expect(JSON.stringify(cold.messages)).toContain("exact final line")
+      expect(JSON.stringify(cold.messages)).not.toContain("unrelated tail")
+    }),
+)
 
 const summaryWindow = resolved.limit.context
 const summaryBuffer = summaryWindow / 8

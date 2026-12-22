@@ -1,12 +1,11 @@
 export * as FoldDecision from "./fold-decision.js"
 
 import type { ContextUsage } from "@opencode/schema/context-usage"
-import { Provider } from "@opencode/schema/provider"
-import { DateTime } from "effect"
 import { SessionCompaction } from "./compaction.js"
 import type { SessionContext } from "./context.js"
 import type { FoldPlan } from "./fold-plan.js"
 import type { SessionMessage } from "./message.js"
+import { PromptCache } from "./prompt-cache.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionUsage } from "./usage.js"
 
@@ -16,46 +15,9 @@ export type Target = {
   agent?: SessionMessage.Assistant["agent"]
 }
 
-function matches(message: SessionMessage.Assistant, target: Target) {
-  const ref = target.model.ref
-  return (
-    message.model.id === ref.id &&
-    message.model.providerID === ref.providerID &&
-    message.model.variant === ref.variant &&
-    (target.agent === undefined || message.agent === target.agent)
-  )
-}
-
-/** A view extends the warming budget, not the measured cache lifetime. Only matching pings can extend it. */
-export function window(messages: Messages, target: Target | undefined, warming: ContextUsage.Warming | null) {
-  const at = messages.findLastIndex((m) => m.type === "assistant")
-  const anchor = messages[at]
-  if (
-    anchor?.type !== "assistant" ||
-    anchor.error ||
-    !anchor.time.completed ||
-    !anchor.tokens ||
-    (target && !matches(anchor, target))
-  )
-    return
-
-  const tokens = anchor.tokens
-  const cached = tokens.cache.read + tokens.cache.write
-  if (cached <= 0) return
-  const created = DateTime.toEpochMillis(anchor.time.created)
-  const until = created + (Provider.cacheLifetimeMs(target?.model.cache?.ttl) ?? 300_000)
-  const ping =
-    warming &&
-    warming.providerID === anchor.model.providerID &&
-    warming.modelID === anchor.model.id &&
-    warming.attempts > 0 &&
-    warming.status !== "miss"
-  return { at, tokens, cached, until: ping ? Math.max(until, warming.cacheUntil) : until }
-}
-
 // The inspector has no live provider or tool registry. Count full tool results, but not the assistant
 // output already included in the last measurement, just as the runner does in estimatePrompt.
-function previewTokens(messages: Messages, target: Target, cache: ReturnType<typeof window>) {
+function previewTokens(messages: Messages, target: Target, cache: ReturnType<typeof PromptCache.window>) {
   const anchor = cache && messages[cache.at]
   const measured = cache
     ? SessionCompaction.promptTokens(cache.tokens) + cache.tokens.output + cache.tokens.reasoning
@@ -99,7 +61,7 @@ export function pressure(
   // An inspector must not load tools or start the provider.
   const size = context
     ? SessionCompaction.estimateContext(context)
-    : previewTokens(messages, target, window(messages, target, warming))
+    : previewTokens(messages, target, PromptCache.window(messages, target, warming))
   return size >= SessionCompaction.calculateCeiling(target.model.limit, buffer)
 }
 
@@ -129,7 +91,7 @@ export function decide(input: {
   if (difference && savedTokens <= 0) return { ...base, apply: false, reason: "cost" }
   if (policy.apply_when === "immediate") return { ...base, apply: true, reason: "immediate" }
 
-  const cache = window(messages, target, input.warming)
+  const cache = PromptCache.window(messages, target, input.warming)
   const warm = cache && cache.until > input.now ? cache : undefined
   const lastGoal = messages.findLast((m) => m.type === "user")
   const last = messages.findLast((m) => m.type !== "idle")
@@ -163,7 +125,7 @@ export function decide(input: {
   // conservatively charge for the whole remaining cached prefix rather than assume a free rewrite.
   const start = messages.find((m) => m.id === first.sourceIDs[0])
   const untouched =
-    target && start?.type === "assistant" && start.tokens && matches(start, target)
+    target && start?.type === "assistant" && start.tokens && PromptCache.matches(start, target)
       ? SessionCompaction.promptTokens(start.tokens)
       : 0
   const rewriteTokens = Math.max(0, warm.cached - (difference?.prefix ?? untouched) - savedTokens)

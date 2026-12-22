@@ -46,9 +46,11 @@ import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
+import { PromptCache } from "./prompt-cache.js"
 import { SessionStore } from "./store.js"
 import { contentFilterError, toSessionError } from "./to-session-error.js"
 import { SessionUsage } from "./usage.js"
+import { WarmingState } from "./warming-state.js"
 
 export type Settings = {
   summary?: ConfigCompaction.Summary
@@ -107,6 +109,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Se
  */
 type Result = {
   readonly text: string
+  readonly writer?: SessionContext.Loaded["model"]["ref"]
   readonly native?: SessionMessage.Native
   readonly metadata?: Record<string, unknown>
 }
@@ -130,6 +133,7 @@ type Background = {
 /** A background summary of everything before `keepID`, held until automatic compaction is due. */
 type Precomputed = {
   readonly policyKey: string
+  readonly writer: SessionContext.Loaded["model"]["ref"]
   readonly prefix: string
   readonly keepID: SessionMessage.ID
   /** The longest tail since `keepID` that compaction still accepts beside this summary. */
@@ -181,8 +185,6 @@ const AUDIO_BASE64_PER_TOKEN = 650
  * reads arrive together. How far ahead to start depends on that growth, not on the window, so the lead is fixed.
  */
 const PRECOMPUTE_LEAD = 60_000
-/** Prompt caches expire this long after their last use unless the model sets `cache.ttl`. */
-const CACHE_LIFETIME = 5 * 60_000
 /** A background summary starts only while this much of the latest response's cache lifetime is left. */
 const CACHE_MARGIN = 30_000
 /**
@@ -211,6 +213,7 @@ export const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const requests = yield* SessionModelRequest.Service
     const store = yield* SessionStore.Service
+    const warming = yield* WarmingState.Service
 
     const scope = yield* Scope.Scope
     const precomputed = new Map<SessionContext.Loaded["session"]["id"], Precomputed>()
@@ -228,11 +231,16 @@ export const layer = Layer.effect(
       }),
     })
 
+    const cacheUntil = (context: SessionContext.Loaded) => {
+      const target = { model: context.model, agent: context.agent.id }
+      return PromptCache.window(context.messages, target, warming.get(context.session.id, target))?.until ?? 0
+    }
+
     /** The model that writes the summary, and the request size it aims for. */
     const selectModel = Effect.fnUntraced(function* (
       context: SessionContext.Loaded,
       settings: Settings,
-      native: boolean,
+      useSession: boolean,
       agent: Agent.Info | undefined,
     ) {
       const agentID = Agent.ID.make("compaction")
@@ -245,10 +253,10 @@ export const layer = Layer.effect(
           .pipe(Effect.orElseSucceed(() => undefined))
       const preferred = settings.summary?.model
       let selected =
-        !native && preferred
+        !useSession && preferred
           ? yield* resolve({ id: preferred.model, providerID: preferred.providerID, variant: preferred.variant })
           : undefined
-      if (!native && !selected && settings.summary?.fallback !== "session") {
+      if (!useSession && !selected && settings.summary?.fallback !== "session") {
         if (agent?.model) selected = yield* resolve(agent.model)
       }
       const model = selected ?? context.model
@@ -268,6 +276,7 @@ export const layer = Layer.effect(
       return JSON.stringify([
         current.action_memory.enabled,
         current.hcm_v2.enabled,
+        current.cache_aware_compaction.enabled,
         current.todo.enabled,
         current.todo_memory.enabled,
         current.hierarchical_action_memory.enabled,
@@ -302,7 +311,8 @@ export const layer = Layer.effect(
         !actionMemory &&
         !settings.summary &&
         context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings, native, agent)
+      const cached = current.cache_aware_compaction.enabled && cacheUntil(context) > (yield* Clock.currentTimeMillis)
+      const model = yield* selectModel(context, settings, native || cached, agent)
       const policyKey = draftKey(current, settings, agent)
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
@@ -365,8 +375,8 @@ export const layer = Layer.effect(
 
     /**
      * Once the context is within `PRECOMPUTE_LEAD` of the ceiling, summarizes everything before the latest response
-     * in the background. That is the prefix the provider just processed, so the summary request reads it from the
-     * prompt cache. The summary is held, not applied: swapping it in now would rewrite the prefix and throw away the
+     * in the background. Reusing the session model can hit its cached prefix. A separate writer may instead
+     * summarize a cold prefix. The summary is held: applying it now would rewrite the prefix and throw away the
      * cache for every step until compaction is actually due. One summary is held per Session until compaction takes
      * it, or until it fails or falls too far behind, when a newer response replaces it.
      *
@@ -432,12 +442,20 @@ export const layer = Layer.effect(
       }
       // After a model switch nothing is cached for the new model yet; wait until its first response has written it.
       if (anchor.model.id !== context.model.ref.id || anchor.model.variant !== context.model.ref.variant) return
-      // The same once the latest response is older than the cache lifetime, as when the user comes back from a
-      // break: the summary would write the whole prefix again, at the same time as the next request.
-      const age = (yield* Clock.currentTimeMillis) - DateTime.toEpochMillis(anchor.time.created)
-      if (age > (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? CACHE_LIFETIME) - (settings.precompute?.cache_margin_ms ?? CACHE_MARGIN)) return
-
-      const model = yield* selectModel(context, settings, false, agent)
+      const now = yield* Clock.currentTimeMillis
+      const margin = settings.precompute?.cache_margin_ms ?? CACHE_MARGIN
+      const route = current.cache_aware_compaction.enabled
+      const until = route
+        ? cacheUntil(context)
+        : DateTime.toEpochMillis(anchor.time.created) +
+          (Provider.cacheLifetimeMs(context.model.cache?.ttl) ?? PromptCache.defaultTTL)
+      const warm = now < until
+      // Near expiry wait for the next decision. Do not start an extra cold
+      // background request unless a separate summarizer is configured.
+      if (warm && until - now < margin) return
+      if (!warm && !route) return
+      const model = yield* selectModel(context, settings, route && warm, agent)
+      if (!warm && model.context === context) return
       const usage: SessionUsage.Recorded[] = []
       const fiber = yield* summarize(
         { reason: "auto", context: model.context },
@@ -462,6 +480,7 @@ export const layer = Layer.effect(
       )
       precomputed.set(sessionID, {
         policyKey,
+        writer: model.context.model.ref,
         prefix: prefixDigest(context, anchorIndex),
         keepID: anchor.id,
         tailLimit: tailLimit(model.cap, settings.precompute),
@@ -507,7 +526,7 @@ export const layer = Layer.effect(
       if (Exit.isFailure(exit)) return undefined
       // Background calls were billed as they finished; the compaction's message still shows what it cost.
       held.usage.forEach((usage) => addSpent(context.session.id, usage))
-      return { ...exit.value, metadata: { keepID: held.keepID, ...exit.value.metadata } }
+      return { ...exit.value, writer: held.writer, metadata: { keepID: held.keepID, ...exit.value.metadata } }
     })
 
     const due = (context: SessionContext.Loaded, ceiling: number, estimate?: Estimate) => {
@@ -1052,7 +1071,7 @@ export const layer = Layer.effect(
         {
           sessionID,
           reason,
-          model: context.model.ref,
+          model: outcome.writer ?? context.model.ref,
           native: outcome.native,
           text: outcome.text,
           ...usage,
@@ -1094,6 +1113,7 @@ export const node = makeLocationNode({
     SessionModelRequest.node,
     SessionRunnerModel.node,
     SessionStore.node,
+    WarmingState.node,
   ],
 })
 
