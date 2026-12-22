@@ -117,6 +117,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["compaction.action_memory.instruction", "settings.configuration.key.compaction.action_memory.instruction"],
   ["compaction.action_memory.group_by_goal", "settings.configuration.key.compaction.action_memory.group_by_goal"],
   ["compaction.action_memory.apply_when", "settings.configuration.key.compaction.action_memory.apply_when"],
+  ["compaction.action_memory.idle_minutes", "settings.configuration.key.compaction.action_memory.idle_minutes"],
   ["compaction.action_memory.reuse_requests", "settings.configuration.key.compaction.action_memory.reuse_requests"],
   ["compaction.action_memory.precompute", "settings.configuration.key.compaction.action_memory.precompute"],
   ["compaction.action_memory.model", "settings.configuration.key.compaction.action_memory.model"],

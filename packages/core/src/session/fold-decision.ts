@@ -89,6 +89,20 @@ function compare(epoch: { current: Messages; candidate: Messages }, target: Targ
   }
 }
 
+export function pressure(
+  messages: Messages,
+  target: Target,
+  buffer: SessionCompaction.Settings["buffer"],
+  context: SessionContext.Loaded | undefined,
+  warming: ContextUsage.Warming | null,
+) {
+  // An inspector must not load tools or start the provider.
+  const size = context
+    ? SessionCompaction.estimateContext(context)
+    : previewTokens(messages, target, window(messages, target, warming))
+  return size >= SessionCompaction.calculateCeiling(target.model.limit, buffer)
+}
+
 /** One prefix is rewritten once, even if several (possibly interleaved) groups get smaller. */
 export function decide(input: {
   messages: Messages
@@ -100,6 +114,7 @@ export function decide(input: {
   preparing: boolean
   target?: Target
   context?: SessionContext.Loaded
+  pressure?: boolean
   epoch?: { current: Messages; candidate: Messages }
 }): ContextUsage.Decision | undefined {
   const { messages, policy, target } = input
@@ -128,14 +143,8 @@ export function decide(input: {
     first.status === "candidate"
   if (!warm && !collecting && !policy.hcm) return { ...base, apply: true, reason: "cold" }
 
-  if (target) {
-    const ceiling = SessionCompaction.calculateCeiling(target.model.limit, input.buffer)
-    // The runner has the full shaped request. An inspector must not load tools or start the provider.
-    const size = input.context
-      ? SessionCompaction.estimateContext(input.context)
-      : previewTokens(messages, target, cache)
-    if (size >= ceiling) return { ...base, apply: true, reason: "pressure" }
-  }
+  if (target && (input.pressure ?? pressure(messages, target, input.buffer, input.context, input.warming)))
+    return { ...base, apply: true, reason: "pressure" }
   if (policy.hcm) {
     // Within a tool chain extend the epoch instead of invalidating the prefix
     // each time a single old call leaves the protected tail.

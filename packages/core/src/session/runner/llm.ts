@@ -2,7 +2,7 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
+import { Cause, Effect, Exit, FiberMap, Layer, Stream } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -83,6 +83,42 @@ const layer = Layer.effect(
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
     const foldDrafts = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
+    // Retain only the model reference, never a sleeping closure over a large history.
+    // The bus is process-wide; arm only sessions completed by this Location's runner.
+    const pendingFolds = new Map<SessionSchema.ID, SessionContext.Loaded["model"]["ref"]>()
+    const idleFolds = yield* FiberMap.make<SessionSchema.ID, void, never>()
+    yield* bus
+      .subscribe([
+        SessionEvent.Execution.Succeeded,
+        SessionEvent.Execution.Failed,
+        SessionEvent.Execution.Interrupted,
+        SessionEvent.Execution.Started,
+        SessionEvent.InboxEnqueued,
+        SessionEvent.Deleted,
+      ])
+      .pipe(
+        Stream.runForEach((event) => {
+          const id = event.data.sessionID
+          const ref = pendingFolds.get(id)
+          pendingFolds.delete(id)
+          if (event.type !== SessionEvent.Execution.Succeeded.type || !ref) return FiberMap.remove(idleFolds, id)
+          return FiberMap.run(
+            idleFolds,
+            id,
+            folds
+              .prepareIdle(
+                id,
+                SessionMessage.ID.fromEvent(event.id),
+                ref,
+                context.select(id).pipe(Effect.flatMap(context.load)),
+              )
+              .pipe(
+                Effect.catchCause((cause) => Effect.logDebug("idle action folds stopped", { sessionID: id, cause })),
+              ),
+          ).pipe(Effect.asVoid)
+        }),
+        Effect.forkScoped({ startImmediately: true }),
+      )
     // Completes an assistant whose step never published a terminal, so its row cannot stay open.
     const settleAssistant = (sessionID: SessionSchema.ID, assistantMessageID: SessionMessage.ID) =>
       bus.publish(SessionEvent.Step.Failed, {
@@ -475,12 +511,23 @@ const layer = Layer.effect(
                     ),
                   ),
               )
-              if (flags.current().action_memory.enabled) yield* FiberMap.run(foldDrafts, sessionID,
-                folds.prepareDraft(SessionHistory.load(db, sessionID, loaded.model.ref).pipe(
-                  Effect.map((messages) => ({ ...raw, messages })),
-                )).pipe(Effect.catchCause((cause) => Effect.logDebug("action fold draft stopped", { sessionID, cause }))),
-                { onlyIfMissing: true },
-              )
+              const memory = flags.current()
+              if (memory.action_memory.enabled && memory.hcm_v2.enabled) pendingFolds.set(sessionID, loaded.model.ref)
+              else if (memory.action_memory.enabled)
+                yield* FiberMap.run(
+                  foldDrafts,
+                  sessionID,
+                  folds
+                    .prepareDraft(
+                      SessionHistory.load(db, sessionID, loaded.model.ref).pipe(
+                        Effect.map((messages) => ({ ...raw, messages })),
+                      ),
+                    )
+                    .pipe(
+                      Effect.catchCause((cause) => Effect.logDebug("action fold draft stopped", { sessionID, cause })),
+                    ),
+                  { onlyIfMissing: true },
+                )
             }
             return outcome.needsContinuation
           }),

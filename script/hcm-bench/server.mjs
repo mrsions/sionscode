@@ -1,13 +1,14 @@
 import assert from "node:assert/strict"
 import { join, resolve } from "node:path"
 
-export async function launch(root, arm, bridge) {
+export async function launch(root, arm, bridge, idleMinutes) {
   const password = crypto.randomUUID()
   const auth = { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}` }
   const config = {
     compaction: {
       background: false,
       keep: { tokens: 0 },
+      ...(idleMinutes !== undefined && { action_memory: { idle_minutes: idleMinutes } }),
       summary: {
         prompt:
           "Write a short checkpoint: what remains to implement, where to find the original, and current status. Leave the full payload in the source.",
@@ -99,10 +100,28 @@ export async function launch(root, arm, bridge) {
       await request(`session/${id}/${action}`, data)
       await request(`experimental/session/${id}/wait`, {})
       const ms = Date.now() - start
-      const messages = await request(`session/${id}/message?order=asc&limit=100`)
-      return { ms, list: messages.data }
+      const messages = await request(`session/${id}/message?order=desc&limit=100`)
+      return { ms, list: messages.data.reverse() }
     }
-    return { close, turn, load: (body) => request("experimental/session/import", body) }
+    const updates = async () => {
+      const response = await fetch(url + "/api/event?types=session.folds.updated", {
+        headers: auth,
+        signal: AbortSignal.timeout(360000),
+      })
+      assert(response.ok && response.body)
+      return {
+        async next() {
+          let text = ""
+          for await (const chunk of response.body) {
+            text += Buffer.from(chunk).toString()
+            if (text.includes("session.folds.updated")) return Date.now()
+          }
+          throw new Error("Missing session.folds.updated")
+        },
+      }
+    }
+    const folds = async (id) => (await request(`experimental/session/${id}/folds`)).data
+    return { close, turn, folds, updates, load: (body) => request("experimental/session/import", body) }
   } catch (e) {
     await close()
     throw e

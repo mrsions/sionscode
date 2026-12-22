@@ -603,6 +603,7 @@ export type ExperimentalSessionFoldsOutput = {
       | "pressure"
       | "cold"
       | "expiry"
+      | "idle"
       | "collecting"
       | "draft"
       | "unknown"

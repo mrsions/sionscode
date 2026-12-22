@@ -103,6 +103,7 @@ test("settings has its own route and returns through app history", async ({ page
 
 test("recommended settings toggle Code Mode and save and clear role overrides", async ({ page }, testInfo) => {
   const file = "/home/test/.config/sionscode/opencode.jsonc"
+  const idle = "compaction.action_memory.idle_minutes"
   const key = "agents.summary.system"
   const model = "agents.summary.model"
   const prompt = "Summarize completed work and pending decisions."
@@ -173,6 +174,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
           defaultValue: 15000,
         }),
         new Settings.Field({ key: "compaction.buffer", access: "edit", control: "buffer", paths: [] }),
+        new Settings.Field({ key: idle, access: "edit", control: "number", paths: [], defaultValue: 4 }),
         new Settings.Field({ key: "compaction.summary.model", access: "edit", control: "model", paths: [] }),
         new Settings.Field({ key: "compaction.summary.prompt", access: "edit", control: "multiline", paths: [] }),
         new Settings.Field({ key: model, access: "edit", control: "model", paths: [] }),
@@ -220,7 +222,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(auto.getByRole("switch")).toHaveCount(0)
   await auto.getByRole("button", { name: /이 설정 열기/ }).click()
 
-  const field = (id: "compaction.auto" | typeof model | typeof key) =>
+  const field = (id: "compaction.auto" | typeof idle | typeof model | typeof key) =>
     settings.getByRole("listitem", { name: ko[`settings.configuration.key.${id}`], exact: true })
 
   await expect(field("compaction.auto")).toBeVisible()
@@ -233,7 +235,16 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await interactive.press("Space")
   await expect(interactive).toBeChecked()
   await page.setViewportSize({ width: 1280, height: 900 })
+  const delay = field(idle).getByRole("textbox")
+
+  await expect(delay).toHaveValue("4")
+  await delay.scrollIntoViewIfNeeded()
   await capture("direct-compaction-ko")
+  await delay.fill("0")
+  await field(idle).getByRole("button", { name: ko["common.save"], exact: true }).click()
+  await expect(settings.getByText(ko["settings.configuration.saved"])).toBeVisible()
+  await expect(delay).toHaveValue("0")
+  await capture("idle-disabled-ko")
   await tab(ko["settings.prompts.title"])
   await expect(field("compaction.auto")).toHaveCount(0)
   const value = field(key).getByRole("textbox")
@@ -273,6 +284,7 @@ test("recommended settings toggle Code Mode and save and clear role overrides", 
   await expect(picker).toBeVisible()
   await capture("direct-mobile-ko")
   expect(changes.map(({ key, value }) => [key, value])).toEqual([
+    [idle, 0],
     [model, "test/summary"],
     [key, custom],
     [key, null],

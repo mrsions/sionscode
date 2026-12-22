@@ -90,6 +90,7 @@ export const editable = new Map(
       true,
     ),
     "compaction.action_memory.apply_when": field(ConfigCompaction.ActionMemory.fields.apply_when, "text", "economic"),
+    "compaction.action_memory.idle_minutes": field(ConfigCompaction.ActionMemory.fields.idle_minutes, "number", 4),
     "compaction.action_memory.reuse_requests": field(ConfigCompaction.ActionMemory.fields.reuse_requests, "number", 3),
     "compaction.action_memory.precompute": field(ConfigCompaction.ActionMemory.fields.precompute, "boolean", false),
     "compaction.action_memory.model": field(ConfigCompaction.ActionMemory.fields.model, "model"),

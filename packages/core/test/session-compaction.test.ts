@@ -240,6 +240,9 @@ test("HCM compacts local OpenAI progress without rewriting hosted tools, signatu
   const policy = { hcm: true }
   const sent = Hcm.transport("ses_local", [message], policy)[0]
   if (sent.type !== "assistant") throw new Error("Missing projection")
+  expect(Hcm.guard({ ...message, content: [hosted] })).toBeUndefined()
+  expect(Hcm.guard({ ...message, content: [signed] })).toBeUndefined()
+  expect(Hcm.guard({ ...message, content: [local] })?.join("\n")).toContain("FAIL move")
   expect(sent.content[0]).toBe(hosted)
   expect(sent.content[2]).toBe(signed)
   const output = JSON.stringify(sent.content[1])

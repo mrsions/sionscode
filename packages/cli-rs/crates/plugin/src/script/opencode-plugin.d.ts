@@ -1493,6 +1493,7 @@ declare module "opencode:plugin" {
         }>
         group_by_goal?: boolean
         apply_when?: "economic" | "cold" | "immediate"
+        idle_minutes?: number
         reuse_requests?: number
         precompute?: boolean
         model?: ConfigModelShort | {
@@ -1778,7 +1779,7 @@ declare module "opencode:plugin" {
 
   export type ContextUsageDecision = {
     apply: boolean
-    reason: "immediate" | "pressure" | "cold" | "expiry" | "collecting" | "draft" | "unknown" | "cost" | "saving"
+    reason: "immediate" | "pressure" | "cold" | "expiry" | "idle" | "collecting" | "draft" | "unknown" | "cost" | "saving"
     savedTokens: number
     reuseRequests: number
     cacheUntil?: number

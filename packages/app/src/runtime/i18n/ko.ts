@@ -302,6 +302,8 @@ export const dict = {
     "완료된 도구 단계를 할 일별로 묶습니다. 해당하는 할 일을 알 수 없으면 요청과 작업 대상별로 묶습니다. 사이에 있는 다른 메시지는 유지합니다(기본값: 켬).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
     "economic은 재사용 절감액과 캐시 재작성 비용을 비교하고, cold는 만료까지 기다리며, immediate는 즉시 적용합니다. 문맥 한도에 도달하면 우선 적용합니다.",
+  "settings.configuration.detail.compaction.action_memory.idle_minutes":
+    "응답이 끝난 뒤 새 입력이 없으면 오래된 작업부터 요약을 준비합니다. 기본값은 4분이며 0이면 유휴 압축을 끕니다. 즉시 적용 모드이거나 컨텍스트가 부족하면 기다리지 않습니다.",
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
     "캐시 비용을 비교할 때 줄어든 앞부분을 다시 사용할 것으로 예상하는 요청 횟수입니다(기본값: 3).",
   "settings.configuration.detail.compaction.action_memory.precompute":
@@ -770,6 +772,7 @@ export const dict = {
   "settings.configuration.key.compaction.action_memory.max_depth": "행동 기억 최대 요약 단계",
   "settings.configuration.key.compaction.action_memory.group_by_goal": "목표별 행동 묶기",
   "settings.configuration.key.compaction.action_memory.apply_when": "행동 요약 적용 시점",
+  "settings.configuration.key.compaction.action_memory.idle_minutes": "HCM v2 유휴 압축 대기 시간(분)",
   "settings.configuration.key.compaction.action_memory.reuse_requests": "예상 재사용 요청 수",
   "settings.configuration.key.compaction.action_memory.precompute": "행동 구간 요약 미리 준비",
   "settings.configuration.key.compaction.action_memory.model": "행동 구간 요약 모델",

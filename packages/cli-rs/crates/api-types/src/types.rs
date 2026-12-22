@@ -3166,6 +3166,7 @@ ContextUsageDecisionReason {
     Pressure => "pressure",
     Cold => "cold",
     Expiry => "expiry",
+    Idle => "idle",
     Collecting => "collecting",
     Draft => "draft",
     Unknown2 => "unknown",
@@ -14695,6 +14696,8 @@ pub struct ConfigEntryDocumentInfoCompactionActionMemory {
     pub group_by_goal: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apply_when: Option<ConfigEntryDocumentInfoCompactionActionMemoryApplyWhen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_minutes: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_requests: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

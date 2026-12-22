@@ -151,6 +151,8 @@ export const configurationDescriptions = {
     "Group completed tool steps by task when known, otherwise by request and target. Keep intervening messages in place (default: on).",
   "settings.configuration.detail.compaction.action_memory.apply_when":
     "When to replace actions: economic compares reuse savings with cache rewrite cost, cold waits for expiry, immediate skips the cache check. Context pressure takes priority.",
+  "settings.configuration.detail.compaction.action_memory.idle_minutes":
+    "After a turn ends, wait this long without new input before preparing summaries, oldest first (default: 4; 0 disables idle staging). Immediate mode and context pressure bypass the wait.",
   "settings.configuration.detail.compaction.action_memory.reuse_requests":
     "Number of requests expected to reuse the shortened prefix when comparing estimated costs (default: 3).",
   "settings.configuration.detail.compaction.action_memory.precompute":
@@ -609,6 +611,7 @@ export const dict = {
   "settings.configuration.key.compaction.action_memory.max_depth": "Maximum action memory level",
   "settings.configuration.key.compaction.action_memory.group_by_goal": "Group actions by goal",
   "settings.configuration.key.compaction.action_memory.apply_when": "When to apply action summaries",
+  "settings.configuration.key.compaction.action_memory.idle_minutes": "HCM v2 idle delay (minutes)",
   "settings.configuration.key.compaction.action_memory.reuse_requests": "Expected prefix reuses",
   "settings.configuration.key.compaction.action_memory.precompute": "compaction.action_memory.precompute",
   "settings.configuration.key.compaction.action_memory.model": "compaction.action_memory.model",

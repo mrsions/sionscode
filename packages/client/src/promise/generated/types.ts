@@ -164,7 +164,7 @@ export type SessionStatsActivity = { date: string; steps: number }
 
 export type ContextUsageDecision = {
   apply: boolean
-  reason: "immediate" | "pressure" | "cold" | "expiry" | "collecting" | "draft" | "unknown" | "cost" | "saving"
+  reason: "immediate" | "pressure" | "cold" | "expiry" | "idle" | "collecting" | "draft" | "unknown" | "cost" | "saving"
   savedTokens: number
   reuseRequests: number
   cacheUntil?: number
@@ -3188,6 +3188,7 @@ export type ConfigEntry =
             }
             group_by_goal?: boolean
             apply_when?: "economic" | "cold" | "immediate"
+            idle_minutes?: number
             reuse_requests?: number
             precompute?: boolean
             model?: ConfigModelShort | { providerID: string; model: string; variant?: string }

@@ -81,6 +81,7 @@ import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import {
   InstructionStateTable,
+  SessionFoldTable,
   SessionInboxTable,
   SessionMessageTable,
   SessionPartTable,
@@ -1388,6 +1389,86 @@ describe("SessionRunnerLLM", () => {
     return tool.inputSchema.properties
   })
   const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(ActionOutput.Page))
+  const idleMemory = (idle_minutes?: number) =>
+    testEffect(
+      runnerLayer(new ConfigCompaction.ActionMemory({ idle_minutes, range_messages: 1, protect_messages: 1 })).pipe(
+        Layer.provide(Layer.succeed(Flag.Overrides, "action_memory,hcm_v2")),
+      ),
+    )
+
+  idleMemory().effect(
+    "HCM waits four idle minutes, then stages old ranges without a model call or a replay rewrite",
+    () =>
+      Effect.gen(function* () {
+        const s = yield* setup
+        const drafts = s.db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, sessionID)).all()
+        yield* s.llm.push(
+          ...Array.from({ length: 9 }, (_, i) =>
+            TestLLM.toolCall("early-" + i, "echo", { text: "old data ".repeat(450) + "old-tail-" + i }),
+          ),
+          TestLLM.toolCall("failure", "echo", { text: "detail\n".repeat(600) + "FAIL move expected=0.25 observed=1" }),
+          TestLLM.stop(),
+        )
+        yield* s.runPrompt("Check movement")
+        // The fixture coordinator records settlements in memory. Publish the durable boundary used by production.
+        yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+        expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("old-tail")
+        const count = s.requests.length
+        yield* TestClock.adjust("239 seconds")
+        expect(yield* drafts).toHaveLength(0)
+        yield* TestClock.adjust("1 second")
+        const ready = yield* drafts
+        expect(ready).toHaveLength(10)
+        expect(ready.every((row) => row.time_applied === null)).toBe(true)
+        expect(s.requests).toHaveLength(count)
+        expect(JSON.stringify(yield* s.context)).toContain("old-tail")
+
+        yield* s.llm.push(TestLLM.stop())
+        yield* s.runPrompt("Continue")
+        const sent = JSON.stringify(s.requests.at(-1)?.messages)
+        expect(sent).toContain("Folded actions")
+        expect(sent).toContain("FAIL move expected=0.25 observed=1")
+        expect(sent).not.toContain("old-tail")
+        expect((yield* drafts).every((row) => row.time_applied !== null)).toBe(true)
+      }),
+  )
+
+  idleMemory(1).effect("HCM stops an idle countdown on durable admission and starts a fresh one after delivery", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const drafts = s.db.select().from(SessionFoldTable).where(eq(SessionFoldTable.session_id, sessionID)).all()
+      yield* s.llm.push(TestLLM.toolCall("big", "echo", { text: "input ".repeat(800) + "source-tail" }), TestLLM.stop())
+      yield* s.runPrompt("First")
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      yield* TestClock.adjust("59 seconds")
+      yield* s.admit("Correction: keep the original sign")
+      yield* TestClock.adjust("2 minutes")
+      expect(yield* drafts).toHaveLength(0)
+      yield* s.llm.push(TestLLM.stop())
+      yield* s.resume
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("source-tail")
+      yield* TestClock.adjust("59 seconds")
+      expect(yield* drafts).toHaveLength(0)
+      yield* TestClock.adjust("1 second")
+      expect(yield* drafts).toHaveLength(1)
+    }),
+  )
+
+  idleMemory(0).effect("HCM zero idle minutes keeps on-request folding without scheduling drafts", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* s.llm.push(TestLLM.toolCall("big", "echo", { text: "sample ".repeat(600) }), TestLLM.stop())
+      yield* s.runPrompt("Inspect")
+      yield* s.bus.publish(SessionEvent.Execution.Succeeded, { sessionID })
+      yield* TestClock.adjust("5 minutes")
+      expect(yield* s.db.select().from(SessionFoldTable).all()).toHaveLength(0)
+      yield* s.llm.push(TestLLM.stop())
+      yield* s.runPrompt("Continue")
+      expect(JSON.stringify(s.requests.at(-1)?.messages)).toContain("Folded actions")
+    }),
+  )
+
   const continuity = testEffect(
     runnerLayer(
       new ConfigCompaction.ActionMemory({ apply_when: "immediate", min_saved_tokens: 1, protect_messages: 1 }),

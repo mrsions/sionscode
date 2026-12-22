@@ -23370,6 +23370,11 @@
                     "type": "string",
                     "enum": ["economic", "cold", "immediate"]
                   },
+                  "idle_minutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
                   "reuse_requests": {
                     "type": "integer",
                     "maximum": 1000,
@@ -24691,7 +24696,18 @@
           },
           "reason": {
             "type": "string",
-            "enum": ["immediate", "pressure", "cold", "expiry", "collecting", "draft", "unknown", "cost", "saving"]
+            "enum": [
+              "immediate",
+              "pressure",
+              "cold",
+              "expiry",
+              "idle",
+              "collecting",
+              "draft",
+              "unknown",
+              "cost",
+              "saving"
+            ]
           },
           "savedTokens": {
             "type": "integer",

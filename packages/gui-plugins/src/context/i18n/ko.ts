@@ -47,6 +47,7 @@ export default {
   "fold.reason.pressure": "요청 크기가 컨텍스트 한도에 도달했습니다.",
   "fold.reason.cold": "이 요청에서 재사용할 수 있는 캐시가 감지되지 않았습니다.",
   "fold.reason.expiry": "캐시가 만료된 후 적용하도록 설정했습니다.",
+  "fold.reason.idle": "입력이 없는 시간이 지나면 오래된 작업부터 요약을 준비합니다.",
   "fold.reason.collecting": "현재 목표와 관련된 다음 단계를 기다립니다.",
   "fold.reason.draft": "모델 요약이 준비될 때까지 캐시된 원문을 유지합니다.",
   "fold.reason.unknown": "캐시 요금을 알 수 없어 원문을 유지합니다.",

@@ -16,6 +16,11 @@ type Messages = readonly SessionMessage.Info[]
 export type Range = { fold: ContextUsage.Fold; fingerprint: string; task?: TodoTimeline.Task }
 export type Policy = Partial<ConfigCompaction.ActionMemory> & { todo_memory?: boolean; hcm?: boolean }
 
+/** Zero retains the ordinary on-request policy. Explicit immediate never waits. */
+export function idleMinutes(policy: Policy) {
+  return policy.hcm && policy.apply_when !== "immediate" ? (policy.idle_minutes ?? 4) : 0
+}
+
 function observation(target: string, entry: ActionEvidence.Entry, size: number) {
   const attempt = [entry.tool, target, entry.attempt, entry.change].filter(Boolean).join(" ")
   const exit = entry.exit === undefined ? "" : ` (exit ${entry.exit})`
@@ -175,7 +180,8 @@ export function plan(messages: Messages, saved: readonly Saved[], policy: Policy
   // Applied history always wins over a speculative draft, including after history edits.
   for (const row of saved.toSorted((a, b) => Number(a.time_applied === null) - Number(b.time_applied === null))) {
     const draft = row.time_applied === null
-    if (draft && (!policy.precompute || row.preparation_key !== JSON.stringify(policy))) continue
+    if (draft && ((!policy.precompute && !idleMinutes(policy)) || row.preparation_key !== JSON.stringify(policy)))
+      continue
     const at = index.get(row.first_id)
     const task = row.fingerprint.startsWith("task:")
     const grouped = task || row.fingerprint.startsWith("goal:")
