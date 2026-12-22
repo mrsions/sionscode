@@ -196,28 +196,11 @@ const layer = Layer.effect(
                   Effect.gen(function* () {
                     yield* plugins.awaitActivation
                     const selected = yield* context.select(sessionID)
-                    const model = yield* context.resolveModel(selected.session, {
-                      kind: "compaction",
-                      agent: selected.agent.id,
-                    })
-                    // Preview updates without admitting them after the already-delivered compaction marker.
-                    const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, model.ref)
-                    const projection =
-                      (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory"))
-                        ? yield* folds.project(sessionID, history.messages, "replay")
-                        : { messages: history.messages }
                     const result = yield* compaction.compact({
                       reason: "manual",
                       focus,
                       inputID,
-                      context: {
-                        session: selected.session,
-                        agent: selected.agent,
-                        tools: selected.tools,
-                        model,
-                        initial: history.initial,
-                        ...projection,
-                      },
+                      context: yield* previewCompaction(selected),
                     })
                     if (result.status === "completed") mediaLimits.clearSession(sessionID)
                     return result
@@ -263,6 +246,19 @@ const layer = Layer.effect(
               const ready = yield* restore(
                 Effect.gen(function* () {
                   const selected = yield* prepareContext(sessionID)
+                  // Leave the new request in the inbox until the old transcript has its own checkpoint.
+                  // Re-plan after the model call: controls and steers can arrive while it is running.
+                  if ((entering || pending._tag === "Promote") && (yield* compaction.mayTransition(selected))) {
+                    const preview = yield* previewCompaction(selected)
+                    const next = yield* SessionInbox.boundary(db, sessionID, reach(at, entering, promotable))
+                    if (next._tag === "Control") return undefined
+                    const result = yield* compaction.compact({ reason: "hcm-transition", context: preview })
+                    if (result.status === "failed") return yield* new StepFailedError({ error: result.error })
+                    if (result.status === "completed") {
+                      mediaLimits.clearSession(sessionID)
+                      return undefined
+                    }
+                  }
                   // Delivery re-plans after preparation; only a fresh turn's entry may take a queued prompt.
                   const promoted = yield* inbox.promote(
                     sessionID,
@@ -293,6 +289,18 @@ const layer = Layer.effect(
         at = continuing ? { _tag: "Continue", step } : { _tag: "BetweenTurns" }
         entering = false
       }
+    })
+
+    // Only settled history; preview instruction updates without admitting them after a manual marker.
+    const previewCompaction = Effect.fn("SessionRunner.previewCompaction")(function* (selected: SessionContext.Selection) {
+      const { session, agent, tools, instructions } = selected
+      const model = yield* context.resolveModel(session, { kind: "compaction", agent: agent.id })
+      const history = yield* SessionHistory.preview(db, session.id, instructions, model.ref)
+      const projection =
+        (yield* flags.enabled("hcm_v2")) && (yield* flags.enabled("action_memory"))
+          ? yield* folds.project(session.id, history.messages, "replay")
+          : { messages: history.messages }
+      return { session, agent, tools, model, initial: history.initial, ...projection }
     })
 
     const prepareContext = Effect.fn("SessionRunner.prepareContext")(function* (sessionID: SessionSchema.ID) {

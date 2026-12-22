@@ -335,7 +335,7 @@ export const dict = {
   "settings.experimental.detail.cache_aware_compaction":
     "현재 모델의 프롬프트 캐시가 유효할 것으로 예상되면 그 모델로 요약합니다. 만료됐거나 확인할 수 없으면 설정한 압축 모델을 사용합니다. 행동 구간 요약을 켠 경우에도 적용됩니다.",
   "settings.experimental.detail.hcm_v2":
-    "대화를 압축해도 사용자의 정정, 미완료 작업, 검사 결과를 유지합니다. 반복되는 진행 표시를 줄이고 캐시된 기록은 모아서 변경합니다. 행동 단위 기억이 필요합니다.",
+    "사용자의 정정, 미완료 작업, 검사 결과를 보존합니다. 외부 도구로 압축한 대화는 도구를 끈 뒤 처음 재개할 때 한 번 정리합니다. 자동 압축이 꺼져 있어도 적용됩니다. 행동 단위 기억이 필요합니다.",
   "settings.experimental.detail.todo_memory":
     "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다.",
   "settings.experimental.detail.marketplace": "설정 → 확장에서 추천 스킬, 플러그인, MCP 서버를 찾아 설치합니다.",

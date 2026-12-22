@@ -39,6 +39,7 @@ import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
 import { Hcm } from "./hcm.js"
+import { HcmTransition } from "./hcm-transition.js"
 import { ActionMode } from "./action-mode.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -75,6 +76,8 @@ export type Estimate = { readonly measured: number; readonly estimated: number }
 export type Trigger =
   /** `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`. */
   | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
+  /** Before inbox delivery, replace an external compressor's view even below the normal threshold. */
+  | { readonly reason: "hcm-transition"; readonly context: SessionContext.Loaded }
   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
   | {
       readonly reason: "manual"
@@ -84,12 +87,13 @@ export type Trigger =
     }
 
 export type Outcome =
-  /** Only `auto` skips: the context fits, or automatic compaction is off. */
+  /** Automatic compaction is off, below threshold, or the visible history needs no transition. */
   | { readonly status: "skipped" }
   | { readonly status: "completed" }
   | { readonly status: "failed"; readonly error: SessionError.Error; readonly separateModel?: boolean }
 
 export interface Interface extends State.Transformable<Editor> {
+  readonly mayTransition: (selection: SessionContext.Selection) => Effect.Effect<boolean>
   readonly compact: (trigger: Trigger) => Effect.Effect<Outcome>
   /**
    * Starts a background summary when the context nears the threshold. Never waits for it. Loads `context` only when
@@ -287,21 +291,40 @@ export const layer = Layer.effect(
       ])
     }
 
+    const mayTransition = Effect.fn("SessionCompaction.mayTransition")(function* ({
+      session,
+      tools,
+    }: SessionContext.Selection) {
+      if (session.revert || !(yield* flags.enabled("hcm_v2"))) return false
+      if (!(yield* flags.enabled("action_memory")) || HcmTransition.active(tools)) return false
+      return yield* SessionHistory.mayHaveToolText(db, session.id, HcmTransition.receipt)
+    })
+
     const compact = Effect.fn("SessionCompaction.compact")(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
       const settings = state.get()
       const context = trigger.context
 
-      // Only the user compacts when automatic compaction is off, overflow included.
-      if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
+      // billion-context disables automatic compaction on install. HCM's one-time handoff is
+      // independent of that setting; ordinary threshold and overflow handling still honor it.
+      if ((trigger.reason === "auto" || trigger.reason === "overflow") && !settings.auto) return { status: "skipped" }
       if (
         trigger.reason === "auto" &&
         !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
       )
         return { status: "skipped" }
-      const held = precomputed.get(context.session.id)
-      precomputed.delete(context.session.id)
       const current = yield* flags.all
       const actionMemory = current.action_memory.enabled
+      // Only original, settled messages after the replayable checkpoint count. Neither a receipt
+      // quoted in a summary nor a retained tail can start the same transition twice.
+      if (
+        trigger.reason === "hcm-transition" &&
+        (!actionMemory ||
+          !current.hcm_v2.enabled ||
+          !context.hcm?.messages.some((m) => m.type === "assistant" && m.content.some(HcmTransition.compressed)))
+      )
+        return { status: "skipped" }
+      const held = precomputed.get(context.session.id)
+      precomputed.delete(context.session.id)
       const focused = trigger.reason === "manual" && !!trigger.focus
       const agent = yield* agents.get(Agent.ID.make("compaction"))
       const native =
@@ -608,7 +631,11 @@ export const layer = Layer.effect(
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
       // A hook can still make this request larger than that count; the provider then rejects it and it is resent as
       // text. An overflow already proved the count low, so it keeps the character estimate.
-      const measured = trigger.reason === "overflow" ? undefined : measuredPrompt({ ...context, messages })
+      // External usage measured the proxy's shortened request, not the restored transcript.
+      const measured =
+        trigger.reason === "overflow" || trigger.reason === "hcm-transition"
+          ? undefined
+          : measuredPrompt({ ...context, messages })
 
       // Hooks saw the request without the summary prompt, so it is appended here. A reply that ignores the
       // template gets one reminder before it counts as a failure.
@@ -1084,6 +1111,7 @@ export const layer = Layer.effect(
     return Service.of({
       transform: state.transform,
       reload: state.reload,
+      mayTransition,
       // A manual compaction settles through its `/compact` inbox item, which the runner owns.
       compact: (trigger) =>
         compact(trigger).pipe(

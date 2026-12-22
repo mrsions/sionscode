@@ -1477,6 +1477,207 @@ describe("SessionRunnerLLM", () => {
     ),
   )
 
+  const billion = "[Compressed m00001–m00020, m00025–m00042 → 2 block(s), ~3100 tokens saved.]"
+  const compressor = (receipt: string, options: Tool.Options = { codemode: false }) =>
+    Tool.Service.use((registry) =>
+      transformTools(
+        registry,
+        {
+          compress: {
+            name: "compress",
+            description: "Compress context",
+            input: Schema.Struct({ content: Schema.String }),
+            output: Schema.String,
+            execute: () => Effect.succeed({ output: receipt, content: receipt }),
+          },
+        },
+        options,
+      ),
+    )
+  const externalHistory = (s: Scenario, receipt = billion) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* compressor(receipt)
+        yield* s.llm.push(
+          TestLLM.toolCall("external", "compress", { content: "m00001–m00020 Movement\nKeep analog input" }),
+          TestLLM.stop(),
+        )
+        return yield* s.runPrompt("Correction: keep analog input")
+      }),
+    )
+
+  continuity.effect("HCM checkpoints an external session before delivering the first request and concurrent steers", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const original = yield* externalHistory(s)
+      const first = yield* s.admit("Resume movement")
+      yield* s.llm.push(TestLLM.text("## Objective\n- Saved movement", "summary"), TestLLM.stop())
+      const run = yield* s.resumePaused
+      const next = yield* s.admit("Check camera too")
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([first.id, next.id])
+      expect(userTexts(s.requests[2]).at(-1)).toContain("Summarize only")
+      expect(JSON.stringify(s.requests[2].messages)).toContain(billion)
+      expect(JSON.stringify(s.requests[2].messages)).not.toContain("Resume movement")
+      yield* run.finish
+
+      expect(s.requests).toHaveLength(4)
+      expect(userTexts(s.requests[3]).slice(-2)).toEqual(["Resume movement", "Check camera too"])
+      const sent = JSON.stringify(s.requests[3].messages)
+      expect(sent).toContain("Saved movement")
+      expect(sent).toContain("Correction: keep analog input")
+      expect(sent).not.toContain(billion)
+      const checkpoint = (yield* s.messages).find((m) => m.type === "compaction")
+      expect(checkpoint).toMatchObject({
+        reason: "auto",
+        status: "completed",
+        metadata: { hcm: { version: 2, sessionID, corrections: [{ source: original.id }] } },
+      })
+      expect(yield* s.inbox).toEqual([])
+      yield* replaySessionProjection(sessionID)
+      yield* s.runPrompt("Next turn")
+      expect(s.requests).toHaveLength(5)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Next turn")
+    }),
+  )
+
+  continuity.effect("HCM recognizes an inline DCP receipt in an imported assistant message", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s, "Compressed 3 messages into [Compressed conversation section].")
+      // Session transfer stores assistant content inline, unlike live tool calls.
+      const [part] = yield* s.db.select().from(SessionPartTable).where(eq(SessionPartTable.call_id, "external"))
+      yield* s.db
+        .update(SessionMessageTable)
+        .set({ data: sql`json_set(${SessionMessageTable.data}, '$.content', json(${JSON.stringify([part.data])}))` })
+        .where(eq(SessionMessageTable.id, part.message_id))
+      yield* s.db.delete(SessionPartTable).where(eq(SessionPartTable.message_id, part.message_id))
+      yield* s.llm.push(TestLLM.text("## Objective\n- Imported work", "summary"), TestLLM.stop())
+      yield* s.runPrompt("Continue imported work")
+      expect(s.requests).toHaveLength(4)
+      expect(JSON.stringify(s.requests[3].messages)).toContain("Imported work")
+      expect(userTexts(s.requests[3]).at(-1)).toBe("Continue imported work")
+    }),
+  )
+
+  continuity.effect("HCM waits for direct and Code Mode compressors to leave even with legacy auto off", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ auto: false }))
+      yield* externalHistory(s)
+      for (const options of [{ codemode: false }, { namespace: "bili" }]) {
+        yield* Effect.scoped(compressor(billion, options).pipe(Effect.andThen(s.runPrompt("Still external"))))
+      }
+      expect(s.requests).toHaveLength(4)
+      expect((yield* s.messages).some((m) => m.type === "compaction")).toBe(false)
+      yield* s.llm.push(TestLLM.text("## Objective\n- Transitioned", "summary"), TestLLM.stop())
+      yield* s.runPrompt("Ready")
+      expect(s.requests).toHaveLength(6)
+      expect(JSON.stringify(s.requests[5].messages)).toContain("Transitioned")
+    }),
+  )
+
+  memory.effect("action memory without HCM does not take over external compression", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      yield* s.runPrompt("Continue")
+      expect(s.requests).toHaveLength(3)
+      expect(userTexts(s.requests[2]).at(-1)).toBe("Continue")
+    }),
+  )
+
+  continuity.effect("HCM ignores a rejected compression, no-op, archive tool and quoted receipts", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s, "[Compression FAILED: batch rejected]")
+      yield* externalHistory(s, "Compressed 0 messages into [Compressed conversation section].")
+      yield* externalHistory(s, "Compressed 3 files into archive.zip")
+      yield* s.llm.push(TestLLM.toolCall("quote", "echo", { text: billion }), TestLLM.stop())
+      yield* s.runPrompt("Review example")
+      yield* s.runPrompt("Continue")
+      expect(s.requests).toHaveLength(9)
+      expect((yield* s.messages).some((m) => m.type === "compaction")).toBe(false)
+    }),
+  )
+
+  continuity.effect("HCM leaves input pending when transition fails and retries from the original on resume", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      const pending = yield* s.admit("Resume after failure")
+      yield* s.llm.push(TestLLM.failAfter(providerRejected({ message: "summary unavailable" })))
+      expect((yield* s.resume.pipe(Effect.flip)).message).toContain("summary unavailable")
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([pending.id])
+      expect(s.requests).toHaveLength(3)
+      yield* s.llm.push(TestLLM.text("## Objective\n- Recovered", "summary"), TestLLM.stop())
+      yield* s.resume
+      expect(JSON.stringify(s.requests[3].messages)).toContain(billion)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after failure")
+      expect(yield* s.inbox).toEqual([])
+    }),
+  )
+
+  continuity.effect("HCM preserves input across an interrupted transition and projection replay", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* externalHistory(s)
+      const pending = yield* s.admit("Resume after interruption")
+      yield* s.llm.push(TestLLM.text("## Objective\n- Interrupted", "summary"))
+      const gate = yield* s.llm.gate()
+      const run = yield* s.resume.pipe(Effect.forkChild)
+      yield* gate.started
+      yield* s.session.interrupt(sessionID)
+      yield* Fiber.await(run)
+      yield* gate.release
+      yield* replaySessionProjection(sessionID)
+      expect((yield* s.inbox).map((item) => item.id)).toEqual([pending.id])
+      expect((yield* s.messages).find((m) => m.type === "compaction")).toMatchObject({
+        status: "failed",
+        error: { type: "compaction.interrupted" },
+      })
+      yield* s.llm.push(TestLLM.text("## Objective\n- Retried", "summary"), TestLLM.stop())
+      yield* s.resume
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after interruption")
+      expect(yield* s.inbox).toEqual([])
+    }),
+  )
+
+  continuity.effect("HCM lets manual compaction take priority and ignores receipts in its retained tail", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      yield* s.runPrompt("Older work")
+      yield* externalHistory(s)
+      yield* s.admit("Resume after manual")
+      const preparing = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      s.systemLoadHook = Deferred.succeed(preparing, undefined).pipe(Effect.andThen(Deferred.await(release)))
+      yield* s.llm.push(TestLLM.text("## Objective\n- Manual", "summary"), TestLLM.stop())
+      const run = yield* s.resume.pipe(Effect.forkChild)
+      yield* Deferred.await(preparing)
+      const manual = yield* s.session.compact({ sessionID })
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(run)
+      expect((yield* s.messages).filter((m) => m.type === "compaction")).toMatchObject([
+        { id: manual.id, reason: "manual", status: "completed" },
+      ])
+      expect(s.requests).toHaveLength(5)
+      expect(JSON.stringify(s.requests[4].messages)).toContain(billion)
+      expect(userTexts(s.requests[4]).at(-1)).toBe("Resume after manual")
+    }),
+  )
+
+  continuity.effect("HCM skips receipts removed by a revert", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const removed = yield* externalHistory(s)
+      yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: removed.id })
+      yield* s.runPrompt("New direction")
+      expect(s.requests).toHaveLength(3)
+      expect(userTexts(s.requests[2])).toEqual(["New direction"])
+    }),
+  )
+
   continuity.effect("HCM stops before sending a request when a context hook drops the user correction", () =>
     Effect.gen(function* () {
       const { s } = yield* setupMemory

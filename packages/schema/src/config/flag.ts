@@ -20,7 +20,7 @@ export const sionscode = {
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   hierarchical_action_memory: "Fold related completed tasks into feature and topic summaries. Requires action memory, the task list and both task and goal grouping.",
   hcm_v2:
-    "Protect corrections, unfinished work and check results through compaction. Reduce repeated progress output and batch changes to cached history. Requires Action memory.",
+    "Keep corrections, unfinished work and check results. When you resume a conversation after disabling the tool that compressed it, HCM summarizes it once, even if automatic compaction is off. Requires Action memory.",
   cache_aware_compaction:
     "When the current model’s prompt cache is likely still valid, use that model for summaries. Otherwise use the configured compaction model. Also applies to enabled action summaries.",
   marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",

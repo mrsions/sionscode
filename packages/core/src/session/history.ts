@@ -377,6 +377,40 @@ export const preview = Effect.fn("SessionHistory.preview")(function* (
     .pipe(Effect.catch((error) => (error instanceof Instructions.InitializationBlocked ? error : Effect.die(error))))
 })
 
+/** Cheap negative check before loading a second, pre-delivery history. Include inline imports and split
+ * parts. A native window may not replay on the new model, so only a local summary rules out older rows. */
+export const mayHaveToolText = Effect.fn("SessionHistory.mayHaveToolText")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  { names, marker }: { names: readonly string[]; marker: string },
+) {
+  const compaction = yield* latestCompaction(db, sessionID, "local")
+  const m = SessionMessageTable
+  const p = SessionPartTable
+  const row = yield* db
+    .select({ id: m.id })
+    .from(m)
+    .where(
+      and(
+        eq(m.session_id, sessionID),
+        eq(m.type, "assistant"),
+        compaction ? gte(m.seq, compaction.seq) : undefined,
+        or(
+          sql`instr(${m.data}, ${marker}) > 0 and exists (
+            select 1 from json_each(${m.data}, '$.content') as part
+            where json_extract(part.value, '$.name') in ${names})`,
+          sql`exists (select 1 from ${p} where ${p.message_id} = ${m.id}
+            and ${p.type} = 'tool' and instr(${p.data}, ${marker}) > 0
+            and json_extract(${p.data}, '$.name') in ${names})`,
+        ),
+      ),
+    )
+    .limit(1)
+    .get()
+    .pipe(Effect.orDie)
+  return row !== undefined
+})
+
 /**
  * The synthetic messages `load(db, sessionID, "latest")` would return, read without the rest of the transcript. Under
  * that boundary every row from the latest completed compaction on is kept, and synthetic rows carry no media.
