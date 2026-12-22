@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { fileDiff, fileNode, openSession } from "../utils/workspace"
-import { openFileLauncher, openReviewLauncher, storedStrips } from "../utils/side-panel"
+import { expectLabelEndVisible, openFileLauncher, openReviewLauncher, storedStrips } from "../utils/side-panel"
 import { expectSessionTitle } from "../utils/waits"
 import { base64Encode } from "@opencode/util/encode"
 
@@ -112,6 +112,39 @@ test("empty 0-tab side region shows flat launcher cards without a New tab pill a
   await toggle.click()
   await expect(panel.getByRole("tab")).toHaveCount(0)
   await expect(panel.getByRole("button", { name: /^Review/ })).toBeVisible()
+})
+
+test("numbered file tabs keep their endings visible when the strip is crowded", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 })
+  const directory = "C:/OpenCode/Invoices"
+  const key = `local\u0000${base64Encode(directory)}/ses_invoices`
+  const files = Array.from({ length: 10 }, (_, i) => `customer-invoice-2026-${String(i + 1).padStart(2, "0")}.ts`)
+
+  await openSession(page, {
+    name: "Invoices",
+    fileList: () => [],
+    fileContent: (path) => path,
+    seed: {
+      panes: { ses_invoices: { review: true, sessionWidth: 640 } },
+      storage: {
+        "opencode.global.dat:layout": {
+          sessionTabs: { [key]: { all: files.map((file) => `file://${file}`), active: `file://${files[0]}` } },
+        },
+      },
+    },
+  })
+
+  const side = page.locator('[data-pane-content="side"]')
+  const first = side.getByRole("tab", { name: files[0], exact: true })
+  const last = side.getByRole("tab", { name: files[9], exact: true })
+  await expect(side.getByRole("tab")).toHaveCount(files.length)
+  await first.click()
+  await first.press("End")
+  await expect(last).toBeFocused()
+  await expectLabelEndVisible(last)
+  await last.press("Home")
+  await expect(first).toBeFocused()
+  await expectLabelEndVisible(first)
 })
 
 test("tabs in a narrow side strip shrink to keep their close buttons, and a tab's menu closes the others or those to its right", async ({
