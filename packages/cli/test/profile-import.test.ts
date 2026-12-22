@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { parse } from "jsonc-parser"
+import { moveWorktree } from "../src/import/relocation"
 import { isolatedEnv } from "./fixture/environment"
 import { tmpdir } from "./fixture/tmpdir"
 
@@ -45,6 +46,14 @@ function shortPath(directory: string) {
   if (result.exitCode !== 0) throw new Error(result.stderr.toString())
   return result.stdout.toString().trim()
 }
+
+// 8.3 name creation can be disabled per volume. Keep the ordinary migration case on every platform.
+const aliases =
+  process.platform === "win32" &&
+  (await (async () => {
+    await using root = await tmpdir()
+    return /~\d/.test(shortPath(canonical(root.path)))
+  })())
 
 async function server(root: string, database = path.join(root, "opencode.db")) {
   // Own the test server's lifetime so Windows releases the fixture DB before tmpdir cleanup.
@@ -293,62 +302,130 @@ test("migration merges all XDG profiles into the active DB and retires both lega
 }, 30_000)
 
 // Only Windows has native 8.3 aliases. This fixture never uses an installed profile or service.
-test.skipIf(process.platform !== "win32")(
-  "worktree path comparisons resolve Windows short and long names exactly",
-  async () => {
+test.skipIf(!aliases)("worktree path comparisons resolve Windows short and long names exactly", async () => {
+  await using root = await tmpdir()
+  const directory = path.join(root.path, "long profile directory", "topic")
+  const other = path.join(root.path, "another profile directory", "topic")
+  await fs.mkdir(directory, { recursive: true })
+  await fs.mkdir(other, { recursive: true })
+  const short = shortPath(directory)
+  expect(short).not.toBe(directory)
+  expect(short).toMatch(/~\d/)
+  expect(canonical(short)).toBe(canonical(directory))
+  expect(worktrees(`worktree ${short}\0HEAD fixture\0\0`)).toEqual([canonical(directory)])
+  expect(worktrees(`worktree ${directory.replaceAll("\\", "/")}\0HEAD fixture\0\0`)).toEqual([canonical(short)])
+  expect(worktrees(`worktree ${other}\0HEAD fixture\0\0`)).not.toContain(canonical(directory))
+  expect(() => canonical(path.join(root.path, "missing", "topic"))).toThrow()
+})
+
+test.each(["native", ...(aliases ? ["short home", "short Git"] : [])])(
+  "migration keeps Git's reverse link to a managed worktree and its uncommitted edits (%s)",
+  async (mode) => {
     await using root = await tmpdir()
-    const directory = path.join(root.path, "long profile directory", "topic")
-    const other = path.join(root.path, "another profile directory", "topic")
-    await fs.mkdir(directory, { recursive: true })
-    await fs.mkdir(other, { recursive: true })
-    const short = shortPath(directory)
-    expect(short).not.toBe(directory)
-    expect(short).toMatch(/~\d/)
-    expect(canonical(short)).toBe(canonical(directory))
-    expect(worktrees(`worktree ${short}\0HEAD fixture\0\0`)).toEqual([canonical(directory)])
-    expect(worktrees(`worktree ${directory.replaceAll("\\", "/")}\0HEAD fixture\0\0`)).toEqual([canonical(short)])
-    expect(worktrees(`worktree ${other}\0HEAD fixture\0\0`)).not.toContain(canonical(directory))
-    expect(() => canonical(path.join(root.path, "missing", "topic"))).toThrow()
+    const long = canonical(root.path)
+    const directory = mode === "short Git" ? shortPath(long) : long
+    const home = mode === "short home" ? shortPath(long) : long
+    const repo = path.join(directory, "repo")
+    const from = path.join(directory, "data/sions/worktree/project/topic")
+    const to = path.join(directory, "data/sionscode/worktree/project/topic")
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", "-C", repo, ...args], { env: env(root.path) })
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString()
+    }
+    await fs.mkdir(repo)
+    git("init", "-q")
+    await write(path.join(repo, "tracked"), "committed")
+    git("add", "tracked")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "init")
+    git("worktree", "add", "--detach", "-q", from)
+    await write(path.join(from, "tracked"), "edited")
+    await write(path.join(from, "untracked"), "draft")
+    const file = path.join(home, "data/sions/worktree/project/topic/.git")
+    const admin = path.resolve(from, (await fs.readFile(file, "utf8")).trim().slice("gitdir: ".length))
+    const link = path.join(admin, "gitdir")
+    const reverse = path.resolve(admin, (await fs.readFile(link, "utf8")).trimEnd())
+    expect(canonical(reverse)).toBe(canonical(file))
+    if (mode === "short home") expect(path.relative(file, reverse)).not.toBe("")
+    const metadata = await fs.readFile(file, "utf8")
+    const backlink = await fs.readFile(link, "utf8")
+    // Capture the source while it exists: migration removes it, so realpath must not run on it afterwards.
+    const source = canonical(from)
+    const repository = canonical(repo)
+    expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
+    await ok(home, ["migration", "--dry-run"])
+    expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
+    expect(await fs.readFile(path.join(from, "tracked"), "utf8")).toBe("edited")
+    expect(await fs.readFile(path.join(from, "untracked"), "utf8")).toBe("draft")
+    expect(await fs.exists(to)).toBe(false)
+    expect(await fs.readFile(file, "utf8")).toBe(metadata)
+    expect(await fs.readFile(link, "utf8")).toBe(backlink)
+    await ok(home, ["migration"])
+    const listing = worktrees(git("worktree", "list", "--porcelain", "-z"))
+    expect(listing).toEqual([repository, canonical(to)])
+    expect(listing).not.toContain(source)
+    expect(await fs.exists(from)).toBe(false)
+    expect(git("-C", to, "status", "--porcelain")).toBe(" M tracked\n?? untracked\n")
+    expect(await fs.readFile(path.join(to, "tracked"), "utf8")).toBe("edited")
+    expect(await fs.readFile(path.join(to, "untracked"), "utf8")).toBe("draft")
+    expect(await fs.readFile(path.join(to, ".git"), "utf8")).toBe(metadata)
+    expect(canonical(path.resolve(admin, (await fs.readFile(link, "utf8")).trimEnd()))).toBe(
+      canonical(path.join(to, ".git")),
+    )
   },
+  30_000,
 )
 
-test("migration keeps Git's reverse link to a managed worktree and its uncommitted edits", async () => {
+test.each([
+  "different checkout",
+  "missing checkout target",
+  "directory checkout target",
+  "invalid gitdir",
+  "wrong admin parent",
+  "missing backlink",
+  "directory backlink",
+  "directory checkout metadata",
+])("worktree relocation rejects %s without changing files", async (mode) => {
   await using root = await tmpdir()
-  const directory = process.platform === "win32" ? shortPath(root.path) : root.path
-  const repo = path.join(directory, "repo")
-  const from = path.join(directory, "data/sions/worktree/project/topic")
-  const to = path.join(directory, "data/sionscode/worktree/project/topic")
-  const git = (...args: string[]) => {
-    const result = Bun.spawnSync(["git", "-C", repo, ...args], { env: env(root.path) })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-    return result.stdout.toString()
+  const from = path.join(root.path, "source/topic")
+  const to = path.join(root.path, "destination/topic")
+  const file = path.join(from, ".git")
+  const other = path.join(root.path, "outside/topic/.git")
+  const admin = path.join(
+    root.path,
+    "repo/.git",
+    mode === "wrong admin parent" ? "worktrees-copy" : "worktrees",
+    "topic",
+  )
+  const link = path.join(admin, "gitdir")
+  await write(file, mode === "invalid gitdir" ? "invalid" : `gitdir: ${admin}\n`)
+  await write(other, "external metadata")
+  await write(link, `${file}\n`)
+  if (mode === "different checkout") await write(link, `${other}\n`)
+  if (mode === "missing checkout target") await write(link, `${path.join(root.path, "missing/.git")}\n`)
+  if (mode === "directory checkout target") {
+    await fs.unlink(other)
+    await fs.mkdir(other)
+    await write(link, `${other}\n`)
   }
-  await fs.mkdir(repo)
-  git("init", "-q")
-  await write(path.join(repo, "tracked"), "committed")
-  git("add", "tracked")
-  git("-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "init")
-  git("worktree", "add", "--detach", "-q", from)
-  await write(path.join(from, "tracked"), "edited")
-  await write(path.join(from, "untracked"), "draft")
-  // Capture the source while it exists: migration removes it, so realpath must not run on it afterwards.
-  const source = canonical(from)
-  const repository = canonical(repo)
-  expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
-  await ok(root.path, ["migration", "--dry-run"])
-  expect(worktrees(git("worktree", "list", "--porcelain", "-z"))).toEqual([repository, source])
-  expect(await fs.readFile(path.join(from, "tracked"), "utf8")).toBe("edited")
-  expect(await fs.readFile(path.join(from, "untracked"), "utf8")).toBe("draft")
+  if (mode === "missing backlink" || mode === "directory backlink") {
+    await fs.unlink(link)
+    if (mode === "directory backlink") await fs.mkdir(link)
+  }
+  if (mode === "directory checkout metadata") {
+    await fs.unlink(file)
+    await fs.mkdir(file)
+  }
+  const metadata = (await fs.lstat(file)).isFile() ? await fs.readFile(file, "utf8") : undefined
+  const backlink =
+    (await fs.exists(link)) && (await fs.lstat(link)).isFile() ? await fs.readFile(link, "utf8") : undefined
+  expect(await moveWorktree(from, to)).toBe(false)
+  expect(await fs.exists(from)).toBe(true)
   expect(await fs.exists(to)).toBe(false)
-  await ok(root.path, ["migration"])
-  const listing = worktrees(git("worktree", "list", "--porcelain", "-z"))
-  expect(listing).toEqual([repository, canonical(to)])
-  expect(listing).not.toContain(source)
-  expect(await fs.exists(from)).toBe(false)
-  expect(git("-C", to, "status", "--porcelain")).toBe(" M tracked\n?? untracked\n")
-  expect(await fs.readFile(path.join(to, "tracked"), "utf8")).toBe("edited")
-  expect(await fs.readFile(path.join(to, "untracked"), "utf8")).toBe("draft")
-}, 30_000)
+  if (metadata !== undefined) expect(await fs.readFile(file, "utf8")).toBe(metadata)
+  if (backlink !== undefined) expect(await fs.readFile(link, "utf8")).toBe(backlink)
+  if (mode !== "directory checkout target") expect(await fs.readFile(other, "utf8")).toBe("external metadata")
+})
 
 test("migration retargets links within the profile without following links into external directories", async () => {
   await using root = await tmpdir()

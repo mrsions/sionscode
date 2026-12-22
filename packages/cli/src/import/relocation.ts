@@ -1,5 +1,6 @@
 import { applyEdits, visit, type Edit } from "jsonc-parser"
 import { execFile } from "node:child_process"
+import { realpathSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -59,7 +60,11 @@ export async function moveWorktree(from: string, to: string) {
   const root = path.dirname(admin)
   const link = path.join(admin, "gitdir")
   if (path.basename(root) !== "worktrees" || !(await fileInfo(link))?.isFile()) return false
-  if (path.relative(file, path.resolve(admin, (await readFile(link, "utf8")).trimEnd()))) return false
+  const reverse = path.resolve(admin, (await readFile(link, "utf8")).trimEnd())
+  if (!(await fileInfo(reverse))?.isFile()) return false
+  // Git records long Windows paths even when migration uses an 8.3 HOME alias.
+  // Compare existing regular files physically, without admitting missing or symlinked metadata.
+  if (path.relative(realpathSync.native(file), realpathSync.native(reverse))) return false
   await execute("git", ["--git-dir", path.dirname(root), "worktree", "move", "--", from, to], { windowsHide: true })
   return true
 }
