@@ -84,7 +84,10 @@ mock.module("@/workspaces/location", () => ({
 }))
 
 mock.module("@/settings/model", () => ({
-  useSettings: () => ({ visibility: { customAgents: () => active.state.visible } }),
+  useSettings: () => ({
+    general: { providerVisibility: () => true },
+    visibility: { customAgents: () => active.state.visible },
+  }),
 }))
 
 mock.module("@/composer/persistence", () => ({ useComposerState: () => active.prompt }))

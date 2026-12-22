@@ -1,4 +1,5 @@
 import { useGlobal } from "@/runtime/server/runtime"
+import { useSettings } from "@/settings/model"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { normalizeProviderList } from "@/runtime/server/global-sync/utils"
@@ -58,7 +59,8 @@ export function useProviders(directory: Accessor<string | undefined>) {
   }
 
   const models = useGlobal().models
-  const visible = (id: string) => !models.store.hiddenProviders?.includes(id)
+  const settings = useSettings()
+  const visible = (id: string) => !settings.general.providerVisibility() || !models.store.hiddenProviders?.includes(id)
 
   const connected = createMemo(() => {
     const ids = new Set(providers().connected)

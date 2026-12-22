@@ -197,6 +197,17 @@ const sketches = {
       )}
     </div>
   ),
+  providerVisibility: (on, t) => (
+    <div class="lab-menu">
+      <Line icon={on ? "check" : "providers"}>
+        <bdi>Anthropic</bdi>
+      </Line>
+      <Line icon={on ? "circle-ban-sign" : "providers"}>
+        <bdi>OpenAI</bdi>
+      </Line>
+      <Line icon="models">{t("settings.experimental.preview.model")}</Line>
+    </div>
+  ),
   modelRoles: (on, t) => (
     <div class="lab-menu">
       <Line icon={on ? "branch" : "models"} accent={on}>

@@ -310,15 +310,26 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                 onChange={(checked) => settings.general.setModelPresets(checked ? "group" : "off")}
               />
             ) : (
-              <LabSwitch
-                origin="opencode"
-                title={language.t("settings.experimental.row.modelRoles.title")}
-                description={language.t("settings.experimental.row.modelRoles.description")}
-                example="modelRoles"
-                action="settings-model-roles"
-                checked={settings.general.modelRoles()}
-                onChange={settings.general.setModelRoles}
-              />
+              <>
+                <LabSwitch
+                  origin="sionscode"
+                  title={language.t("settings.experimental.row.providerVisibility.title")}
+                  description={language.t("settings.experimental.row.providerVisibility.description")}
+                  example="providerVisibility"
+                  action="settings-provider-visibility"
+                  checked={settings.general.providerVisibility()}
+                  onChange={settings.general.setProviderVisibility}
+                />
+                <LabSwitch
+                  origin="opencode"
+                  title={language.t("settings.experimental.row.modelRoles.title")}
+                  description={language.t("settings.experimental.row.modelRoles.description")}
+                  example="modelRoles"
+                  action="settings-model-roles"
+                  checked={settings.general.modelRoles()}
+                  onChange={settings.general.setModelRoles}
+                />
+              </>
             ),
             media: props.recommended && (
               <LabSwitch

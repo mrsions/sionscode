@@ -3113,41 +3113,138 @@ for (const row of ["configured", "disabled", "failure"] as const) {
   })
 }
 
-test("providers: hiding a connected provider survives reload and can be reversed", async ({ page }) => {
-  const { settings } = await open(page, {
-    provider: {
-      all: [
-        { id: "openai", name: "OpenAI", models: { gpt: { id: "gpt", name: "GPT" } } },
-        { id: "anthropic", name: "Anthropic", models: { sonnet: { id: "sonnet", name: "Sonnet" } } },
-      ],
-      connected: ["openai", "anthropic"],
-      default: {},
-    },
+for (const initiallyEnabled of [true, false]) {
+  test(`providers: Labs visibility starting ${initiallyEnabled ? "enabled" : "disabled"} preserves choices`, async ({
+    page,
+  }, testInfo) => {
+    const { settings } = await open(page, {
+      seed: { settings: { general: { providerVisibility: initiallyEnabled ? undefined : false } } },
+      provider: {
+        all: [
+          { id: "openai", name: "OpenAI", models: { gpt: { id: "gpt", name: "GPT" } } },
+          { id: "anthropic", name: "Anthropic", models: { sonnet: { id: "sonnet", name: "Sonnet" } } },
+        ],
+        connected: ["openai", "anthropic"],
+        default: {},
+      },
+    })
+
+    const providers = settings.getByRole("tab", { name: "Providers", exact: true })
+    const models = settings.getByRole("tab", { name: "Models", exact: true })
+    const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+    const toggle = settings.getByRole("switch", { name: "Hide models by provider", exact: true })
+    const checkbox = settings.getByRole("checkbox", { name: "Show OpenAI in the model list", exact: true })
+    const hint = settings.getByText(en["settings.providers.visibilityHint"], { exact: true })
+    const gpt = settings.getByRole("switch", { name: "GPT", exact: true })
+    const sonnet = settings.getByRole("switch", { name: "Sonnet", exact: true })
+
+    await providers.click()
+
+    if (!initiallyEnabled) {
+      await expect(checkbox).toHaveCount(0)
+      await expect(hint).toHaveCount(0)
+      await models.click()
+      await expect(gpt).toBeVisible()
+      await labs.click()
+      await expect(toggle).not.toBeChecked()
+      await toggle.press("Space")
+      await expect(toggle).toBeChecked()
+      await providers.click()
+    }
+
+    await expect(checkbox).toBeChecked()
+    await expect(hint).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath("provider-visibility-enabled.png") })
+
+    // An individual model choice must survive hiding its provider and disabling the whole feature.
+    await models.click()
+    await expect(gpt).toBeChecked()
+    await gpt.press("Space")
+    await expect(gpt).not.toBeChecked()
+    await providers.click()
+    await checkbox.press("Space")
+    await expect(checkbox).not.toBeChecked()
+    await models.click()
+    await expect(sonnet).toBeVisible()
+    await expect(gpt).toHaveCount(0)
+    await page.reload()
+    await providers.click()
+    await expect(checkbox).not.toBeChecked()
+
+    await labs.click()
+    await expect(toggle).toBeChecked()
+    await toggle.press("Space")
+    await expect(toggle).not.toBeChecked()
+    await providers.click()
+    await expect(checkbox).toHaveCount(0)
+    await expect(hint).toHaveCount(0)
+    const connected = settings.locator('[data-component="connected-providers-section"]')
+    await expect(connected.getByText("OpenAI", { exact: true })).toBeVisible()
+    await expect(connected.getByText("Anthropic", { exact: true })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath("provider-visibility-disabled.png") })
+    await models.click()
+    await expect(gpt).toBeVisible()
+    await expect(gpt).not.toBeChecked()
+    await expect(sonnet).toBeVisible()
+    await page.reload()
+    await labs.click()
+    await expect(toggle).not.toBeChecked()
+    await toggle.press("Space")
+    await expect(toggle).toBeChecked()
+    await providers.click()
+    await expect(checkbox).not.toBeChecked()
+    await models.click()
+    await expect(gpt).toHaveCount(0)
+    await providers.click()
+    await checkbox.press("Space")
+    await expect(checkbox).toBeChecked()
+    await models.click()
+    await expect(gpt).toBeVisible()
+    await expect(gpt).not.toBeChecked()
+    await gpt.press("Space")
+    await expect(gpt).toBeChecked()
+  })
+}
+
+test("providers: Korean Labs search opens the persisted visibility switch and previews", async ({ page }, testInfo) => {
+  await mockWorkspace(page, {
+    name: "Provider visibility",
+    directory,
+    seed: { locale: "ko", settings: { general: { providerVisibility: false } } },
+  })
+  await page.goto("/settings")
+  const settings = page.getByTestId("settings-screen")
+
+  await expect(settings).toBeFocused({ timeout: APP_READY_TIMEOUT })
+
+  const search = settings.getByRole("combobox", { name: ko["settings.search.placeholder"], exact: true })
+
+  await search.fill("프로바이더별 모델 숨김")
+  await settings.getByRole("option", { name: /프로바이더별 모델 숨김/ }).click()
+  const group = settings.getByRole("region", { name: ko["settings.experimental.group.models"], exact: true })
+  const toggle = group.getByRole("switch", { name: ko["settings.experimental.row.providerVisibility.title"], exact: true })
+
+  const row = group.locator('[data-component="settings-row"]').filter({
+    has: page.getByRole("switch", { name: ko["settings.experimental.row.providerVisibility.title"], exact: true }),
   })
 
-  const providers = settings.getByRole("tab", { name: "Providers", exact: true })
-  const models = settings.getByRole("tab", { name: "Models", exact: true })
-  const checkbox = page.getByRole("checkbox", { name: "Show OpenAI in the model list" })
-  const gpt = settings.getByRole("switch", { name: "GPT", exact: true })
-
-  await providers.click()
-  await expect(checkbox).toBeChecked()
-  await settings
-    .locator(".settings-provider-row")
-    .filter({ has: checkbox })
-    .locator('[data-slot="checkbox-v2-control"]')
-    .click()
-  await expect(checkbox).not.toBeChecked()
-  await models.click()
-  await expect(settings.getByRole("switch", { name: "Sonnet", exact: true })).toBeVisible()
-  await expect(gpt).toHaveCount(0)
+  await expect(row).toHaveAttribute("data-search-target", "row")
+  await expect(row.getByText(ko["settings.experimental.row.providerVisibility.description"], { exact: true })).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await expect(row.getByRole("list", { name: ko["settings.experimental.preview.label"] })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath("provider-visibility-labs-disabled.png") })
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Shift+Tab")
+  await expect(toggle).toBeFocused()
+  await testInfo.attach("provider-visibility-labs-ko-enabled", {
+    body: await page.screenshot({ path: testInfo.outputPath("provider-visibility-labs-enabled.png") }),
+    contentType: "image/png",
+  })
   await page.reload()
-  await providers.click()
-  await expect(checkbox).not.toBeChecked()
-  await checkbox.press("Space")
-  await expect(checkbox).toBeChecked()
-  await models.click()
-  await expect(gpt).toBeVisible()
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  await expect(toggle).toBeChecked()
 })
 
 // Zen and the Console account share the id `opencode`: the provider comes from models.dev, the
