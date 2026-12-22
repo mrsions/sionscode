@@ -1,9 +1,41 @@
-import { expect, test, type Page, type Request } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { holdRoute, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { fileNode, openSession } from "../utils/workspace"
 
 test.use({ viewport: { width: 390, height: 844 } })
+
+// An accessible name can still be complete when the end of the visible label is clipped.
+async function expectLabelEndVisible(label: Locator) {
+  await expect
+    .poll(() =>
+      label.evaluate((el) => {
+        const range = document.createRange()
+        const tree = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let last: Node | undefined
+
+        while (tree.nextNode()) {
+          if (tree.currentNode.textContent?.trim()) last = tree.currentNode
+        }
+
+        if (!last) return false
+
+        range.selectNodeContents(last)
+        const text = range.getBoundingClientRect()
+
+        for (let node = last.parentElement; node; node = node.parentElement) {
+          if (getComputedStyle(node).overflowX === "visible") continue
+
+          const box = node.getBoundingClientRect()
+
+          if (text.right > box.right + 1 || text.left < box.left - 1) return false
+        }
+
+        return true
+      }),
+    )
+    .toBe(true)
+}
 
 async function openFiles(page: Page) {
   await page
@@ -88,6 +120,42 @@ test("mobile file results show names and distinguishing folders without sideways
   await expect(files.getByText("Shipping orders", { exact: true })).toBeInViewport()
 })
 
+test("mobile tabs distinguish same-name files even when their folders share a long prefix", async ({ page }) => {
+  const directory = "C:/OpenCode/Regions"
+  const folders = ["east", "west"].map((region) => "customer-international-transaction-report-" + region)
+  const paths = folders.map((folder) => folder + "/src/orders.ts")
+  await openSession(page, {
+    name: "Regions",
+    directory,
+    fileList: () => [],
+    findFiles: () => paths.map((path) => fileNode(directory, path)),
+    fileContent: (path) => "contents:" + path,
+  })
+  await openFiles(page)
+  const files = page.locator('[data-slot="session-mobile-files"]')
+  const filter = files.getByRole("combobox", { name: "Filter files", exact: true })
+  const tabs = files.getByRole("tablist", { name: "Open files", exact: true })
+  const tab = (folder: string) => tabs.getByRole("tab", { name: "orders.ts · " + folder, exact: true })
+  await expect(page.getByRole("tab", { name: "More...", exact: true })).toBeFocused()
+
+  for (const path of paths) {
+    await filter.fill("orders")
+    await files.getByRole("option", { name: path, exact: true }).click()
+    await expect(files.getByText("contents:" + path, { exact: true })).toBeVisible()
+
+    if (path === paths[0]) await files.getByRole("button", { name: "All files", exact: true }).click()
+  }
+
+  const west = tab(folders[1])
+  await expect(west).toHaveAttribute("aria-selected", "true")
+  await expectLabelEndVisible(west)
+
+  const east = tab(folders[0])
+  await east.click()
+  await expect(east).toHaveAttribute("aria-selected", "true")
+  await expectLabelEndVisible(east)
+})
+
 test("mobile file tabs and the preview keep the distinguishing end of long file names visible", async ({ page }) => {
   const directory = "C:/OpenCode/Reports"
   const names = ["02481.ts", "02482.ts"].map((end) => "orders-international-customer-transaction-history-" + end)
@@ -115,21 +183,9 @@ test("mobile file tabs and the preview keep the distinguishing end of long file 
   const selected = tabs.getByRole("tab", { name: names[1], exact: true })
   const title = files.locator('[data-slot="artifact-filename-name"]')
 
-  // Both labels contain the full text even when CSS clips the number and extension.
   for (const label of [selected, title]) {
     await expect(label).toHaveText(names[1])
-    await expect
-      .poll(() =>
-        label.evaluate((el) => {
-          const range = document.createRange()
-          range.selectNodeContents(el)
-          const last = Array.from(range.getClientRects()).at(-1)
-          const box = el.getBoundingClientRect()
-
-          return !!last && last.right <= box.right + 1 && last.left >= box.left - 1
-        }),
-      )
-      .toBe(true)
+    await expectLabelEndVisible(label)
   }
 })
 

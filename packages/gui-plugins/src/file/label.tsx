@@ -26,12 +26,26 @@ export function FileName(props: { name: string; slot?: string }) {
   )
 }
 
-export function FileLabel(props: { path: string; folder?: string }) {
+export function FileLabel(props: { path: string; folder?: string; mobile?: boolean }) {
   return (
-    <span dir="ltr" class="flex min-w-0 items-baseline" title={props.folder ? props.path : undefined}>
+    <span
+      dir="ltr"
+      class="flex min-w-0 items-baseline"
+      classList={{ "flex-wrap gap-x-1 leading-[var(--line-height-compact)]": props.mobile && !!props.folder }}
+      title={props.folder ? props.path : undefined}
+    >
       <FileName name={getFilename(props.path)} />
       <Show when={props.folder}>
-        {(folder) => <bdi class="ms-1 max-w-[60%] shrink-0 truncate text-v2-text-text-muted">· {folder()}</bdi>}
+        {(folder) => (
+          <Show
+            when={props.mobile}
+            fallback={<bdi class="ms-1 max-w-[60%] shrink-0 truncate text-v2-text-text-muted">· {folder()}</bdi>}
+          >
+            <span class="min-w-0 text-v2-text-text-muted">
+              <FileName name={"· " + folder()} />
+            </span>
+          </Show>
+        )}
       </Show>
     </span>
   )
