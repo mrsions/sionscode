@@ -36,6 +36,7 @@ export async function createAppFixture(
   if (!input.setup) await setup.renderer.setupTerminal()
   setup.renderer.start()
   const ready = Promise.withResolvers<void>()
+  const appCommands = Promise.withResolvers<void>()
   const events = createEventStream()
   const calls = createFetch(input.fetch, events)
   // Updates apply to a copy, as a config file would, so preference writes persist for the rest of the test.
@@ -63,6 +64,7 @@ export async function createAppFixture(
       },
       packages: { prepare: async () => ({ directory: "" }) },
       terminalHandoff: async () => ({ renderer: setup.renderer, mode: "dark", complete: ready.resolve }),
+      onAppCommandsRegistered: appCommands.resolve,
       args: input.args ?? {},
       reconnectDelay: input.reconnectDelay,
       log: () => {},
@@ -103,6 +105,23 @@ export async function createAppFixture(
     events,
     config: () => config,
     ready: ready.promise,
+    // A first frame can precede Solid's keymap effects. Only callers sending an immediate app shortcut need this.
+    async waitForAppCommands() {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          appCommands.promise,
+          task.then(() => {
+            throw new Error("TUI exited before registering command.palette.show")
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("command.palette.show was not registered within 5s")), 5_000)
+          }),
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
+    },
     [Symbol.asyncDispose]: dispose,
   }
 }

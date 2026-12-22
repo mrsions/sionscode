@@ -107,6 +107,8 @@ async function record(name: string, file: string) {
   // Disposed before the app: a request still held when a step fails is answered, so the app can close.
   await using _held = { [Symbol.asyncDispose]: async () => waiting.forEach((held) => held.go()) }
   await setup.ready
+  // This recording sends Ctrl+P before any checkpoint; the handoff frame is not a keymap registration signal.
+  if (name === "E.11a/palette-session-id") await setup.waitForAppCommands()
   const started = Date.now()
   const steps: (Step & { fixture?: string })[] = []
   for (const [stepIndex, step] of scenario.steps.entries()) {
