@@ -32,10 +32,10 @@ import { sessionDocumentTitle, sessionModelDirectory, sessionRouteView, viewedSe
 import { createSessionResolution } from "./session-resolution"
 import { SessionScreenView } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
-import { ComposerFocusProvider } from "./composer/focus"
+import { ComposerFocusProvider, type SessionFocusOpener } from "./composer/focus"
 import { INITIAL_SESSION_VIEWED_STATE, transitionSessionViewed, type SessionViewedState } from "./viewed-machine"
 
-export function TargetSessionRouteContent(props: { takeFocusOpener: () => Element | null | undefined }) {
+export function TargetSessionRouteContent(props: { takeFocusOpener: () => SessionFocusOpener | undefined }) {
   const params = useParams<{ serverKey: string; id: string }>()
   const data = useData()
   const server = useServer()

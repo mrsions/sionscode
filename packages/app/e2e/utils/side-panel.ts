@@ -1,5 +1,37 @@
-import type { Locator, Page } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 import { base64Encode } from "@opencode/util/encode"
+
+// An accessible name can still be complete when the end of the visible label is clipped.
+export async function expectLabelEndVisible(label: Locator) {
+  await expect
+    .poll(() =>
+      label.evaluate((el) => {
+        const range = document.createRange()
+        const tree = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let last: Node | undefined
+
+        while (tree.nextNode()) {
+          if (tree.currentNode.textContent?.trim()) last = tree.currentNode
+        }
+
+        if (!last) return false
+
+        range.selectNodeContents(last)
+        const text = range.getBoundingClientRect()
+
+        for (let node = last.parentElement; node; node = node.parentElement) {
+          if (getComputedStyle(node).overflowX === "visible") continue
+
+          const box = node.getBoundingClientRect()
+
+          if (text.right > box.right + 1 || text.left < box.left - 1) return false
+        }
+
+        return true
+      }),
+    )
+    .toBe(true)
+}
 
 /** Opens the side panel's "Open file" launcher tab from the strip's + menu. */
 export async function openFileLauncher(panel: Locator) {

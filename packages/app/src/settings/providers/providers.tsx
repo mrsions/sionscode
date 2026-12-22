@@ -1,3 +1,4 @@
+import { Checkbox } from "@opencode/ui/checkbox"
 import { Button } from "@opencode/ui/button"
 import { Badge } from "@opencode/ui/badge"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -16,6 +17,7 @@ import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
 import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
+import { useSettings } from "@/settings/model"
 import { activeProviderAccount, identityAccount, providerAccounts, type ProviderAccount } from "./accounts"
 import { AccountNameInput } from "./account-name"
 import { SettingsGoUsage } from "./go-usage"
@@ -55,6 +57,24 @@ export const SettingsProviders: Component<{
   const language = useLanguage()
   const serverSdk = useServerSDK()
   const providers = useProviders(() => props.directory)
+  const settings = useSettings()
+
+  const Visibility = (props: { provider: { id: string; name: string } }) => {
+    const label = () => language.t("settings.providers.showModels", { provider: props.provider.name })
+
+    return (
+      <Checkbox
+        appearance="compact"
+        hideLabel
+        title={label()}
+        checked={providers.visible(props.provider.id)}
+        onChange={(checked) => providers.setVisible(props.provider.id, checked)}
+      >
+        {label()}
+      </Checkbox>
+    )
+  }
+
   const integrations = useIntegrations(() => props.directory)
   const providerConnect = useProviderConnectController()
   const accountActions = useProviderAccountActions(() => props.directory)
@@ -492,7 +512,11 @@ export const SettingsProviders: Component<{
         <div class="settings-tab-header-row">
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.providers.title")}</h2>
-            <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.providers.description")}</span>
+            <Show when={settings.general.providerVisibility()}>
+              <span class="text-11-regular text-v2-text-text-muted">
+                {language.t("settings.providers.visibilityHint")}
+              </span>
+            </Show>
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>
@@ -510,6 +534,9 @@ export const SettingsProviders: Component<{
                 {(item) => (
                   <div class="settings-provider-row group">
                     <div class="settings-provider-lead">
+                      <Show when={settings.general.providerVisibility()}>
+                        <Visibility provider={item} />
+                      </Show>
                       <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
 
                       <div class="settings-provider-main">
@@ -579,6 +606,9 @@ export const SettingsProviders: Component<{
               {(item) => (
                 <div class="settings-provider-row">
                   <div class="settings-provider-lead">
+                    <Show when={settings.general.providerVisibility()}>
+                      <Visibility provider={item} />
+                    </Show>
                     <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
 
                     <div class="settings-provider-copy">

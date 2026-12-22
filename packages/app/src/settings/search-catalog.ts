@@ -26,6 +26,14 @@ type Entry<Tab> = {
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
   {
+    tab: "experimental",
+    label: "settings.experimental.row.providerVisibility.title",
+    description: "settings.experimental.row.providerVisibility.description",
+    section: "settings.experimental.group.models",
+    target: "settings-provider-visibility",
+    keywords: "provider visibility hide models checkbox 프로바이더 표시 숨김 모델 체크박스",
+  },
+  {
     tab: "features",
     label: "settings.interactiveCompaction.title",
     description: "settings.interactiveCompaction.description",

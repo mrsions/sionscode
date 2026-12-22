@@ -319,14 +319,53 @@ test("a narrow-screen palette pick keeps the view, and the side region shows the
 test.describe("touch", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test.beforeEach(async ({ page }) => {
+  async function openTouchHome(page: Page, extra?: SeedInput) {
     await mockStressTimeline(page)
-    await openStress(page)
+    await openStress(page, extra)
     await page.goto("/")
     await expect(page.locator('[data-component="home-session-row"]')).toHaveCount(rows)
+  }
+
+  test("tapping a session and returning Home never focuses a text field", async ({ page }) => {
+    await openTouchHome(page, { settings: { navigation: { enabled: true, seeded: true, mode: "sessions" } } })
+    const search = page.getByRole("textbox", { name: /Search sessions/ })
+    await expect(search).not.toBeFocused()
+
+    // The drawer can restore focus after the keyboard has already opened.
+    const fields = await page.evaluateHandle(() => {
+      const focused: string[] = []
+      document.addEventListener("focusin", ({ target }) => {
+        if (target instanceof HTMLElement && target.matches("input, textarea, [contenteditable=true]")) {
+          focused.push(target.getAttribute("aria-label") ?? target.tagName)
+        }
+      })
+
+      return focused
+    })
+
+    const row = page.locator('[data-component="home-session-row"]').filter({ hasText: fixture.expected.targetTitle })
+    await row.tap()
+    await expect(page).toHaveURL(sessionHref(fixture.targetID))
+    const prompt = page.getByRole("textbox", { name: "Prompt", exact: true })
+    await expect(prompt).toBeEditable()
+    await expect(
+      page.locator(`[data-timeline-row="UserMessage"][data-message-id="${fixture.expected.targetMessageIDs.at(-1)}"]`),
+    ).toBeVisible()
+
+    await page.locator('[data-slot="mobile-tabs-trigger"]').tap()
+    const drawer = page.getByRole("dialog", { name: "Tabs", exact: true })
+    await expect(drawer).not.toHaveAttribute("data-transitioning")
+    await drawer.getByRole("button", { name: "Home", exact: true }).tap()
+    await expect(drawer).toBeHidden()
+    await expect(row).toBeVisible()
+    expect(await fields.jsonValue()).toEqual([])
+
+    await search.tap()
+    await expect(search).toBeFocused()
   })
 
   test("mobile project selection and drawer navigation preserve session identity", async ({ page }) => {
+    await openTouchHome(page)
     const projects = page.getByRole("button", { name: "Projects", exact: true })
     await projects.click()
     const picker = page.getByRole("dialog", { name: "Projects", exact: true })
@@ -379,6 +418,7 @@ test.describe("touch", () => {
   })
 
   test("mobile settings section menu stays above a full-width panel", async ({ page }) => {
+    await openTouchHome(page)
     await page.locator('[data-slot="mobile-tabs-trigger"]').click()
     await page
       .locator('[data-slot="mobile-tabs-drawer"]')
@@ -417,6 +457,7 @@ test.describe("touch", () => {
 
   test.describe("tab drawer", () => {
     test.beforeEach(async ({ page }) => {
+      await openTouchHome(page)
       await page.locator('[data-slot="mobile-tabs-trigger"]').click()
       await expect(page.locator('[data-slot="mobile-tabs-drawer"]')).toBeVisible()
       const drawer = page.locator('[data-slot="mobile-drawer-content"]')

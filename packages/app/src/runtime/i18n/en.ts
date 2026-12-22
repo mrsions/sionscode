@@ -2070,6 +2070,12 @@ export const dict = {
   "settings.experimental.row.mcpApps.overridden":
     "OPENCODE_FLAGS or a project's config sets MCP Apps, so this setting has no effect.",
   "settings.experimental.row.modelRoles.title": "Model roles",
+  "settings.experimental.row.providerVisibility.title": "Hide models by provider",
+  "settings.experimental.row.providerVisibility.description":
+    "Choose which providers appear in model lists without disconnecting. Turning this off keeps your hidden providers and individual model settings.",
+  "settings.experimental.preview.providerVisibility.off":
+    "All connected providers appear; saved hidden providers are kept",
+  "settings.experimental.preview.providerVisibility.on": "Uncheck a provider to hide its models without disconnecting",
   "settings.experimental.row.modelRoles.description":
     "Assign specific models to subagents and background tasks on a dedicated Roles page",
   "settings.experimental.row.tabGroups.title": "Tab groups",
@@ -2726,6 +2732,8 @@ export const dict = {
 
   "settings.providers.title": "Providers",
   "settings.providers.description": "Connect and manage model providers",
+  "settings.providers.showModels": "Show {{provider}} in the model list",
+  "settings.providers.visibilityHint": "Uncheck a provider to hide its models without disconnecting it.",
   "settings.providers.section.connected": "Connected providers",
   "settings.providers.connected.empty": "No connected providers",
   "settings.providers.connected.environmentDescription": "Connected from your environment variables",

@@ -186,6 +186,7 @@ const generalSchema = Persistence.struct({
   newCodeModeTimeline: Persistence.optional(Schema.Boolean),
   // Dedicated Settings → Roles page for assigning models to subagents and background tasks.
   modelRoles: Persistence.optional(Schema.Boolean),
+  providerVisibility: Persistence.optional(Schema.Boolean),
   // Browser-style session tab grouping across vertical and horizontal tabs.
   tabGroups: Persistence.optional(Schema.Boolean),
   // One side panel open state for every session tab, instead of one per tab.
@@ -762,6 +763,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
           setStore("general", "newCodeModeTimeline", value)
         },
         modelRoles: withFallback(() => store.general?.modelRoles, false),
+        providerVisibility: withFallback(() => store.general?.providerVisibility, true),
+        setProviderVisibility(value: boolean) {
+          setStore("general", "providerVisibility", value)
+        },
         setModelRoles(value: boolean) {
           setStore("general", "modelRoles", value)
         },

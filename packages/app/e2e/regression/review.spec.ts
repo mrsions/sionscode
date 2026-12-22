@@ -2,7 +2,7 @@ import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { base64Encode } from "@opencode/util/encode"
 import { REMOTE_SERVER, SERVER, holdRoute, project, provider, session } from "../utils/app"
-import { browseFiles, openFileLauncher, openReviewLauncher, reviewTabs } from "../utils/side-panel"
+import { browseFiles, expectLabelEndVisible, openFileLauncher, openReviewLauncher, reviewTabs } from "../utils/side-panel"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import { fileDiff, fileNode, mockRemoteServer, openSession } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
@@ -513,7 +513,10 @@ test("web file menus open mapped files and reveal their folder through the local
 
 test("same-name file tabs identify the folder until only one file remains", async ({ page }) => {
   const directory = "C:/OpenCode/TabFolders"
-  const paths = ["alpha", "bravo"].map((team) => `packages/${team}/src/components/shared/README.md`)
+
+  const paths = ["alpha", "bravo"].map(
+    (team) => `packages/customer-international-transaction-report-${team}/src/components/shared/README.md`,
+  )
 
   await openSession(page, {
     name: "TabFolders",
@@ -541,6 +544,8 @@ test("same-name file tabs identify the folder until only one file remains", asyn
   const bravo = panel.getByRole("tab", { name: /README\.md.*bravo/ })
 
   await expect(bravo).toHaveAttribute("aria-selected", "true")
+  await expectLabelEndVisible(alpha)
+  await expectLabelEndVisible(bravo)
   await alpha.click()
   await expect(alpha).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByText(`contents:${paths[0]}`, { exact: true })).toBeVisible()
