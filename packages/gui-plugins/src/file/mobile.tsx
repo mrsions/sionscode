@@ -87,7 +87,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
                     />
                   }
                 >
-                  <FileLabel path={fileTabPath(file, id)} folder={folders().get(fileTabPath(file, id))} />
+                  <FileLabel mobile path={fileTabPath(file, id)} folder={folders().get(fileTabPath(file, id))} />
                 </Tabs.Trigger>
               )}
             </For>
