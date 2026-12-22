@@ -37,14 +37,9 @@ export function FileLabel(props: { path: string; folder?: string; mobile?: boole
       <FileName name={getFilename(props.path)} />
       <Show when={props.folder}>
         {(folder) => (
-          <Show
-            when={props.mobile}
-            fallback={<bdi class="ms-1 max-w-[60%] shrink-0 truncate text-v2-text-text-muted">· {folder()}</bdi>}
-          >
-            <span class="min-w-0 text-v2-text-text-muted">
-              <FileName name={"· " + folder()} />
-            </span>
-          </Show>
+          <span class="min-w-0 text-v2-text-text-muted" classList={{ "ms-1 max-w-[60%] shrink-0": !props.mobile }}>
+            <FileName name={"· " + folder()} />
+          </span>
         )}
       </Show>
     </span>

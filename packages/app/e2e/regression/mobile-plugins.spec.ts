@@ -1,41 +1,10 @@
-import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { expect, test, type Page, type Request } from "@playwright/test"
 import { holdRoute, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
+import { expectLabelEndVisible } from "../utils/side-panel"
 import { fileNode, openSession } from "../utils/workspace"
 
 test.use({ viewport: { width: 390, height: 844 } })
-
-// An accessible name can still be complete when the end of the visible label is clipped.
-async function expectLabelEndVisible(label: Locator) {
-  await expect
-    .poll(() =>
-      label.evaluate((el) => {
-        const range = document.createRange()
-        const tree = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-        let last: Node | undefined
-
-        while (tree.nextNode()) {
-          if (tree.currentNode.textContent?.trim()) last = tree.currentNode
-        }
-
-        if (!last) return false
-
-        range.selectNodeContents(last)
-        const text = range.getBoundingClientRect()
-
-        for (let node = last.parentElement; node; node = node.parentElement) {
-          if (getComputedStyle(node).overflowX === "visible") continue
-
-          const box = node.getBoundingClientRect()
-
-          if (text.right > box.right + 1 || text.left < box.left - 1) return false
-        }
-
-        return true
-      }),
-    )
-    .toBe(true)
-}
 
 async function openFiles(page: Page) {
   await page
