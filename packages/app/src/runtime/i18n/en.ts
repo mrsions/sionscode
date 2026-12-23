@@ -299,6 +299,8 @@ export const configurationDescriptions = {
   "settings.experimental.detail.mcp_apps": "Show MCP Apps (the io.modelcontextprotocol/ui extension) in the desktop app: the interactive view an MCP server attaches to a tool draws in a sandboxed frame under the call, and can call that server's tools with the session's permissions. Tools the server shows only to its app are hidden from the model.",
   "settings.experimental.detail.sidebar_multi_select": "In the desktop and web app sidebar, select several sessions or tabs with shift-click and cmd/ctrl-click and act on them together: archive, delete, pin, mute, mark read, regenerate titles and close tabs.",
   "settings.experimental.detail.env_secrets": "Store write-only environment secrets, inject them into shell commands and scrub them from tool output. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=env_secrets or experimental.env_secrets: true.",
+  "settings.experimental.detail.model_masking":
+    "Replace matching text before sending it to models and restore the original in replies and tool calls. Off by default.",
   "settings.experimental.detail.model_fallback":
     "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
   "settings.experimental.detail.native_paths":
@@ -1953,6 +1955,8 @@ export const dict = {
   "settings.experimental.preview.machines.on": "A path on a named worker",
   "settings.experimental.preview.browser_stream_tunnel.off": "One call per chunk of browser data",
   "settings.experimental.preview.browser_stream_tunnel.on": "One connection for the stream",
+  "settings.experimental.preview.model_masking.off": "Send the original address",
+  "settings.experimental.preview.model_masking.on": "Send an alias and restore the reply",
   "settings.experimental.preview.model_fallback.off": "Stop at the usage limit",
   "settings.experimental.preview.model_fallback.on": "Try the next account or model",
   "settings.experimental.preview.model_promotions.off": "Model name only",
@@ -2792,6 +2796,48 @@ export const dict = {
   "settings.models.enableAll": "Enable all models",
   "settings.models.disableAll": "Disable all models",
   "settings.models.titleModel.title": "Title generation model",
+  "settings.masking.title": "Model masking",
+  "settings.masking.description":
+    "Replace text on its way to the model. Replies and tool arguments are restored before display or execution, using only aliases sent in that request.",
+  "settings.masking.storage":
+    "Rules are shared on this server. Patterns are stored in its local database and hidden after saving. Keep secrets out of names and replacements. Local history keeps the originals.",
+  "settings.masking.priority":
+    "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias per match and request.",
+  "settings.masking.add": "Add rule",
+  "settings.masking.defaultName": "Rule {{index}}",
+  "settings.masking.name": "Rule name",
+  "settings.masking.enabled": "Enabled",
+  "settings.masking.regex": "Use regular expression",
+  "settings.masking.case": "Match case",
+  "settings.masking.original": "Exact text",
+  "settings.masking.pattern": "Pattern (RE2)",
+  "settings.masking.keep": "Keep saved value",
+  "settings.masking.replacement": "Replace with",
+  "settings.masking.automatic": "Generate a random alias",
+  "settings.masking.literalExample":
+    "Example: replace a private key with SecretKey-37 or https://naver.com with https://test.com.",
+  "settings.masking.capture":
+    "Use $1 to $99 for capture groups and $$ for a dollar sign. Example: sample.naver.com becomes sample.test.com.",
+  "settings.masking.up": "Move up",
+  "settings.masking.down": "Move down",
+  "settings.masking.saved": "Saved. Applies to the next request.",
+  "settings.masking.discard": "Discard changes and reload",
+  "settings.masking.preview": "Test rules",
+  "settings.masking.previewHint":
+    "Use sample text. Preview runs on this server with the current draft, without calling a model or saving changes.",
+  "settings.masking.sample": "Sample text",
+  "settings.masking.test": "Preview",
+  "settings.masking.output": "Text sent to the model",
+  "settings.masking.restored": "Verified: restores to the sample text.",
+  "settings.masking.error.conflict":
+    "Rules changed elsewhere. Copy your edits before discarding changes and reloading.",
+  "settings.masking.error.rule": "Check that each rule has a name.",
+  "settings.masking.error.capture": "The replacement refers to a capture group that does not exist.",
+  "settings.masking.error.pattern": "Enter text or a valid RE2 pattern that cannot match an empty string.",
+  "settings.masking.error.collision":
+    "Cannot restore the original unambiguously. Check overlapping rules or use distinct or random aliases.",
+  "settings.masking.error.limit":
+    "Use at most 64 rules. Shorten the pattern, replacement or sample, or narrow the matches.",
   "settings.fallback.title": "Model fallback",
   "settings.fallback.modelOrder": "Active model order",
   "settings.fallback.description": "Try the selected model first. After its accounts are exhausted, use this order. Moving a row saves the current order as Custom.",

@@ -1,0 +1,45 @@
+.settings-masking {
+  overflow-wrap: anywhere;
+
+  .masking-fields,
+  .masking-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .masking-fields[data-component="settings-list"] {
+    padding-block: 16px;
+  }
+
+  .masking-field {
+    gap: 6px;
+  }
+
+  .masking-actions,
+  .masking-pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .masking-actions strong,
+  .masking-pair > * {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .masking-pair {
+    align-items: end;
+  }
+
+  p {
+    color: var(--v2-text-text-muted);
+  }
+
+  code {
+    white-space: pre-wrap;
+    font-family: var(--font-family-mono);
+  }
+}

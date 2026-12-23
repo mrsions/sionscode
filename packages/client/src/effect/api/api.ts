@@ -49,6 +49,7 @@ import type { Reference } from "@opencode/schema/reference"
 import type { Worktree } from "@opencode/schema/worktree"
 import type { Vcs } from "@opencode/schema/vcs"
 import type { WebSearch } from "@opencode/schema/websearch"
+import type { ModelMasking } from "@opencode/schema/model-masking"
 import type { UsageLimits } from "@opencode/schema/usage-limits"
 import type { Settings } from "@opencode/schema/settings"
 import type { Config } from "@opencode/schema/config"
@@ -3520,6 +3521,50 @@ export interface ExperimentalFallbackApi<E = never> {
   readonly usage: ExperimentalFallbackUsageOperation<E>
 }
 
+export type ExperimentalMaskingSettingsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMaskingSettingsOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelMasking.Settings
+}
+export type ExperimentalMaskingSettingsOperation<E = never> = (
+  input?: ExperimentalMaskingSettingsInput,
+) => Effect.Effect<ExperimentalMaskingSettingsOutput, E>
+
+export type ExperimentalMaskingConfigureInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly rules: ReadonlyArray<ModelMasking.Edit>
+}
+export type ExperimentalMaskingConfigureOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelMasking.Settings
+}
+export type ExperimentalMaskingConfigureOperation<E = never> = (
+  input: ExperimentalMaskingConfigureInput,
+) => Effect.Effect<ExperimentalMaskingConfigureOutput, E>
+
+export type ExperimentalMaskingPreviewInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly rules: ReadonlyArray<ModelMasking.Edit>
+  readonly sample: string
+}
+export type ExperimentalMaskingPreviewOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly masked: string }
+}
+export type ExperimentalMaskingPreviewOperation<E = never> = (
+  input: ExperimentalMaskingPreviewInput,
+) => Effect.Effect<ExperimentalMaskingPreviewOutput, E>
+
+export interface ExperimentalMaskingApi<E = never> {
+  readonly settings: ExperimentalMaskingSettingsOperation<E>
+  readonly configure: ExperimentalMaskingConfigureOperation<E>
+  readonly preview: ExperimentalMaskingPreviewOperation<E>
+}
+
 export type ExperimentalUsageLimitsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3942,6 +3987,7 @@ export interface AppApi<E = never> {
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly fallback: ExperimentalFallbackApi<E>
+    readonly masking: ExperimentalMaskingApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly marketplace: ExperimentalMarketplaceApi<E>
     readonly flag: ExperimentalFlagApi<E>

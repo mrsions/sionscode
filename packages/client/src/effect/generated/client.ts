@@ -411,6 +411,12 @@ import type {
   ExperimentalFallbackRefreshOutput,
   ExperimentalFallbackUsageInput,
   ExperimentalFallbackUsageOutput,
+  ExperimentalMaskingSettingsInput,
+  ExperimentalMaskingSettingsOutput,
+  ExperimentalMaskingConfigureInput,
+  ExperimentalMaskingConfigureOutput,
+  ExperimentalMaskingPreviewInput,
+  ExperimentalMaskingPreviewOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
   ExperimentalMarketplaceListInput,
@@ -2600,6 +2606,38 @@ const adaptGroupExperimentalFallback = (raw: RawClient["server.fallback"]) => ({
   usage: EndpointExperimentalFallbackUsage(raw),
 })
 
+const EndpointExperimentalMaskingSettings =
+  (raw: RawClient["server.masking"]) => (input?: ExperimentalMaskingSettingsInput) =>
+    preserveEffect<ExperimentalMaskingSettingsOutput>()(
+      raw["experimental.masking.settings"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalMaskingConfigure =
+  (raw: RawClient["server.masking"]) => (input: ExperimentalMaskingConfigureInput) =>
+    preserveEffect<ExperimentalMaskingConfigureOutput>()(
+      raw["experimental.masking.configure"]({
+        query: { location: input["location"] },
+        payload: { revision: input["revision"], rules: input["rules"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalMaskingPreview =
+  (raw: RawClient["server.masking"]) => (input: ExperimentalMaskingPreviewInput) =>
+    preserveEffect<ExperimentalMaskingPreviewOutput>()(
+      raw["experimental.masking.preview"]({
+        query: { location: input["location"] },
+        payload: { revision: input["revision"], rules: input["rules"], sample: input["sample"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalMasking = (raw: RawClient["server.masking"]) => ({
+  settings: EndpointExperimentalMaskingSettings(raw),
+  configure: EndpointExperimentalMaskingConfigure(raw),
+  preview: EndpointExperimentalMaskingPreview(raw),
+})
+
 const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageLimitsInput) =>
   preserveEffect<ExperimentalUsageLimitsOutput>()(
     raw["usage.limits"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2774,6 +2812,7 @@ const adaptClient = (raw: RawClient) => {
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       fallback: adaptGroupExperimentalFallback(raw["server.fallback"]),
+      masking: adaptGroupExperimentalMasking(raw["server.masking"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       marketplace: adaptGroupExperimentalMarketplace(raw["server.marketplace"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),

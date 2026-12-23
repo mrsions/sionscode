@@ -22,6 +22,7 @@ import { FileSystemSearch } from "./filesystem/search.js"
 import { Generate } from "./generate.js"
 import { Voice } from "./voice.js"
 import { AccountUsage } from "./account-usage.js"
+import { MaskingSettings } from "./masking-settings.js"
 import { FallbackSettings } from "./fallback-settings.js"
 import { UsageLimits } from "./usage-limits.js"
 import { Form } from "./form.js"
@@ -120,6 +121,7 @@ const nodes = [
   Voice.node,
   UsageLimits.node,
   FallbackSettings.node,
+  MaskingSettings.node,
   AccountUsage.node,
   McpTool.node,
   McpUsage.node,

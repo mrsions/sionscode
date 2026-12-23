@@ -415,6 +415,12 @@ import type {
   ExperimentalFallbackRefreshOutput,
   ExperimentalFallbackUsageInput,
   ExperimentalFallbackUsageOutput,
+  ExperimentalMaskingSettingsInput,
+  ExperimentalMaskingSettingsOutput,
+  ExperimentalMaskingConfigureInput,
+  ExperimentalMaskingConfigureOutput,
+  ExperimentalMaskingPreviewInput,
+  ExperimentalMaskingPreviewOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
   ExperimentalMarketplaceListInput,
@@ -2533,6 +2539,46 @@ export function make(options: ClientOptions) {
               method: "GET",
               path: `/api/experimental/fallback/usage/${encodeURIComponent(input.credentialID)}`,
               query: { location: input["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      masking: {
+        settings: (input?: ExperimentalMaskingSettingsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMaskingSettingsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/masking/settings`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        configure: (input: ExperimentalMaskingConfigureInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMaskingConfigureOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/masking/configure`,
+              query: { location: input["location"] },
+              body: { revision: input["revision"], rules: input["rules"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        preview: (input: ExperimentalMaskingPreviewInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMaskingPreviewOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/masking/preview`,
+              query: { location: input["location"] },
+              body: { revision: input["revision"], rules: input["rules"], sample: input["sample"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 503],
               empty: false,

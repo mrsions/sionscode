@@ -28,6 +28,7 @@ import { makeLocationGroup } from "./groups/location.js"
 import { IntegrationGroup } from "./groups/integration.js"
 import { WebSearchGroup } from "./groups/websearch.js"
 import { FallbackGroup } from "./groups/fallback.js"
+import { MaskingGroup } from "./groups/masking.js"
 import { UsageGroup } from "./groups/usage.js"
 import { MarketplaceGroup } from "./groups/marketplace.js"
 import { FlagGroup } from "./groups/flag.js"
@@ -48,6 +49,7 @@ type LocationGroups<LocationId extends HttpApiMiddleware.AnyId> =
   | HttpApiGroup.AddMiddleware<typeof IntegrationGroup, LocationId>
   | HttpApiGroup.AddMiddleware<typeof WebSearchGroup, LocationId>
   | HttpApiGroup.AddMiddleware<typeof FallbackGroup, LocationId>
+  | HttpApiGroup.AddMiddleware<typeof MaskingGroup, LocationId>
   | HttpApiGroup.AddMiddleware<typeof UsageGroup, LocationId>
   | HttpApiGroup.AddMiddleware<typeof MarketplaceGroup, LocationId>
   | HttpApiGroup.AddMiddleware<typeof FlagGroup, LocationId>
@@ -204,6 +206,7 @@ const makeApiFromGroup = <
     .add(MigrationGroup)
     .add(WebSearchGroup.middleware(locationMiddleware))
     .add(FallbackGroup.middleware(locationMiddleware))
+    .add(MaskingGroup.middleware(locationMiddleware))
     .add(UsageGroup.middleware(locationMiddleware))
     .add(MarketplaceGroup.middleware(locationMiddleware))
     .add(FlagGroup.middleware(locationMiddleware))

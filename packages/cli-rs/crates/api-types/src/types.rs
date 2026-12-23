@@ -14240,6 +14240,89 @@ pub struct ExperimentalFallbackUsageOutput {
     pub data: ModelFallbackAllowance,
 }
 
+/// Input of `Client::experimental_masking_settings`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMaskingSettingsInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+ModelMaskingRuleMode {
+    Literal => "literal",
+    Regex => "regex",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelMaskingRule {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub mode: ModelMaskingRuleMode,
+    #[serde(rename = "ignoreCase")]
+    pub ignore_case: bool,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelMaskingSettings {
+    pub revision: i64,
+    pub rules: Vec<ModelMaskingRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingSettingsOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelMaskingSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelMaskingEdit {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub mode: ModelMaskingRuleMode,
+    #[serde(rename = "ignoreCase")]
+    pub ignore_case: bool,
+    pub replacement: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+/// Input of `Client::experimental_masking_configure`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMaskingConfigureInput {
+    pub location: Option<LocationQueryInput>,
+    pub revision: i64,
+    pub rules: Vec<ModelMaskingEdit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingConfigureOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelMaskingSettings,
+}
+
+/// Input of `Client::experimental_masking_preview`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMaskingPreviewInput {
+    pub location: Option<LocationQueryInput>,
+    pub revision: i64,
+    pub rules: Vec<ModelMaskingEdit>,
+    pub sample: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingPreviewOutputData {
+    pub masked: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingPreviewOutput {
+    pub location: LocationPublicRef,
+    pub data: ExperimentalMaskingPreviewOutputData,
+}
+
 /// Input of `Client::experimental_usage_limits`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalUsageLimitsInput {
@@ -15778,6 +15861,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub codemode_vm: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_flags: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_masking: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

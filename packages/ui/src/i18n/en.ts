@@ -117,6 +117,8 @@ const source = {
   "ui.sessionTurn.goAccess.paused": "{{product}} is paused until {{date}}.",
   "ui.sessionTurn.goAccess.pausedUndated": "{{product}} is paused.",
   "ui.sessionTurn.error.freeUsageExceeded": "Free usage exceeded",
+  "ui.sessionTurn.error.modelMasking":
+    "Model masking blocked this request. Check the rules for invalid or ambiguous replacements.",
   "ui.sessionTurn.error.addCredits": "Add credits",
 
   "dialog.usageExceeded.freeTier.title": "Free limit reached",

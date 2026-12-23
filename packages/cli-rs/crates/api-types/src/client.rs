@@ -2576,6 +2576,47 @@ pub fn experimental_fallback_usage(input: &ExperimentalFallbackUsageInput) -> Ca
     call
 }
 
+/// `GET /api/experimental/masking/settings` (`settings`)
+pub fn experimental_masking_settings(
+    input: &ExperimentalMaskingSettingsInput,
+) -> Call<ExperimentalMaskingSettingsOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/masking/settings".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PATCH /api/experimental/masking/configure` (`configure`)
+pub fn experimental_masking_configure(
+    input: &ExperimentalMaskingConfigureInput,
+) -> Call<ExperimentalMaskingConfigureOutput> {
+    let mut call =
+        Call::new("PATCH", "/api/experimental/masking/configure".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("revision", &input.revision);
+    call.field("rules", &input.rules);
+    call
+}
+
+/// `POST /api/experimental/masking/preview` (`preview`)
+pub fn experimental_masking_preview(input: &ExperimentalMaskingPreviewInput) -> Call<ExperimentalMaskingPreviewOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/masking/preview".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("revision", &input.revision);
+    call.field("rules", &input.rules);
+    call.field("sample", &input.sample);
+    call
+}
+
 /// `GET /api/experimental/usage/limits` (`limits`)
 pub fn experimental_usage_limits(input: &ExperimentalUsageLimitsInput) -> Call<ExperimentalUsageLimitsOutput> {
     let mut call =
@@ -4082,6 +4123,27 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_fallback_usage(&ExperimentalFallbackUsageInput {
                 credential_id: field(input, "credentialID")?,
                 location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.masking.settings" => Some((|| {
+            Ok(experimental_masking_settings(&ExperimentalMaskingSettingsInput { location: field(input, "location")? })
+                .cast())
+        })()),
+        "experimental.masking.configure" => Some((|| {
+            Ok(experimental_masking_configure(&ExperimentalMaskingConfigureInput {
+                location: field(input, "location")?,
+                revision: field(input, "revision")?,
+                rules: field(input, "rules")?,
+            })
+            .cast())
+        })()),
+        "experimental.masking.preview" => Some((|| {
+            Ok(experimental_masking_preview(&ExperimentalMaskingPreviewInput {
+                location: field(input, "location")?,
+                revision: field(input, "revision")?,
+                rules: field(input, "rules")?,
+                sample: field(input, "sample")?,
             })
             .cast())
         })()),

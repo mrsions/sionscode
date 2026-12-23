@@ -5,6 +5,8 @@ import { Socket } from "effect/socket"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { ClientTls } from "#client-tls"
+import { MaskingSettings } from "../masking-settings.js"
+import { ModelMaskingClient } from "../model-masking/client.js"
 import { WebSocketConstructor } from "./websocket-constructor.js"
 
 // Bun's fetch ends a request after five quiet minutes, before provider routes' own header and chunk timeouts.
@@ -68,8 +70,11 @@ export const aiHttpClient = makeGlobalNode({
 
 export const aiClient = makeGlobalNode({
   service: AI.Service,
-  layer: AI.layer.pipe(Layer.provide(Layer.effect(HttpClient.HttpClient, Effect.service(AIHttpClient)))),
-  deps: [aiHttpClient],
+  layer: ModelMaskingClient.layer.pipe(
+    Layer.provide(AI.layer),
+    Layer.provide(Layer.effect(HttpClient.HttpClient, Effect.service(AIHttpClient))),
+  ),
+  deps: [aiHttpClient, MaskingSettings.node],
 })
 
 export const webSocketConstructor = makeGlobalNode({

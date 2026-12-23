@@ -3784,6 +3784,45 @@ test("providers: Back from a Console connection without models returns to its si
   await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
 })
 
+test("model masking: enable from Labs, preview before saving and reopen without revealing the pattern", async ({
+  page,
+}) => {
+  const { settings } = await open(page, {
+    masking: { enabled: false, settings: { revision: 0, rules: [] }, preview: "sample.test.com" },
+  })
+
+  const tab = settings.getByRole("tab", { name: "Model masking", exact: true })
+  const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+  const toggle = settings.getByRole("switch", { name: "Model masking", exact: true })
+
+  await labs.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(tab).toHaveCount(0)
+  await toggle.press("Space")
+  await tab.click()
+  await settings.getByRole("button", { name: "Add rule" }).click()
+  await expect(settings.getByLabel("Rule name")).toBeFocused()
+  await settings.getByRole("switch", { name: "Use regular expression" }).press("Space")
+  const pattern = settings.getByLabel("Pattern (RE2)")
+  await pattern.fill(String.raw`([a-z]+\.)?naver\.com`)
+  const alias = settings.getByLabel("Replace with", { exact: true })
+  await alias.fill("$1test.com")
+  await settings.getByLabel("Sample text", { exact: true }).fill("sample.naver.com")
+  await settings.getByRole("button", { name: "Preview", exact: true }).click()
+  await expect(settings.getByText("sample.test.com", { exact: true })).toBeVisible()
+  await expect(pattern).toHaveValue(String.raw`([a-z]+\.)?naver\.com`)
+  await settings.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
+  await expect(pattern).toHaveValue("")
+  await labs.click()
+  await tab.click()
+  await expect(alias).toHaveValue("$1test.com")
+  await expect(pattern).toHaveAttribute("placeholder", "Keep saved value")
+  await labs.click()
+  await toggle.press("Space")
+  await expect(tab).toHaveCount(0)
+})
+
 test("model fallback: enable from Labs, reorder accounts and freeze the active model order", async ({ page }) => {
   const account = (id: string) => ({ type: "credential", id: `cred_${id}`, label: `${id}@example.com`, method: "key" })
 

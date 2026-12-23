@@ -388,6 +388,12 @@ const sketches = {
       {on && <strong>{t("model.presets.offer.off", { percent: 25 })}</strong>}
     </Line>
   ),
+  model_masking: (on, t) => (
+    <Line icon="lock">
+      <bdi>{t("settings.experimental.preview.model")}</bdi>
+      <strong dir="ltr">{on ? "https://test.example" : "https://private.example"}</strong>
+    </Line>
+  ),
   model_fallback: (on, t) => (
     <Line icon="models">
       <bdi>{t("settings.experimental.preview.model")}</bdi>
