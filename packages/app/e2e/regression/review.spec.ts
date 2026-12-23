@@ -511,35 +511,9 @@ test("web file menus open mapped files and reveal their folder through the local
   expect(opens).toHaveLength(2)
 })
 
-test("mixed-direction filenames keep the date and extension in order in tabs and previews", async ({ page }) => {
-  const directory = "C:/OpenCode/Orders"
-  const name = "طلب-2026-11.ts"
-  const path = "src/" + name
-  await openSession(page, {
-    name: "Orders",
-    directory,
-    fileList: () => [],
-    fileContent: (file) => "contents:" + file,
-    findFiles: () => [fileNode(directory, path)],
-  })
-  await page.locator("html").evaluate((el) => el.setAttribute("dir", "rtl"))
-  await page.keyboard.press("ControlOrMeta+p")
-  const dialog = page.getByRole("dialog")
-  const search = dialog.getByRole("combobox")
-  await expect(search).toBeFocused()
-  await search.fill("2026-11")
-  await expect(dialog.getByRole("option")).toHaveText(path)
-  await search.press("Enter")
-
-  const panel = page.locator("#review-panel")
-  const tab = panel.getByRole("tab", { name, exact: true })
-  const title = panel.locator('[data-slot="artifact-filename"]')
-  await expect(tab).toHaveAttribute("aria-selected", "true")
-  await expect(title).toHaveAttribute("title", path)
-  await expect(panel.getByText("contents:" + path, { exact: true })).toBeVisible()
-
-  // The DOM text is correct even when the browser renders the date as 26-1120.
-  for (const label of [tab, title]) {
+test("mixed-direction filenames keep the date and extension in order in search results, tabs and previews", async ({ page }) => {
+  // DOM text alone misses visually reordered dates such as 11-2026 or 26-1120.
+  async function expectDate(label: Locator) {
     const ending = await label.evaluate((el) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
       const range = document.createRange()
@@ -563,6 +537,37 @@ test("mixed-direction filenames keep the date and extension in order in tabs and
 
     expect(ending).toMatch(/-2026-11\.ts$/)
   }
+
+  const directory = "C:/OpenCode/Orders"
+  const name = "طلب-2026-11.ts"
+  const path = "src/" + name
+  await openSession(page, {
+    name: "Orders",
+    directory,
+    fileList: () => [],
+    fileContent: (file) => "contents:" + file,
+    findFiles: () => [fileNode(directory, path)],
+  })
+  await page.locator("html").evaluate((el) => el.setAttribute("dir", "rtl"))
+  await page.keyboard.press("ControlOrMeta+p")
+  const dialog = page.getByRole("dialog")
+  const search = dialog.getByRole("combobox")
+  await expect(search).toBeFocused()
+  await search.fill("2026-11")
+  const result = dialog.getByRole("option")
+  await expect(result).toHaveText(path)
+  await expect(result.locator("mark")).toHaveText("2026-11")
+  await expectDate(result)
+  await search.press("Enter")
+
+  const panel = page.locator("#review-panel")
+  const tab = panel.getByRole("tab", { name, exact: true })
+  const title = panel.locator('[data-slot="artifact-filename"]')
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+  await expect(title).toHaveAttribute("title", path)
+  await expect(panel.getByText("contents:" + path, { exact: true })).toBeVisible()
+  await expectDate(tab)
+  await expectDate(title)
 })
 
 test("same-name file tabs identify the folder until only one file remains", async ({ page }) => {
