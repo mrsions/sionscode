@@ -25,6 +25,7 @@ import { SessionMessage } from "../../session/message.js"
 import { SessionSchema } from "../../session/schema.js"
 import { Shell } from "../../shell.js"
 import { ShellPermissions } from "../../shell/permissions.js"
+import { ShellScan } from "../../shell/scan.js"
 import { ShellSelect } from "../../shell/select.js"
 import { ShellResult } from "../../shell/result.js"
 import { Workspace } from "../../workspace.js"
@@ -32,6 +33,33 @@ import { toolFailure } from "../runtime.js"
 
 export const name = "shell"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
+const LOOKUP_TIMEOUT_MS = 30_000
+const lookupGuide =
+  "For PowerShell executable lookup, try Get-Command name.exe -CommandType Application -ErrorAction SilentlyContinue first. Only if missing, check each candidate with Test-Path -LiteralPath $dir -PathType Container. Search existing folders only with Get-ChildItem -LiteralPath $dir -Filter name.exe -File -Recurse -Depth 3. Stop if none exist."
+
+// With -Recurse, PowerShell can treat a missing -Path leaf as a pattern and walk its parent instead.
+// Match the cmdlet and a named executable filter, not scripts that merely print an example or list *.exe.
+function executableLookup(shell: string, command: string) {
+  if (!ShellSelect.ps(shell) || !/\.exe\b/i.test(command)) return
+  const scan = ShellScan.scanPowerShell(command)
+  if (scan.kind === "opaque") return
+  let bounded = false
+  for (const { words, rawWords } of scan.commands) {
+    if (!/^(?:Get-ChildItem|gci|dir|ls)$/i.test(words[0] ?? "")) continue
+    // PowerShell accepts both -Filter name.exe and -Filter:name.exe. Quoted values aren't switches.
+    const params = new Map<string, string>()
+    for (const [i, raw] of rawWords.entries()) {
+      const key = /^-([a-z]+)(?::|$)/i.exec(raw)
+      if (key) params.set(key[1].toLowerCase(), words[i].slice(key[0].length) || words[i + 1] || "")
+    }
+    if (!params.has("recurse") && !params.has("r") && !params.has("depth")) continue
+    if (!/^[^*?[\]]+\.exe$/i.test(params.get("filter") ?? "")) continue
+    if (!params.has("literalpath") || !/^[0-3]$/.test(params.get("depth") ?? "")) return "unsafe"
+    bounded = true
+  }
+  if (bounded) return "bounded"
+}
+
 // How long a call the user interrupted waits for its stopped command to exit before settling with the output so far.
 const INTERRUPT_WAIT = "500 millis"
 
@@ -60,6 +88,9 @@ const description = (shell?: string, codeMode = false) =>
           "Commands still running after their timeout move to the background.",
           "Background commands return immediately, and you will be notified when they complete.",
         ]),
+    ...(shell && ShellSelect.ps(shell)
+      ? [lookupGuide, `Recursive named .exe searches stop after at most ${LOOKUP_TIMEOUT_MS / 1000} seconds.`]
+      : []),
     "The current session ID is available in the OPENCODE_SESSION_ID environment variable.",
   ].join(" ")
 
@@ -393,7 +424,12 @@ export const Plugin = {
               kind: "directory",
             })
       invocation.cwd = target.absolute
-      const timeout = invocation.timeout
+      const lookup = executableLookup(invocation.shell, invocation.command)
+      if (lookup === "unsafe")
+        return yield* new ToolFailure({
+          message: `Recursive executable lookup requires -LiteralPath and -Depth 0–3. ${lookupGuide} 실행 파일을 재귀 검색할 때는 확인한 폴더에 -LiteralPath와 -Depth 0~3을 사용하세요.`,
+        })
+      if (lookup) invocation.timeout = Math.min(invocation.timeout || LOOKUP_TIMEOUT_MS, LOOKUP_TIMEOUT_MS)
       const requests = yield* ShellPermissions.requests(access, {
         command: invocation.command,
         program: invocation.shell,
@@ -413,7 +449,7 @@ export const Plugin = {
       // Paired machines skip the upfront stat RPC (saving 1 full wire RTT per shell call) because the worker
       // validates cwd on spawn; we stat only on spawn failure to report the exact directory error.
       if (!isPairedMachine(target)) yield* validateWorkdir(target)
-      return { timeout, target }
+      return { timeout: invocation.timeout, target, lookup }
     })
 
     // Not in this Location's scope: a daemon command outlives a Location that closes while the server runs, and
@@ -489,7 +525,7 @@ export const Plugin = {
     const start = (input: typeof Input.Type | typeof CodeModeInput.Type, context: Tool.Context) => {
       // Code Mode input has no timeout or background parameter.
       const background = "background" in input && input.background === true
-      // A background command's timeout stops it. A Code Mode command has no timeout and runs until it exits: only
+      // A background command's timeout stops it. By default a Code Mode command runs until it exits: only
       // the script's own timeout moves the script, with the command, to the background. An automation's has no one
       // to move it to, so it runs until it exits or the automation's time limit stops the program.
       const stops = background || context.codemode === true
@@ -499,7 +535,7 @@ export const Plugin = {
       const finalTimeout = { value: timeout }
       // An automation's code has nobody to hear how a backgrounded command ends. There a timeout stops the command
       // and fails the call, and the command gets no job the session could move to the background or be told about.
-      const timeoutBackgrounds = !stops && context.automation === undefined
+      let timeoutBackgrounds = !stops && context.automation === undefined
       // The data, as soon as the command exists: an interrupt delivered as start returns would otherwise leave the
       // command running with nothing to wait on or cancel it.
       let data: Data | undefined
@@ -554,7 +590,6 @@ export const Plugin = {
                   callID: (yield* CodeModeTool.Parent) ?? context.id,
                   ...(background ? { background: true } : {}),
                 },
-                waited: timeoutBackgrounds,
                 // With full_codemode the call waits for the result, possibly in a later server after a restart.
                 ...(flags.current().full_codemode.enabled ? { retain: true } : {}),
                 toolCall: {
@@ -580,7 +615,9 @@ export const Plugin = {
                   )
                   finalTimeout.value = prepared.timeout
                   preparedTarget.value = prepared.target
-                  // A direct foreground timeout moves the command to the background instead of stopping it.
+                  // Only hard deadlines reach Shell.create and survive daemon handoff. Ordinary foreground
+                  // timeouts are handled by the caller's wait instead.
+                  if (prepared.lookup) timeoutBackgrounds = false
                   if (timeoutBackgrounds) invocation.timeout = 0
                 }),
             ).pipe(
@@ -711,9 +748,11 @@ export const Plugin = {
           if (outcome.type === "cancelled") return yield* cancelled(info, job.id)
           const result = outcome.result
           if (result?.type === "backgrounded") {
-            yield* shell.timeout(info.id, 0)
             const elapsed = "timedOut" in result ? finalTimeout.value : undefined
-            finalTimeout.value = 0
+            if (data.timeoutBackgrounds) {
+              yield* shell.timeout(info.id, 0)
+              finalTimeout.value = 0
+            }
             yield* notifyWhenDone(context.sessionID, job.id, info.id, info.command, settled)
             return backgroundResult(info, yield* Clock.currentTimeMillis, elapsed)
           }
