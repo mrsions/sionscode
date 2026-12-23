@@ -73,7 +73,7 @@ export function ArtifactToolbar(props: {
 
   return (
     <div data-slot="artifact-toolbar" data-menu-open={store.open || undefined}>
-      <div data-slot="artifact-filename" title={props.path} data-duplicate={folder() ? "" : undefined}>
+      <div data-slot="artifact-filename" dir="ltr" title={props.path} data-duplicate={folder() ? "" : undefined}>
         <Show when={directory() || folder()}>
           <span data-slot="artifact-filename-directory">
             <Show

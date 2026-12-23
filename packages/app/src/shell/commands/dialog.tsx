@@ -277,6 +277,12 @@ function wrapDirectory(text: string) {
   return text.split("/").map((part, i) => (i ? ["/", <wbr />, part] : part))
 }
 
+// Keep numbers in reading order even when the search highlight splits a date
+// after an RTL filename stem. Isolate digits without changing the matched text.
+function wrapNumbers(text: string) {
+  return text.split(/([0-9]+)/).map((part, i) => (i % 2 ? <bdi dir="ltr">{part}</bdi> : part))
+}
+
 function PaletteRow(props: {
   row: SearchListRow
   touch: ReturnType<typeof createPaletteTouch>["events"]
@@ -285,6 +291,8 @@ function PaletteRow(props: {
   sessionOpen: boolean
   busy: boolean
 }) {
+  const filename = () => getFilename(props.item.path)
+
   const session = () =>
     props.item.server && props.item.directory && props.item.sessionID
       ? { server: props.item.server, directory: props.item.directory, sessionID: props.item.sessionID }
@@ -308,7 +316,9 @@ function PaletteRow(props: {
                 <SearchHighlight text={getDirectory(props.item.path ?? "")}>{wrapDirectory}</SearchHighlight>
               </span>
               <span class="command-palette-file-name">
-                <SearchHighlight text={getFilename(props.item.path ?? "")} />
+                <SearchHighlight text={filename()}>
+                  {/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(filename()) ? wrapNumbers : undefined}
+                </SearchHighlight>
               </span>
             </div>
           </div>
