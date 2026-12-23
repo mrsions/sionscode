@@ -8,6 +8,12 @@ export function FileName(props: { name: string; slot?: string }) {
   const split = createMemo(() => {
     const name = props.name
 
+    // Keep an RTL stem in a single run. Splitting a date after it can make
+    // the two halves of 2026 appear on opposite sides of the filename.
+    if (/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(name)) {
+      return name.search(/[-_. 0-9]*(?:\.[a-zA-Z0-9]+)?$/)
+    }
+
     if (name.length <= 8) return 0
 
     const parts =
@@ -19,7 +25,7 @@ export function FileName(props: { name: string; slot?: string }) {
   })
 
   return (
-    <bdi data-slot={props.slot} aria-label={props.name} class="flex min-w-0 overflow-hidden whitespace-nowrap">
+    <bdi dir="ltr" data-slot={props.slot} aria-label={props.name} class="flex min-w-0 overflow-hidden whitespace-nowrap">
       <span class="shrink-[9999] truncate">{props.name.slice(0, split())}</span>
       <span class="truncate">{props.name.slice(split())}</span>
     </bdi>
