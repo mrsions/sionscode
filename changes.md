@@ -1,5 +1,9 @@
 # sions 변경 기록
 
+## 2026-12-24
+
+- PowerShell에서 특정 `.exe` 파일을 재귀 검색할 때 후보 폴더 밖까지 탐색할 수 있는 명령을 실행 전에 차단합니다. `-LiteralPath`와 `-Depth 0~3`을 사용한 검색은 Code Mode에서도 최대 30초 후 중단합니다. (#7)
+
 ## 2026-12-23
 
 - Promise 클라이언트의 HTTP API 그룹 검사에 계약과 공식 생성 결과의 실험적 `masking` 그룹을 반영했습니다. `settings`, `configure`, `preview` 메서드 목록도 정확히 검사합니다.

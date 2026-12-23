@@ -1044,6 +1044,73 @@ describe("ShellTool ordinary shell syntax", () => {
   }
 })
 
+describe("PowerShell executable lookup", () => {
+  const pwsh = process.env.SHELL_SCAN_PWSH ?? Bun.which("pwsh") ?? Bun.which("powershell")
+  const test = pwsh ? it.live : it.live.skip
+  const script = pwsh ? codeModeIt.live : codeModeIt.live.skip
+  const lookup = "Get-ChildItem -LiteralPath . -Filter ffmpeg.exe -File -Recurse -Depth 3"
+
+  test("rejects recursive -Path and unbounded searches before spawning", () =>
+    withScanner(
+      (registry, fixture) =>
+        Effect.gen(function* () {
+          reset()
+          yield* Effect.promise(() => Bun.write(path.join(fixture.active, "other", "ffmpeg.exe"), ""))
+          for (const command of [
+            "$candidatePaths = @('./ffmpeg.exe'); Get-ChildItem -Path $candidatePaths -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 4 FullName",
+            "gci -LiteralPath . -Recurse -Filter 'tool.EXE'",
+            "Get-ChildItem -Path . -Depth:3 -Filter:ffmpeg.exe",
+            "Get-ChildItem -LiteralPath . -Depth 4 -Filter ffmpeg.exe",
+          ]) {
+            const result = yield* executeTool(registry, call({ command }))
+            expect(result).toMatchObject({
+              status: "error",
+              error: { message: expect.stringContaining("-LiteralPath") },
+            })
+          }
+          expect(assertions).toEqual([])
+        }),
+      pwsh ?? "pwsh",
+    ))
+
+  script("searches only existing literal candidates in Code Mode", () =>
+    withScanner(
+      (registry, fixture) =>
+        Effect.gen(function* () {
+          reset()
+          for (const dir of ["candidate", "other"]) {
+            yield* Effect.promise(() => Bun.write(path.join(fixture.active, dir, "bin", "ffmpeg.exe"), ""))
+          }
+          const command = [
+            "foreach ($p in @('./ffmpeg.exe', './candidate')) {",
+            "  if (Test-Path -LiteralPath $p -PathType Container) {",
+            "    Get-ChildItem -LiteralPath $p -Filter ffmpeg.exe -File -Recurse -Depth 3 | Select-Object -ExpandProperty FullName",
+            "  }",
+            "}",
+          ].join("\n")
+          const result = yield* runScript(registry, "call-lookup", {
+            code: `return await tools.shell(${JSON.stringify({ command })})`,
+          })
+          expect(JSON.parse(result.output.output).output.trim().split(/\r?\n/)).toEqual([
+            expect.stringContaining(path.join("candidate", "bin", "ffmpeg.exe")),
+          ])
+        }),
+      pwsh ?? "pwsh",
+    ),
+  )
+
+  test("stops the search on timeout instead of moving it to the background", () =>
+    withScanner(
+      (registry) =>
+        Effect.gen(function* () {
+          reset()
+          const result = yield* executeTool(registry, call({ command: `${lookup}; Start-Sleep 60`, timeout: 50 }))
+          expect(result.metadata).toMatchObject({ status: "completed", timeout: true })
+        }),
+      pwsh ?? "pwsh",
+    ))
+})
+
 describe("ShellTool", () => {
   it.live(
     "keeps a CodeMode shell result's exit code and output path when the execute output is truncated",
@@ -3721,6 +3788,27 @@ describe("ShellTool stopped", () => {
           // Neither command may outlive the test.
           yield* shell.stop(local.id, "killed")
           yield* shell.stop(remote.id, "killed")
+        }),
+      )
+    }),
+  )
+
+  fakeDaemonIt.live("persists a PowerShell executable lookup deadline even when a hook sets no timeout", () =>
+    withTempDir((tmp) => {
+      reset()
+      return withSession(tmp.path, (registry) =>
+        Effect.gen(function* () {
+          const hooks = yield* PluginHooks.Service
+          yield* hooks.register("shell", "create.before", (event) =>
+            Effect.sync(() => {
+              event.shell = "pwsh"
+              event.command = "Get-ChildItem -LiteralPath . -Filter tool.exe -File -Recurse -Depth 3"
+              event.timeout = 0
+            }),
+          )
+          yield* stopCall(registry, "work", "call-lookup-deadline", "cancel", false)
+          const request = fake?.requests.find((item) => item.op === "create_pipe")
+          expect(request?.metadata).toMatchObject({ timeoutDeadline: expect.any(Number) })
         }),
       )
     }),
