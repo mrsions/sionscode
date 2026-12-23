@@ -1,6 +1,7 @@
 import { Predicate, Schema, SchemaGetter } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { PersistentPty } from "@opencode/schema/persistent-pty"
+import { ModelMasking } from "@opencode/schema/model-masking"
 import { ModelFallback } from "@opencode/schema/model-fallback"
 import { Pty } from "@opencode/schema/pty"
 import { Settings } from "@opencode/schema/settings"
@@ -434,6 +435,19 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
   .add(HttpApiEndpoint.get("machineList", "/api/experimental/machine", { success: Json }))
+  .add(HttpApiEndpoint.get("maskingSettings", "/api/experimental/masking/settings", { success: Json }))
+  .add(
+    HttpApiEndpoint.patch("maskingConfigure", "/api/experimental/masking/configure", {
+      payload: ModelMasking.Update,
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("maskingPreview", "/api/experimental/masking/preview", {
+      payload: ModelMasking.Preview,
+      success: Json,
+    }),
+  )
   .add(HttpApiEndpoint.get("fallbackSettings", "/api/experimental/fallback/settings", { success: Json }))
   .add(HttpApiEndpoint.patch("fallbackConfigure", "/api/experimental/fallback/configure", {
     payload: ModelFallback.Update, success: Json,

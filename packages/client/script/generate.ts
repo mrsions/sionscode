@@ -53,6 +53,7 @@ import { Shell } from "@opencode/schema/shell"
 import { Skill } from "@opencode/schema/skill"
 import { Snapshot } from "@opencode/schema/snapshot"
 import { ModelFallback } from "@opencode/schema/model-fallback"
+import { ModelMasking } from "@opencode/schema/model-masking"
 import { UsageLimits } from "@opencode/schema/usage-limits"
 import { Vcs } from "@opencode/schema/vcs"
 import { WebSearch } from "@opencode/schema/websearch"
@@ -117,6 +118,7 @@ const effectTypeReferences = [
   ...namespaceTypes("Skill", "@opencode/schema/skill", Skill),
   ...namespaceTypes("Snapshot", "@opencode/schema/snapshot", Snapshot),
   ...namespaceTypes("ModelFallback", "@opencode/schema/model-fallback", ModelFallback),
+  ...namespaceTypes("ModelMasking", "@opencode/schema/model-masking", ModelMasking),
   ...namespaceTypes("UsageLimits", "@opencode/schema/usage-limits", UsageLimits),
   ...namespaceTypes("Vcs", "@opencode/schema/vcs", Vcs),
   ...namespaceTypes("WebSearch", "@opencode/schema/websearch", WebSearch),

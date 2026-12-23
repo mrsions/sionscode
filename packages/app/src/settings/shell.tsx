@@ -20,6 +20,7 @@ import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsRoles } from "./roles/roles"
 import { SettingsSecrets } from "./secrets/secrets"
+import { SettingsMasking } from "./masking/settings"
 import { SettingsFallback } from "./fallback/settings"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -69,6 +70,7 @@ const serverTabs = [
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "roles", icon: pageIcons.roles, label: "settings.roles.title" },
   { value: "secrets", icon: pageIcons.secrets, label: "settings.tab.secrets" },
+  { value: "masking", icon: pageIcons.masking, label: pageLabels.masking },
   { value: "fallback", icon: pageIcons.fallback, label: pageLabels.fallback },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
@@ -84,6 +86,7 @@ const serverPages = {
   models: { title: "settings.models.title", description: "settings.models.description" },
   roles: { title: "settings.roles.title", description: "settings.roles.description" },
   secrets: { title: "settings.secrets.title", description: "settings.secrets.description" },
+  masking: { title: pageLabels.masking, description: "settings.masking.description" },
   fallback: { title: pageLabels.fallback, description: "settings.fallback.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -224,6 +227,7 @@ function RootSettings() {
   const prefetchWorkspaces = useWorkspacesPrefetch(reachable)
   const activeDirectory = useSettingsDirectory(reachable)
   const envSecrets = createEnvSecretsEnabled(() => context()?.data)
+  const maskingEnabled = useServerLab(context, () => undefined, "model_masking")
   const fallback = useServerLab(context, () => undefined, "model_fallback")
   createEffect(() => {
     const view = surface.view()
@@ -237,6 +241,8 @@ function RootSettings() {
     // Wait for the server's flags, so a cold link to Secrets does not bounce while they load.
     if (view.tab === "secrets" && context()?.data.location.flags.list() !== undefined && !envSecrets())
       surface.open("general")
+
+    if (view.tab === "masking" && maskingEnabled() === false) surface.open("experimental")
 
     if (view.tab === "fallback" && fallback() === false) surface.open("models")
   })
@@ -252,7 +258,10 @@ function RootSettings() {
       .map((item) => ({ value: item.value.id, icon: item.value.icon ?? pageIcons.extensions, label: item.value.title }))
 
   const visibleServerTab = (item: { value: string }) =>
-    (item.value !== "fallback" || fallback()) && (item.value !== "roles" || settings.general.modelRoles()) && (item.value !== "secrets" || envSecrets())
+    (item.value !== "masking" || maskingEnabled()) &&
+    (item.value !== "fallback" || fallback()) &&
+    (item.value !== "roles" || settings.general.modelRoles()) &&
+    (item.value !== "secrets" || envSecrets())
 
   // Keep built-in entries registered while labels and plugin pages update. Replacing their objects briefly removes
   // the selected trigger from Kobalte's collection, which falls back to the first client tab.
@@ -436,6 +445,11 @@ function RootSettings() {
             </Show>
             <SettingsPanel value="secrets">
               <SettingsSecrets headerAction={<SettingsServerSwitcher />} />
+            </SettingsPanel>
+            <SettingsPanel value="masking">
+              <Show when={maskingEnabled() && surface.view().tab === "masking"}>
+                <SettingsMasking headerAction={<SettingsServerSwitcher />} />
+              </Show>
             </SettingsPanel>
             <SettingsPanel value="fallback">
               <Show when={fallback() && surface.view().tab === "fallback"}>

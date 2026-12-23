@@ -192,6 +192,8 @@ export function settingsSearchIndex(input: {
 
       if (entry.subtab === "marketplace" && !server.labs?.some((lab) => lab.key === "marketplace" && lab.enabled)) continue
 
+      if (entry.tab === "masking" && !server.labs?.some((lab) => lab.key === "model_masking" && lab.enabled)) continue
+
       if (entry.tab === "secrets" && !input.envSecrets) continue
 
       if (entry.target === "settings-shell" && server.hasShellControl === false) continue

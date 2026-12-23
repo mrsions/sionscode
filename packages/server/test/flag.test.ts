@@ -47,6 +47,7 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
         action_memory: false,
         catalog_discovery: true,
         marketplace: true,
+        model_masking: false,
         model_fallback: false,
       },
     })
@@ -67,6 +68,7 @@ it.live("reports full_codemode off and web_settings on by default in releases", 
       action_memory: false,
       catalog_discovery: true,
       marketplace: false,
+      model_masking: false,
       model_fallback: false,
     })
   }),
@@ -77,7 +79,7 @@ it.live("follows the project's opencode.json", () =>
     const on = yield* request({
       channel: "latest",
       project: {
-        experimental: { model_fallback: true, full_codemode: true, web_settings: true, execution_proxy: true, action_memory: true, catalog_discovery: true },
+        experimental: { model_masking: true, model_fallback: true, full_codemode: true, web_settings: true, execution_proxy: true, action_memory: true, catalog_discovery: true },
       },
     })
     const off = yield* request({
@@ -95,6 +97,7 @@ it.live("follows the project's opencode.json", () =>
       action_memory: true,
       catalog_discovery: true,
       marketplace: false,
+      model_masking: true,
       model_fallback: true,
     })
     expect(off.body.data).toEqual({
@@ -108,6 +111,7 @@ it.live("follows the project's opencode.json", () =>
       action_memory: false,
       catalog_discovery: true,
       marketplace: true,
+      model_masking: false,
       model_fallback: false,
     })
   }),
@@ -132,6 +136,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       action_memory: false,
       catalog_discovery: true,
       marketplace: false,
+      model_masking: false,
       model_fallback: false,
     })
     expect(off.body.data).toEqual({
@@ -145,6 +150,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       action_memory: false,
       catalog_discovery: true,
       marketplace: true,
+      model_masking: false,
       model_fallback: false,
     })
   }),
@@ -164,6 +170,7 @@ it.live("only reports allowlisted flags", () =>
       "action_memory",
       "catalog_discovery",
       "marketplace",
+      "model_masking",
       "model_fallback",
     ])
   }),

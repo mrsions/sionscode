@@ -5,6 +5,7 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
+  model_masking: "Replace matching text before sending it to models and restore the original in replies and tool calls. Off by default.",
   model_fallback: "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
   workspace_temp:
     "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
@@ -96,6 +97,7 @@ export const ui: readonly Key[] = [
   "action_memory",
   "catalog_discovery",
   "marketplace",
+  "model_masking",
   "model_fallback",
 ]
 
@@ -122,6 +124,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
 ])
 
 export const optInOnly: ReadonlySet<Key> = new Set([
+  "model_masking",
   "model_fallback",
   "archive_temp_compaction",
   "env_secrets",

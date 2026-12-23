@@ -8,6 +8,7 @@ import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { sameDirectory } from "@opencode/util/path"
 import { Model } from "@opencode/schema/model"
 import { FallbackRanking } from "@opencode/util/fallback-ranking"
+import type { ModelMasking } from "@opencode/schema/model-masking"
 import type { ModelFallback } from "@opencode/schema/model-fallback"
 import { Worktree } from "@opencode/schema/worktree"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
@@ -85,6 +86,7 @@ export interface MockServerConfig {
     switches: Settings.Labs["switches"]
     setLab?(input: { key: string; enabled: boolean; revision: string }): Settings.Labs
   }
+  masking?: { enabled: boolean; settings: ModelMasking.Settings; preview: string }
   fallback?: {
     enabled: boolean
     settings: ModelFallback.Settings
@@ -671,13 +673,29 @@ function mockHandlers(
   const noContent = Effect.succeed(HttpApiSchema.NoContent.make())
   const configEntries = config.configEntries ?? []
 
-  const labs = () => Settings.Labs.make({
-    revision: "mock",
-    switches: config.fallback ? [{
-      key: "model_fallback", description: "Try another connected account or model",
-      enabled: config.fallback.enabled, writable: true,
-    }] : [],
-  })
+  const labs = () =>
+    Settings.Labs.make({
+      revision: "mock",
+      switches: config.masking
+        ? [
+            {
+              key: "model_masking",
+              description: "Mask model requests",
+              enabled: config.masking.enabled,
+              writable: true,
+            },
+          ]
+        : config.fallback
+          ? [
+              {
+                key: "model_fallback",
+                description: "Try another connected account or model",
+                enabled: config.fallback.enabled,
+                writable: true,
+              },
+            ]
+          : [],
+    })
 
   // Without a persistent PTY config the mock is a server with a working daemon and no terminals, since the desktop
   // lists a session's terminals whenever its side panel renders.
@@ -703,7 +721,7 @@ function mockHandlers(
   let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
 
   const catalogLabs = () => {
-    if (config.fallback) return labs()
+    if (config.masking || config.fallback) return labs()
 
     if (config.labs) return Settings.Labs.make({ revision: "mock", switches: config.labs.switches })
 
@@ -1101,6 +1119,21 @@ function mockHandlers(
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),
         settingsSetLab: (ctx) => Effect.suspend(() => {
+          if (ctx.payload.key === "model_masking" && config.masking) {
+            config.masking.enabled = ctx.payload.enabled
+            state.emit([
+              {
+                id: `evt_masking_${ctx.payload.enabled}`,
+                created: Date.now(),
+                type: "config.updated",
+                location: location(config),
+                data: {},
+              },
+            ])
+
+            return Effect.succeed(labs())
+          }
+
           if (ctx.payload.key === "model_fallback" && config.fallback) {
             config.fallback.enabled = ctx.payload.enabled
             state.emit([{ id: `evt_fallback_${ctx.payload.enabled}`, created: Date.now(), type: "config.updated", location: location(config), data: {} }])
@@ -1142,6 +1175,7 @@ function mockHandlers(
               ...(config.configuration && { web_settings: config.configuration.projectFlag ?? true }),
               ...config.flags,
               ...(config.mcpManagement && { catalog_discovery: catalogEnabled }),
+              ...(config.masking && { model_masking: config.masking.enabled }),
               ...(config.fallback && { model_fallback: config.fallback.enabled }),
             },
           })),
@@ -1373,6 +1407,20 @@ function mockHandlers(
         },
         fsUnwatch: () => Effect.void,
         machineList: () => Effect.succeed({ data: config.machines ?? [] }),
+        maskingSettings: () => Effect.sync(() => ({ location: location(config), data: config.masking?.settings })),
+        maskingPreview: () =>
+          Effect.sync(() => ({ location: location(config), data: { masked: config.masking?.preview } })),
+        maskingConfigure: ({ payload }) =>
+          Effect.sync(() => {
+            const settings = {
+              revision: payload.revision + 1,
+              rules: payload.rules.map(({ pattern: _, ...rule }) => rule),
+            }
+
+            if (config.masking) config.masking.settings = settings
+
+            return { location: location(config), data: settings }
+          }),
         fallbackSettings: () => Effect.sync(() => ({ location: location(config), data: config.fallback?.settings })),
         fallbackConfigure: ({ payload }) => Effect.sync(() => {
           const fallback = config.fallback

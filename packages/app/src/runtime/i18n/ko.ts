@@ -490,6 +490,8 @@ export const dict = {
     "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다. 로컬·개발 빌드는 기본으로 켜고 릴리스는 끕니다.",
   "settings.experimental.detail.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다.",
   "settings.configuration.detail.experimental.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다. 기본값은 켜짐입니다.",
+  "settings.experimental.detail.model_masking":
+    "모델에 전송하기 전에 일치하는 문구를 바꾸고, 답변과 도구 호출에서 원문을 복원합니다. 기본값은 꺼짐입니다.",
   "settings.experimental.detail.model_fallback": "채팅 모델의 사용 한도에 도달하면 연결된 계정을 순서대로 시도한 뒤, 활성화된 다른 모델을 시도합니다.",
   "settings.experimental.detail.web_settings": "웹 설정에서 구성의 출처를 확인하고 지원되는 항목을 편집합니다.",
   "settings.experimental.detail.todo": "todowrite 도구로 할 일 목록과 진행 상황을 관리합니다.",
@@ -968,6 +970,8 @@ export const dict = {
   "settings.experimental.preview.machines.on": "경로 앞에 워커 이름을 붙여 접근",
   "settings.experimental.preview.browser_stream_tunnel.off": "브라우저 데이터를 나눠서 매번 전송 요청",
   "settings.experimental.preview.browser_stream_tunnel.on": "연결 하나로 데이터를 연속 전송",
+  "settings.experimental.preview.model_masking.off": "원래 주소 전송",
+  "settings.experimental.preview.model_masking.on": "별칭 전송 후 답변에서 원문 복원",
   "settings.experimental.preview.model_fallback.off": "사용 한도에 도달하면 중지",
   "settings.experimental.preview.model_fallback.on": "다음 계정이나 모델로 전환",
   "settings.experimental.preview.model_promotions.off": "모델 이름만 표시",
@@ -1106,6 +1110,47 @@ export const dict = {
     "로그인 정보가 삭제되며 {{workspace}}의 프로바이더 {{count}}개를 더 이상 사용할 수 없습니다.",
   "settings.providers.disconnect.consoleDescription.other":
     "로그인 정보가 삭제되며 {{workspace}}의 프로바이더 {{count}}개를 더 이상 사용할 수 없습니다.",
+  "settings.masking.title": "모델 마스킹",
+  "settings.masking.description":
+    "모델에 보낼 때만 원문을 바꿉니다. 답변을 표시하거나 도구를 실행하기 전에 이번 요청에서 사용한 별칭을 원문으로 되돌립니다.",
+  "settings.masking.storage":
+    "규칙은 이 서버에서 공유합니다. 원문과 정규식은 서버의 로컬 데이터베이스에 저장하고 저장 후에는 표시하지 않습니다. 이름과 바꿀 값에는 비밀을 넣지 마세요. 로컬 대화 기록에는 원문이 남습니다.",
+  "settings.masking.priority":
+    "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 임의의 별칭을 만듭니다.",
+  "settings.masking.add": "규칙 추가",
+  "settings.masking.defaultName": "규칙 {{index}}",
+  "settings.masking.name": "규칙 이름",
+  "settings.masking.enabled": "사용",
+  "settings.masking.regex": "정규식 사용",
+  "settings.masking.case": "대/소문자 구분",
+  "settings.masking.original": "찾을 문자열",
+  "settings.masking.pattern": "정규식 (RE2)",
+  "settings.masking.keep": "저장된 값 유지",
+  "settings.masking.replacement": "바꿀 값",
+  "settings.masking.automatic": "임의의 별칭 생성",
+  "settings.masking.literalExample": "예: 비밀 키를 SecretKey-37로, https://naver.com을 https://test.com으로 바꿉니다.",
+  "settings.masking.capture":
+    "캡처 그룹은 $1부터 $99까지, 달러 기호는 $$로 씁니다. 예: sample.naver.com을 sample.test.com으로 바꿉니다.",
+  "settings.masking.up": "위로 이동",
+  "settings.masking.down": "아래로 이동",
+  "settings.masking.saved": "저장했습니다. 다음 요청부터 적용됩니다.",
+  "settings.masking.discard": "변경 사항 취소 후 다시 불러오기",
+  "settings.masking.preview": "규칙 테스트",
+  "settings.masking.previewHint":
+    "예시 문구를 입력하세요. 이 서버에서 저장 전 규칙으로 미리 봅니다. 모델을 호출하거나 변경 사항을 저장하지 않습니다.",
+  "settings.masking.sample": "예시 문구",
+  "settings.masking.test": "미리 보기",
+  "settings.masking.output": "모델에 보낼 문구",
+  "settings.masking.restored": "입력한 문구로 복원되는 것을 확인했습니다.",
+  "settings.masking.error.conflict":
+    "다른 곳에서 규칙을 바꿨습니다. 수정한 내용을 복사한 뒤 변경 사항을 취소하고 다시 불러오세요.",
+  "settings.masking.error.rule": "모든 규칙에 이름을 입력하세요.",
+  "settings.masking.error.capture": "바꿀 값에 없는 캡처 그룹을 참조했습니다.",
+  "settings.masking.error.pattern":
+    "찾을 문자열을 입력하거나 빈 문자열과 일치하지 않는 올바른 RE2 정규식을 입력하세요.",
+  "settings.masking.error.collision":
+    "원문을 구분할 수 없습니다. 겹치는 규칙을 확인하거나 서로 다른 별칭 또는 임의의 별칭을 사용하세요.",
+  "settings.masking.error.limit": "규칙은 최대 64개입니다. 정규식, 바꿀 값, 예시 문구를 줄이거나 일치 범위를 좁히세요.",
   "settings.fallback.title": "모델 대체",
   "settings.fallback.modelOrder": "활성 모델 순서",
   "settings.fallback.description": "먼저 선택한 모델을 사용합니다. 이 모델의 모든 계정이 한도에 도달하면 아래 순서대로 시도합니다. 순서를 바꾸면 사용자 지정 순서로 저장됩니다.",

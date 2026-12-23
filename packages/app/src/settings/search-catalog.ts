@@ -599,6 +599,12 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     keywords: "title name thread regenerate ai model automatic small",
     available: "model-roles",
   },
+  {
+    tab: "masking",
+    label: "settings.masking.title",
+    description: "settings.masking.description",
+    keywords: "model_masking regex alias secret",
+  },
   { tab: "secrets", label: "settings.secrets.title", keywords: "env environment api key secret token" },
   { tab: "extensions", label: "settings.tab.extensions" },
   {

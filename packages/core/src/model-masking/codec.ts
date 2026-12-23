@@ -1,0 +1,194 @@
+import type { ModelMasking } from "@opencode/schema/model-masking"
+import { RE2JS } from "re2js"
+
+export type Rule = ModelMasking.Rule & { readonly pattern: string }
+
+export class Invalid extends Error {
+  constructor(readonly code: "conflict" | "pattern" | "capture" | "collision" | "limit" | "rule") {
+    super(code)
+  }
+}
+
+const capture = /\$(\$|[1-9]\d?)/g
+
+function compile(rule: Rule) {
+  if (!rule.pattern) throw new Invalid("pattern")
+  if (rule.pattern.length > 4096 || rule.replacement.length > 2048) throw new Invalid("limit")
+  if (rule.mode === "literal" && !rule.ignoreCase) return { rule }
+  const source = rule.mode === "literal" ? RE2JS.quote(rule.pattern) : rule.pattern
+  const regex = RE2JS.compile(source, rule.ignoreCase ? RE2JS.CASE_INSENSITIVE : 0)
+  if (regex.matcher("").find()) throw new Invalid("pattern")
+  if (rule.mode === "regex") {
+    for (const [, index] of rule.replacement.matchAll(capture)) {
+      if (index !== "$" && Number(index) > regex.groupCount()) throw new Invalid("capture")
+    }
+  }
+  return { rule, regex }
+}
+
+export function compileRules(rules: readonly Rule[]) {
+  if (rules.length > 64) throw new Invalid("limit")
+  const compiled = rules.map(compile).filter(({ rule }) => rule.enabled)
+  return () => new Codec(compiled)
+}
+
+type Compiled = ReturnType<typeof compile>
+type Match = { start: number; end: number; alias: string; order: number }
+
+interface Prefix {
+  next?: Map<string, Prefix>
+  original?: string
+}
+
+// Match longest aliases in one pass; a prefix at the end of a delta belongs to the next delta.
+class Decoder {
+  private root: Prefix = {}
+
+  add(alias: string, original: string) {
+    let node = this.root
+    for (let i = 0; i < alias.length; i++) {
+      const next = (node.next ??= new Map<string, Prefix>())
+      const child = next.get(alias[i]) ?? {}
+      next.set(alias[i], child)
+      node = child
+    }
+    if (node.original !== undefined && node.original !== original) throw new Invalid("collision")
+    node.original = original
+  }
+
+  decode(text: string, partial = false) {
+    let result = ""
+    let offset = 0
+    for (let i = 0; i < text.length; ) {
+      let node = this.root
+      let hit: string | undefined
+      let end = i
+      let j = i
+      while (node.next) {
+        if (partial && j === text.length) return { text: result + text.slice(offset, i), tail: text.slice(i) }
+        const child = node.next.get(text[j++])
+        if (!child) break
+        node = child
+        if (node.original !== undefined) {
+          hit = node.original
+          end = j
+        }
+      }
+      if (hit === undefined) {
+        i++
+        continue
+      }
+      result += text.slice(offset, i) + hit
+      offset = i = end
+    }
+    return { text: result + text.slice(offset), tail: "" }
+  }
+}
+
+const escaped = (text: string) => JSON.stringify(text).slice(1, -1)
+
+// One instance per invocation, never per session. Rewrites are simultaneous: a later
+// rule cannot see a previous alias, and the reply cannot recursively expand an original.
+export class Codec {
+  private readonly aliases = new Map<string, string>()
+  private readonly fields = new Map<string, string>()
+  private readonly matched = new Set<string>()
+  private size = 0
+  readonly plain = new Decoder()
+  readonly json = new Decoder()
+
+  constructor(private readonly rules: readonly Compiled[]) {}
+
+  mask = (text: string) => {
+    const saved = this.fields.get(text)
+    if (saved !== undefined || !text) return saved ?? text
+    const hits: Match[] = []
+    const add = (start: number, end: number, alias: string, order: number) => {
+      if (start === end) throw new Invalid("pattern")
+      if (hits.length >= 100_000 || alias.length > 2048) throw new Invalid("limit")
+      hits.push({ start, end, alias, order })
+    }
+    for (const [order, { rule, regex }] of this.rules.entries()) {
+      if (!regex) {
+        const length = rule.pattern.length
+        for (let i = text.indexOf(rule.pattern); i !== -1; i = text.indexOf(rule.pattern, i + length))
+          add(i, i + length, rule.replacement, order)
+        continue
+      }
+      const match = regex.matcher(text)
+      while (match.find()) {
+        const alias =
+          rule.mode === "literal"
+            ? rule.replacement
+            : rule.replacement.replace(capture, (_, index) =>
+                index === "$" ? "$" : (match.group(Number(index)) ?? ""),
+              )
+        if (rule.replacement && !alias) throw new Invalid("collision")
+        add(match.start(), match.end(), alias, order)
+      }
+    }
+    hits.sort((a, b) => a.start - b.start || a.order - b.order)
+    let offset = 0
+    let result = ""
+    for (const hit of hits) {
+      const original = text.slice(hit.start, hit.end)
+      if (!this.matched.has(original)) {
+        this.matched.add(original)
+        this.size += original.length
+        if (this.size > 262_144) throw new Invalid("limit")
+      }
+      if (hit.start < offset) {
+        if (hit.end > offset) throw new Invalid("collision")
+        continue
+      }
+      const known = this.aliases.get(original)
+      const alias = hit.alias || known || `Mask-${crypto.randomUUID()}`
+      if (alias.includes(original) || (known && known !== alias)) throw new Invalid("collision")
+      if (!known) {
+        this.size += alias.length
+        if (this.size > 262_144) throw new Invalid("limit")
+        this.aliases.set(original, alias)
+        this.plain.add(alias, original)
+        this.json.add(escaped(alias), escaped(original))
+      }
+      result += text.slice(offset, hit.start) + alias
+      offset = hit.end
+    }
+    result += text.slice(offset)
+    this.fields.set(text, result)
+    return result
+  }
+
+  // A larger regex can win the overlap and still copy another rule's secret
+  // through a capture. A successful round trip alone would not catch that.
+  private checkMasked(text: string) {
+    for (const { rule, regex } of this.rules) {
+      if (!regex) {
+        if (text.includes(rule.pattern)) throw new Invalid("collision")
+        continue
+      }
+      const match = regex.matcher(text)
+      while (match.find()) {
+        if (rule.mode === "literal" || this.matched.has(text.slice(match.start(), match.end()))) {
+          throw new Invalid("collision")
+        }
+      }
+    }
+  }
+
+  // Include untouched fields. A literal alias already present elsewhere in the
+  // request, or formed by two adjacent replacements, cannot be safely reversed.
+  verify() {
+    if (this.aliases.size) {
+      for (const [original, masked] of this.fields) {
+        if (original !== masked) this.checkMasked(masked)
+        if (this.restore(masked) !== original) throw new Invalid("collision")
+      }
+    }
+    this.matched.clear()
+    this.fields.clear()
+    return this.aliases.size > 0
+  }
+
+  restore = (text: string) => this.plain.decode(text).text
+}

@@ -1546,6 +1546,7 @@ declare module "opencode:plugin" {
       portable_shell_scanner?: boolean
       codemode_vm?: boolean
       all_flags?: boolean
+      model_masking?: boolean
       model_fallback?: boolean
       workspace_temp?: boolean
       session_temp_cleanup?: boolean
@@ -2983,6 +2984,30 @@ declare module "opencode:plugin" {
       input?: number
       output: number
     }
+  }
+
+  export type ModelMaskingEdit = {
+    id: string
+    name: string
+    enabled: boolean
+    mode: "literal" | "regex"
+    ignoreCase: boolean
+    replacement: string
+    pattern?: string
+  }
+
+  export type ModelMaskingRule = {
+    id: string
+    name: string
+    enabled: boolean
+    mode: "literal" | "regex"
+    ignoreCase: boolean
+    replacement: string
+  }
+
+  export type ModelMaskingSettings = {
+    revision: number
+    rules: ModelMaskingRule[]
   }
 
   export type ModelMaxTokensField = "max_completion_tokens" | "max_tokens"
@@ -5526,6 +5551,33 @@ declare module "opencode:plugin" {
         list: (input?: {
           location?: { directory?: string }
         }) => Promise<MarketplaceItem[]>
+      }
+      masking: {
+        configure: (input: {
+          location?: { directory?: string }
+          revision: number
+          rules: ModelMaskingEdit[]
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelMaskingSettings
+        }>
+        preview: (input: {
+          location?: { directory?: string }
+          revision: number
+          rules: ModelMaskingEdit[]
+          sample: string
+        }) => Promise<{
+          location: LocationPublicRef
+          data: {
+            masked: string
+          }
+        }>
+        settings: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelMaskingSettings
+        }>
       }
       mcp: {
         add: (input: {

@@ -560,6 +560,15 @@ export type ModelFallbackWindow = {
   shared?: string
 }
 
+export type ModelMaskingRule = {
+  id: string
+  name: string
+  enabled: boolean
+  mode: "literal" | "regex"
+  ignoreCase: boolean
+  replacement: string
+}
+
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
 export type MarketplaceItem = {
@@ -1412,6 +1421,8 @@ export type ModelFallbackAllowance = {
   windows: Array<ModelFallbackWindow>
   updatedAt?: number
 }
+
+export type ModelMaskingSettings = { revision: number; rules: Array<ModelMaskingRule> }
 
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
 
@@ -3310,6 +3321,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          model_masking?: boolean
           model_fallback?: boolean
           workspace_temp?: boolean
           session_temp_cleanup?: boolean
@@ -6130,6 +6142,45 @@ export type ExperimentalFallbackUsageInput = {
 }
 
 export type ExperimentalFallbackUsageOutput = { location: LocationPublicRef; data: ModelFallbackAllowance }
+
+export type ExperimentalMaskingSettingsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMaskingSettingsOutput = { location: LocationPublicRef; data: ModelMaskingSettings }
+
+export type ExperimentalMaskingConfigureInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly rules: ReadonlyArray<{
+    readonly id: string
+    readonly name: string
+    readonly enabled: boolean
+    readonly mode: "literal" | "regex"
+    readonly ignoreCase: boolean
+    readonly replacement: string
+    readonly pattern?: string
+  }>
+}
+
+export type ExperimentalMaskingConfigureOutput = { location: LocationPublicRef; data: ModelMaskingSettings }
+
+export type ExperimentalMaskingPreviewInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly rules: ReadonlyArray<{
+    readonly id: string
+    readonly name: string
+    readonly enabled: boolean
+    readonly mode: "literal" | "regex"
+    readonly ignoreCase: boolean
+    readonly replacement: string
+    readonly pattern?: string
+  }>
+  readonly sample: string
+}
+
+export type ExperimentalMaskingPreviewOutput = { location: LocationPublicRef; data: { masked: string } }
 
 export type ExperimentalUsageLimitsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
