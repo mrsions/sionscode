@@ -609,84 +609,84 @@ export function TabNavItem(
         }}
         class="flex h-full min-w-0 flex-1 flex-row items-center gap-1.5 text-[13px] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base group-data-[editing='true']:text-v2-text-text-base [-webkit-user-drag:none]"
       >
-        <span
-          {...drag}
-          data-session-drag-handle={drag.draggable ? "" : undefined}
-          title={drag.draggable ? language.t("webSession.drag") : undefined}
-          onPointerDown={(event) => {
-            if (event.button === 0 && dragHandle(event)) event.stopPropagation()
-          }}
-          data-slot="project-avatar-slot"
-          class="flex size-4 shrink-0 items-center justify-center"
-        >
-          <Show
-            when={props.session?.location.directory ?? props.fallbackDirectory}
-            fallback={
-              <span class="block size-4 rounded-[3px] border border-v2-border-border-muted" aria-hidden="true" />
-            }
+        <span data-slot="tab-icons" class="flex shrink-0 items-center gap-[inherit]">
+          <span
+            {...drag}
+            data-session-drag-handle={drag.draggable ? "" : undefined}
+            title={drag.draggable ? language.t("webSession.drag") : undefined}
+            onPointerDown={(event) => {
+              if (event.button === 0 && dragHandle(event)) event.stopPropagation()
+            }}
+            data-slot="project-avatar-slot"
+            class="flex size-4 shrink-0 items-center justify-center"
           >
-            {(directory) => (
-              <SessionTabAvatarView
-                project={project()}
-                directory={directory()}
-                unread={false}
-                label={props.shortcut?.toString()}
-              />
-            )}
-          </Show>
-          <Show when={dotted()}>
-            <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
-          </Show>
-        </span>
-        <span data-slot="tab-heading" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            <Show
+              when={props.session?.location.directory ?? props.fallbackDirectory}
+              fallback={
+                <span class="block size-4 rounded-[3px] border border-v2-border-border-muted" aria-hidden="true" />
+              }
+            >
+              {(directory) => (
+                <SessionTabAvatarView
+                  project={project()}
+                  directory={directory()}
+                  unread={false}
+                  label={props.shortcut?.toString()}
+                />
+              )}
+            </Show>
+            <Show when={dotted()}>
+              <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
+            </Show>
+          </span>
           <Show when={props.session}>
             {(session) => <SessionKindIndicators server={props.server} session={session()} />}
           </Show>
-          <span
-            ref={(el) => {
-              titleEl = el
-              titleEl.textContent = title() ?? ""
-            }}
-            data-slot="tab-title"
-            data-titlebar-tab-title
-            dir="auto"
-            class="min-w-0 flex-1 outline-none leading-4"
-            classList={{
-              "overflow-hidden text-clip whitespace-nowrap": !editing(),
-              "select-text": editing(),
-            }}
-            contenteditable={editing() ? "plaintext-only" : undefined}
-            onDblClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              startRename("pointer")
-            }}
-            onKeyDown={(event) => {
-              event.stopPropagation()
-
-              if (event.key === "Enter") {
-                event.preventDefault()
-                endRename("edit.submit")
-
-                return
-              }
-
-              if (event.key !== "Escape") return
-              event.preventDefault()
-              dispatchRename({ type: "edit.cancel" })
-            }}
-            onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
-            onBlur={() => endRename("edit.blur")}
-            onPointerDown={(event) => {
-              if (!editing()) return
-              event.stopPropagation()
-            }}
-            onClick={(event) => {
-              if (!editing()) return
-              event.preventDefault()
-            }}
-          />
         </span>
+        <span
+          ref={(el) => {
+            titleEl = el
+            titleEl.textContent = title() ?? ""
+          }}
+          data-slot="tab-title"
+          data-titlebar-tab-title
+          dir="auto"
+          class="min-w-0 flex-1 outline-none leading-4"
+          classList={{
+            "overflow-hidden text-clip whitespace-nowrap": !editing(),
+            "select-text": editing(),
+          }}
+          contenteditable={editing() ? "plaintext-only" : undefined}
+          onDblClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            startRename("pointer")
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation()
+
+            if (event.key === "Enter") {
+              event.preventDefault()
+              endRename("edit.submit")
+
+              return
+            }
+
+            if (event.key !== "Escape") return
+            event.preventDefault()
+            dispatchRename({ type: "edit.cancel" })
+          }}
+          onInput={() => dispatchRename({ type: "edit.input", value: titleEl.textContent ?? "" })}
+          onBlur={() => endRename("edit.blur")}
+          onPointerDown={(event) => {
+            if (!editing()) return
+            event.stopPropagation()
+          }}
+          onClick={(event) => {
+            if (!editing()) return
+            event.preventDefault()
+          }}
+        />
       </Menu.Context.Trigger>
       <Show when={props.activity || props.label}>
         <span

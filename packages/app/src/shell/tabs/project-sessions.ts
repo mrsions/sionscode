@@ -3,7 +3,7 @@ import type { SessionInfo } from "@opencode/client/promise"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { Project } from "@/runtime/server/types"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 import { tabKey, useTabs, type Tab } from "./tabs"
 
 // A linked worktree can live outside the project's root directory.
@@ -63,11 +63,12 @@ export function createProjectSessionActions() {
       const ctx = global.serverCtx(server)
 
       if (!ctx) return
+      const directory = projectPathKey(project.worktree)
 
       const keys = new Set(
         tabs.store.flatMap((tab) =>
           tab.server === server &&
-          pathKey(tabProjectDirectory(ctx, tab, tabs.info[tabKey(tab)]?.directory) ?? "") === pathKey(project.worktree)
+          projectPathKey(tabProjectDirectory(ctx, tab, tabs.info[tabKey(tab)]?.directory) ?? "") === directory
             ? [tabKey(tab)]
             : [],
         ),

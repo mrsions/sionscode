@@ -5,7 +5,7 @@ import { isServerFailed } from "@/runtime/server/health-machine"
 import { usePluginServers } from "@/runtime/plugin/servers"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 import { addProjects } from "./projects/add"
 import {
   INITIAL_HOME_SELECTION_STATE,
@@ -118,7 +118,9 @@ export function createHomeController() {
   const selectedProject = createMemo(() => {
     const directory = selection().directory
 
-    return directory ? projects().find((project) => pathKey(project.worktree) === pathKey(directory)) : undefined
+    return directory
+      ? projects().find((project) => projectPathKey(project.worktree) === projectPathKey(directory))
+      : undefined
   })
 
   const newSessionProject = createMemo(() => selectedProject() ?? focusedServerCtx()?.projects.last() ?? projects()[0])

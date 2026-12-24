@@ -33,7 +33,7 @@ import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { errorMessage } from "@/shell/layout/helpers"
 import { sessionStatus, useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { projectSettingsKey, useSettings } from "@/settings/model"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 import { showToast } from "@/shell/notifications/toast"
 import { setSidebarUnread } from "@/shell/sidebar-peek"
 import { useLayout } from "@/shell/state/layout"
@@ -659,7 +659,7 @@ export function RecentSessions(
           created: item.session.time.created,
           status: statusOf(item),
           project: project
-            ? { key: `${item.server}\u0000${pathKey(project.worktree)}`, label: displayName(project) }
+            ? { key: `${item.server}\u0000${projectPathKey(project.worktree)}`, label: displayName(project) }
             : undefined,
           server: item.server,
         }

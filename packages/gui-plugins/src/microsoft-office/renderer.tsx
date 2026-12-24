@@ -3,6 +3,7 @@ import { Loader } from "@opencode/ui/loader"
 import type { ArtifactKind } from "@opencode/util/artifact"
 import { FileViewer, type FileViewerProps } from "@opencode/plugin/gui/file"
 import { bindPlugin, type Plugin } from "@opencode/plugin/gui"
+import { OfficeDocument } from "./contract"
 import type MicrosoftOffice from "./index"
 
 /** Every Office Open XML file is a zip archive. */
@@ -12,6 +13,15 @@ const zip = [0x50, 0x4b, 0x03, 0x04]
 const compound = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
 
 const setup: Plugin.Setup<typeof MicrosoftOffice> = (ctx) => {
+  ctx.provide(OfficeDocument, {
+    async render(kind, bytes, signal) {
+      const exporter = await import("./export")
+      ctx.signal.throwIfAborted()
+
+      return exporter.render(kind, bytes, AbortSignal.any([signal, ctx.signal]))
+    },
+  })
+
   // Each format loads its engine, several megabytes of wasm, only when a file of that format opens. Nothing preloads:
   // most sessions never open an Office file.
   const viewer = (kind: ArtifactKind, View: Component<FileViewerProps>) =>

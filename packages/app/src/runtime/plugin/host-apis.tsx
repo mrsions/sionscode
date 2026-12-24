@@ -121,6 +121,7 @@ type Attached = {
   run: (id: string) => boolean
   notify: (plugin: string, options: NotifyOptions) => Promise<NotifyResult>
   mobileFileRecovery: Accessor<boolean>
+  documentExport: Accessor<boolean>
   font: Accessor<string>
   terminalTheme: Accessor<TerminalTheme>
   mode: Accessor<"light" | "dark">
@@ -468,6 +469,7 @@ export function createHostApis() {
     layout: (plugin) => ({
       narrow,
       mobileFileRecovery: () => current()?.mobileFileRecovery() ?? false,
+      documentExport: () => current()?.documentExport() ?? false,
       fitsSide: () => fitsSidePane(document.querySelector("[data-pane-row]")?.getBoundingClientRect().width ?? 0),
       ready: () => current()?.layout.ready() ?? false,
       open: (key, session, options) => write((value) => value.layout.open(key, session, options)),
@@ -1203,6 +1205,7 @@ export function createPluginAttachment(apis: HostApis) {
     },
     command: (id) => void run(id),
     mobileFileRecovery: () => settings.general.webInteraction("mobileFileRecovery"),
+    documentExport: () => settings.general.webInteraction("documentExport"),
     font: () => terminalFontFamily(settings.appearance.terminalFont()),
     terminalTheme: settings.appearance.terminalTheme,
     routing: useIsRouting(),

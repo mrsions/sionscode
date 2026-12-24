@@ -440,13 +440,13 @@ function bucketer(input: ViewInput, groupBy: "project" | "server"): (session: Na
         name: "",
       }
 
-    const name =
-      input.projects.find((project) => project.server === session.server && project.id === session.projectID)?.name ??
-      session.projectID
+    const project = input.projects.find((item) => item.server === session.server && item.id === session.projectID)
+    const projectID = project?.groupID ?? session.projectID
+    const name = project?.name ?? projectID
 
     return {
-      id: `project:${navigationKey(session.server, session.projectID)}`,
-      heading: { type: "project", server: session.server, projectID: session.projectID, name },
+      id: `project:${navigationKey(session.server, projectID)}`,
+      heading: { type: "project", server: session.server, projectID, name },
       rank: 0,
       name,
     }

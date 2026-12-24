@@ -377,6 +377,8 @@ export interface BuiltinLayout extends Layout {
   fitsSide(): boolean
   /** Whether the file view offers retry and search actions on mobile read errors. */
   mobileFileRecovery(): boolean
+  /** Whether supported file previews offer PDF, HTML and print actions. */
+  documentExport(): boolean
   /**
    * Runs an app command as the command palette does, e.g. `mcp.toggle` (the `/mcp` dialog). Does nothing when the
    * command is unavailable or disabled. App command ids are the app's own, not a plugin contract.

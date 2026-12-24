@@ -129,6 +129,15 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "webInteraction.documentExport.title",
+    description: "webInteraction.documentExport.description",
+    section: "settings.experimental.group.conversation",
+    target: "settings-web-documentExport",
+    keywords: "document export pdf html print download 문서 내보내기 인쇄 다운로드",
+    available: "web",
+  },
+  {
+    tab: "experimental",
     label: "webInteraction.mobilePaletteActions.title",
     description: "webInteraction.mobilePaletteActions.description",
     section: "settings.experimental.group.conversation",

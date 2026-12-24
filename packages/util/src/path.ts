@@ -56,6 +56,12 @@ export function comparablePath(path: string) {
   return trimmed
 }
 
+/** One spelling for drive-absolute Windows directories, preserving the case of actual folder names. */
+export function windowsDrivePath(path: string) {
+  if (!/^[a-z]:[/\\]/i.test(path)) return
+  return path.charAt(0).toUpperCase() + comparablePath(path).slice(1)
+}
+
 /** Like `comparablePath`, plus case-insensitive normalization for Windows drive and UNC paths. */
 export function comparablePathKey(path: string) {
   const key = comparablePath(path)

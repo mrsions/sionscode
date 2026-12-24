@@ -856,7 +856,7 @@ test("mobile drawer keeps tabs sorted by activity until manual ordering is resto
 for (const row of [
   { tabLayout: "horizontal", width: 360, hasTouch: false, direction: "ltr" },
   { tabLayout: "vertical", width: 390, hasTouch: true, direction: "rtl" },
-]) {
+] as const) {
   test.describe(`mobile drawer (${row.tabLayout})`, () => {
     test.use({ hasTouch: row.hasTouch })
     test(`mobile drawer exposes close controls and navigates between tabs (${row.tabLayout})`, async ({ page }) => {
@@ -864,6 +864,7 @@ for (const row of [
       await mockWorkspace(page, {
         name: "Tabs",
         sessions: [a, b, c],
+        vcs: { current: "dev", default: "main" },
         sessionPermissions: {
           [b.id]: [
             {
@@ -878,8 +879,9 @@ for (const row of [
         },
         seed: { settings: { appearance: { tabLayout: row.tabLayout } } },
       })
-      await page.goto(sessionHref(a.id))
-      await page.locator("html").evaluate((element, direction) => element.setAttribute("dir", direction), row.direction)
+      await openWithDirection(page, sessionHref(a.id), row.direction)
+      // Initial session focus can dismiss a drawer opened before the composer mounts.
+      await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
       // The session location bar also names the "Tabs" project, so scope to the titlebar.
       await page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Tabs", exact: true }).click()
 
@@ -887,18 +889,33 @@ for (const row of [
       const tabA = drawer.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(a.id)}"])`)
       const tabB = drawer.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(b.id)}"])`)
       await expect(tabA).toHaveAttribute("data-active", "true")
+      await expect(tabB).toHaveCSS("direction", row.direction)
       await expect(tabA.locator('[data-slot="tab-close"]')).toBeVisible()
       await expect(tabB.locator('[data-slot="tab-close"]')).toBeVisible()
+      const branch = tabB.getByRole("img", { name: "Branch other than main: dev", exact: true })
+      await expect(branch).toBeVisible()
+      await expect(tabB.locator('[data-slot="tab-details"]')).toBeVisible()
       await expect(tabB.locator('[data-mark="attention"]')).toBeVisible()
       await expect(tabB.locator('[data-slot="tab-status"]')).toHaveCSS("width", "20px")
       await expect(tabB.locator('[data-slot="tab-status"]')).toHaveCSS("height", "20px")
       await expect
         .poll(() =>
-          tabB.evaluate((element) => {
-            const dot = element.querySelector('[data-slot="tab-status"]')!.getBoundingClientRect()
-            const close = element.querySelector('[data-slot="tab-close"]')!.getBoundingClientRect()
+          branch.evaluate((icon) => {
+            const tab = icon.closest("[data-titlebar-tab]")!
+            const rect = (slot: string) => tab.querySelector(`[data-slot="${slot}"]`)!.getBoundingClientRect()
 
-            return dot.right <= close.left || dot.left >= close.right
+            const parts = [
+              rect("project-avatar-slot"),
+              icon.getBoundingClientRect(),
+              rect("tab-title"),
+              rect("tab-details"),
+              rect("tab-status"),
+              rect("tab-close"),
+            ]
+
+            if (tab.matches(":dir(rtl)")) parts.reverse()
+
+            return parts.every((part, i) => part.width > 0 && (i === 0 || parts[i - 1]!.right <= part.left))
           }),
         )
         .toBe(true)
@@ -908,7 +925,7 @@ for (const row of [
 
       await tabB.locator(`a[href="${sessionHref(b.id)}"]`).click()
 
-      await expectPath(page, sessionHref(b.id))
+      await expectSessionTitle(page, b.title)
       await expect(page.getByRole("dialog", { name: "Tabs", exact: true })).toBeHidden()
 
       if (row.tabLayout !== "vertical") return

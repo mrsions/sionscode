@@ -950,6 +950,8 @@ export const dict = {
   "settings.experimental.preview.sessionDrag.on": "세션을 끌어다 놓으면 초안에 링크 삽입",
   "settings.experimental.preview.mobileFileSearch.off": "대화 상단에 파일 열기 버튼 없음",
   "settings.experimental.preview.mobileFileSearch.on": "파일 열기를 눌러 작업 공간 검색",
+  "settings.experimental.preview.documentExport.off": "원본 파일 다운로드",
+  "settings.experimental.preview.documentExport.on": "PDF·HTML로 저장하거나 인쇄하는 메뉴 추가",
   "settings.experimental.preview.mobileFileRecovery.off": "파일을 열 수 없는 이유만 표시",
   "settings.experimental.preview.mobileFileRecovery.on": "같은 파일을 다시 열거나 파일명으로 검색",
   "settings.experimental.preview.mobilePaletteActions.off": "검색창에 지우기와 취소 버튼 없음",
@@ -2564,6 +2566,8 @@ export const dict = {
   "webInteraction.mobileFileSearch.title": "모바일 파일 열기 버튼",
   "webInteraction.mobileFileSearch.description":
     "대화 상단에 파일 열기 버튼을 표시합니다. 단축키 없이 명령 팔레트에서 파일을 검색할 수 있습니다.",
+  "webInteraction.documentExport.title": "문서 내보내기",
+  "webInteraction.documentExport.description": "Markdown·HTML·Word·Excel 미리보기에 PDF·HTML 다운로드와 인쇄 메뉴를 추가합니다.",
   "webInteraction.mobileFileRecovery.title": "모바일 파일 열기 오류 복구",
   "webInteraction.mobileFileRecovery.description":
     "파일이 열리지 않으면 같은 탭에서 다시 시도하거나 파일명으로 다른 파일을 검색할 수 있습니다.",

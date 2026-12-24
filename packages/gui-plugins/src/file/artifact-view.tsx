@@ -173,6 +173,7 @@ export default function ArtifactView(props: {
       class="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <ArtifactToolbar
+        content={props.content}
         session={props.session}
         screen={props.screen}
         path={props.path}
@@ -180,7 +181,7 @@ export default function ArtifactView(props: {
         mode={mode()}
         onModeChange={fixedMode() ? undefined : (mode) => dispatchViewer({ type: "mode.changed", mode })}
         meta={meta()}
-        html={kind() === "html"}
+        kind={kind()}
       />
       <Show when={mode() === "preview"} fallback={props.source}>
         <Switch

@@ -1477,6 +1477,7 @@ export function mountBrowserRegion(input: RegionHost) {
       narrow: () => false,
       fitsSide: () => true,
       mobileFileRecovery: () => false,
+      documentExport: () => false,
       ready: () => true,
       open(key, session, options) {
         setAll(session.key, input.appendTab({ all: [...strip(session.key).all] }, key, options?.after).all)

@@ -332,6 +332,22 @@ async function rootCommit(dir: string) {
 }
 
 describe("Project.resolve", () => {
+  it.effect(
+    "uses the existing Windows directory ID for either drive case and separator without a local filesystem",
+    () =>
+      Effect.gen(function* () {
+        const project = yield* Project.Service
+        const resolve = (directory: string) => project.resolve(abs(directory), { local: false, persist: false })
+        const expected = Project.ID.make(Hash.fast("directory:E:\\Main"))
+        for (const directory of ["E:\\Main", "e:\\Main", "E:/Main", "e:/Main/"]) {
+          expect((yield* resolve(directory)).id).toBe(expected)
+        }
+        expect((yield* resolve("D:/Main")).id).not.toBe(expected)
+        expect((yield* resolve("E:/MAIN")).id).not.toBe(expected)
+        expect((yield* resolve("/Main")).id).not.toBe((yield* resolve("/main")).id)
+      }),
+  )
+
   it.live("creates distinct deterministic projects for exact markerless directories", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()

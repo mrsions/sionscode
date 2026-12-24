@@ -100,7 +100,7 @@
 
 [data-titlebar-tab][data-orientation="vertical"]:has([data-slot="tab-project"]) [data-slot="tab-link"] {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-rows: repeat(2, var(--line-height-compact));
   align-content: center;
   column-gap: 6px;
@@ -109,12 +109,12 @@
   line-height: var(--line-height-compact);
 }
 
-[data-titlebar-tab][data-orientation="vertical"] [data-slot="project-avatar-slot"] {
+[data-titlebar-tab][data-orientation="vertical"] [data-slot="tab-icons"] {
   grid-column: 1;
   grid-row: 1;
 }
 
-[data-titlebar-tab][data-orientation="vertical"] [data-slot="tab-heading"] {
+[data-titlebar-tab][data-orientation="vertical"] [data-slot="tab-title"] {
   grid-column: 2;
   grid-row: 1;
 }
@@ -217,16 +217,20 @@
   }
 }
 
-/* Keep the time over the link so clicking it opens the session. Reserve the last column for actions. */
+/* The avatar and optional session icons share the first track. The time sits over the link so it opens the session. */
 [data-titlebar-tab][data-has-activity] {
   display: grid;
-  grid-template-columns: calc(16px + var(--tab-link-inset, 0px)) minmax(0, 1fr) fit-content(44%) var(--tab-actions-width, 24px);
+  grid-template-columns: max-content minmax(0, 1fr) fit-content(44%) var(--tab-actions-width, 24px);
 }
 
 [data-titlebar-tab][data-has-activity] > [data-slot="tab-link"] {
   display: grid;
   grid-area: 1 / 1 / 2 / -1;
   grid-template-columns: subgrid;
+}
+
+[data-titlebar-tab][data-has-activity]:not([data-editing="true"]) [data-slot="tab-title"] {
+  text-overflow: ellipsis;
 }
 
 [data-titlebar-tab][data-has-activity] > [data-slot="tab-details"] {

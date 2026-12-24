@@ -35,7 +35,7 @@ export function SessionMoveMenu(props: { server: ServerConnection.Key; session: 
     const current = server.projects.forSession(info)?.worktree ?? info.location.directory
     const seen = new Set([comparablePathKey(current)])
 
-    return server.projects.list().filter((project) => {
+    return server.projects.unique().filter((project) => {
       if (project.id === "global" || !project.worktree) return false
       const key = comparablePathKey(project.worktree)
 

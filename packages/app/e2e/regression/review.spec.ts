@@ -1524,6 +1524,51 @@ test("a file changed during its read shows the change", async ({ page }) => {
   await expect(panel.getByText("before change", { exact: true })).toHaveCount(0)
 })
 
+test("document export can be enabled in Labs after starting disabled", async ({ page }) => {
+  await openSession(page, {
+    name: "DocumentExport",
+    seed: { settings: { general: { documentExport: false } } },
+    fileList: () => [],
+    fileContent: () => ({ type: "text", content: "# Export sample" }),
+    pageMessages: () => ({
+      items: [
+        {
+          id: "msg_document_export",
+          type: "assistant",
+          agent: "build",
+          model: { id: "test", providerID: "opencode" },
+          content: [{ type: "text", text: "[Sample](sample.md)" }],
+          time: { created: 1, completed: 2 },
+        },
+      ],
+    }),
+  })
+  const url = page.url()
+  const panel = page.locator("#review-panel")
+
+  const openActions = async () => {
+    await page.getByRole("link", { name: "Sample", exact: true }).click()
+    await expect(panel.getByRole("heading", { name: "Export sample", exact: true })).toBeVisible()
+    await panel.getByRole("button", { name: "File actions", exact: true }).click()
+    await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible()
+  }
+
+  const exports = page.getByRole("menuitem", { name: /^(Download PDF|Download HTML|Print)$/ })
+  await openActions()
+  await expect(exports).toHaveCount(0)
+
+  await page.goto("/settings")
+  const settings = page.getByTestId("settings-screen")
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Document export", exact: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+  await page.goto(url)
+  await openActions()
+  await expect(exports).toHaveCount(3)
+})
+
 test("artifact actions copy and download content, switch source, and follow the selected file's capabilities", async ({
   page,
   context,
@@ -1702,6 +1747,21 @@ test("artifact actions copy and download content, switch source, and follow the 
     "Release",
     "write: false",
   ])
+  await actions.click()
+  await expect(page.getByRole("menuitem", { name: "Print", exact: true })).toBeVisible()
+  const htmlReady = page.waitForEvent("download")
+  await page.getByRole("menuitem", { name: "Download HTML", exact: true }).click()
+  const html = await htmlReady
+  expect(html.suggestedFilename()).toBe("notes.html")
+  const standalone = await readFile((await html.path())!, "utf8")
+  expect(standalone).toContain("<h1>Notes</h1>")
+  expect(standalone).toContain("<td>Release checklist</td>")
+  await actions.click()
+  const pdfReady = page.waitForEvent("download")
+  await page.getByRole("menuitem", { name: "Download PDF", exact: true }).click()
+  const pdf = await pdfReady
+  expect(pdf.suggestedFilename()).toBe("notes.pdf")
+  expect((await readFile((await pdf.path())!)).subarray(0, 5).toString()).toBe("%PDF-")
   await expect(paper).toHaveCSS("border-radius", "8px")
   await expect(paper).toHaveAttribute("data-component", "document-surface")
   expect(await paper.evaluate((element) => getComputedStyle(element, "::after").borderTopStyle)).toBe("solid")

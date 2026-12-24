@@ -21,7 +21,7 @@ import {
   transitionServerControllers,
   type ServerControllersEvent,
 } from "./machine"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 import { useServerHealth } from "@/runtime/server/health"
 import { selectServerHostname } from "@/runtime/server/health-machine"
 import { createServerSdkContext } from "./client"
@@ -287,37 +287,47 @@ function createServerController(
 
   // One directory can belong to several project IDs, for example a folder resolved before `.git` existed and again
   // after a remote was added. The list is most recent first, so the first project per path is the current one.
-  const unique = createMemo(() => {
-    const seen = new Set<string>()
+  const byDirectory = createMemo(() => {
+    const paths = new Map<string, Project>()
 
-    return list().filter((project) => {
-      const key = pathKey(project.worktree)
+    for (const project of list()) {
+      const key = projectPathKey(project.worktree)
 
-      if (seen.has(key)) return false
-      seen.add(key)
+      if (!paths.has(key)) paths.set(key, project)
+    }
 
-      return true
-    })
+    return paths
   })
+
+  const unique = createMemo(() => [...byDirectory().values()])
+
+  const current = (project: Project | undefined) => project && byDirectory().get(projectPathKey(project.worktree))
+
+  const idsForDirectory = (directory: string) => {
+    const key = projectPathKey(directory)
+
+    return list().flatMap((project) => (projectPathKey(project.worktree) === key ? [project.id] : []))
+  }
 
   // The projects this client has used, in server order. Using any ID of a path shows that path's current project.
   const used = createMemo(() => {
     const ids = new Set(projects.used())
-    const paths = new Set(list().flatMap((project) => (ids.has(project.id) ? [pathKey(project.worktree)] : [])))
+    const paths = new Set(list().flatMap((project) => (ids.has(project.id) ? [projectPathKey(project.worktree)] : [])))
 
-    return unique().filter((project) => paths.has(pathKey(project.worktree)))
+    return unique().filter((project) => paths.has(projectPathKey(project.worktree)))
   })
 
   const forDirectory = (directory: string): Project | undefined => {
-    const key = pathKey(directory)
+    const key = projectPathKey(directory)
 
     return (
-      list().find(
-        (project) => pathKey(project.worktree) === key || project.sandboxes.some((sandbox) => pathKey(sandbox) === key),
-      ) ??
-      list()
-        .filter((project) => isProjectDirectory(project, directory))
-        .toSorted((a, b) => b.worktree.length - a.worktree.length)[0]
+      byDirectory().get(key) ??
+      current(
+        list().find((project) => project.sandboxes.some((sandbox) => projectPathKey(sandbox) === key)) ??
+          list()
+            .filter((project) => isProjectDirectory(project, directory))
+            .toSorted((a, b) => b.worktree.length - a.worktree.length)[0],
+      )
     )
   }
 
@@ -336,9 +346,10 @@ function createServerController(
       .get({ location: { directory } })
       .then(async (location) => {
         await sync.project.refresh()
-        projects.touch(location.project.id)
+        const project = current(list().find((item) => item.id === location.project.id))
+        projects.touch(project?.id ?? location.project.id, idsForDirectory(project?.worktree ?? directory))
 
-        return list().find((project) => project.id === location.project.id)
+        return project
       })
       .catch((error) => {
         showToast({
@@ -364,19 +375,18 @@ function createServerController(
       used,
       add,
       forDirectory,
-      forSession: (session: SessionInfo): Project | undefined => projectForSession(session, list()),
-      last: () => list().find((project) => project.id === projects.last()),
+      forSession: (session: SessionInfo): Project | undefined => current(projectForSession(session, list())),
+      last: () => current(list().find((project) => project.id === projects.last())),
       // Marks the project of a directory as used from this client, and as the last one.
       touch(directory: string) {
-        const id = forDirectory(directory)?.id
+        const project = forDirectory(directory)
 
-        if (id) projects.touch(id)
+        if (project) projects.touch(project.id, idsForDirectory(project.worktree))
       },
       closed: () => projects.closed(),
       // Removes a project from this client's used projects until it is used again; the server keeps it.
       hide(project: Pick<Project, "worktree">) {
-        const key = pathKey(project.worktree)
-        projects.hide(list().flatMap((item) => (pathKey(item.worktree) === key ? [item.id] : [])))
+        projects.hide(idsForDirectory(project.worktree))
       },
     },
     notification,
