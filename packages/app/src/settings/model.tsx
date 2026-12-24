@@ -177,6 +177,7 @@ const generalSchema = Persistence.struct({
   mobileFind: Persistence.optional(Schema.Boolean),
   mobileFileSearch: Persistence.optional(Schema.Boolean),
   mobileFileRecovery: Persistence.optional(Schema.Boolean),
+  documentExport: Persistence.optional(Schema.Boolean),
   mobilePaletteActions: Persistence.optional(Schema.Boolean),
   sessionMove: Persistence.optional(Schema.Boolean),
   sessionFolder: Persistence.optional(Schema.Boolean),

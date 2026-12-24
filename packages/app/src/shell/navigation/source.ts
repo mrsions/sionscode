@@ -199,9 +199,11 @@ export function createNavigationSource() {
     servers: createMemo(() => contexts().map((item): NavServer => ({ key: item.server, name: serverName(item.conn) }))),
     projects: createMemo(() =>
       contexts().flatMap((item) =>
-        item.ctx.projects
-          .list()
-          .map((project): NavProject => ({ server: item.server, id: project.id, name: displayName(project) })),
+        item.ctx.projects.list().map((project): NavProject => {
+          const group = item.ctx.projects.forDirectory(project.worktree) ?? project
+
+          return { server: item.server, id: project.id, groupID: group.id, name: displayName(group) }
+        }),
       ),
     ),
     selected,

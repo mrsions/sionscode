@@ -6,6 +6,7 @@ export const conversationInteractions = [
   "mobileFind",
   "mobileFileSearch",
   "mobileFileRecovery",
+  "documentExport",
   "mobilePaletteActions",
   "sessionMove",
   "sessionFolder",

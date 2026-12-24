@@ -4,7 +4,8 @@ import { Schema } from "effect"
 import { AbsolutePath } from "../schema.js"
 
 function storagePath(input: string) {
-  if (process.platform !== "win32") return input
+  // A worker's drive-absolute path can reach a POSIX server with either slash.
+  if (process.platform !== "win32" && !/^[a-z]:[/\\]/i.test(input)) return input
   return input.replaceAll("\\", "/")
 }
 

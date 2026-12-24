@@ -46,6 +46,38 @@ async function setNewNavigation(page: Page, on: boolean) {
   await expect(settings).toBeHidden()
 }
 
+test("groups old Windows sessions by directory across drive letter spellings", async ({ page }) => {
+  const upper = { id: "upper", directory: "E:/Main" }
+  const lower = { id: "lower", directory: "e:\\Main" }
+  const other = { id: "other", directory: "D:/Main" }
+  await mockWorkspace(page, {
+    name: "Main",
+    directory: upper.directory,
+    project: upper,
+    projects: [project(upper), project(lower), project(other)],
+    sessions: [
+      { ...a, title: "Uppercase drive session", directory: upper.directory, projectID: upper.id },
+      { ...b, title: "Lowercase drive session", directory: lower.directory, projectID: lower.id },
+      { ...c, title: "Other drive session", directory: other.directory, projectID: other.id },
+    ],
+    seed: {
+      settings: { ...sessionsMode({ groupBy: "project" }).settings, general: { sidebarOrganize: "customize" } },
+    },
+  })
+  await page.goto(sessionHref(a.id))
+  await expectSessionTitle(page, "Uppercase drive session")
+  const groups = page.locator('[data-component="navigation-list"] [data-section^="project:"]')
+  const main = groups.filter({ hasText: "Uppercase drive session" })
+  await expect(main.getByText("Lowercase drive session", { exact: true })).toBeVisible()
+  await expect(groups.filter({ hasNotText: "Uppercase drive session" }).getByText("Other drive session")).toBeVisible()
+  await expect(groups).toHaveCount(2)
+
+  await setNewNavigation(page, false)
+  const sidebar = page.locator('[data-slot="vertical-tabs"]')
+  await expect(sidebar.locator("[data-sidebar-group]")).toHaveCount(2)
+  await expect(sidebar.getByText("Lowercase drive session", { exact: true })).toBeVisible()
+})
+
 test("opens the right-clicked session’s worktree without switching sessions", async ({ page }) => {
   const directory = "C:/OpenCode/Worktrees/Release notes"
   const opens: { path: string }[] = []

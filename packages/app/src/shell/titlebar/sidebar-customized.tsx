@@ -318,7 +318,7 @@ export function SidebarCustomized(props: {
 
     servers.visible.forEach((conn) => {
       ctxOf(ServerConnection.key(conn))
-        ?.projects.list()
+        ?.projects.unique()
         .forEach((project) => {
           if (!byID.has(project.id) || servers.current(conn)) byID.set(project.id, project)
         })

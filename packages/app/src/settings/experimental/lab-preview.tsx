@@ -330,6 +330,12 @@ const sketches = {
       {on && <Icon name="magnifying-glass" size="small" />}
     </Line>
   ),
+  documentExport: (on) => (
+    <Line icon="file-document">
+      <bdi dir="ltr">README.md</bdi>
+      {on && <bdi dir="ltr">→ PDF / HTML</bdi>}
+    </Line>
+  ),
   mobilePaletteActions: (on, t) => (
     <Line icon="magnifying-glass">
       <bdi dir="ltr">README</bdi>

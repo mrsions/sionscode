@@ -28,6 +28,21 @@ const project = Location.Ref.make({ directory: AbsolutePath.make("/project") })
 const other = Location.Ref.make({ directory: AbsolutePath.make("/other") })
 
 describe("Session.list", () => {
+  it.effect("finds sessions saved under either Windows drive spelling when filtering by directory", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const create = (directory: string) => session.create({ location: { directory: AbsolutePath.make(directory) } })
+      const upper = yield* create("E:\\Main")
+      const lower = yield* create("e:/Main/")
+      yield* create("D:/Main")
+      yield* create("E:/Main/child")
+      yield* create("E:/MAIN")
+
+      const page = yield* session.list({ directory: AbsolutePath.make("e:\\Main") })
+      expect(page.data.map((item) => item.id).sort()).toEqual([upper.id, lower.id].sort())
+    }),
+  )
+
   it.effect("pages through the filtered store results in both directions", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service

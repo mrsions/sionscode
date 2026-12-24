@@ -89,6 +89,7 @@ export { createComponent, createMemo, createRoot, createSignal, getOwner, onClea
 const layout: BuiltinLayout = {
   fitsSide: () => true,
   mobileFileRecovery: () => false,
+  documentExport: () => false,
   narrow: () => false,
   ready: () => true,
   open() {},
@@ -403,6 +404,7 @@ function standIn(overrides: Partial<Interface>): Interface {
     run: () => false,
     notify: async () => ({ notification: false, sound: false }),
     mobileFileRecovery: () => false,
+    documentExport: () => false,
     font: () => "fixture mono",
     terminalTheme: () => "black",
     mode: () => "dark",

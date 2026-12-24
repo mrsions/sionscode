@@ -204,7 +204,7 @@ export type NavDraft = {
 
 export type NavServer = { key: ServerConnection.Key; name: string }
 
-export type NavProject = { server: ServerConnection.Key; id: string; name: string }
+export type NavProject = { server: ServerConnection.Key; id: string; groupID?: string; name: string }
 
 export const GROUP_COLORS = TAB_GROUP_COLORS
 

@@ -349,7 +349,12 @@ void electron.app.whenReady().then(async () => {
 
   // Bounded, so a press that leads to nothing fails the test's comparison instead of hanging the fixture.
   const until = async (done: () => boolean | Promise<boolean>) => {
-    for (const deadline = Date.now() + 10_000; Date.now() < deadline && !(await done()); ) await turn()
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline; ) {
+      if (await done()) return true
+      await turn()
+    }
+
+    return false
   }
 
   const count = (name: "presses" | "moves") => page.contents.executeJavaScript(`window.${name} ?? 0`).then(Number, () => 0)
@@ -476,7 +481,11 @@ void electron.app.whenReady().then(async () => {
     page.contents.sendInputEvent({ type: "mouseMove", ...at })
     page.contents.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 })
     page.contents.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 })
-    await until(() => notices.length > before.notices || opened.length > before.opened)
+    // A timed-out request must not leak its eventual result into the next press's outcome.
+    const completed = await until(() => notices.length > before.notices || opened.length > before.opened)
+
+    if (!completed)
+      throw new Error(`After-press timed out after 10000ms: row=${row}, kind=${kind}, delay=${delay}, tabs=${opened.length - before.opened}, notices=${notices.length - before.notices}, downloads=${downloads.length - before.downloads}`)
     await turn()
 
     return { on: row ? "link" : "elsewhere", kind, delay, ...(await outcome(before)) }

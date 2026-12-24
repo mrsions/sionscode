@@ -38,6 +38,25 @@ describe("buildHomeSessionRecords", () => {
     expect(records.map((record) => record.session.id)).toEqual(["a"])
   })
 
+  test("selecting a Windows project includes sessions saved under either drive letter case", () => {
+    const main: LocalProject = { id: "current", worktree: "E:\\Main" }
+
+    const records = buildHomeSessionRecords({
+      sessions: () => [
+        session("a", "E:/Main", "current"),
+        session("b", "e:/Main", "old"),
+        session("c", "D:/Main", "other"),
+      ],
+      projectDirectories: () => [main.worktree],
+      projects: () => [main],
+    })
+
+    expect(records.map((record) => [record.session.id, record.project.id])).toEqual([
+      ["a", main.id],
+      ["b", main.id],
+    ])
+  })
+
   test("labels a worktree session with its project before that project's inventory has loaded", () => {
     const records = buildHomeSessionRecords({
       sessions: () => [session("w", "/repo/a/.worktrees/feature", "project-a")],

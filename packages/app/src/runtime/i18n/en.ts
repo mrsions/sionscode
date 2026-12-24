@@ -1935,6 +1935,8 @@ export const dict = {
   "settings.experimental.preview.sessionDrag.on": "Drop a session to link it in the draft",
   "settings.experimental.preview.mobileFileSearch.off": "No file shortcut above the conversation",
   "settings.experimental.preview.mobileFileSearch.on": "Tap Open file to search the workspace",
+  "settings.experimental.preview.documentExport.off": "Download the original file",
+  "settings.experimental.preview.documentExport.on": "Also save as PDF or HTML, or print",
   "settings.experimental.preview.mobileFileRecovery.off": "Show the file error only",
   "settings.experimental.preview.mobileFileRecovery.on": "Retry the file or search for its name",
   "settings.experimental.preview.mobilePaletteActions.off": "No clear or cancel buttons in the search field",
@@ -2042,6 +2044,8 @@ export const dict = {
   "webInteraction.mobileFileSearch.title": "Open file button on mobile",
   "webInteraction.mobileFileSearch.description":
     "Show Open file above the conversation to search files in the command palette without a keyboard shortcut.",
+  "webInteraction.documentExport.title": "Document export",
+  "webInteraction.documentExport.description": "Add PDF, HTML and print actions to Markdown, HTML, Word and Excel previews.",
   "webInteraction.mobileFileRecovery.title": "Mobile file recovery actions",
   "webInteraction.mobileFileRecovery.description":
     "If a file cannot open, retry in the same tab or search for another file by name.",

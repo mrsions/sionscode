@@ -91,6 +91,7 @@ export default function WorkspacePanel(props: {
   const layout: BuiltinLayout = {
     fitsSide: () => true,
     narrow: () => false,
+    documentExport: () => false,
     ready: () => true,
     open: (key) => setTab(key.slice(key.indexOf(":") + 1)),
     state: (key) => (key === `${props.plugin}:${tab()}` ? "active" : "closed"),

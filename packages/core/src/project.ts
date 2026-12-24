@@ -14,6 +14,7 @@ import { Git } from "./git.js"
 import { AppProcess } from "@opencode/util/process"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Hash } from "@opencode/util/hash"
+import { windowsDrivePath } from "@opencode/util/path"
 import { ProjectSchema } from "./project/schema.js"
 import { ProjectTable, upsertProject } from "./project/sql.js"
 import { ProjectIcon } from "./project/icon.js"
@@ -143,7 +144,11 @@ const layer = Layer.effect(
     const host = yield* EnvironmentHost.Service
     const hostLocal = host.available
 
-    const directoryID = (directory: AbsolutePath) => ID.make(Hash.fast(`directory:${directory}`))
+    const directoryID = (directory: AbsolutePath) => {
+      // Match the existing ID from a native Windows realpath even when the directory is on a worker.
+      const key = windowsDrivePath(directory)?.replaceAll("/", "\\") ?? directory
+      return ID.make(Hash.fast(`directory:${key}`))
+    }
     const announcing = new Set<string>()
     const persist = Effect.fnUntraced(function* (project: Resolved, local = true) {
       const previous = local

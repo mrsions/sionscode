@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 import type { SessionInfo } from "@opencode/client/promise"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 import { isProjectDirectory } from "@/workspaces/paths"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { HomeProjectSelection } from "@/shell/state/layout"
@@ -18,7 +18,12 @@ export function toggleHomeProjectSelection(
   server: ServerConnection.Key,
   directory: string,
 ): HomeProjectSelection {
-  if (current?.server === server && current.directory === directory) return { server }
+  if (
+    current?.server === server &&
+    current.directory &&
+    projectPathKey(current.directory) === projectPathKey(directory)
+  )
+    return { server }
 
   return { server, directory }
 }
@@ -38,11 +43,11 @@ export function projectForSession<T extends { id?: string; worktree: string; san
   if (matching.length === 1) return matching[0]
 
   if (matching.length > 1) {
-    const directory = pathKey(session.location.directory)
+    const directory = projectPathKey(session.location.directory)
 
     const exact =
-      matching.find((project) => pathKey(project.worktree) === directory) ??
-      matching.find((project) => project.sandboxes?.some((sandbox) => pathKey(sandbox) === directory))
+      matching.find((project) => projectPathKey(project.worktree) === directory) ??
+      matching.find((project) => project.sandboxes?.some((sandbox) => projectPathKey(sandbox) === directory))
 
     if (exact) return exact
 
@@ -53,11 +58,11 @@ export function projectForSession<T extends { id?: string; worktree: string; san
     )
   }
 
-  const directory = pathKey(session.location.directory)
+  const directory = projectPathKey(session.location.directory)
 
   const exact =
-    projects.find((project) => pathKey(project.worktree) === directory) ??
-    projects.find((project) => project.sandboxes?.some((sandbox) => pathKey(sandbox) === directory))
+    projects.find((project) => projectPathKey(project.worktree) === directory) ??
+    projects.find((project) => project.sandboxes?.some((sandbox) => projectPathKey(sandbox) === directory))
 
   if (exact) return exact
 

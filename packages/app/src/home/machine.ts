@@ -1,7 +1,7 @@
 import type { ServerConnection } from "@/runtime/server/registry"
 import { toggleHomeProjectSelection } from "@/shell/layout/helpers"
 import type { HomeProjectSelection } from "@/shell/state/layout"
-import { pathKey } from "@/workspaces/path-key"
+import { projectPathKey } from "@/workspaces/path-key"
 
 export type HomeProjectItem = {
   readonly id: string
@@ -331,9 +331,9 @@ function sameServers(a: readonly HomeServerSnapshot[], b: readonly HomeServerSna
 }
 
 function findProject(server: HomeServerSnapshot, directory: string) {
-  const key = pathKey(directory)
+  const key = projectPathKey(directory)
 
-  return server.usedProjects.find((project) => pathKey(project.worktree) === key)
+  return server.usedProjects.find((project) => projectPathKey(project.worktree) === key)
 }
 
 // A new object every time: `layout.home.setSelection` reconciles it into the layout store.
