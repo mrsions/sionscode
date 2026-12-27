@@ -49,5 +49,32 @@ export const MaskingGroup = HttpApiGroup.make("server.masking")
           description: "Experimental: may change without compatibility guarantees.",
         }),
       ),
+    HttpApiEndpoint.get("experimental.masking.filter", "/api/experimental/masking/filter", {
+      query: LocationQuery,
+      success: Location.response(ModelMasking.Filter),
+      error: [ServiceUnavailableError, InvalidRequestError],
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.masking.filter",
+          summary: "Read the NSFW text filter and dictionary",
+          description: "Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+    HttpApiEndpoint.patch("experimental.masking.configureFilter", "/api/experimental/masking/filter", {
+      query: LocationQuery,
+      payload: ModelMasking.Filter,
+      success: Location.response(ModelMasking.Filter),
+      error: [ServiceUnavailableError, InvalidRequestError],
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.masking.configureFilter",
+          summary: "Save the NSFW text filter and dictionary",
+          description: "Experimental: may change without compatibility guarantees.",
+        }),
+      ),
   )
   .annotateMerge(OpenApi.annotations({ title: "masking", description: "Experimental model masking." }))

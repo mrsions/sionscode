@@ -292,6 +292,8 @@ impl Client {
     endpoint!(" `GET /api/experimental/masking/settings` (`settings`)", experimental_masking_settings, experimental_masking_settings_call, json, ExperimentalMaskingSettingsOutput, input: ExperimentalMaskingSettingsInput);
     endpoint!(" `PATCH /api/experimental/masking/configure` (`configure`)", experimental_masking_configure, experimental_masking_configure_call, json, ExperimentalMaskingConfigureOutput, input: ExperimentalMaskingConfigureInput);
     endpoint!(" `POST /api/experimental/masking/preview` (`preview`)", experimental_masking_preview, experimental_masking_preview_call, json, ExperimentalMaskingPreviewOutput, input: ExperimentalMaskingPreviewInput);
+    endpoint!(" `GET /api/experimental/masking/filter` (`filter`)", experimental_masking_filter, experimental_masking_filter_call, json, ExperimentalMaskingFilterOutput, input: ExperimentalMaskingFilterInput);
+    endpoint!(" `PATCH /api/experimental/masking/filter` (`configureFilter`)", experimental_masking_configure_filter, experimental_masking_configure_filter_call, json, ExperimentalMaskingConfigureFilterOutput, input: ExperimentalMaskingConfigureFilterInput);
     endpoint!(" `GET /api/experimental/usage/limits` (`limits`)", experimental_usage_limits, experimental_usage_limits_call, json, ExperimentalUsageLimitsOutput, input: ExperimentalUsageLimitsInput);
     endpoint!(" `GET /api/experimental/marketplace` (`list`)", experimental_marketplace_list, experimental_marketplace_list_call, json, ExperimentalMarketplaceListOutput, input: ExperimentalMarketplaceListInput);
     endpoint!(" `POST /api/experimental/marketplace/install` (`install`)", experimental_marketplace_install, experimental_marketplace_install_call, empty, (), input: ExperimentalMarketplaceInstallInput);

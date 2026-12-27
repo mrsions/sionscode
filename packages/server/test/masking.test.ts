@@ -92,8 +92,38 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain("Use SecretKey-37")
     expect(sent[0]).not.toContain(secret)
-    yield* call(labs, "PATCH", { revision: enabled.revision, key: "model_masking", enabled: false })
+    const off = Schema.decodeUnknownSync(Settings.Labs)(
+      yield* call(labs, "PATCH", { revision: enabled.revision, key: "model_masking", enabled: false }),
+    )
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")
     expect(sent[1]).toContain("Use " + secret)
+    const endpoint = "masking/filter"
+    yield* call(endpoint, "GET", undefined, 503)
+    const on = Schema.decodeUnknownSync(Settings.Labs)(
+      yield* call(labs, "PATCH", { revision: off.revision, key: "nsfw_filter", enabled: true }),
+    )
+    const defaults = Schema.decodeUnknownSync(ModelMasking.Filter)((yield* call(endpoint)).data)
+    expect(defaults).toMatchObject({
+      revision: 0,
+      requests: true,
+      replies: true,
+      wholeBlock: false,
+      replacement: "***",
+    })
+    expect(defaults.dictionary.split("\n")).toHaveLength(475)
+    yield* call("generate/text", "POST", { ...generate, prompt: "test xxx" })
+    expect(sent[2]).toContain("test ***")
+    const config = { ...defaults, dictionary: "Use => Try" }
+    expect((yield* call(endpoint, "PATCH", { ...config, dictionary: "Use\nUSE" }, 400)).message).toBe("duplicate")
+    expect((yield* call(endpoint, "PATCH", config)).data).toEqual({ ...config, revision: 1 })
+    expect((yield* call(endpoint, "PATCH", config, 400)).message).toBe("conflict")
+    expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Try SecretKey-37")
+    expect(sent[3]).toContain("Try " + secret)
+    yield* call(endpoint, "PATCH", { ...config, requests: false, wholeBlock: true, revision: 1 })
+    expect((yield* call("generate/text", "POST", generate)).data.text).toBe("***")
+    expect(sent[4]).toContain("Use " + secret)
+    yield* call(labs, "PATCH", { revision: on.revision, key: "nsfw_filter", enabled: false })
+    yield* call(endpoint, "GET", undefined, 503)
+    expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")
   }),
 )

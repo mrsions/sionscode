@@ -48,6 +48,7 @@ const serverGroups = {
   execution_proxy: "models",
   litellm: "models",
   model_masking: "models",
+  nsfw_filter: "models",
   model_fallback: "models",
   model_speeds: "models",
   model_promotions: "models",

@@ -3784,6 +3784,52 @@ test("providers: Back from a Console connection without models returns to its si
   await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
 })
 
+test("NSFW filter: add preset lists, preview a custom replacement and keep changes across tabs", async ({ page }) => {
+  const { settings } = await open(page, {
+    nsfw: {
+      enabled: false,
+      settings: { revision: 0, requests: true, replies: true, replacement: "***", wholeBlock: false, dictionary: "xxx" },
+    },
+  })
+
+  const tab = settings.getByRole("tab", { name: "NSFW filter", exact: true })
+  const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
+  const toggle = settings.getByRole("switch", { name: "NSFW filter", exact: true })
+  const dictionary = settings.getByRole("textbox", { name: "Filter dictionary" })
+  const block = settings.getByRole("switch", { name: "Replace the entire text block" })
+  const save = settings.getByRole("button", { name: "Save", exact: true })
+  await labs.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(tab).toHaveCount(0)
+  await toggle.press("Space")
+  await tab.click()
+  await expect(settings.getByText("1 term", { exact: true })).toBeVisible()
+  await expect(dictionary).toHaveCount(0)
+  await settings.getByRole("button", { name: "Show dictionary" }).click()
+  await dictionary.fill("xxx => hidden\nXXX")
+  await expect(settings.getByText("Line 2 repeats an earlier term.")).toBeVisible()
+  await expect(save).toBeDisabled()
+  await dictionary.fill("xxx => hidden")
+  await settings.getByRole("button", { name: "Add Korean list" }).click()
+  await settings.getByRole("button", { name: "Add English list" }).click()
+  await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
+  await expect(settings.getByRole("button", { name: "Add English list" })).toBeDisabled()
+  await settings.getByLabel("Sample text", { exact: true }).fill("sample XXX")
+  await expect(settings.getByText("sample hidden", { exact: true })).toBeVisible()
+  await block.press("Space")
+  await expect(settings.getByText("***", { exact: true })).toBeVisible()
+  await save.click()
+  await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
+  await labs.click()
+  await tab.click()
+  await expect(block).toBeChecked()
+  await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
+  await expect(dictionary).toHaveCount(0)
+  await labs.click()
+  await toggle.press("Space")
+  await expect(tab).toHaveCount(0)
+})
+
 test("model masking: enable from Labs, preview before saving and reopen without revealing the pattern", async ({
   page,
 }) => {

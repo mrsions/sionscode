@@ -569,6 +569,15 @@ export type ModelMaskingRule = {
   replacement: string
 }
 
+export type ModelMaskingFilter = {
+  revision: number
+  requests: boolean
+  replies: boolean
+  wholeBlock: boolean
+  replacement: string
+  dictionary: string
+}
+
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
 export type MarketplaceItem = {
@@ -3321,6 +3330,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          nsfw_filter?: boolean
           model_masking?: boolean
           model_fallback?: boolean
           workspace_temp?: boolean
@@ -6181,6 +6191,24 @@ export type ExperimentalMaskingPreviewInput = {
 }
 
 export type ExperimentalMaskingPreviewOutput = { location: LocationPublicRef; data: { masked: string } }
+
+export type ExperimentalMaskingFilterInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMaskingFilterOutput = { location: LocationPublicRef; data: ModelMaskingFilter }
+
+export type ExperimentalMaskingConfigureFilterInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly requests: boolean
+  readonly replies: boolean
+  readonly wholeBlock: boolean
+  readonly replacement: string
+  readonly dictionary: string
+}
+
+export type ExperimentalMaskingConfigureFilterOutput = { location: LocationPublicRef; data: ModelMaskingFilter }
 
 export type ExperimentalUsageLimitsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

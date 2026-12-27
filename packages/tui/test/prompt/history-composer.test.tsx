@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
+import { watch } from "node:fs"
 import { takeDraft } from "../../src/component/prompt/draft-stash"
 import { createAppFixture } from "../fixture/app"
 import { tmpdir } from "../fixture/fixture"
@@ -10,12 +11,33 @@ async function composerWithHistory(state: string) {
   // Matching the oldest entry lets Up recall "previous" even before the draft restoration fix.
   const entries = ["echo pen", "previous"].map((text) => JSON.stringify({ text, mode: "normal", pasted: [] }))
   await Bun.write(file, entries.join("\n"))
-  const setup = await createAppFixture({ state })
-  await setup.ready
-  await setup.waitForFrame((frame) => frame.includes("commands"))
-  // Loading history rewrites the file with a trailing newline.
-  await setup.waitFor(async () => (await Bun.file(file).text()).endsWith("\n"))
-  return setup
+  // Observe the atomic rewrite before mounting; filesystem I/O is not driven by renderer frames.
+  const rewritten = Promise.withResolvers<void>()
+  const watcher = watch(state, (_event, name) => {
+    if (name !== path.basename(file)) return
+    void Bun.file(file)
+      .text()
+      .then((text) => {
+        if (text.endsWith("\n")) rewritten.resolve()
+      }, rewritten.reject)
+  })
+  watcher.on("error", rewritten.reject)
+  try {
+    const setup = await createAppFixture({ state })
+    try {
+      await setup.ready
+      await setup.waitForFrame((frame) => frame.includes("commands"))
+      // Loading history rewrites the file with a trailing newline.
+      await rewritten.promise
+      await setup.waitFor(async () => (await Bun.file(file).text()).endsWith("\n"))
+      return setup
+    } catch (error) {
+      await setup[Symbol.asyncDispose]()
+      throw error
+    }
+  } finally {
+    watcher.close()
+  }
 }
 
 test("down past the newest entry restores the draft text and shell mode", async () => {

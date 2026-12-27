@@ -417,6 +417,10 @@ import type {
   ExperimentalMaskingConfigureOutput,
   ExperimentalMaskingPreviewInput,
   ExperimentalMaskingPreviewOutput,
+  ExperimentalMaskingFilterInput,
+  ExperimentalMaskingFilterOutput,
+  ExperimentalMaskingConfigureFilterInput,
+  ExperimentalMaskingConfigureFilterOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
   ExperimentalMarketplaceListInput,
@@ -2632,10 +2636,36 @@ const EndpointExperimentalMaskingPreview =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalMaskingFilter =
+  (raw: RawClient["server.masking"]) => (input?: ExperimentalMaskingFilterInput) =>
+    preserveEffect<ExperimentalMaskingFilterOutput>()(
+      raw["experimental.masking.filter"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalMaskingConfigureFilter =
+  (raw: RawClient["server.masking"]) => (input: ExperimentalMaskingConfigureFilterInput) =>
+    preserveEffect<ExperimentalMaskingConfigureFilterOutput>()(
+      raw["experimental.masking.configureFilter"]({
+        query: { location: input["location"] },
+        payload: {
+          revision: input["revision"],
+          requests: input["requests"],
+          replies: input["replies"],
+          wholeBlock: input["wholeBlock"],
+          replacement: input["replacement"],
+          dictionary: input["dictionary"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const adaptGroupExperimentalMasking = (raw: RawClient["server.masking"]) => ({
   settings: EndpointExperimentalMaskingSettings(raw),
   configure: EndpointExperimentalMaskingConfigure(raw),
   preview: EndpointExperimentalMaskingPreview(raw),
+  filter: EndpointExperimentalMaskingFilter(raw),
+  configureFilter: EndpointExperimentalMaskingConfigureFilter(raw),
 })
 
 const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageLimitsInput) =>

@@ -14,6 +14,7 @@ export type SettingsRootTab =
   | "prompts"
   | "fallback"
   | "masking"
+  | "nsfw"
   | "configuration"
   | "roles"
   | "secrets"
@@ -35,6 +36,7 @@ export type SettingsServerTab =
   | "models"
   | "fallback"
   | "masking"
+  | "nsfw"
   | "roles"
   | "secrets"
   | "extensions"
@@ -79,6 +81,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   models: true,
   fallback: true,
   masking: true,
+  nsfw: true,
   configuration: true,
   roles: true,
   secrets: true,

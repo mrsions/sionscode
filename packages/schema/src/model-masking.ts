@@ -38,3 +38,14 @@ export const Preview = Schema.Struct({
   sample: Schema.String,
 }).annotate({ identifier: "ModelMasking.Preview" })
 export interface Preview extends Schema.Schema.Type<typeof Preview> {}
+
+/** Public, editable dictionary. Separate from write-only, reversible masking rules. */
+export const Filter = Schema.Struct({
+  revision: Schema.Int,
+  requests: Schema.Boolean,
+  replies: Schema.Boolean,
+  wholeBlock: Schema.Boolean,
+  replacement: Schema.String,
+  dictionary: Schema.String,
+}).annotate({ identifier: "ModelMasking.Filter" })
+export interface Filter extends Schema.Schema.Type<typeof Filter> {}

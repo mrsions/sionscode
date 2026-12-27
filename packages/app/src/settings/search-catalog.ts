@@ -609,6 +609,12 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     available: "model-roles",
   },
   {
+    tab: "nsfw",
+    label: "settings.nsfw.title",
+    description: "settings.nsfw.description",
+    keywords: "nsfw_filter nsfw nwsf dictionary words profanity filter",
+  },
+  {
     tab: "masking",
     label: "settings.masking.title",
     description: "settings.masking.description",

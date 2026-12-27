@@ -1,4 +1,5 @@
 import type { ModelMasking } from "@opencode/schema/model-masking"
+import type { Nsfw } from "@opencode/util/nsfw"
 import { RE2JS } from "re2js"
 
 export type Rule = ModelMasking.Rule & { readonly pattern: string }
@@ -26,10 +27,10 @@ function compile(rule: Rule) {
   return { rule, regex }
 }
 
-export function compileRules(rules: readonly Rule[]) {
+export function compileRules(rules: readonly Rule[], filter?: Nsfw.Filter) {
   if (rules.length > 64) throw new Invalid("limit")
   const compiled = rules.map(compile).filter(({ rule }) => rule.enabled)
-  return () => new Codec(compiled)
+  return () => new Codec(compiled, filter)
 }
 
 type Compiled = ReturnType<typeof compile>
@@ -56,7 +57,8 @@ class Decoder {
     node.original = original
   }
 
-  decode(text: string, partial = false) {
+  decode(text: string, partial = false, hits?: string[]) {
+    if (!this.root.next) return { text, tail: "" }
     let result = ""
     let offset = 0
     for (let i = 0; i < text.length; ) {
@@ -78,6 +80,7 @@ class Decoder {
         i++
         continue
       }
+      hits?.push(hit)
       result += text.slice(offset, i) + hit
       offset = i = end
     }
@@ -92,14 +95,54 @@ const escaped = (text: string) => JSON.stringify(text).slice(1, -1)
 export class Codec {
   private readonly aliases = new Map<string, string>()
   private readonly fields = new Map<string, string>()
+  private readonly filtered: [string, string][] = []
   private readonly matched = new Set<string>()
   private size = 0
   readonly plain = new Decoder()
   readonly json = new Decoder()
 
-  constructor(private readonly rules: readonly Compiled[]) {}
+  constructor(
+    private readonly rules: readonly Compiled[],
+    readonly filter?: Nsfw.Filter,
+  ) {}
+
+  // Cover private values first: replacing part of a key with a dictionary entry
+  // before masking would expose the rest of the key to the model.
+  outgoing = (text: string) => {
+    if (!this.filter?.requests) return this.mask(text)
+    if (!this.rules.length) return this.filter.apply(text)
+    if (this.filter.wholeBlock) {
+      const block = this.filter.apply(text)
+      if (block !== text) return this.mask(block)
+    }
+    const masked = this.mask(text)
+    const filtered = this.filter.apply(masked)
+    if (masked !== filtered) {
+      this.checkMasked(filtered)
+      this.filtered.push([masked, filtered])
+    }
+    return filtered
+  }
+
+  reply = (text: string) => {
+    const original = this.restore(text)
+    return this.filter?.replies ? this.filter.apply(original) : original
+  }
+
+  // Aliases and dictionary matches may both span several provider deltas.
+  reader(json = false) {
+    const decoder = json ? this.json : this.plain
+    const filter = !json && this.filter?.replies ? this.filter.stream() : undefined
+    let tail = ""
+    return (chunk: string, final: boolean) => {
+      const decoded = decoder.decode(tail + chunk, !final)
+      tail = decoded.tail
+      return { text: filter ? filter(decoded.text, final) : decoded.text, pending: !!tail || !!filter }
+    }
+  }
 
   mask = (text: string) => {
+    if (!this.rules.length) return text
     const saved = this.fields.get(text)
     if (saved !== undefined || !text) return saved ?? text
     const hits: Match[] = []
@@ -184,10 +227,21 @@ export class Codec {
         if (original !== masked) this.checkMasked(masked)
         if (this.restore(masked) !== original) throw new Invalid("collision")
       }
+      // Only compare aliases. Filtering raw originals would also replace terms
+      // inside protected values, which are intentionally opaque on the wire.
+      for (const [masked, filtered] of this.filtered) {
+        const before: string[] = []
+        const after: string[] = []
+        this.plain.decode(masked, false, before)
+        this.plain.decode(filtered, false, after)
+        if (before.length !== after.length || before.some((item, i) => item !== after[i]))
+          throw new Invalid("collision")
+      }
     }
+    this.filtered.length = 0
     this.matched.clear()
     this.fields.clear()
-    return this.aliases.size > 0
+    return this.aliases.size > 0 || !!this.filter
   }
 
   restore = (text: string) => this.plain.decode(text).text

@@ -13,6 +13,10 @@ export function SessionErrorMessage(props: { message: string; links?: boolean })
       return { detail: i18n.tDynamic("ui.sessionTurn.error.modelMasking", props.message) }
     }
 
+    if (props.message === dict["ui.sessionTurn.error.nsfwFilter"]) {
+      return { detail: i18n.tDynamic("ui.sessionTurn.error.nsfwFilter", props.message) }
+    }
+
     // Only a colon before the first URL ends a title, so a scheme or port never splits a URL.
     const url = props.message.search(/https?:\/\//)
     const separator = props.message.slice(0, url === -1 ? undefined : url).indexOf(":")
