@@ -108,6 +108,7 @@ test("exposes every standard HTTP API group", () => {
     "cachePolicy",
     "warming",
     "skill",
+    "stopTree",
     "wait",
     "contextUsage",
     "contextRaw",
