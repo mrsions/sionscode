@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { setTimeout } from "node:timers/promises"
 import { build } from "vite"
 import { Script } from "@opencode/script"
 import { embed } from "@opencode/script/highlights"
@@ -236,7 +237,24 @@ async function smoke(output: string) {
   if (process.platform !== "win32") await chmod(executable, 0o755)
   run(executable, ["--version"], root)
   run(executable, ["--help"], root)
-  await rm(root, { recursive: true, force: true })
+  // Windows can briefly retain a directory or executable handle after the smoke commands exit.
+  // Bun 1.4.4 does not retry this EBUSY with rm's maxRetries option.
+  for (let retry = 0; ; retry++) {
+    try {
+      await rm(root, { recursive: true, force: true })
+      break
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        retry === 10 ||
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        !["EBUSY", "EPERM", "ENOTEMPTY"].includes(String(error.code))
+      )
+        throw error
+      await setTimeout(100 * (retry + 1))
+    }
+  }
 }
 
 function targetName(target: NodeTarget) {
