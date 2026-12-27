@@ -1566,6 +1566,7 @@ declare module "opencode:plugin" {
       execution_proxy?: boolean
       shell_noninteractive?: boolean
       restart_after_update?: boolean
+      service_watchdog?: boolean
       web_settings?: boolean
       todo?: boolean
       media_blob?: boolean

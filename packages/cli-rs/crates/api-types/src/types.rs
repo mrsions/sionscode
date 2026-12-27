@@ -15958,6 +15958,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_after_update: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_watchdog: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_settings: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todo: Option<bool>,
