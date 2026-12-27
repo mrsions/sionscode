@@ -42,6 +42,7 @@ export type WebUpdateEvent =
   | { readonly type: "registered"; readonly worker: WebWorker }
   | { readonly type: "check.requested"; readonly manual: boolean; readonly at: number }
   | { readonly type: "check.settled"; readonly attempt: number; readonly worker: WebWorker }
+  | { readonly type: "release.checked"; readonly attempt: number; readonly current: string; readonly latest?: string }
   | { readonly type: "check.failed"; readonly attempt: number; readonly message: string }
   /** The browser's update request ran past `CHECK_TIMEOUT_MS` without settling. */
   | { readonly type: "check.timeout"; readonly attempt: number }
@@ -59,6 +60,8 @@ export type WebUpdateEvent =
 export type WebUpdateEffect =
   /** Ask the server for a newer service worker; `check.timeout` answers once `CHECK_TIMEOUT_MS` passes. */
   | { readonly type: "update"; readonly attempt: number }
+  /** A manual check found no newer web build. Check the published CLI before reporting success. */
+  | { readonly type: "check-release"; readonly attempt: number }
   /** Tell the waiting worker to take over now. */
   | { readonly type: "skip-waiting" }
   | { readonly type: "reload" }
@@ -66,7 +69,10 @@ export type WebUpdateEffect =
   | { readonly type: "reset" }
   /** A newer build is ready: offer the reload. */
   | { readonly type: "announce" }
-  /** Answer the user's check: nothing newer, or it failed with `message`. */
+  /** Answer a manual check. A CLI upgrade must run on the server, not in the browser. */
+  | { readonly type: "report"; readonly result: "upgrade"; readonly version: string }
+  | { readonly type: "report"; readonly result: "release-failed" }
+  | { readonly type: "report"; readonly result: "web-only" }
   | { readonly type: "report"; readonly result: "up-to-date" }
   | { readonly type: "report"; readonly result: "failed"; readonly message: string }
 
@@ -112,6 +118,21 @@ export function transitionWebUpdate(state: WebUpdateState, event: WebUpdateEvent
       if (state.status !== "checking" || event.attempt !== state.attempt) return unchanged(state)
 
       return found(meta, event.worker, state.manual)
+    case "release.checked": {
+      if (state.status !== "checking" || event.attempt !== state.attempt || !state.manual) return unchanged(state)
+
+      if (!stableVersion(event.current))
+        return unchanged({ ...meta, status: "idle" }, [{ type: "report", result: "web-only" }])
+
+      if (!event.latest || !stableVersion(event.latest))
+        return unchanged({ ...meta, status: "error", message: "" }, [{ type: "report", result: "release-failed" }])
+
+      if (event.latest.localeCompare(event.current, "en", { numeric: true }) > 0)
+        return unchanged({ ...meta, status: "idle" }, [{ type: "report", result: "upgrade", version: event.latest }])
+
+      return unchanged({ ...meta, status: "up-to-date" }, [{ type: "report", result: "up-to-date" }])
+    }
+
     case "check.failed":
     case "check.timeout": {
       if (state.status !== "checking" || event.attempt !== state.attempt) return unchanged(state)
@@ -214,7 +235,13 @@ function found(meta: Meta, worker: WebWorker, manual: boolean): WebUpdateTransit
 
   if (!manual) return unchanged({ ...meta, status: "idle" })
 
-  return { state: { ...meta, status: "up-to-date" }, effects: [{ type: "report", result: "up-to-date" }] }
+  return unchanged({ ...meta, status: "checking", manual, attempt: meta.issued }, [
+    { type: "check-release", attempt: meta.issued },
+  ])
+}
+
+export function stableVersion(version: string) {
+  return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)
 }
 
 function unchanged(state: WebUpdateState, effects: readonly WebUpdateEffect[] = []): WebUpdateTransition {

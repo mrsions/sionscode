@@ -35,10 +35,10 @@ type Report = {
 
 const reports: readonly Report[] = [
   {
-    name: "nothing newer",
+    name: "no newer web build",
     settle: { type: "check.settled", attempt: 1, worker: "none" },
-    status: "up-to-date",
-    effects: [{ type: "report", result: "up-to-date" }],
+    status: "checking",
+    effects: [{ type: "check-release", attempt: 1 }],
   },
   {
     name: "a failed check",
@@ -78,6 +78,7 @@ describe("web update machine", () => {
       auto(AUTO_CHECK_SPACING_MS - 1),
       manual(AUTO_CHECK_SPACING_MS - 1),
       { type: "check.settled", attempt: 2, worker: "none" },
+      { type: "release.checked", attempt: 2, current: "local" },
       auto(2 * AUTO_CHECK_SPACING_MS),
     ])
 
@@ -98,11 +99,47 @@ describe("web update machine", () => {
     expect(quiet.effects.slice(1)).toEqual([])
   })
 
+  test.each([
+    { latest: "0.1.95", report: { result: "upgrade", version: "0.1.95" } },
+    { latest: "0.1.100", report: { result: "upgrade", version: "0.1.100" } },
+    { latest: "0.1.70", report: { result: "up-to-date" } },
+    { latest: "0.1.9", report: { result: "up-to-date" } },
+    { latest: undefined, report: { result: "release-failed" } },
+    { latest: "invalid", report: { result: "release-failed" } },
+  ])("a matching web build still checks npm ($latest)", ({ latest, report }) => {
+    const result = replay([
+      { type: "registered", worker: "none" },
+      auto(0),
+      manual(1),
+      { type: "check.settled", attempt: 1, worker: "none" },
+      { type: "release.checked", attempt: 1, current: "0.1.70", latest },
+    ])
+
+    expect(result.effects.slice(1)).toEqual([
+      { type: "check-release", attempt: 1 },
+      { type: "report", ...report },
+    ])
+  })
+
+  test("a web update arriving during the npm lookup wins over its late reply", () => {
+    const result = replay([
+      { type: "registered", worker: "none" },
+      manual(0),
+      { type: "check.settled", attempt: 1, worker: "none" },
+      { type: "worker.installed" },
+      { type: "release.checked", attempt: 1, current: "0.1.70", latest: "0.1.70" },
+    ])
+
+    expect(result.state.status).toBe("ready")
+    expect(result.effects.at(-1)).toEqual({ type: "announce" })
+  })
+
   test("a result for an older check is ignored", () => {
     const result = replay([
       { type: "registered", worker: "none" },
       manual(0),
       { type: "check.settled", attempt: 1, worker: "none" },
+      { type: "release.checked", attempt: 1, current: "0.1.70", latest: "0.1.70" },
       manual(1),
       { type: "check.failed", attempt: 1, message: "late" },
     ])
