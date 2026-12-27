@@ -490,7 +490,9 @@ export const dict = {
   "settings.configuration.detail.experimental.shell_noninteractive":
     "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다. 로컬·개발 빌드는 기본으로 켜고 릴리스는 끕니다.",
   "settings.experimental.detail.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다.",
+  "settings.experimental.detail.service_watchdog": "`scode service start`로 시작한 서비스가 예기치 않게 종료되면 자동으로 다시 시작합니다.",
   "settings.configuration.detail.experimental.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다. 기본값은 켜짐입니다.",
+  "settings.configuration.detail.experimental.service_watchdog": "`scode service start`로 시작한 서비스가 예기치 않게 종료되면 자동으로 다시 시작합니다. 기본값은 켜짐입니다.",
   "settings.experimental.detail.nsfw_filter":
     "사전으로 모델에 보내는 텍스트와 답변을 필터링하고, 사진과 동영상의 노출 부위에 모자이크를 적용할 수 있습니다. 기본값은 꺼짐입니다.",
   "settings.experimental.detail.model_masking":
@@ -667,6 +669,7 @@ export const dict = {
   "settings.configuration.key.cli.cursor": "터미널 커서",
   "settings.configuration.key.experimental.shell_noninteractive": "자동 셸 입력 대기 방지",
   "settings.configuration.key.experimental.restart_after_update": "자동 업데이트 후 서비스 다시 시작",
+  "settings.configuration.key.experimental.service_watchdog": "서비스 종료 시 자동 재시작",
   "settings.configuration.key.service.updateSchedule": "서비스 업데이트 일정",
   "settings.configuration.key.service.disabled": "서비스 비활성화",
   "settings.configuration.key.service.remote": "서비스 원격 접속",
@@ -1038,7 +1041,9 @@ export const dict = {
   "settings.experimental.preview.shell_noninteractive.off": "명령이 입력을 기다릴 수 있음",
   "settings.experimental.preview.shell_noninteractive.on": "입력 없이 실행하고 결과 출력",
   "settings.experimental.preview.restart_after_update.off": "다음 시작 때 새 버전 적용",
+  "settings.experimental.preview.service_watchdog.off": "중지 상태 유지",
   "settings.experimental.preview.restart_after_update.on": "유휴 상태에서 다시 시작해 적용",
+  "settings.experimental.preview.service_watchdog.on": "자동으로 다시 시작",
   "settings.experimental.preview.web_settings.off": "실험 기능에서 스위치만 조정",
   "settings.experimental.preview.web_settings.on": "구성 탭에서 값의 출처 확인 및 편집",
   "settings.experimental.preview.project_overlay.off": "프로젝트 공통 설정 적용",

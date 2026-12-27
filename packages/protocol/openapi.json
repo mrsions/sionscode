@@ -24718,6 +24718,9 @@
               "restart_after_update": {
                 "type": "boolean"
               },
+              "service_watchdog": {
+                "type": "boolean"
+              },
               "web_settings": {
                 "type": "boolean"
               },

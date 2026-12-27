@@ -334,7 +334,9 @@ export const configurationDescriptions = {
   "settings.configuration.detail.experimental.shell_noninteractive":
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings. Defaults to on in local and dev builds and off in releases.",
   "settings.experimental.detail.restart_after_update": "Restart the background service after an automatic update when the service is idle.",
+  "settings.experimental.detail.service_watchdog": "Restart the background service if it exits unexpectedly after `scode service start`.",
   "settings.configuration.detail.experimental.restart_after_update": "Restart the background service after an automatic update when the service is idle. Enabled by default.",
+  "settings.configuration.detail.experimental.service_watchdog": "Restart the background service if it exits unexpectedly after `scode service start`. Enabled by default.",
   "settings.experimental.detail.web_settings":
     "Inspect configuration sources and edit supported fields from web settings.",
   "settings.experimental.detail.todo": "Track a task list and its progress with the todowrite tool.",
@@ -546,6 +548,7 @@ export const dict = {
   "settings.configuration.key.cli.cursor": "Terminal cursor",
   "settings.configuration.key.experimental.shell_noninteractive": "Prevent prompts in automated shell commands",
   "settings.configuration.key.experimental.restart_after_update": "Restart service after automatic updates",
+  "settings.configuration.key.experimental.service_watchdog": "Restart service on unexpected exit",
   "settings.configuration.key.service.updateSchedule": "Service update schedule",
   "settings.configuration.key.service.disabled": "Disable service",
   "settings.configuration.key.service.remote": "Service remote access",
@@ -2023,7 +2026,9 @@ export const dict = {
   "settings.experimental.preview.shell_noninteractive.off": "Commands can wait for input",
   "settings.experimental.preview.shell_noninteractive.on": "Run without prompts or pagers",
   "settings.experimental.preview.restart_after_update.off": "Apply on next start",
+  "settings.experimental.preview.service_watchdog.off": "Leave the service stopped",
   "settings.experimental.preview.restart_after_update.on": "Restart when idle to apply",
+  "settings.experimental.preview.service_watchdog.on": "Restart automatically",
   "settings.experimental.preview.web_settings.off": "Feature switches in Experimental",
   "settings.experimental.preview.web_settings.on": "Inspect and edit values in Configuration",
   "settings.experimental.preview.project_overlay.off": "Shared project settings",

@@ -33,6 +33,7 @@ export const sionscode = {
   shell_noninteractive:
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
   restart_after_update: "Restart the background service after an automatic update when the service is idle.",
+  service_watchdog: "Restart the background service if it exits unexpectedly after `scode service start`.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
 } as const satisfies Record<string, string>
 
@@ -103,6 +104,7 @@ export const ui: readonly Key[] = [
   "nsfw_filter",
   "model_masking",
   "model_fallback",
+  "service_watchdog",
 ]
 
 export const graduated: ReadonlySet<Key> = new Set(["native_paths"])
@@ -116,6 +118,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "catalog_discovery",
   "web_settings",
   "restart_after_update",
+  "service_watchdog",
   "todo",
   "todo_memory",
   "media_blob",

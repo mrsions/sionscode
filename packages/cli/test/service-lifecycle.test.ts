@@ -51,6 +51,74 @@ test("stopped registration rejects a missing state directory", async () => {
   await expect(stoppedRegistration(path.join(root.path, "missing", "service-local.json"))).rejects.toThrow()
 })
 
+test("service start supervises one service across crashes and stops the watcher before returning", async () => {
+  await using home = await serviceHome()
+  const file = home.registration + ".watchdog"
+  const [url, repeated] = await Promise.all([cli(home, "service", "start"), cli(home, "service", "start")])
+  expect(repeated).toBe(url)
+  const owner = await fs.readFile(file, "utf8")
+  const watcher = Number(owner.split(":")[1])
+  expect(signal(watcher, 0)).toBe(true)
+
+  const before = await Bun.file(home.registration).json().then(Schema.decodeUnknownPromise(Service.Info))
+  expect(before.url).toBe(url)
+  expect(signal(before.pid, "SIGKILL")).toBe(true)
+  await exited(before.pid)
+  await until(async () => {
+    const endpoint = await Effect.runPromise(
+      Service.discover({ file: home.registration }).pipe(Effect.provide(NodeFileSystem.layer)),
+    )
+    return endpoint?.url
+  })
+  const after = await Bun.file(home.registration).json().then(Schema.decodeUnknownPromise(Service.Info))
+  expect(after.id).not.toBe(before.id)
+  expect(after.url).toBe(url)
+  expect(await fs.readFile(file, "utf8")).toBe(owner)
+  await cli(home, "service", "stop")
+  expect(signal(watcher, 0)).toBe(false)
+  expect(signal(after.pid, 0)).toBe(false)
+  expect(await cli(home, "service", "status")).toBe("stopped")
+  await stoppedRegistration(home.registration)
+}, 90_000)
+
+test("an update only replaces the watcher for the expected service and installed version", async () => {
+  await using home = await serviceHome()
+  const file = home.registration + ".watchdog"
+  await cli(home, "service", "start")
+  const before = await Bun.file(home.registration).json().then(Schema.decodeUnknownPromise(Service.Info))
+  const owner = await fs.readFile(file, "utf8")
+  home.env.SCODE_UPDATE_RESTART = `stale:${OPENCODE_VERSION}`
+  await expect(cli(home, "service", "restart")).rejects.toThrow("Service or installed version changed")
+  expect(await fs.readFile(file, "utf8")).toBe(owner)
+  home.env.SCODE_UPDATE_RESTART = `${before.id}:${OPENCODE_VERSION}`
+  await cli(home, "service", "restart")
+  delete home.env.SCODE_UPDATE_RESTART
+  const after = await Bun.file(home.registration).json().then(Schema.decodeUnknownPromise(Service.Info))
+  expect(after.id).not.toBe(before.id)
+  expect(signal(Number(owner.split(":")[1]), 0)).toBe(false)
+  const watcher = Number((await fs.readFile(file, "utf8")).split(":")[1])
+  expect(signal(watcher, 0)).toBe(true)
+  await cli(home, "service", "stop")
+  expect(signal(watcher, 0)).toBe(false)
+  await stoppedRegistration(home.registration)
+}, 90_000)
+
+test("service supervision can start disabled, be enabled and be retired by a config stop", async () => {
+  await using home = await serviceHome()
+  const file = home.registration + ".watchdog"
+  home.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ experimental: { service_watchdog: false } })
+  await cli(home, "service", "start")
+  expect(await Bun.file(file).exists()).toBe(false)
+  home.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ experimental: { service_watchdog: true } })
+  await cli(home, "service", "restart")
+  const watcher = Number((await fs.readFile(file, "utf8")).split(":")[1])
+  expect(signal(watcher, 0)).toBe(true)
+  await cli(home, "service", "set", "disabled", "true")
+  expect(signal(watcher, 0)).toBe(false)
+  expect(await cli(home, "service", "status")).toBe("stopped")
+  await stoppedRegistration(home.registration)
+}, 90_000)
+
 serviceTest(
   "racing restarts during concurrent starts leave one new server",
   async () => {
@@ -193,6 +261,12 @@ async function serviceHome(options: { readonly failBoot?: boolean } = {}) {
     ),
     async [Symbol.asyncDispose]() {
       // Only a failed case leaves processes behind: servers, or CLI commands that could still spawn one.
+      if (process.platform === "win32") {
+        if ((await Bun.file(home.registration).exists()) || (await Bun.file(home.registration + ".watchdog").exists()))
+          await cli(home, "service", "stop")
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 5 })
+        return
+      }
       const pids = await processes(homeEntry)
       pids.forEach((pid) => signal(pid, "SIGKILL"))
       await Promise.all(pids.map((pid) => exited(pid).catch(() => undefined)))
@@ -276,7 +350,7 @@ async function until<A>(read: () => Promise<A | undefined>, timeout = 30_000) {
 
 /** Stopping leaves no server, no registration or lock files, and a free port. */
 async function stopped(home: Home) {
-  await Effect.runPromise(Service.stop({ file: home.registration }).pipe(Effect.provide(NodeFileSystem.layer)))
+  await cli(home, "service", "stop")
   // Allow the OS a moment to reap exited processes; `stop` itself waits for the owner to exit.
   await until(async () => ((await servers(home)).length === 0 ? true : undefined), 2_000).catch(() => undefined)
   expect(await servers(home)).toEqual([])

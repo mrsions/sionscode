@@ -1,11 +1,11 @@
 import { confirm, intro, log, outro, spinner } from "@clack/prompts"
-import { Service } from "@opencode/client/effect/service"
 import { Global } from "@opencode/util/global"
 import { Effect, FileSystem, Schedule } from "effect"
 import path from "node:path"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { ServerConnection } from "../../services/server-connection"
+import { ServiceWatchdog } from "../../services/service-watchdog"
 import { RetainedImage } from "../../services/retained-image"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors, prompt, requireInteractive } from "../../ui/prompt"
@@ -25,7 +25,13 @@ export default Runtime.handler(
     // All channels share the cache. Stop background services before deleting it.
     // Read registrations directly: ServiceConfig.options() can migrate files even during a dry run.
     const services = (yield* fs.exists(global.state))
-      ? (yield* fs.readDirectory(global.state)).filter((name) => /^service(?:-.*)?\.json$/.test(name))
+      ? [
+          ...new Set(
+            (yield* fs.readDirectory(global.state))
+              .map((name) => name.replace(/\.watchdog$/, ""))
+              .filter((name) => /^service(?:-.*)?\.json$/.test(name)),
+          ),
+        ]
       : []
     const binaries =
       method === "curl"
@@ -69,7 +75,7 @@ export default Runtime.handler(
         Effect.gen(function* () {
           const options = { file: path.join(global.state, name) }
           yield* ServerConnection.shutdownPersistentPty(options).pipe(Effect.ignore)
-          yield* Service.stop(options)
+          yield* ServiceWatchdog.stop(options)
         }),
       ).pipe(
         Effect.tap(() => Effect.sync(() => progress.stop("Background services stopped"))),

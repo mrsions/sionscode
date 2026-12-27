@@ -4,6 +4,7 @@ import { OPENCODE_VERSION } from "../version"
 import { Effect, Option, Redacted } from "effect"
 import { Server, Standalone } from "../commands/commands"
 import { Env } from "../env"
+import { ServiceWatchdog } from "./service-watchdog"
 import { ServiceConfig } from "./service-config"
 import { start } from "./standalone"
 import { errorMessage } from "../util/error"
@@ -65,15 +66,18 @@ export const resolve = Effect.fn("cli.server-connection.resolve")(function* (arg
   } satisfies Resolved
 })
 
-function managedService(options: EnsureOptions) {
+function managedService(options: EnsureOptions & { readonly file: string }) {
   const reconnectOptions = { ...options, version: undefined }
   return {
     reconnect: () => Service.ensure(reconnectOptions),
     restart: () =>
-      Effect.gen(function* () {
-        yield* Service.stop({ file: options.file, pty: "handoff" })
-        yield* Service.ensure(reconnectOptions)
-      }),
+      ServiceWatchdog.locked(
+        options.file,
+        Effect.gen(function* () {
+          yield* Service.stop({ file: options.file, pty: "handoff" })
+          yield* Service.ensure(reconnectOptions)
+        }),
+      ),
   }
 }
 

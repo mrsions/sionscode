@@ -20,6 +20,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.close_worktree", "settings.configuration.key.experimental.close_worktree"],
   ["experimental.shell_noninteractive", "settings.configuration.key.experimental.shell_noninteractive"],
   ["experimental.restart_after_update", "settings.configuration.key.experimental.restart_after_update"],
+  ["experimental.service_watchdog", "settings.configuration.key.experimental.service_watchdog"],
   ["experimental.model_masking", "settings.masking.title"],
   ["experimental.nsfw_filter", "settings.nsfw.title"],
   ["experimental.model_fallback", "settings.fallback.title"],

@@ -62,6 +62,7 @@ const every = (
       "catalog_discovery",
       "web_settings",
       "restart_after_update",
+      "service_watchdog",
       "todo",
       "todo_memory",
       "media_blob",
