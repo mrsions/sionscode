@@ -401,6 +401,7 @@ mod platform {
 #[cfg(not(target_os = "linux"))]
 mod platform {
     use notify::{RecursiveMode, Watcher};
+    use std::sync::{Arc, Mutex};
 
     use super::*;
 
@@ -427,11 +428,35 @@ mod platform {
         due: Option<Instant>,
     }
 
-    static HUB: OnceLock<Result<mpsc::Sender<Cmd>, String>> = OnceLock::new();
+    struct Hub {
+        tx: Mutex<mpsc::Sender<(Instant, Cmd)>>,
+    }
 
-    fn hub() -> Result<&'static mpsc::Sender<Cmd>, String> {
+    impl Hub {
+        fn send(&self, cmd: Cmd) -> Result<(), String> {
+            // Stamp and enqueue together: all producers share the same FIFO clock. In particular,
+            // an OS event keeps its receipt time even if the consumer is descheduled.
+            let tx = self.tx.lock().map_err(|_| "file watcher thread stopped".to_owned())?;
+            tx.send((Instant::now(), cmd)).map_err(|_| "file watcher thread stopped".to_owned())
+        }
+
+        fn poll(&self, rx: &mpsc::Receiver<(Instant, Cmd)>) -> (Instant, Option<Cmd>) {
+            // The empty-queue watermark must be atomic with enqueue, otherwise an earlier stamped
+            // event could arrive after we have already fired a later quiet boundary.
+            let _tx = self.tx.lock().unwrap();
+            match rx.try_recv() {
+                Ok((at, cmd)) => (at, Some(cmd)),
+                Err(_) => (Instant::now(), None),
+            }
+        }
+    }
+
+    static HUB: OnceLock<Result<Arc<Hub>, String>> = OnceLock::new();
+
+    fn hub() -> Result<&'static Arc<Hub>, String> {
         HUB.get_or_init(|| {
-            let (tx, rx) = mpsc::channel::<Cmd>();
+            let (tx, rx) = mpsc::channel();
+            let tx = Arc::new(Hub { tx: Mutex::new(tx) });
             let event_tx = tx.clone();
             let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
                 if let Ok(event) = event {
@@ -439,9 +464,10 @@ mod platform {
                 }
             })
             .map_err(|error| error.to_string())?;
+            let queue = tx.clone();
             thread::Builder::new()
                 .name("file-watch".to_owned())
-                .spawn(move || run(watcher, rx))
+                .spawn(move || run(watcher, rx, queue))
                 .map_err(|error| error.to_string())?;
             Ok(tx)
         })
@@ -469,35 +495,17 @@ mod platform {
         }
     }
 
-    fn run(mut watcher: notify::RecommendedWatcher, rx: mpsc::Receiver<Cmd>) {
+    fn run(mut watcher: notify::RecommendedWatcher, rx: mpsc::Receiver<(Instant, Cmd)>, queue: Arc<Hub>) {
         let mut entries: HashMap<u64, Entry> = HashMap::new();
         let mut next_rearm = Instant::now() + REARM_INTERVAL;
+        let mut pending = None;
 
         loop {
-            let now = Instant::now();
-            if now >= next_rearm {
-                for entry in entries.values_mut() {
-                    if entry.armed == entry.dir.is_dir() {
-                        continue;
-                    }
-                    entry.armed = if entry.armed {
-                        let _ = watcher.unwatch(&entry.dir);
-                        false
-                    } else {
-                        watcher.watch(&entry.dir, RecursiveMode::NonRecursive).is_ok()
-                    };
-                    entry.due = Some(now + entry.debounce);
-                }
-                next_rearm = now + REARM_INTERVAL;
-            }
-
-            let due_ids: Vec<u64> =
-                entries.iter().filter_map(|(&id, entry)| entry.due.is_some_and(|at| now >= at).then_some(id)).collect();
-            for id in due_ids {
-                if let Some(entry) = entries.get_mut(&id) {
-                    entry.due = None;
-                    call_safely(&mut entry.on_change);
-                }
+            let (at, cmd) = pending.take().map_or_else(|| queue.poll(&rx), |(at, cmd)| (at, Some(cmd)));
+            let received = cmd.is_some();
+            step(&mut watcher, &mut entries, &mut next_rearm, at, cmd);
+            if received {
+                continue;
             }
 
             let now = Instant::now();
@@ -515,7 +523,7 @@ mod platform {
                 )
             };
 
-            let first = match timeout {
+            pending = match timeout {
                 Some(wait) => match rx.recv_timeout(wait) {
                     Ok(cmd) => Some(cmd),
                     Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -526,14 +534,48 @@ mod platform {
                     Err(_) => return,
                 },
             };
-
-            for cmd in first.into_iter().chain(rx.try_iter()) {
-                handle_cmd(&mut watcher, &mut entries, cmd);
-            }
         }
     }
 
-    fn handle_cmd(watcher: &mut notify::RecommendedWatcher, entries: &mut HashMap<u64, Entry>, cmd: Cmd) {
+    fn step(
+        watcher: &mut notify::RecommendedWatcher,
+        entries: &mut HashMap<u64, Entry>,
+        next_rearm: &mut Instant,
+        now: Instant,
+        cmd: Option<Cmd>,
+    ) {
+        // Advance to each command's receipt time, not the time we finally consume it. One
+        // command per turn also lets unrelated callbacks and rearming progress under load.
+        if now >= *next_rearm {
+            for entry in entries.values_mut() {
+                if entry.armed == entry.dir.is_dir() {
+                    continue;
+                }
+                entry.armed = if entry.armed {
+                    let _ = watcher.unwatch(&entry.dir);
+                    false
+                } else {
+                    watcher.watch(&entry.dir, RecursiveMode::NonRecursive).is_ok()
+                };
+                entry.due = Some(now + entry.debounce);
+            }
+            *next_rearm = now + REARM_INTERVAL;
+        }
+
+        let due_ids: Vec<u64> =
+            entries.iter().filter_map(|(&id, entry)| entry.due.is_some_and(|at| now >= at).then_some(id)).collect();
+        for id in due_ids {
+            if let Some(entry) = entries.get_mut(&id) {
+                entry.due = None;
+                call_safely(&mut entry.on_change);
+            }
+        }
+        if let Some(cmd) = cmd {
+            handle_cmd(watcher, entries, cmd, now);
+        }
+    }
+
+    fn handle_cmd(watcher: &mut notify::RecommendedWatcher, entries: &mut HashMap<u64, Entry>, cmd: Cmd, at: Instant) {
         match cmd {
             Cmd::Add { id, dir, filter, debounce, on_change, reply } => {
                 let already = entries.values().any(|entry| entry.armed && entry.dir == dir);
@@ -557,17 +599,258 @@ mod platform {
                 }
             }
             Cmd::Event(paths) => {
-                let now = Instant::now();
                 for entry in entries.values_mut() {
                     let matched = paths.iter().any(|path| {
                         path.parent().is_some_and(|parent| parent == entry.dir || parent == entry.canonical)
                             && path.file_name().is_some_and(&*entry.filter)
                     });
                     if matched {
-                        entry.due = Some(now + entry.debounce);
+                        entry.due = Some(at + entry.debounce);
                     }
                 }
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        // Queue explicit receipt times, then consume without sleeps. The watcher is real, but its
+        // notifications are ignored: these tests control only the hub's FIFO and logical clock.
+        struct Fixture {
+            watcher: notify::RecommendedWatcher,
+            dir: opencode_util::temp::TempDir,
+            queue: Hub,
+            rx: mpsc::Receiver<(Instant, Cmd)>,
+            entries: HashMap<u64, Entry>,
+            next_rearm: Instant,
+            start: Instant,
+            callbacks: mpsc::Receiver<u64>,
+            callback_tx: mpsc::Sender<u64>,
+        }
+
+        impl Fixture {
+            fn new() -> Self {
+                let (tx, rx) = mpsc::channel();
+                let (callback_tx, callbacks) = mpsc::channel();
+                let start = Instant::now();
+                Self {
+                    watcher: notify::recommended_watcher(|_| {}).unwrap(),
+                    dir: opencode_util::temp::tempdir().unwrap(),
+                    queue: Hub { tx: Mutex::new(tx) },
+                    rx,
+                    entries: HashMap::new(),
+                    next_rearm: start + REARM_INTERVAL,
+                    start,
+                    callbacks,
+                    callback_tx,
+                }
+            }
+
+            fn enqueue(&self, ms: u64, cmd: Cmd) {
+                self.queue.tx.lock().unwrap().send((self.start + Duration::from_millis(ms), cmd)).unwrap();
+            }
+
+            fn event(&self, ms: u64, path: PathBuf) {
+                self.enqueue(ms, Cmd::Event(vec![path]));
+            }
+
+            fn next(&mut self) {
+                let (at, cmd) = self.queue.poll(&self.rx);
+                assert!(cmd.is_some());
+                step(&mut self.watcher, &mut self.entries, &mut self.next_rearm, at, cmd);
+            }
+
+            fn idle(&mut self, ms: u64) {
+                assert!(self.rx.try_recv().is_err());
+                step(
+                    &mut self.watcher,
+                    &mut self.entries,
+                    &mut self.next_rearm,
+                    self.start + Duration::from_millis(ms),
+                    None,
+                );
+            }
+
+            fn enqueue_add(
+                &self,
+                ms: u64,
+                id: u64,
+                name: &'static str,
+                debounce: Duration,
+            ) -> mpsc::Receiver<Result<(), String>> {
+                let (reply, rx) = mpsc::channel();
+                let tx = self.callback_tx.clone();
+                self.enqueue(
+                    ms,
+                    Cmd::Add {
+                        id,
+                        dir: self.dir.path().to_path_buf(),
+                        filter: Box::new(move |file| file == OsStr::new(name)),
+                        debounce,
+                        on_change: Box::new(move || tx.send(id).unwrap()),
+                        reply,
+                    },
+                );
+                rx
+            }
+
+            fn add(&mut self, id: u64, name: &'static str, debounce: Duration) {
+                let rx = self.enqueue_add(0, id, name, debounce);
+                self.next();
+                rx.recv().unwrap().unwrap();
+            }
+
+            fn fired(&self) -> Vec<u64> {
+                self.callbacks.try_iter().collect()
+            }
+        }
+
+        #[test]
+        fn queued_events_preserve_each_quiet_boundary() {
+            for (gap, expected) in [(30, 1), (49, 1), (50, 2), (51, 2), (100, 2)] {
+                let mut fixture = Fixture::new();
+                fixture.add(1, "a.json", DEBOUNCE);
+                let path = fixture.dir.path().join("a.json");
+                // Both events are already queued before the consumer resumes. In wall-clock
+                // terms it may be arbitrarily late; only these receipt times determine bursts.
+                fixture.event(0, path.clone());
+                fixture.event(gap, path);
+                fixture.next();
+                fixture.next();
+                fixture.idle(200);
+                assert_eq!(fixture.fired(), vec![1; expected], "gap={gap}ms");
+            }
+        }
+
+        #[test]
+        fn unrelated_events_do_not_extend_a_watch_deadline() {
+            let mut fixture = Fixture::new();
+            fixture.add(1, "a.json", DEBOUNCE);
+            let path = fixture.dir.path().join("a.json");
+            fixture.event(0, path.clone());
+            fixture.event(30, fixture.dir.path().join("b.json"));
+            fixture.event(40, fixture.dir.path().join("child").join("a.json"));
+            fixture.event(45, fixture.dir.path().with_file_name("elsewhere").join("a.json"));
+            for _ in 0..4 {
+                fixture.next();
+            }
+            fixture.idle(50);
+            assert_eq!(fixture.fired(), vec![1]);
+            fixture.idle(200);
+            assert!(fixture.fired().is_empty());
+        }
+
+        #[test]
+        fn each_watch_has_its_own_quiet_boundary() {
+            let mut fixture = Fixture::new();
+            fixture.add(1, "a.json", DEBOUNCE);
+            fixture.add(2, "a.json", Duration::from_millis(120));
+            let path = fixture.dir.path().join("a.json");
+            fixture.event(0, path.clone());
+            fixture.event(100, path);
+            fixture.next();
+            fixture.next();
+            assert_eq!(fixture.fired(), vec![1]);
+            fixture.idle(150);
+            assert_eq!(fixture.fired(), vec![1]);
+            fixture.idle(220);
+            assert_eq!(fixture.fired(), vec![2]);
+        }
+
+        #[test]
+        fn remove_cancels_pending_callback_and_preserves_a_shared_watch() {
+            let mut fixture = Fixture::new();
+            fixture.add(1, "a.json", DEBOUNCE);
+            fixture.add(2, "b.json", DEBOUNCE);
+            fixture.event(0, fixture.dir.path().join("a.json"));
+            fixture.enqueue(30, Cmd::Remove(1));
+            fixture.event(100, fixture.dir.path().join("b.json"));
+            for _ in 0..3 {
+                fixture.next();
+            }
+            fixture.idle(150);
+            assert_eq!(fixture.fired(), vec![2]);
+            assert!(!fixture.entries.contains_key(&1));
+            // The shared OS subscription was not removed with entry 1.
+            fixture.watcher.unwatch(fixture.dir.path()).unwrap();
+        }
+
+        #[test]
+        fn queued_remove_does_not_erase_an_earlier_quiet_boundary() {
+            let mut fixture = Fixture::new();
+            fixture.add(1, "a.json", DEBOUNCE);
+            fixture.event(0, fixture.dir.path().join("a.json"));
+            fixture.enqueue(100, Cmd::Remove(1));
+            fixture.next();
+            fixture.next();
+            assert_eq!(fixture.fired(), vec![1]);
+            assert!(fixture.entries.is_empty());
+            fixture.idle(200);
+            assert!(fixture.fired().is_empty());
+        }
+
+        #[test]
+        fn queued_add_observes_only_events_after_registration() {
+            let mut fixture = Fixture::new();
+            let path = fixture.dir.path().join("a.json");
+            fixture.event(0, path.clone());
+            let reply = fixture.enqueue_add(30, 1, "a.json", DEBOUNCE);
+            fixture.event(100, path);
+            fixture.next();
+            fixture.next();
+            reply.recv().unwrap().unwrap();
+            assert!(fixture.entries[&1].due.is_none());
+            fixture.next();
+            fixture.idle(150);
+            assert_eq!(fixture.fired(), vec![1]);
+        }
+
+        #[test]
+        fn callbacks_and_rearming_progress_with_a_nonempty_queue() {
+            let mut fixture = Fixture::new();
+            fixture.add(1, "a.json", DEBOUNCE);
+            fixture.event(0, fixture.dir.path().join("a.json"));
+            for ms in 1..=400 {
+                fixture.event(ms, fixture.dir.path().join("ignored"));
+            }
+            fixture.next();
+            for _ in 1..=50 {
+                fixture.next();
+            }
+            assert_eq!(fixture.fired(), vec![1]);
+            // Model a lost OS subscription while retaining queued unrelated traffic.
+            fixture.watcher.unwatch(fixture.dir.path()).unwrap();
+            fixture.entries.get_mut(&1).unwrap().armed = false;
+            for _ in 51..=250 {
+                fixture.next();
+            }
+            assert!(fixture.entries[&1].armed);
+            assert_eq!(fixture.next_rearm, fixture.start + 2 * REARM_INTERVAL);
+            for _ in 251..=300 {
+                fixture.next();
+            }
+            assert_eq!(fixture.fired(), vec![1]);
+            // There are still 100 commands queued: neither callback required a full drain.
+            assert!(fixture.rx.try_recv().is_ok());
+        }
+
+        #[test]
+        fn enqueue_and_empty_watermarks_share_a_monotonic_clock() {
+            let (tx, rx) = mpsc::channel();
+            let queue = Hub { tx: Mutex::new(tx) };
+            let (before, none) = queue.poll(&rx);
+            assert!(none.is_none());
+            queue.send(Cmd::Remove(1)).unwrap();
+            queue.send(Cmd::Remove(2)).unwrap();
+            let (first, one) = queue.poll(&rx);
+            let (second, two) = queue.poll(&rx);
+            let (after, none) = queue.poll(&rx);
+            assert!(before <= first && first <= second && second <= after);
+            assert!(matches!(one, Some(Cmd::Remove(1))));
+            assert!(matches!(two, Some(Cmd::Remove(2))));
+            assert!(none.is_none());
         }
     }
 }
