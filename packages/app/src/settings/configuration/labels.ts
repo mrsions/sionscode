@@ -21,6 +21,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.shell_noninteractive", "settings.configuration.key.experimental.shell_noninteractive"],
   ["experimental.restart_after_update", "settings.configuration.key.experimental.restart_after_update"],
   ["experimental.model_masking", "settings.masking.title"],
+  ["experimental.nsfw_filter", "settings.nsfw.title"],
   ["experimental.model_fallback", "settings.fallback.title"],
   ["experimental.web_settings", "settings.configuration.title"],
   ["experimental.todo", "settings.configuration.key.experimental.todo"],

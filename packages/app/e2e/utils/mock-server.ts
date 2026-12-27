@@ -86,6 +86,7 @@ export interface MockServerConfig {
     switches: Settings.Labs["switches"]
     setLab?(input: { key: string; enabled: boolean; revision: string }): Settings.Labs
   }
+  nsfw?: { enabled: boolean; settings: ModelMasking.Filter }
   masking?: { enabled: boolean; settings: ModelMasking.Settings; preview: string }
   fallback?: {
     enabled: boolean
@@ -673,29 +674,38 @@ function mockHandlers(
   const noContent = Effect.succeed(HttpApiSchema.NoContent.make())
   const configEntries = config.configEntries ?? []
 
-  const labs = () =>
-    Settings.Labs.make({
-      revision: "mock",
-      switches: config.masking
-        ? [
-            {
-              key: "model_masking",
-              description: "Mask model requests",
-              enabled: config.masking.enabled,
-              writable: true,
-            },
-          ]
-        : config.fallback
-          ? [
-              {
-                key: "model_fallback",
-                description: "Try another connected account or model",
-                enabled: config.fallback.enabled,
-                writable: true,
-              },
-            ]
-          : [],
-    })
+  const labs = () => {
+    const switches = []
+
+    if (config.nsfw) {
+      switches.push({
+        key: "nsfw_filter",
+        description: "Filter model text",
+        enabled: config.nsfw.enabled,
+        writable: true,
+      })
+    }
+
+    if (config.masking) {
+      switches.push({
+        key: "model_masking",
+        description: "Mask model requests",
+        enabled: config.masking.enabled,
+        writable: true,
+      })
+    }
+
+    if (config.fallback) {
+      switches.push({
+        key: "model_fallback",
+        description: "Try another connected account or model",
+        enabled: config.fallback.enabled,
+        writable: true,
+      })
+    }
+
+    return Settings.Labs.make({ revision: "mock", switches })
+  }
 
   // Without a persistent PTY config the mock is a server with a working daemon and no terminals, since the desktop
   // lists a session's terminals whenever its side panel renders.
@@ -721,7 +731,7 @@ function mockHandlers(
   let catalogEnabled = config.mcpManagement?.initiallyEnabled ?? true
 
   const catalogLabs = () => {
-    if (config.masking || config.fallback) return labs()
+    if (config.nsfw || config.masking || config.fallback) return labs()
 
     if (config.labs) return Settings.Labs.make({ revision: "mock", switches: config.labs.switches })
 
@@ -1119,24 +1129,23 @@ function mockHandlers(
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),
         settingsSetLab: (ctx) => Effect.suspend(() => {
-          if (ctx.payload.key === "model_masking" && config.masking) {
-            config.masking.enabled = ctx.payload.enabled
+          const lab = new Map<string, { enabled: boolean } | undefined>([
+            ["nsfw_filter", config.nsfw],
+            ["model_masking", config.masking],
+            ["model_fallback", config.fallback],
+          ]).get(ctx.payload.key)
+
+          if (lab) {
+            lab.enabled = ctx.payload.enabled
             state.emit([
               {
-                id: `evt_masking_${ctx.payload.enabled}`,
+                id: `evt_${ctx.payload.key}_${ctx.payload.enabled}`,
                 created: Date.now(),
                 type: "config.updated",
                 location: location(config),
                 data: {},
               },
             ])
-
-            return Effect.succeed(labs())
-          }
-
-          if (ctx.payload.key === "model_fallback" && config.fallback) {
-            config.fallback.enabled = ctx.payload.enabled
-            state.emit([{ id: `evt_fallback_${ctx.payload.enabled}`, created: Date.now(), type: "config.updated", location: location(config), data: {} }])
 
             return Effect.succeed(labs())
           }
@@ -1175,6 +1184,7 @@ function mockHandlers(
               ...(config.configuration && { web_settings: config.configuration.projectFlag ?? true }),
               ...config.flags,
               ...(config.mcpManagement && { catalog_discovery: catalogEnabled }),
+              ...(config.nsfw && { nsfw_filter: config.nsfw.enabled }),
               ...(config.masking && { model_masking: config.masking.enabled }),
               ...(config.fallback && { model_fallback: config.fallback.enabled }),
             },
@@ -1407,6 +1417,15 @@ function mockHandlers(
         },
         fsUnwatch: () => Effect.void,
         machineList: () => Effect.succeed({ data: config.machines ?? [] }),
+        maskingFilter: () => Effect.sync(() => ({ location: location(config), data: config.nsfw?.settings })),
+        maskingConfigureFilter: ({ payload }) =>
+          Effect.sync(() => {
+            const settings = { ...payload, revision: payload.revision + 1 }
+
+            if (config.nsfw) config.nsfw.settings = settings
+
+            return { location: location(config), data: settings }
+          }),
         maskingSettings: () => Effect.sync(() => ({ location: location(config), data: config.masking?.settings })),
         maskingPreview: () =>
           Effect.sync(() => ({ location: location(config), data: { masked: config.masking?.preview } })),

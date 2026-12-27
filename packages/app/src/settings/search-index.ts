@@ -194,6 +194,8 @@ export function settingsSearchIndex(input: {
 
       if (entry.tab === "masking" && !server.labs?.some((lab) => lab.key === "model_masking" && lab.enabled)) continue
 
+      if (entry.tab === "nsfw" && !server.labs?.some((lab) => lab.key === "nsfw_filter" && lab.enabled)) continue
+
       if (entry.tab === "secrets" && !input.envSecrets) continue
 
       if (entry.target === "settings-shell" && server.hasShellControl === false) continue

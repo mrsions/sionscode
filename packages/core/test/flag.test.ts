@@ -31,6 +31,7 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
   })
 
 const optIn = [
+  "nsfw_filter",
   "model_masking",
   "model_fallback",
   "archive_temp_compaction",

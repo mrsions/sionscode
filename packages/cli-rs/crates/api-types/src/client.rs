@@ -2617,6 +2617,35 @@ pub fn experimental_masking_preview(input: &ExperimentalMaskingPreviewInput) -> 
     call
 }
 
+/// `GET /api/experimental/masking/filter` (`filter`)
+pub fn experimental_masking_filter(input: &ExperimentalMaskingFilterInput) -> Call<ExperimentalMaskingFilterOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/masking/filter".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PATCH /api/experimental/masking/filter` (`configureFilter`)
+pub fn experimental_masking_configure_filter(
+    input: &ExperimentalMaskingConfigureFilterInput,
+) -> Call<ExperimentalMaskingConfigureFilterOutput> {
+    let mut call =
+        Call::new("PATCH", "/api/experimental/masking/filter".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("revision", &input.revision);
+    call.field("requests", &input.requests);
+    call.field("replies", &input.replies);
+    call.field("wholeBlock", &input.whole_block);
+    call.field("replacement", &input.replacement);
+    call.field("dictionary", &input.dictionary);
+    call
+}
+
 /// `GET /api/experimental/usage/limits` (`limits`)
 pub fn experimental_usage_limits(input: &ExperimentalUsageLimitsInput) -> Call<ExperimentalUsageLimitsOutput> {
     let mut call =
@@ -4144,6 +4173,22 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 revision: field(input, "revision")?,
                 rules: field(input, "rules")?,
                 sample: field(input, "sample")?,
+            })
+            .cast())
+        })()),
+        "experimental.masking.filter" => Some((|| {
+            Ok(experimental_masking_filter(&ExperimentalMaskingFilterInput { location: field(input, "location")? })
+                .cast())
+        })()),
+        "experimental.masking.configureFilter" => Some((|| {
+            Ok(experimental_masking_configure_filter(&ExperimentalMaskingConfigureFilterInput {
+                location: field(input, "location")?,
+                revision: field(input, "revision")?,
+                requests: field(input, "requests")?,
+                replies: field(input, "replies")?,
+                whole_block: field(input, "wholeBlock")?,
+                replacement: field(input, "replacement")?,
+                dictionary: field(input, "dictionary")?,
             })
             .cast())
         })()),

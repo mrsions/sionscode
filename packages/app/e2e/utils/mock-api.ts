@@ -435,6 +435,13 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.delete("fsUnwatch", "/api/experimental/fs/watch", { success: NoContent }))
   .add(HttpApiEndpoint.get("machineList", "/api/experimental/machine", { success: Json }))
+  .add(HttpApiEndpoint.get("maskingFilter", "/api/experimental/masking/filter", { success: Json }))
+  .add(
+    HttpApiEndpoint.patch("maskingConfigureFilter", "/api/experimental/masking/filter", {
+      payload: ModelMasking.Filter,
+      success: Json,
+    }),
+  )
   .add(HttpApiEndpoint.get("maskingSettings", "/api/experimental/masking/settings", { success: Json }))
   .add(
     HttpApiEndpoint.patch("maskingConfigure", "/api/experimental/masking/configure", {

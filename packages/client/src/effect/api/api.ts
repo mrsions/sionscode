@@ -3559,10 +3559,40 @@ export type ExperimentalMaskingPreviewOperation<E = never> = (
   input: ExperimentalMaskingPreviewInput,
 ) => Effect.Effect<ExperimentalMaskingPreviewOutput, E>
 
+export type ExperimentalMaskingFilterInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMaskingFilterOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelMasking.Filter
+}
+export type ExperimentalMaskingFilterOperation<E = never> = (
+  input?: ExperimentalMaskingFilterInput,
+) => Effect.Effect<ExperimentalMaskingFilterOutput, E>
+
+export type ExperimentalMaskingConfigureFilterInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly revision: number
+  readonly requests: boolean
+  readonly replies: boolean
+  readonly wholeBlock: boolean
+  readonly replacement: string
+  readonly dictionary: string
+}
+export type ExperimentalMaskingConfigureFilterOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ModelMasking.Filter
+}
+export type ExperimentalMaskingConfigureFilterOperation<E = never> = (
+  input: ExperimentalMaskingConfigureFilterInput,
+) => Effect.Effect<ExperimentalMaskingConfigureFilterOutput, E>
+
 export interface ExperimentalMaskingApi<E = never> {
   readonly settings: ExperimentalMaskingSettingsOperation<E>
   readonly configure: ExperimentalMaskingConfigureOperation<E>
   readonly preview: ExperimentalMaskingPreviewOperation<E>
+  readonly filter: ExperimentalMaskingFilterOperation<E>
+  readonly configureFilter: ExperimentalMaskingConfigureFilterOperation<E>
 }
 
 export type ExperimentalUsageLimitsInput = {

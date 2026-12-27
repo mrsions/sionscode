@@ -77,7 +77,7 @@ export function assistant(message: AssistantMessage, rewrite: Rewrite): Assistan
   })
 }
 
-export function message(input: Message, rewrite: Rewrite): Message {
+export function message(input: Message, rewrite: Rewrite, control = rewrite): Message {
   switch (input.role) {
     case "assistant":
       return assistant(input, rewrite)
@@ -85,7 +85,7 @@ export function message(input: Message, rewrite: Rewrite): Message {
       return Message.make({
         ...input,
         content: input.content.map((part) => (part.type === "text" ? { ...part, text: rewrite(part.text) } : part)),
-        tools: input.tools && { ...input.tools, add: input.tools.add.map((entry) => tool(entry, rewrite)) },
+        tools: input.tools && { ...input.tools, add: input.tools.add.map((entry) => tool(entry, control)) },
       })
     case "user":
       return Message.make({
@@ -104,26 +104,27 @@ export function message(input: Message, rewrite: Rewrite): Message {
   }
 }
 
-export function request<T extends LLMRequest>(input: T, rewrite: Rewrite): T {
+export function request<T extends LLMRequest>(input: T, rewrite: Rewrite, control = rewrite): T {
   return {
     ...input,
     system: input.system.map((part) => ({ ...part, text: rewrite(part.text) })),
-    messages: input.messages.map((item) => message(item, rewrite)),
-    tools: input.tools.map((entry) => tool(entry, rewrite)),
-    stop: input.stop?.map(rewrite),
+    messages: input.messages.map((item) => message(item, rewrite, control)),
+    tools: input.tools.map((entry) => tool(entry, control)),
+    stop: input.stop?.map(control),
   }
 }
 
 type Delta = Extract<StreamEvent, { type: "text-delta" | "reasoning-delta" | "tool-input-delta" }>
-type Pending = Map<string, Delta>
+type Reader = ReturnType<Codec["reader"]>
+type Pending = Map<string, { event: Delta; read: Reader }>
 
-function flush(pending: Pending, codec: Codec, key?: string) {
+function flush(pending: Pending, key?: string) {
   const events: StreamEvent[] = []
-  for (const [id, event] of pending) {
+  for (const [id, { read, event }] of pending) {
     if (key !== undefined && key !== id) continue
     pending.delete(id)
-    const decoder = event.type === "tool-input-delta" ? codec.json : codec.plain
-    events.push({ ...event, text: decoder.decode(event.text).text })
+    const { text } = read("", true)
+    if (text) events.push({ ...event, text })
   }
   return events
 }
@@ -133,39 +134,47 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
     case "text-delta":
     case "reasoning-delta":
     case "tool-input-delta": {
+      // Under reply filtering, a partial JSON preview can expose a blocked
+      // argument. Only publish the validated, complete tool-call event.
+      if (event.type === "tool-input-delta" && codec.filter?.replies) return []
       const key = event.type + event.id
-      const decoder = event.type === "tool-input-delta" ? codec.json : codec.plain
-      const { text, tail } = decoder.decode((pending.get(key)?.text ?? "") + event.text, true)
-      if (tail)
-        pending.set(key, { ...event, text: tail, ...(event.type === "tool-input-delta" && { input: undefined }) })
+      const read = pending.get(key)?.read ?? codec.reader(event.type === "tool-input-delta")
+      const part = read(event.text, false)
+      if (part.pending)
+        pending.set(key, {
+          read,
+          event: { ...event, text: "", ...(event.type === "tool-input-delta" && { input: undefined }) },
+        })
       else pending.delete(key)
-      if (!text) return []
-      if (event.type !== "tool-input-delta") return [{ ...event, text }]
-      return [{ ...event, text, input: tail ? undefined : strings(event.input, codec.restore) }]
+      if (!part.text) return []
+      if (event.type !== "tool-input-delta") return [{ ...event, text: part.text }]
+      return [{ ...event, text: part.text, input: part.pending ? undefined : strings(event.input, codec.restore) }]
     }
     case "text-end":
     case "reasoning-end":
       return [
-        ...flush(pending, codec, event.type.replace("-end", "-delta") + event.id),
-        { ...event, text: event.text && codec.restore(event.text) },
+        ...flush(pending, event.type.replace("-end", "-delta") + event.id),
+        { ...event, text: event.text && codec.reply(event.text) },
       ]
     case "tool-input-end":
     case "tool-call":
     case "tool-input-error": {
-      const output = flush(pending, codec, "tool-input-delta" + event.id)
+      const output = flush(pending, "tool-input-delta" + event.id)
       if (event.type === "tool-call") output.push({ ...event, input: strings(event.input, codec.restore) })
-      else if (event.type === "tool-input-error") output.push({ ...event, raw: codec.json.decode(event.raw).text })
-      else output.push(event)
+      else if (event.type === "tool-input-error") {
+        const raw = codec.json.decode(event.raw).text
+        output.push({ ...event, raw: codec.filter?.replies ? codec.filter.apply(raw) : raw })
+      } else output.push(event)
       return output
     }
     case "tool-result":
-      return [{ ...event, result: toolResult(event.result, codec.restore) }]
+      return [{ ...event, result: toolResult(event.result, codec.reply) }]
     case "compaction":
-      return ["text" in event && event.text ? { ...event, text: codec.restore(event.text) } : event]
+      return ["text" in event && event.text ? { ...event, text: codec.reply(event.text) } : event]
     case "step-finish":
-      return [...flush(pending, codec), event]
+      return [...flush(pending), event]
     case "finish":
-      return [...flush(pending, codec), { ...event, message: event.message && assistant(event.message, codec.restore) }]
+      return [...flush(pending), { ...event, message: event.message && assistant(event.message, codec.reply) }]
     default:
       return [event]
   }
@@ -177,7 +186,7 @@ export function events<E>(stream: Stream.Stream<StreamEvent, E>, codec: Codec): 
     (): Pending => new Map(),
     (state, event) => [state, restore(state, event, codec)],
     {
-      onHalt: (state) => flush(state, codec),
+      onHalt: (state) => flush(state),
     },
   )
 }
@@ -195,30 +204,32 @@ export function decisions(items: Decisions, rewrite: Rewrite) {
 }
 
 function transcript<T extends TranscriptionResponse>(item: T, codec: Codec) {
-  const rewrite = <A extends { text: string }>(part: A) => ({ ...part, text: codec.restore(part.text) })
+  const rewrite = <A extends { text: string }>(part: A) => ({ ...part, text: codec.reply(part.text) })
   return { ...rewrite(item), segments: item.segments?.map(rewrite), words: item.words?.map(rewrite) }
 }
 
 export const transcription = {
   response: (item: TranscriptionResponse, codec: Codec) => new TranscriptionResponse(transcript(item, codec)),
   stream<E>(input: Stream.Stream<TranscriptionEvent, E>, codec: Codec) {
-    const flush = (tail: string): TranscriptionEvent[] =>
-      tail ? [{ type: "text-delta", text: codec.restore(tail) }] : []
+    const flush = (read: Reader): TranscriptionEvent[] => {
+      const { text } = read("", true)
+      return text ? [{ type: "text-delta", text }] : []
+    }
     return Stream.mapAccum(
       input,
-      () => "",
-      (pending, event): [string, TranscriptionEvent[]] => {
+      () => codec.reader(),
+      (read, event): [Reader, TranscriptionEvent[]] => {
         switch (event.type) {
           case "text-delta": {
-            const { text, tail } = codec.plain.decode(pending + event.text, true)
-            return [tail, text ? [{ ...event, text }] : []]
+            const { text } = read(event.text, false)
+            return [read, text ? [{ ...event, text }] : []]
           }
           case "segment":
-            return [pending, [{ ...event, segment: { ...event.segment, text: codec.restore(event.segment.text) } }]]
+            return [read, [{ ...event, segment: { ...event.segment, text: codec.reply(event.segment.text) } }]]
           case "finish":
-            return ["", [...flush(pending), transcript(event, codec)]]
+            return [codec.reader(), [...flush(read), transcript(event, codec)]]
           default:
-            return [pending, [event]]
+            return [read, [event]]
         }
       },
       { onHalt: flush },

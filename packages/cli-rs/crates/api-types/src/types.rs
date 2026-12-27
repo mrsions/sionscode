@@ -14323,6 +14323,47 @@ pub struct ExperimentalMaskingPreviewOutput {
     pub data: ExperimentalMaskingPreviewOutputData,
 }
 
+/// Input of `Client::experimental_masking_filter`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMaskingFilterInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModelMaskingFilter {
+    pub revision: i64,
+    pub requests: bool,
+    pub replies: bool,
+    #[serde(rename = "wholeBlock")]
+    pub whole_block: bool,
+    pub replacement: String,
+    pub dictionary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingFilterOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelMaskingFilter,
+}
+
+/// Input of `Client::experimental_masking_configure_filter`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMaskingConfigureFilterInput {
+    pub location: Option<LocationQueryInput>,
+    pub revision: i64,
+    pub requests: bool,
+    pub replies: bool,
+    pub whole_block: bool,
+    pub replacement: String,
+    pub dictionary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalMaskingConfigureFilterOutput {
+    pub location: LocationPublicRef,
+    pub data: ModelMaskingFilter,
+}
+
 /// Input of `Client::experimental_usage_limits`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalUsageLimitsInput {
@@ -15861,6 +15902,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub codemode_vm: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_flags: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nsfw_filter: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_masking: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

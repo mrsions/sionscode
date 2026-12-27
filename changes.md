@@ -1,5 +1,9 @@
 # sions 변경 기록
 
+## 2026-12-27
+
+- 설정 → 실험실에서 **NSFW 필터**를 켜면 모델에 보내는 텍스트와 답변에서 일치하는 단어나 텍스트 블록 전체를 치환할 수 있습니다. 서버별로 [LDNOOBW](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/tree/5faf2ba42d7b1c0977169ec3611df25a3c08eb13) 한국어·영어 사전(© 2012–2020 Shutterstock, Inc. 및 기여자, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), 줄 단위 형식으로 변환)을 편집하고 치환 결과를 미리 볼 수 있습니다. 답변 필터에 걸린 도구 호출은 실행 전에 차단합니다.
+
 ## 2026-12-24
 
 - Electron 링크 테스트에서 입력 후 요청이 기존 10초 한도 안에 관측되지 않으면 해당 사례와 결과 수를 명시하고 즉시 실패합니다. 늦은 결과가 다음 사례에 섞이지 않도록 테스트 오류를 격리하며, CI 지연의 근본 원인을 해결한 변경은 아닙니다.

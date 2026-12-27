@@ -4,6 +4,9 @@ import {
   AI,
   ai,
   AIError,
+  type AssistantMessage,
+  ContentPolicyError,
+  type StreamEvent,
   type CompactionCheckpointResponse,
   CompactionResponse,
   type GenerationAwaitOptions,
@@ -25,18 +28,49 @@ function blocked() {
   })
 }
 
+function unsafeArgument(value: unknown, codec: Codec): boolean {
+  if (!codec.filter?.replies) return false
+  if (typeof value === "string") {
+    const text = codec.restore(value)
+    return codec.filter.apply(text) !== text
+  }
+  return !!value && typeof value === "object" && Object.values(value).some((part) => unsafeArgument(part, codec))
+}
+
+function toolBlocked() {
+  return new AIError({
+    reason: new ContentPolicyError({
+      message: "The NSFW filter blocked a tool call. Check the dictionary in Settings.",
+    }),
+  })
+}
+
+function blockedCall(message: AssistantMessage, codec: Codec) {
+  return message.content.some((part) => part.type === "tool-call" && unsafeArgument(part.input, codec))
+}
+
+// Never execute a silently rewritten command, path or URL. Check the decoded
+// arguments before publishing the call; JSON fragments alone are not authoritative.
+function guard(stream: Stream.Stream<StreamEvent, AIError>, codec: Codec) {
+  return Stream.mapEffect(stream, (event) => {
+    if (event.type === "tool-call" && unsafeArgument(event.input, codec)) return Effect.fail(toolBlocked())
+    if (event.type === "finish" && event.message && blockedCall(event.message, codec)) return Effect.fail(toolBlocked())
+    return Effect.succeed(event)
+  })
+}
+
 type Open = Effect.Effect<Codec | undefined, MaskingSettings.Invalid>
 
 // Read the switch and freeze a fresh mapping when the effect runs (including a retry).
 // A response never consults the settings again, even if another tab edits the rules.
 export function wrap(client: AI.Interface, open: Open): AI.Interface {
-  function prepare<T>(input: T, rewrite: (input: T, mask: Codec["mask"]) => T) {
+  function prepare<T>(input: T, rewrite: (input: T, mask: Codec["mask"], control: Codec["mask"]) => T) {
     return Effect.gen(function* () {
       const codec = yield* Effect.mapError(open, blocked)
       if (!codec) return { value: input, codec: undefined }
       return yield* Effect.try({
         try: () => {
-          const value = rewrite(input, codec.mask)
+          const value = rewrite(input, codec.outgoing, codec.mask)
           return codec.verify() ? { value, codec } : { value: input, codec: undefined }
         },
         catch: blocked,
@@ -58,7 +92,7 @@ export function wrap(client: AI.Interface, open: Open): AI.Interface {
       if (!codec) return response
       return new CompactionResponse({
         ...response,
-        replacement: response.replacement.map((item) => message(item, codec.restore)),
+        replacement: response.replacement.map((item) => message(item, codec.reply, codec.restore)),
       })
     })
   }
@@ -97,14 +131,16 @@ export function wrap(client: AI.Interface, open: Open): AI.Interface {
       Stream.unwrap(
         Effect.map(prepare(input, request), ({ value, codec }) => {
           const stream = client.stream(value, options)
-          return codec ? events(stream, codec) : stream
+          if (!codec) return stream
+          return events(codec.filter?.replies ? guard(stream, codec) : stream, codec)
         }),
       ),
     generate: (input, options) =>
       Effect.gen(function* () {
         const { value, codec } = yield* prepare(input, request)
         const response = yield* client.generate(value, options)
-        return codec ? { ...response, message: assistant(response.message, codec.restore) } : response
+        if (codec && blockedCall(response.message, codec)) return yield* toolBlocked()
+        return codec ? { ...response, message: assistant(response.message, codec.reply) } : response
       }),
     compact,
     image: {
@@ -154,7 +190,7 @@ export function wrap(client: AI.Interface, open: Open): AI.Interface {
             questions: decisions(item.questions, mask),
           }))
           const response = yield* client.decision.generate(value)
-          return codec ? { ...response, answers: decisions(response.answers, codec.restore) } : response
+          return codec ? { ...response, answers: decisions(response.answers, codec.reply) } : response
         }),
     },
   })

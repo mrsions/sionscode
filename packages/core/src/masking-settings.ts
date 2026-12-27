@@ -1,6 +1,8 @@
 export * as MaskingSettings from "./masking-settings.js"
 
 import { ModelMasking } from "@opencode/schema/model-masking"
+import { Nsfw } from "@opencode/util/nsfw"
+import { korean, english } from "@opencode/util/nsfw-words"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Context, Effect, Layer, Schema, Semaphore } from "effect"
 import { Global } from "@opencode/util/global"
@@ -10,6 +12,16 @@ import { Flag } from "./flag.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { KV } from "./kv.js"
 import type { Codec } from "./model-masking/codec.js"
+
+const filterKey = "model-masking/nsfw"
+const defaults: ModelMasking.Filter = {
+  revision: 0,
+  requests: true,
+  replies: true,
+  wholeBlock: false,
+  replacement: "***",
+  dictionary: korean + "\n" + english,
+}
 
 const key = "model-masking/private/rules"
 const Saved = Schema.Struct({
@@ -21,6 +33,9 @@ type Saved = typeof Saved.Type
 export class Invalid extends Schema.TaggedError<Invalid>()("InvalidMaskingRule", { code: Schema.String }) {}
 
 export interface Interface {
+  readonly filterEnabled: Effect.Effect<boolean, Invalid>
+  readonly filter: Effect.Effect<ModelMasking.Filter, Invalid>
+  readonly updateFilter: (input: ModelMasking.Filter) => Effect.Effect<ModelMasking.Filter, Invalid>
   readonly enabled: Effect.Effect<boolean, Invalid>
   readonly get: Effect.Effect<ModelMasking.Settings, Invalid>
   readonly update: (input: ModelMasking.Update) => Effect.Effect<ModelMasking.Settings, Invalid>
@@ -72,16 +87,34 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
       // Rules belong to the server. Read Labs at the same source as the settings UI:
       // a cached project (or its own experimental block) must never bypass protection.
       const base = Location.Ref.make({ directory: AbsolutePath.make(global.config) })
-      const enabled = Flag.enabled("model_masking").pipe(
+      const flags = Flag.all.pipe(
         Effect.provide(locations.get(base)),
         Effect.mapError(() => new Invalid({ code: "rule" })),
       )
+      const enabled = Effect.map(flags, (state) => state.model_masking.enabled)
+      const filterEnabled = Effect.map(flags, (state) => state.nsfw_filter.enabled)
       const lock = yield* Semaphore.make(1)
       const read = Effect.gen(function* () {
         const saved = yield* kv.get(key)
         if (saved === undefined) return { revision: 0, rules: [] }
         if (!Schema.is(Saved)(saved)) return yield* new Invalid({ code: "rule" })
         return saved
+      })
+      const filter = Effect.gen(function* () {
+        const value = yield* kv.get(filterKey)
+        if (value === undefined) return defaults
+        if (!Schema.is(ModelMasking.Filter)(value)) return yield* new Invalid({ code: "dictionary" })
+        return value
+      })
+      // Share just the immutable trie. All stream cursors and alias maps are per invocation.
+      let cached: { revision: number; filter: Nsfw.Filter } | undefined
+      const activeFilter = Effect.gen(function* () {
+        const settings = yield* filter
+        if (cached?.revision === settings.revision) return cached.filter
+        const result = Nsfw.compile(settings)
+        if ("error" in result) return yield* new Invalid({ code: result.error })
+        cached = { revision: settings.revision, filter: result.filter }
+        return result.filter
       })
       const prepare = Effect.fnUntraced(function* (input: ModelMasking.Update) {
         const current = yield* read
@@ -93,6 +126,20 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
       })
       return Service.of({
         enabled,
+        filterEnabled,
+        filter,
+        updateFilter: (input) =>
+          lock.withPermits(1)(
+            Effect.gen(function* () {
+              const current = yield* filter
+              if (input.revision !== current.revision) return yield* new Invalid({ code: "conflict" })
+              const result = Nsfw.compile(input)
+              if ("error" in result) return yield* new Invalid({ code: result.error })
+              const saved = { ...input, revision: current.revision + 1 }
+              yield* kv.set(filterKey, saved)
+              return saved
+            }),
+          ),
         get: Effect.map(read, visible),
         update: (input) =>
           lock.withPermits(1)(
@@ -113,10 +160,12 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
           })
         }),
         open: Effect.gen(function* () {
-          const saved = yield* read
-          if (!saved.rules.some((rule) => rule.enabled) || !(yield* enabled)) return
+          const state = yield* flags
+          const nsfw = state.nsfw_filter.enabled ? yield* activeFilter : undefined
+          const rules = state.model_masking.enabled ? (yield* read).rules : []
+          if (!nsfw && !rules.some((rule) => rule.enabled)) return
           const codec = yield* load
-          return yield* checked(() => codec.compileRules(saved.rules)())
+          return yield* checked(() => codec.compileRules(rules, nsfw)())
         }),
       })
     }),

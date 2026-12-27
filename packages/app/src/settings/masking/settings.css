@@ -38,6 +38,10 @@
     color: var(--v2-text-text-muted);
   }
 
+  [data-component="textarea-v2"] {
+    width: 100%;
+  }
+
   code {
     white-space: pre-wrap;
     font-family: var(--font-family-mono);

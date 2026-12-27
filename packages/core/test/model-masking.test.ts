@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { ai, AI, Media, StreamEvent, type TranscriptionEvent, TranscriptionResponse } from "@opencode/ai/effect"
 import { openai } from "@opencode/ai/providers/openai"
+import { Nsfw } from "@opencode/util/nsfw"
 import { TestLLM } from "@opencode/ai/testing"
 import { ModelMaskingClient } from "@opencode/core/model-masking/client"
 import { compileRules, type Rule } from "@opencode/core/model-masking/codec"
@@ -216,4 +217,109 @@ test("blocks a capture that preserves a nested secret and collisions across adja
   joined.mask("xxxyyy")
   joined.mask("zzz")
   expect(() => joined.verify()).toThrow("collision")
+})
+
+function filtered(options: { requests?: boolean; replies?: boolean; wholeBlock?: boolean } = {}) {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "example term => phrase\nred\nsecret",
+    ...options,
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  return Effect.sync(compileRules([secret], rules.filter))
+}
+
+it.effect("filters model text in both directions, without revealing part of a secret or rewriting schemas", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, filtered())
+    const input = ai.request({
+      model,
+      prompt: `${secret.pattern} RED`,
+      tools: [{ name: "red", description: "red", inputSchema: { type: "string", enum: ["red"] } }],
+    })
+    yield* provider.push(TestLLM.text("RED SecretKey-37 example term", "reply"))
+    const result = yield* client.generate(input)
+    const [sent] = yield* provider.requests()
+    expect(sent.messages[0].content[0]).toMatchObject({ text: "SecretKey-37 ***" })
+    expect(sent.tools[0]).toMatchObject({ name: "red", inputSchema: { enum: ["red"] } })
+    expect(input.messages[0].content[0]).toMatchObject({ text: `${secret.pattern} RED` })
+    expect(result.message.content[0]).toMatchObject({ text: '*** a"***\\value phrase' })
+  }),
+)
+
+it.effect("filters interleaved reply fragments and authoritative ends even without an outbound alias", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, filtered({ requests: false }))
+    const id = "part"
+    yield* provider.push([
+      StreamEvent.textDelta({ id, text: "start exa" }),
+      StreamEvent.reasoningDelta({ id, text: "r" }),
+      StreamEvent.textDelta({ id, text: "mple t" }),
+      StreamEvent.reasoningDelta({ id, text: "ed!" }),
+      StreamEvent.textDelta({ id, text: "erm" }),
+      StreamEvent.textEnd({ id, text: "start example term" }),
+      StreamEvent.finish({ reason: "stop" }),
+    ])
+    const events = yield* Stream.runCollect(client.stream(ai.request({ model, prompt: "red" })))
+    const [sent] = yield* provider.requests()
+    expect(sent.messages[0].content[0]).toMatchObject({ text: "red" })
+    expect(
+      events
+        .filter((event) => event.type === "text-delta")
+        .map((event) => event.text)
+        .join(""),
+    ).toBe("start phrase")
+    expect(events.find((event) => event.type === "text-end")?.text).toBe("start phrase")
+    expect(events.find((event) => event.type === "reasoning-delta")?.text).toBe("***!")
+  }),
+)
+
+it.effect("does not execute or preview an argument that reply filtering would change", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, filtered())
+    const input = { command: "open red" }
+    const tool = { id: "id", name: "run" }
+    yield* provider.push(
+      TestLLM.toolCalls(
+        StreamEvent.toolInputDelta({ ...tool, text: JSON.stringify(input), input }),
+        StreamEvent.toolCall({ ...tool, input }),
+      ),
+    )
+    const seen: string[] = []
+    const failure = yield* client.stream(ai.request({ model, prompt: "safe" })).pipe(
+      Stream.runForEach((event) =>
+        Effect.sync(() => {
+          seen.push(event.type)
+        }),
+      ),
+      Effect.flip,
+    )
+    expect(failure.reason._tag).toBe("ContentPolicy")
+    expect(seen).not.toContain("tool-input-delta")
+    expect(seen).not.toContain("tool-call")
+  }),
+)
+
+test("a dictionary replacement cannot forge a private alias in another field", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "red => SecretKey-37",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([secret], rules.filter)()
+  codec.outgoing("red")
+  codec.outgoing(secret.pattern)
+  expect(() => codec.verify()).toThrow("collision")
 })

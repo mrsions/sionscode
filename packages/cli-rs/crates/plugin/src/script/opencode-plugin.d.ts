@@ -1546,6 +1546,7 @@ declare module "opencode:plugin" {
       portable_shell_scanner?: boolean
       codemode_vm?: boolean
       all_flags?: boolean
+      nsfw_filter?: boolean
       model_masking?: boolean
       model_fallback?: boolean
       workspace_temp?: boolean
@@ -2994,6 +2995,15 @@ declare module "opencode:plugin" {
     ignoreCase: boolean
     replacement: string
     pattern?: string
+  }
+
+  export type ModelMaskingFilter = {
+    revision: number
+    requests: boolean
+    replies: boolean
+    wholeBlock: boolean
+    replacement: string
+    dictionary: string
   }
 
   export type ModelMaskingRule = {
@@ -5560,6 +5570,24 @@ declare module "opencode:plugin" {
         }) => Promise<{
           location: LocationPublicRef
           data: ModelMaskingSettings
+        }>
+        configureFilter: (input: {
+          location?: { directory?: string }
+          revision: number
+          requests: boolean
+          replies: boolean
+          wholeBlock: boolean
+          replacement: string
+          dictionary: string
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelMaskingFilter
+        }>
+        filter: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ModelMaskingFilter
         }>
         preview: (input: {
           location?: { directory?: string }

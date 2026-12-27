@@ -21,6 +21,7 @@ import { SettingsModels } from "./models/models"
 import { SettingsRoles } from "./roles/roles"
 import { SettingsSecrets } from "./secrets/secrets"
 import { SettingsMasking } from "./masking/settings"
+import { SettingsNsfw } from "./nsfw/settings"
 import { SettingsFallback } from "./fallback/settings"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -71,6 +72,7 @@ const serverTabs = [
   { value: "roles", icon: pageIcons.roles, label: "settings.roles.title" },
   { value: "secrets", icon: pageIcons.secrets, label: "settings.tab.secrets" },
   { value: "masking", icon: pageIcons.masking, label: pageLabels.masking },
+  { value: "nsfw", icon: pageIcons.nsfw, label: pageLabels.nsfw },
   { value: "fallback", icon: pageIcons.fallback, label: pageLabels.fallback },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
@@ -87,6 +89,7 @@ const serverPages = {
   roles: { title: "settings.roles.title", description: "settings.roles.description" },
   secrets: { title: "settings.secrets.title", description: "settings.secrets.description" },
   masking: { title: pageLabels.masking, description: "settings.masking.description" },
+  nsfw: { title: pageLabels.nsfw, description: "settings.nsfw.description" },
   fallback: { title: pageLabels.fallback, description: "settings.fallback.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -228,6 +231,7 @@ function RootSettings() {
   const activeDirectory = useSettingsDirectory(reachable)
   const envSecrets = createEnvSecretsEnabled(() => context()?.data)
   const maskingEnabled = useServerLab(context, () => undefined, "model_masking")
+  const nsfwEnabled = useServerLab(context, () => undefined, "nsfw_filter")
   const fallback = useServerLab(context, () => undefined, "model_fallback")
   createEffect(() => {
     const view = surface.view()
@@ -244,6 +248,8 @@ function RootSettings() {
 
     if (view.tab === "masking" && maskingEnabled() === false) surface.open("experimental")
 
+    if (view.tab === "nsfw" && nsfwEnabled() === false) surface.open("experimental")
+
     if (view.tab === "fallback" && fallback() === false) surface.open("models")
   })
 
@@ -259,6 +265,7 @@ function RootSettings() {
 
   const visibleServerTab = (item: { value: string }) =>
     (item.value !== "masking" || maskingEnabled()) &&
+    (item.value !== "nsfw" || nsfwEnabled()) &&
     (item.value !== "fallback" || fallback()) &&
     (item.value !== "roles" || settings.general.modelRoles()) &&
     (item.value !== "secrets" || envSecrets())
@@ -449,6 +456,11 @@ function RootSettings() {
             <SettingsPanel value="masking">
               <Show when={maskingEnabled() && surface.view().tab === "masking"}>
                 <SettingsMasking headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
+            <SettingsPanel value="nsfw">
+              <Show when={nsfwEnabled() && surface.view().tab === "nsfw"}>
+                <SettingsNsfw headerAction={<SettingsServerSwitcher />} />
               </Show>
             </SettingsPanel>
             <SettingsPanel value="fallback">

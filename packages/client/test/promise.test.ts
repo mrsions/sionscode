@@ -83,7 +83,7 @@ test("exposes every standard HTTP API group", () => {
     "config",
   ])
   expect(Object.keys(client.experimental.fallback)).toEqual(["settings", "configure", "refresh", "usage"])
-  expect(Object.keys(client.experimental.masking)).toEqual(["settings", "configure", "preview"])
+  expect(Object.keys(client.experimental.masking)).toEqual(["settings", "configure", "preview", "filter", "configureFilter"])
   expect(Object.keys(client.experimental.project)).toEqual(["logo"])
   expect(Object.keys(client.experimental.nativePaths)).toEqual(["open"])
   expect(Object.keys(client.experimental.marketplace)).toEqual(["list", "install"])

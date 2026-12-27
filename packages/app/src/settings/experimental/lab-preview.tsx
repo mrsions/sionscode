@@ -394,6 +394,12 @@ const sketches = {
       {on && <strong>{t("model.presets.offer.off", { percent: 25 })}</strong>}
     </Line>
   ),
+  nsfw_filter: (on, t) => (
+    <Line icon="shield">
+      <bdi>{t("settings.experimental.preview.model")}</bdi>
+      <strong>{on ? "***" : t("settings.experimental.preview.nsfw_filter.term")}</strong>
+    </Line>
+  ),
   model_masking: (on, t) => (
     <Line icon="lock">
       <bdi>{t("settings.experimental.preview.model")}</bdi>
