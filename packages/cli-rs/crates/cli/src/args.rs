@@ -340,6 +340,9 @@ pub static ROOT: Spec = Spec::new("scode", "scode command line interface")
             Param::Arg(arg("reference", "")),
             Param::Arg(Arg { kind: Kind::Int, ..arg("number", "") }),
         ]),
+        Spec::new("codex2scode", "Relay Codex prompts to scode (Codex 입력을 scode 세션에 전달)").globals(&[SERVER]).params(&[
+            Param::Arg(Arg { kind: Kind::Choice(&["install", "uninstall", "hook"]), ..arg("action", "Install, uninstall, or run the relay hook (훅 설치·제거·실행)") }),
+        ]),
         Spec::new("proxy", "Start Gemini CLI with Sionscode's local model proxy").globals(SERVER_FLAGS).params(&[
             Param::Arg(Arg { kind: Kind::Choice(&["gemini"]), ..arg("client", "") }),
             Param::Arg(variadic("args", "Gemini CLI arguments (after --)", 0, None)),
@@ -1071,7 +1074,7 @@ fn permissions(values: &mut Values) -> PermissionFlags {
 fn command(path: &[&str], v: &mut Values) -> Option<Command> {
     Some(match path {
         [] => return None,
-        ["import" | "migration" | "recall" | "proxy"] | ["worker", ..] => Command::Fork,
+        ["import" | "migration" | "recall" | "codex2scode" | "proxy"] | ["worker", ..] => Command::Fork,
         ["upgrade"] => Command::Upgrade(UpgradeArgs {
             target: v.string("target"),
             method: v.string("method"),

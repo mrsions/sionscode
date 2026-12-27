@@ -88,6 +88,7 @@ import { CdTool } from "../tool/plugin/cd.js"
 import { MachineTools } from "../tool/plugin/machine.js"
 import { McpEventTools } from "../tool/plugin/mcp-events.js"
 import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
+import { CodexRelayTool } from "../tool/plugin/codex-relay.js"
 import { OpenCodeTools } from "../tool/plugin/opencode.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { ReadTool } from "../tool/plugin/read.js"
@@ -247,6 +248,7 @@ const pre = [
   VideoGenerateTool.Plugin,
   ClassifyTool.Plugin,
   OpenCodeTools.Plugin,
+  CodexRelayTool.Plugin,
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
   QuestionTool.Plugin,

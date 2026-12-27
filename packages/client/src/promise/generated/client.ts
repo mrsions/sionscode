@@ -99,6 +99,8 @@ import type {
   ExperimentalSessionWarmingOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
+  ExperimentalSessionStopTreeInput,
+  ExperimentalSessionStopTreeOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
   ExperimentalSessionContextUsageInput,
@@ -1273,6 +1275,17 @@ export function make(options: ClientOptions) {
               body: { id: input["id"], resume: input["resume"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404, 409, 502],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        stopTree: (input: ExperimentalSessionStopTreeInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSessionStopTreeOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/stop-tree`,
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404],
               empty: true,
             },
             requestOptions,

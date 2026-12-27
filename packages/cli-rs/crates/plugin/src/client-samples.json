@@ -51,6 +51,7 @@
 "experimental.session.cachePolicy":{"sessionID":"s0","providerID":"s0","modelID":"s0"},
 "experimental.session.warming":{"sessionID":"s0"},
 "experimental.session.skill":{"sessionID":"s0","id":"s0","resume":true},
+"experimental.session.stopTree":{"sessionID":"s0"},
 "experimental.session.wait":{"sessionID":"s0"},
 "experimental.session.contextUsage":{"sessionID":"s0","topItems":2,"includeText":true},
 "experimental.session.contextRaw":{"sessionID":"s0","includePrompt":true},

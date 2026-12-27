@@ -60,6 +60,7 @@ const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),
   import: () => import("./commands/handlers/import"),
   migration: () => import("./commands/handlers/migration"),
+  codex2scode: () => import("./commands/handlers/codex2scode"),
   proxy: () => import("./commands/handlers/proxy"),
   recall: () => import("./commands/handlers/recall"),
   upgrade: () => import("./commands/handlers/upgrade"),

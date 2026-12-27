@@ -28,6 +28,7 @@ export const sionscode = {
   marketplace: "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   catalog_discovery:
     "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
+  codex2scode: "Forward Codex prompts to a linked scode session. Run scode codex2scode install and trust the hooks in Codex.",
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   shell_noninteractive:
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
@@ -94,6 +95,7 @@ export const ui: readonly Key[] = [
   "env_secrets",
   "sidebar_multi_select",
   "go_notices",
+  "codex2scode",
   "execution_proxy",
   "action_memory",
   "catalog_discovery",
@@ -136,6 +138,7 @@ export const optInOnly: ReadonlySet<Key> = new Set([
   "hierarchical_action_memory",
   "hcm_v2",
   "cache_aware_compaction",
+  "codex2scode",
   "execution_proxy",
 ])
 

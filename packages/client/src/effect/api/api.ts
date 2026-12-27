@@ -686,6 +686,12 @@ export type ExperimentalSessionSkillOperation<E = never> = (
   input: ExperimentalSessionSkillInput,
 ) => Effect.Effect<ExperimentalSessionSkillOutput, E>
 
+export type ExperimentalSessionStopTreeInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionStopTreeOutput = void
+export type ExperimentalSessionStopTreeOperation<E = never> = (
+  input: ExperimentalSessionStopTreeInput,
+) => Effect.Effect<ExperimentalSessionStopTreeOutput, E>
+
 export type ExperimentalSessionWaitInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionWaitOutput = void
 export type ExperimentalSessionWaitOperation<E = never> = (
@@ -1625,6 +1631,7 @@ export interface ExperimentalSessionApi<E = never> {
   readonly cachePolicy: ExperimentalSessionCachePolicyOperation<E>
   readonly warming: ExperimentalSessionWarmingOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
+  readonly stopTree: ExperimentalSessionStopTreeOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
   readonly contextUsage: ExperimentalSessionContextUsageOperation<E>
   readonly contextRaw: ExperimentalSessionContextRawOperation<E>

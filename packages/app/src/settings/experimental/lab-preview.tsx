@@ -475,6 +475,7 @@ const sketches = {
   ),
   machines: flow([icon("server"), { code: "/src" }], [icon("server"), { code: "gpu:/src" }]),
   browser_stream_tunnel: flow([icon("monitor"), { code: "RPC × n" }], [icon("monitor"), { code: "WebSocket" }]),
+  codex2scode: flow([{ code: "Codex" }], [{ code: "Codex" }, { code: "scode" }, { code: "Codex" }]),
   execution_proxy: flow([icon("terminal"), icon("models")], [icon("terminal"), icon("server"), icon("models")]),
   full_codemode: (on) => (
     <div class="lab-menu">

@@ -3124,6 +3124,60 @@
         }
       }
     },
+    "/api/experimental/session/{sessionID}/stop-tree": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "experimental.session.stopTree",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Cancel pending input and background jobs, interrupt execution and wait for the session tree to stop. Session history is retained. Experimental: may change without compatibility guarantees.",
+        "summary": "Stop a session and its descendants"
+      }
+    },
     "/api/experimental/session/{sessionID}/wait": {
       "post": {
         "tags": ["session"],
@@ -24650,6 +24704,9 @@
                 "type": "boolean"
               },
               "catalog_discovery": {
+                "type": "boolean"
+              },
+              "codex2scode": {
                 "type": "boolean"
               },
               "execution_proxy": {

@@ -2,6 +2,8 @@ import { FileSystem } from "@opencode/core/filesystem"
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
 import { SessionContextUsage } from "@opencode/core/session/context-usage"
+import { Job } from "@opencode/core/job"
+import { SessionStopTree } from "@opencode/core/session/stop-tree"
 import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
@@ -47,6 +49,8 @@ function missingForm(id: Form.ID) {
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const jobs = yield* Job.Service
+    const { stopTree } = SessionStopTree.make(session, jobs)
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
@@ -537,6 +541,15 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 ),
               ),
           }
+        }),
+      )
+      .handle(
+        "session.stopTree",
+        Effect.fnUntraced(function* (ctx) {
+          yield* requireSession(ctx.params.sessionID)
+          // The caller (e.g. a short-lived Codex interrupt hook) may disconnect during teardown.
+          yield* Effect.uninterruptible(stopTree(ctx.params.sessionID))
+          return HttpApiSchema.NoContent.make()
         }),
       )
       .handle(

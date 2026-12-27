@@ -31,6 +31,18 @@ curl -fsSL https://raw.githubusercontent.com/mrsions/sionscode/main/install | ba
 - 워크스페이스 설정 폴더는 `.sionscode/`만 사용합니다. 프로젝트의 `opencode.json`과 `opencode.jsonc`도 읽으며, 같은 항목은 `.sionscode/` 안의 설정을 우선합니다.
 - 전역 설정 폴더와 프로젝트의 각 디렉터리에서 `AGENTS.md`와 `SIONSCODE.md`를 함께 읽습니다. 두 파일이 모두 없으면 기존 `CLAUDE.md` 대체 규칙을 적용합니다.
 
+### Codex 입력을 scode로 보내기
+
+같은 Codex 대화의 입력을 같은 scode 세션에서 이어서 처리할 수 있습니다. `codex queue`와 훅을 지원하는 Codex CLI(0.160.0에서 확인)와 공유 scode 서비스가 필요합니다.
+
+1. `scode service start`를 실행하고 scode의 **설정 → 실험실 → Codex → scode**를 켭니다.
+2. `scode codex2scode install`을 실행합니다. Codex를 다시 열고 `/hooks`에서 `scode codex2scode hook`을 신뢰합니다.
+3. 평소처럼 Codex에 입력합니다. Codex는 처리 중인 scode 세션 번호를 표시하고 5분마다 진행 상황을 전합니다. 완료되면 결과를 바로 전달합니다. Codex에서 대기를 중단하면 해당 scode 작업도 중단됩니다.
+
+기본값은 Codex에서 선택한 모델입니다. `Astra: 코드 검토해 줘`나 `Max 코드 검토해 줘`처럼 시작하면 접두어를 뺀 본문만 scode에 보냅니다. 별칭을 특정 모델에 연결하려면 Codex를 실행하는 환경에서 `CODEX2SCODE_ASTRA_MODEL` 또는 `CODEX2SCODE_MAX_MODEL`에 `scode models`에 나오는 `provider/model`을 지정하세요. 일치하는 모델이 없으면 다른 모델로 임의 실행하지 않고 오류를 표시합니다. 본문에서 다른 모델로 작업하라고 요청하면 scode 에이전트가 모델을 전환할 수 있습니다.
+
+전달을 끄려면 실험실 스위치를 끕니다. Codex에서 훅도 제거하려면 `scode codex2scode uninstall`을 실행하세요.
+
 ### 기존 설정과 세션을 한 번에 이전하기
 
 업데이트 전에 열려 있는 클라이언트를 닫고 구버전에서 `scode service stop`을 실행하세요. OpenCode도 사용 중이면 해당 서비스도 종료합니다. 이미 업데이트했다면 새 서비스도 종료하세요. 새 버전에서 다음을 실행합니다.

@@ -149,6 +149,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.todo_memory", "settings.configuration.key.experimental.todo_memory"],
   ["experimental.marketplace", "settings.configuration.key.experimental.marketplace"],
   ["experimental.catalog_discovery", "settings.configuration.key.experimental.catalog_discovery"],
+  ["experimental.codex2scode", "settings.configuration.key.experimental.codex2scode"],
   ["experimental.execution_proxy", "settings.configuration.key.experimental.execution_proxy"],
   ["compaction", "settings.configuration.key.compaction"],
   ["skills", "settings.configuration.key.skills"],

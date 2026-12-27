@@ -51,6 +51,7 @@
 "experimental.session.cachePolicy":{"method":"GET","path":"/api/experimental/session/:sessionID/cache-policy","fields":[["sessionID","params",false,"string"],["providerID","query",false,"string"],["modelID","query",false,"string"]],"body":null,"reply":"data"},
 "experimental.session.warming":{"method":"GET","path":"/api/experimental/session/:sessionID/warming","fields":[["sessionID","params",false,"string"]],"body":null,"reply":"data"},
 "experimental.session.skill":{"method":"POST","path":"/api/experimental/session/:sessionID/skill","fields":[["sessionID","params",false,"string"],["id","payload",false,null],["resume","payload",true,null]],"body":"object","reply":"empty"},
+"experimental.session.stopTree":{"method":"POST","path":"/api/experimental/session/:sessionID/stop-tree","fields":[["sessionID","params",false,"string"]],"body":null,"reply":"empty"},
 "experimental.session.wait":{"method":"POST","path":"/api/experimental/session/:sessionID/wait","fields":[["sessionID","params",false,"string"]],"body":null,"reply":"empty"},
 "experimental.session.contextUsage":{"method":"GET","path":"/api/experimental/session/:sessionID/context/usage","fields":[["sessionID","params",false,"string"],["topItems","query",true,"number?"],["includeText","query",true,"boolean?"]],"body":null,"reply":"data"},
 "experimental.session.contextRaw":{"method":"GET","path":"/api/experimental/session/:sessionID/context/raw","fields":[["sessionID","params",false,"string"],["includePrompt","query",true,"boolean?"]],"body":null,"reply":"data"},

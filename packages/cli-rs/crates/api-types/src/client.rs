@@ -603,6 +603,13 @@ pub fn experimental_session_skill(input: &ExperimentalSessionSkillInput) -> Call
     call
 }
 
+/// `POST /api/experimental/session/:sessionID/stop-tree` (`stopTree`)
+pub fn experimental_session_stop_tree(input: &ExperimentalSessionStopTreeInput) -> Call<()> {
+    let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404]);
+    call.path = format!("/api/experimental/session/{}/stop-tree", call.param(&input.session_id));
+    call
+}
+
 /// `POST /api/experimental/session/:sessionID/wait` (`wait`)
 pub fn experimental_session_wait(input: &ExperimentalSessionWaitInput) -> Call<()> {
     let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404, 503]);
@@ -3162,6 +3169,12 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 session_id: field(input, "sessionID")?,
                 id: field(input, "id")?,
                 resume: field(input, "resume")?,
+            })
+            .cast())
+        })()),
+        "experimental.session.stopTree" => Some((|| {
+            Ok(experimental_session_stop_tree(&ExperimentalSessionStopTreeInput {
+                session_id: field(input, "sessionID")?,
             })
             .cast())
         })()),
