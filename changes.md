@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- 네이티브 압축 회귀 테스트에 기존 오프라인 모델 카탈로그 fixture를 적용했습니다. 외부 네트워크 차단을 유지하면서 로컬 제공자의 실패·취소·재시도·초과 입력과 체크포인트 교체를 검증합니다.
+
 - 설정 → 실험실에서 **NSFW 필터**를 켜면 모델에 보내는 텍스트와 답변에서 일치하는 단어나 텍스트 블록 전체를 치환할 수 있습니다. 서버별로 [LDNOOBW](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/tree/5faf2ba42d7b1c0977169ec3611df25a3c08eb13) 한국어·영어 사전(© 2012–2020 Shutterstock, Inc. 및 기여자, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), 줄 단위 형식으로 변환)을 편집하고 치환 결과를 미리 볼 수 있습니다. 답변 필터에 걸린 도구 호출은 실행 전에 차단합니다.
 
 ## 2026-12-24

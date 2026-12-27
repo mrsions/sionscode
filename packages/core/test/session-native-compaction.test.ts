@@ -25,6 +25,7 @@ import { SessionSchema } from "@opencode/core/session/schema"
 import { SessionStore } from "@opencode/core/session/store"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { DateTime, Deferred, Effect, Fiber, Schema } from "effect"
+import { offlineModels } from "./fixture/models"
 import { testEffect } from "./lib/effect"
 
 const decode = (checkpoint: { readonly native: { readonly messages: unknown } }) =>
@@ -44,6 +45,7 @@ const it = testEffect(
       aiClient,
     ]),
     [
+      offlineModels,
       Bus.node.replace(Bus.configured({ persist: true })),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
     ],
