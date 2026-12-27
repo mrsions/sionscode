@@ -1,8 +1,19 @@
 import { expect, test } from "bun:test"
-import { ai, AI, Media, StreamEvent, type TranscriptionEvent, TranscriptionResponse } from "@opencode/ai/effect"
+import {
+  ai,
+  AI,
+  ImageResponse,
+  Media,
+  Message,
+  StreamEvent,
+  VideoResponse,
+  type TranscriptionEvent,
+  TranscriptionResponse,
+} from "@opencode/ai/effect"
+import { google } from "@opencode/ai/providers/google"
 import { openai } from "@opencode/ai/providers/openai"
 import { Nsfw } from "@opencode/util/nsfw"
-import { TestLLM } from "@opencode/ai/testing"
+import { TestAI, TestLLM } from "@opencode/ai/testing"
 import { ModelMaskingClient } from "@opencode/core/model-masking/client"
 import { compileRules, type Rule } from "@opencode/core/model-masking/codec"
 import { decisions } from "@opencode/core/model-masking/text"
@@ -219,7 +230,16 @@ test("blocks a capture that preserves a nested secret and collisions across adja
   expect(() => joined.verify()).toThrow("collision")
 })
 
-function filtered(options: { requests?: boolean; replies?: boolean; wholeBlock?: boolean } = {}) {
+function filtered(
+  options: {
+    requests?: boolean
+    replies?: boolean
+    wholeBlock?: boolean
+    mosaicImages?: boolean
+    mosaicVideos?: boolean
+    mosaicAll?: boolean
+  } = {},
+) {
   const rules = Nsfw.compile({
     requests: true,
     replies: true,
@@ -323,3 +343,135 @@ test("a dictionary replacement cannot forge a private alias in another field", (
   codec.outgoing(secret.pattern)
   expect(() => codec.verify()).toThrow("collision")
 })
+
+it.effect("uses pixelated copies for chat media, tool files, deltas and the authoritative reply", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const original = Media.base64("AQID", "image/png")
+    const clean = Media.bytes(new Uint8Array([4, 5, 6]), "image/png")
+    const untouched = Media.base64("BwgJ", "video/mp4")
+    const client = ModelMaskingClient.wrap(raw, filtered({ mosaicImages: true }), (asset, kind, all) => {
+      expect(asset.inline()?.base64).toBe("AQID")
+      expect(kind).toBe("image")
+      expect(all).toBe(false)
+      return Effect.succeed(clean)
+    })
+    const input = ai.request({
+      model,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "media", media: original },
+            { type: "media", media: untouched },
+          ],
+        },
+        {
+          role: "tool",
+          content: {
+            type: "tool-result",
+            id: "id",
+            name: "read",
+            result: {
+              type: "content",
+              value: [{ type: "file", mime: "image/png", uri: "data:image/png;base64,AQID" }],
+            },
+          },
+        },
+      ],
+    })
+    yield* provider.push([
+      StreamEvent.media({ media: original }),
+      StreamEvent.finish({ reason: "stop", message: Message.assistant({ type: "media", media: original }) }),
+    ])
+    const events = yield* Stream.runCollect(client.stream(input))
+    const [sent] = yield* provider.requests()
+    expect(sent.messages[0].content[0]).toMatchObject({ media: clean })
+    expect(sent.messages[0].content[1]).toMatchObject({ media: untouched })
+    expect(sent.messages[1].content[0]).toMatchObject({ result: { value: [{ uri: "data:image/png;base64,BAUG" }] } })
+    expect(events.find((event) => event.type === "media")?.media).toBe(clean)
+    expect(events.find((event) => event.type === "finish")?.message?.content[0]).toMatchObject({ media: clean })
+    expect(input.messages[0].content[0]).toMatchObject({ media: original })
+    expect(input.messages[1].content[0]).toMatchObject({ result: { value: [{ uri: "data:image/png;base64,AQID" }] } })
+  }),
+)
+
+it.effect("pixelates edit sources, previews, outputs and retrieved video jobs even when text filtering is off", () =>
+  Effect.gen(function* () {
+    const image = Media.base64("AQID", "image/png")
+    const output = Media.image(new Uint8Array([4, 5, 6]), "image/png")
+    const video = Media.bytes(new Uint8Array([7, 8, 9]), "video/mp4")
+    const raw = TestAI.make({
+      image: {
+        generate: (input) => {
+          expect(input.images).toEqual([output])
+          expect(input.prompt).toBe("red")
+          return Effect.succeed(new ImageResponse({ images: [image] }))
+        },
+        stream: () => Stream.make({ type: "image-partial", index: 0, image }, { type: "image", index: 0, image }),
+      },
+      transcription: {
+        generate: (input) => {
+          expect(input.audio).toBe(video)
+          return Effect.succeed(new TranscriptionResponse({ text: "transcript" }))
+        },
+      },
+      video: {
+        start: (input) => {
+          expect(input.start).toBe(output)
+          expect(input.end).toBe(output)
+          expect(input.references).toEqual([video])
+          return Effect.succeed({ id: "job" })
+        },
+        result: () => Effect.succeed(new VideoResponse({ videos: [Media.url("https://example.invalid/generated")] })),
+      },
+    })
+    const options = { requests: false, replies: false, mosaicImages: true, mosaicVideos: true, mosaicAll: true }
+    const client = ModelMaskingClient.wrap(raw, filtered(options), (_, kind, all) => {
+      expect(all).toBe(true)
+      return Effect.succeed(kind === "image" ? output : video)
+    })
+    const input = { model: openai().image("gpt-image-2"), prompt: "red", images: [image] }
+    expect((yield* client.image.generate(input)).images).toEqual([output])
+    const stream = yield* Stream.runCollect(client.image.stream(input))
+    expect(stream).toMatchObject([
+      { type: "image-partial", image: output },
+      { type: "image", image: output },
+    ])
+    const transcript = yield* client.transcription.generate({
+      model: openai().transcription("test"),
+      audio: Media.base64("CgsM", "video/mp4"),
+    })
+    expect(transcript.text).toBe("transcript")
+    const model = google().video("veo-3.1-generate-preview")
+    const job = yield* client.video.start({
+      model,
+      prompt: "red",
+      start: Media.image(image),
+      end: Media.image(image),
+      references: [Media.base64("CgsM", "video/mp4")],
+    })
+    expect((yield* client.video.result(model, job.id)).videos).toEqual([video])
+  }),
+)
+
+it.effect("fails closed on unavailable processors and inaccessible inputs, while disabled media passes through", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, filtered({ mosaicImages: true }))
+    const request = (media: Media.Asset) =>
+      ai.request({ model, messages: [{ role: "user", content: { type: "media", media } }] })
+    const image = Media.base64("AQID", "image/png")
+    for (const asset of [image, Media.ref("provider", "opaque", "image/png"), Media.url("https://example.invalid/")]) {
+      const error = yield* Effect.flip(client.generate(request(asset)))
+      expect(error.reason._tag).toBe("ContentPolicy")
+    }
+    expect(yield* provider.requests()).toHaveLength(0)
+    yield* provider.push(TestLLM.text("ok", "reply"))
+    yield* ModelMaskingClient.wrap(raw, filtered()).generate(request(image))
+    const [sent] = yield* provider.requests()
+    expect(sent.messages[0].content[0]).toMatchObject({ media: image })
+  }),
+)

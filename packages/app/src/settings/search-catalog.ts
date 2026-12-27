@@ -612,7 +612,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     tab: "nsfw",
     label: "settings.nsfw.title",
     description: "settings.nsfw.description",
-    keywords: "nsfw_filter nsfw nwsf dictionary words profanity filter",
+    keywords: "nsfw_filter nsfw nwsf dictionary words profanity filter image video mosaic pixelate 사진 영상 모자이크",
   },
   {
     tab: "masking",

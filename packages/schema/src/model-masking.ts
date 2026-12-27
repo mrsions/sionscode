@@ -45,6 +45,9 @@ export const Filter = Schema.Struct({
   requests: Schema.Boolean,
   replies: Schema.Boolean,
   wholeBlock: Schema.Boolean,
+  mosaicImages: optional(Schema.Boolean),
+  mosaicVideos: optional(Schema.Boolean),
+  mosaicAll: optional(Schema.Boolean),
   replacement: Schema.String,
   dictionary: Schema.String,
 }).annotate({ identifier: "ModelMasking.Filter" })

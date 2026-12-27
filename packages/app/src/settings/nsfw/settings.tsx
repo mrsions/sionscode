@@ -103,6 +103,37 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 </label>
               </section>
               <section class="masking-fields">
+                <h3 class="settings-section-title">{t("settings.nsfw.media")}</h3>
+                <p>{t("settings.nsfw.mediaScope")}</p>
+                <div class="masking-actions">
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicImages ?? false}
+                    onChange={(mosaicImages) => edit({ mosaicImages })}
+                  >
+                    {t("settings.nsfw.mosaicImages")}
+                  </Switch>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicVideos ?? false}
+                    onChange={(mosaicVideos) => edit({ mosaicVideos })}
+                  >
+                    {t("settings.nsfw.mosaicVideos")}
+                  </Switch>
+                </div>
+                <Show when={value().mosaicImages || value().mosaicVideos}>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicAll ?? false}
+                    onChange={(mosaicAll) => edit({ mosaicAll })}
+                  >
+                    {t("settings.nsfw.mosaicAll")}
+                  </Switch>
+                  <p>{value().mosaicAll ? t("settings.nsfw.fullHint") : t("settings.nsfw.autoHint")}</p>
+                  <p>{t("settings.nsfw.mediaSetup")}</p>
+                </Show>
+              </section>
+              <section class="masking-fields">
                 <div class="masking-actions">
                   <h3 class="settings-section-title">{t("settings.nsfw.dictionary")}</h3>
                   <Show when={valid()}>

@@ -3003,6 +3003,9 @@ declare module "opencode:plugin" {
     requests: boolean
     replies: boolean
     wholeBlock: boolean
+    mosaicImages?: boolean
+    mosaicVideos?: boolean
+    mosaicAll?: boolean
     replacement: string
     dictionary: string
   }
@@ -5578,6 +5581,9 @@ declare module "opencode:plugin" {
           requests: boolean
           replies: boolean
           wholeBlock: boolean
+          mosaicImages?: boolean
+          mosaicVideos?: boolean
+          mosaicAll?: boolean
           replacement: string
           dictionary: string
         }) => Promise<{

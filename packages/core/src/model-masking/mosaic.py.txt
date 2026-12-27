@@ -1,0 +1,134 @@
+"""Local, one-file worker. Inputs and outputs are private files in an isolated cwd."""
+from collections import deque
+from pathlib import Path
+import sys
+
+import cv2
+import numpy as np
+
+SENSITIVE = {
+    "FEMALE_BREAST_EXPOSED", "FEMALE_GENITALIA_EXPOSED",
+    "MALE_GENITALIA_EXPOSED", "BUTTOCKS_EXPOSED", "ANUS_EXPOSED",
+}
+MAX_BYTES = 256 * 1024 * 1024
+MAX_PIXELS = 32_000_000
+
+
+def pixelate(frame, box):
+    height, width = frame.shape[:2]
+    x, y, w, h = box
+    # Include a margin, but never let negative slices wrap around the image.
+    pad = max(2, max(w, h) // 6)
+    region = frame[max(0, y - pad):min(height, y + h + pad),
+                   max(0, x - pad):min(width, x + w + pad)]
+    if not region.size:
+        return
+    rows, cols = region.shape[:2]
+    step = max(8, max(rows, cols) // 10)
+    small = cv2.resize(region, (max(1, cols // step), max(1, rows // step)),
+                       interpolation=cv2.INTER_AREA)
+    region[:] = cv2.resize(small, (cols, rows), interpolation=cv2.INTER_NEAREST)
+
+
+def censor(detector):
+    # Retain a few boxes across frames to cover short detection dropouts.
+    history = deque(maxlen=4)
+
+    def apply(frame):
+        if detector is None:
+            pixelate(frame, (0, 0, frame.shape[1], frame.shape[0]))
+            return
+        hits = detector.detect(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+        history.append([hit["box"] for hit in hits
+                        if hit["class"] in SENSITIVE and hit["score"] >= 0.35])
+        for boxes in history:
+            for box in boxes:
+                pixelate(frame, box)
+
+    return apply
+
+
+def image(apply):
+    from PIL import Image, ImageOps, ImageSequence
+
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    with Image.open("source", formats=["PNG", "JPEG", "WEBP", "GIF", "AVIF", "BMP", "TIFF"]) as src:
+        frames, durations = [], []
+        pixels = 0
+        for item in ImageSequence.Iterator(src):
+            pixels += item.width * item.height
+            if item.width * item.height > MAX_PIXELS or pixels > 64_000_000 or len(frames) >= 1000:
+                raise ValueError("image limit")
+            rgba = np.array(ImageOps.exif_transpose(item).convert("RGBA"))
+            apply(rgba)
+            # Rebuild from pixels, never forward EXIF thumbnails or extra frames.
+            frames.append(Image.fromarray(rgba))
+            durations.append(item.info.get("duration", 100))
+        if len(frames) > 1:
+            fmt = src.format if src.format in ("GIF", "WEBP") else "PNG"
+            frames[0].save("output", format=fmt, save_all=True, append_images=frames[1:],
+                           duration=durations, loop=src.info.get("loop", 0))
+        elif src.format == "JPEG":
+            frames[0].convert("RGB").save("output", format="JPEG", quality=92)
+        elif src.format == "WEBP":
+            frames[0].save("output", format="WEBP", quality=92)
+        else:
+            frames[0].save("output", format="PNG")
+
+
+def video(apply):
+    import av
+
+    # Only allow self-contained media. Never follow playlists or external data references.
+    def source():
+        return av.open("source", options={"protocol_whitelist": "file",
+                                         "format_whitelist": "mov,matroska,avi,mpeg,mpegts,flv,ogg"})
+
+    with source() as probe:
+        first = next(probe.decode(video=0))
+        turns = (first.rotation // 90) % 4
+        width, height = first.width, first.height
+        if turns % 2:
+            width, height = height, width
+        if width * height > 9_000_000:
+            raise ValueError("video resolution")
+
+    with source() as src, av.open("output", mode="w", format="mp4") as dst:
+        video = src.streams.video[0]
+        output = dst.add_stream("libx264", rate=video.average_rate or 30)
+        output.width = width + width % 2
+        output.height = height + height % 2
+        output.pix_fmt = "yuv420p"
+        output.options = {"crf": "19", "preset": "veryfast"}
+        output.codec_context.time_base = video.time_base
+        audio = {s.index: dst.add_stream_from_template(s) for s in src.streams.audio}
+        count = 0
+        for packet in src.demux(video, *src.streams.audio):
+            if packet.stream.index in audio:
+                if packet.dts is not None:
+                    packet.stream = audio[packet.stream.index]
+                    dst.mux(packet)
+                continue
+            for frame in packet.decode():
+                count += 1
+                if count > 36_000 or Path("output").exists() and Path("output").stat().st_size > MAX_BYTES:
+                    raise ValueError("video limit")
+                rgb = np.ascontiguousarray(np.rot90(frame.to_ndarray(format="rgb24"), turns))
+                if rgb.shape[:2] != (height, width):
+                    raise ValueError("variable resolution")
+                apply(rgb)
+                clean = av.VideoFrame.from_ndarray(rgb, format="rgb24")
+                clean.pts, clean.time_base = frame.pts, frame.time_base
+                dst.mux(output.encode(clean))
+        if not count:
+            raise ValueError("no video")
+        dst.mux(output.encode())
+
+
+if __name__ == "__main__":
+    detector = None
+    if sys.argv[2] == "auto":
+        from nudenet import NudeDetector
+        detector = NudeDetector()
+    run = image if sys.argv[1] == "image" else video
+    run(censor(detector))

@@ -2648,6 +2648,15 @@ pub fn experimental_masking_configure_filter(
     call.field("requests", &input.requests);
     call.field("replies", &input.replies);
     call.field("wholeBlock", &input.whole_block);
+    if let Some(value) = &input.mosaic_images {
+        call.field("mosaicImages", value);
+    }
+    if let Some(value) = &input.mosaic_videos {
+        call.field("mosaicVideos", value);
+    }
+    if let Some(value) = &input.mosaic_all {
+        call.field("mosaicAll", value);
+    }
     call.field("replacement", &input.replacement);
     call.field("dictionary", &input.dictionary);
     call
@@ -4200,6 +4209,9 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 requests: field(input, "requests")?,
                 replies: field(input, "replies")?,
                 whole_block: field(input, "wholeBlock")?,
+                mosaic_images: field(input, "mosaicImages")?,
+                mosaic_videos: field(input, "mosaicVideos")?,
+                mosaic_all: field(input, "mosaicAll")?,
                 replacement: field(input, "replacement")?,
                 dictionary: field(input, "dictionary")?,
             })

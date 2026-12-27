@@ -301,7 +301,7 @@ export const configurationDescriptions = {
   "settings.experimental.detail.sidebar_multi_select": "In the desktop and web app sidebar, select several sessions or tabs with shift-click and cmd/ctrl-click and act on them together: archive, delete, pin, mute, mark read, regenerate titles and close tabs.",
   "settings.experimental.detail.env_secrets": "Store write-only environment secrets, inject them into shell commands and scrub them from tool output. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=env_secrets or experimental.env_secrets: true.",
   "settings.experimental.detail.nsfw_filter":
-    "Filter sensitive terms or entire text blocks in model requests and replies using an editable dictionary. Off by default.",
+    "Filter model text with a dictionary and optionally pixelate sensitive regions in images and videos. Off by default.",
   "settings.experimental.detail.model_masking":
     "Replace matching text before sending it to models and restore the original in replies and tool calls. Off by default.",
   "settings.experimental.detail.model_fallback":
@@ -2811,10 +2811,21 @@ export const dict = {
   "settings.models.titleModel.title": "Title generation model",
   "settings.nsfw.title": "NSFW filter",
   "settings.nsfw.description":
-    "Replace words and phrases in model requests and replies on this server. This text filter does not analyze images or video.",
+    "Replace words and phrases in model requests and replies on this server.",
   "settings.nsfw.requests": "Filter text sent to the model",
   "settings.nsfw.replies": "Filter model replies",
   "settings.nsfw.scope": "Your original messages stay in the conversation. If a tool argument matches the reply filter, the call is blocked before execution.",
+  "settings.nsfw.media": "Images and videos",
+  "settings.nsfw.mediaScope":
+    "Pixelate copies sent to models and new model outputs on this server. Original attachments and past conversations stay as they are.",
+  "settings.nsfw.mosaicImages": "Pixelate images",
+  "settings.nsfw.mosaicVideos": "Pixelate videos",
+  "settings.nsfw.mosaicAll": "Pixelate the entire frame",
+  "settings.nsfw.fullHint": "Covers the entire image and every video frame, even when no nudity is detected.",
+  "settings.nsfw.autoHint":
+    "The server checks each image and video frame for nudity and pixelates detected areas. Automatic detection can miss some areas.",
+  "settings.nsfw.mediaSetup":
+    "Requires uv on the server. The first run downloads the processing tools. Files over 256 MiB and media that cannot be processed are blocked.",
   "settings.nsfw.wholeBlock": "Replace the entire text block",
   "settings.nsfw.blockHint": "Use the default replacement for the whole block if any term matches. Each reply block is held until it can be checked.",
   "settings.nsfw.replacement": "Default replacement",
@@ -2833,7 +2844,7 @@ export const dict = {
   "settings.nsfw.preview": "Filter preview",
   "settings.nsfw.local": "Try the current dictionary here. The sample stays in this browser.",
   "settings.nsfw.error.dictionary": "Enter at least one term or add a list.",
-  "settings.nsfw.error.direction": "Select requests, replies, or both.",
+  "settings.nsfw.error.direction": "Select at least one text or media filter.",
   "settings.nsfw.error.replacement": "Enter a default replacement of 1–64 characters.",
   "settings.nsfw.error.limit": "The dictionary can contain up to 65,536 characters.",
   "settings.nsfw.error.duplicate": "Line {{line}} repeats an earlier term.",

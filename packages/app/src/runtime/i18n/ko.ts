@@ -492,7 +492,7 @@ export const dict = {
   "settings.experimental.detail.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다.",
   "settings.configuration.detail.experimental.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다. 기본값은 켜짐입니다.",
   "settings.experimental.detail.nsfw_filter":
-    "편집 가능한 사전을 사용해 모델에 보내는 텍스트와 답변에서 민감한 단어나 텍스트 블록 전체를 바꿉니다. 기본값은 꺼짐입니다.",
+    "사전으로 모델에 보내는 텍스트와 답변을 필터링하고, 사진과 동영상의 노출 부위에 모자이크를 적용할 수 있습니다. 기본값은 꺼짐입니다.",
   "settings.experimental.detail.model_masking":
     "모델에 전송하기 전에 일치하는 문구를 바꾸고, 답변과 도구 호출에서 원문을 복원합니다. 기본값은 꺼짐입니다.",
   "settings.experimental.detail.model_fallback": "채팅 모델의 사용 한도에 도달하면 연결된 계정을 순서대로 시도한 뒤, 활성화된 다른 모델을 시도합니다.",
@@ -1123,10 +1123,21 @@ export const dict = {
     "로그인 정보가 삭제되며 {{workspace}}의 프로바이더 {{count}}개를 더 이상 사용할 수 없습니다.",
   "settings.nsfw.title": "NSFW 필터",
   "settings.nsfw.description":
-    "이 서버에서 모델에 보내는 텍스트와 답변에 포함된 단어나 문구를 바꿉니다. 이미지와 동영상은 분석하지 않습니다.",
+    "이 서버에서 모델에 보내는 텍스트와 답변에 포함된 단어나 문구를 바꿉니다.",
   "settings.nsfw.requests": "모델에 보내는 텍스트 필터링",
   "settings.nsfw.replies": "모델 답변 필터링",
   "settings.nsfw.scope": "대화에는 내가 쓴 원문이 남습니다. 도구 인수가 답변 필터에 걸리면 실행 전에 호출을 차단합니다.",
+  "settings.nsfw.media": "사진 및 동영상",
+  "settings.nsfw.mediaScope":
+    "이 서버에서 모델에 보내는 사본과 새로 생성한 결과에 모자이크를 적용합니다. 원본 첨부 파일과 이전 대화는 그대로 유지됩니다.",
+  "settings.nsfw.mosaicImages": "사진 모자이크",
+  "settings.nsfw.mosaicVideos": "동영상 모자이크",
+  "settings.nsfw.mosaicAll": "화면 전체 모자이크",
+  "settings.nsfw.fullHint": "노출 여부와 관계없이 사진 전체와 동영상의 모든 프레임을 가립니다.",
+  "settings.nsfw.autoHint":
+    "서버에서 사진과 동영상의 각 프레임을 검사해 노출이 감지된 부위만 가립니다. 자동 감지에서 일부 부위를 놓칠 수 있습니다.",
+  "settings.nsfw.mediaSetup":
+    "서버에 uv가 필요합니다. 처음 실행할 때 처리 도구를 내려받습니다. 256 MiB를 넘거나 처리할 수 없는 파일은 차단합니다.",
   "settings.nsfw.wholeBlock": "텍스트 블록 전체 바꾸기",
   "settings.nsfw.blockHint": "일치하는 단어가 하나라도 있으면 블록 전체를 기본 치환어로 바꿉니다. 답변은 블록별로 검사를 마친 뒤 표시합니다.",
   "settings.nsfw.replacement": "기본 치환어",
@@ -1145,7 +1156,7 @@ export const dict = {
   "settings.nsfw.preview": "필터 미리 보기",
   "settings.nsfw.local": "현재 사전으로 테스트합니다. 예시 문구는 이 브라우저에서만 처리합니다.",
   "settings.nsfw.error.dictionary": "단어를 하나 이상 입력하거나 기본 목록을 추가하세요.",
-  "settings.nsfw.error.direction": "보내는 텍스트와 모델 답변 중 하나 이상을 선택하세요.",
+  "settings.nsfw.error.direction": "텍스트, 사진, 동영상 필터 중 하나 이상을 선택하세요.",
   "settings.nsfw.error.replacement": "기본 치환어를 1~64자로 입력하세요.",
   "settings.nsfw.error.limit": "사전은 최대 65,536자까지 입력할 수 있습니다.",
   "settings.nsfw.error.duplicate": "{{line}}번째 줄의 단어가 앞에서 이미 사용되었습니다.",

@@ -19,6 +19,9 @@ const defaults: ModelMasking.Filter = {
   requests: true,
   replies: true,
   wholeBlock: false,
+  mosaicImages: false,
+  mosaicVideos: false,
+  mosaicAll: false,
   replacement: "***",
   dictionary: korean + "\n" + english,
 }
@@ -101,10 +104,10 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
         return saved
       })
       const filter = Effect.gen(function* () {
-        const value = yield* kv.get(filterKey)
+        const value: unknown = yield* kv.get(filterKey)
         if (value === undefined) return defaults
         if (!Schema.is(ModelMasking.Filter)(value)) return yield* new Invalid({ code: "dictionary" })
-        return value
+        return { ...defaults, ...value }
       })
       // Share just the immutable trie. All stream cursors and alias maps are per invocation.
       let cached: { revision: number; filter: Nsfw.Filter } | undefined
@@ -133,9 +136,16 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
             Effect.gen(function* () {
               const current = yield* filter
               if (input.revision !== current.revision) return yield* new Invalid({ code: "conflict" })
-              const result = Nsfw.compile(input)
+              // An older client saving the text dictionary must not turn off media protection.
+              const saved = {
+                ...input,
+                revision: current.revision + 1,
+                mosaicImages: input.mosaicImages ?? current.mosaicImages ?? false,
+                mosaicVideos: input.mosaicVideos ?? current.mosaicVideos ?? false,
+                mosaicAll: input.mosaicAll ?? current.mosaicAll ?? false,
+              }
+              const result = Nsfw.compile(saved)
               if ("error" in result) return yield* new Invalid({ code: result.error })
-              const saved = { ...input, revision: current.revision + 1 }
               yield* kv.set(filterKey, saved)
               return saved
             }),

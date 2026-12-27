@@ -30702,6 +30702,15 @@
           "wholeBlock": {
             "type": "boolean"
           },
+          "mosaicImages": {
+            "type": "boolean"
+          },
+          "mosaicVideos": {
+            "type": "boolean"
+          },
+          "mosaicAll": {
+            "type": "boolean"
+          },
           "replacement": {
             "type": "string"
           },

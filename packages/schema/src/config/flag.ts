@@ -5,7 +5,7 @@ export const wildcard = "all"
 
 /** Keep fork additions together so Labs can identify their origin without a second list of keys. */
 export const sionscode = {
-  nsfw_filter: "Filter sensitive terms or entire text blocks in model requests and replies using an editable dictionary. Off by default.",
+  nsfw_filter: "Filter model text with a dictionary and optionally pixelate sensitive regions in images and videos. Off by default.",
   model_masking: "Replace matching text before sending it to models and restore the original in replies and tool calls. Off by default.",
   model_fallback: "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
   workspace_temp:

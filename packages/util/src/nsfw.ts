@@ -4,6 +4,9 @@ interface Options {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly mosaicImages?: boolean
+  readonly mosaicVideos?: boolean
+  readonly mosaicAll?: boolean
   readonly dictionary: string
   readonly replacement: string
 }
@@ -15,6 +18,9 @@ interface Node {
 
 export interface Filter {
   readonly wholeBlock: boolean
+  readonly mosaicImages?: boolean
+  readonly mosaicVideos?: boolean
+  readonly mosaicAll?: boolean
   readonly requests: boolean
   readonly replies: boolean
   readonly apply: (text: string) => string
@@ -112,7 +118,8 @@ type Result =
   | { filter: Filter; count: number }
 
 export function compile(options: Options): Result {
-  if (!options.requests && !options.replies) return { error: "direction" }
+  if (!options.requests && !options.replies && !options.mosaicImages && !options.mosaicVideos)
+    return { error: "direction" }
   if (!options.replacement.trim() || options.replacement.length > 64 || /[\r\n]/.test(options.replacement))
     return { error: "replacement" }
   if (options.dictionary.length > maxLength) return { error: "limit" }
@@ -134,11 +141,14 @@ export function compile(options: Options): Result {
     node.replacement = value ?? options.replacement
     count++
   }
-  if (!count) return { error: "dictionary" }
+  if (!count && (options.requests || options.replies)) return { error: "dictionary" }
   return {
     count,
     filter: {
       wholeBlock: options.wholeBlock,
+      mosaicImages: options.mosaicImages,
+      mosaicVideos: options.mosaicVideos,
+      mosaicAll: options.mosaicAll,
       requests: options.requests,
       replies: options.replies,
       apply: (text) => reader(root, options)(text, true),
