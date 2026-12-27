@@ -59,3 +59,52 @@ test("invalid and duplicate entries report the line without echoing its contents
   expect(Nsfw.compile({ ...options, requests: false, replies: false })).toEqual({ error: "direction" })
   expect(Nsfw.compile({ ...options, replacement: "" })).toEqual({ error: "replacement" })
 })
+
+test("sentence imports upgrade plain terms, keep edits, and win over shorter phrases in streams", () => {
+  const pairs = [
+    { from: "steel", to: "metal" },
+    { from: "steel balls", to: "courage" },
+    { from: "he had steel balls too!", to: "he was brave too!" },
+  ]
+  const dictionary = Nsfw.substitute("steel\nSteel balls => confidence", pairs)
+  expect(Nsfw.substitute(dictionary, pairs)).toBe(dictionary)
+  const { filter } = compile({ ...options, dictionary })
+  const read = filter.stream()
+  expect(read("he had steel", false)).toBe("")
+  expect(read(" balls too! Steel balls, steel", true)).toBe("he was brave too! confidence, metal")
+})
+
+test("exceptions, capture references and literal priority are consistent in previews and split replies", () => {
+  const dictionary = String.raw`ash
+ash tree => $&
+re:(\d+)\s+ash => $1 oak
+re:a\s*s\s*h => tree
+re:abc => ash
+abc => literal`
+  const { filter } = compile({ ...options, dictionary })
+  const input = "ASH tree. abc, 42  ash, a s h, ash."
+  const output = "ASH tree. literal, 42 oak, tree, ***."
+  expect(filter.apply(input)).toBe(output)
+  const read = filter.stream()
+  expect(read("ASH tree. abc, 42 ", false)).toBe("")
+  expect(read(" ash, a s h, ash.", true)).toBe(output)
+  const { filter: block } = compile({ ...options, dictionary, wholeBlock: true })
+  expect(block.apply("ASH tree.")).toBe("ASH tree.")
+  expect(block.apply("42 ash.")).toBe("***")
+})
+
+test("a literal default marker or a capture cannot opt out of filtering", () => {
+  const { filter } = compile({ ...options, dictionary: "ash\nre:foo(.+) => $1", replacement: "$&" })
+  expect(filter.apply("ash foo$&")).toBe("$& $&")
+})
+
+test("patterns are non-recursive, bounded and validated without revealing them", () => {
+  const { filter } = compile({ ...options, dictionary: "re:g\\s*p => ash\nash" })
+  expect(filter.apply("G p and gp")).toBe("ash and ash")
+  for (const invalid of ["(", "a*", "(?:x) => $1", "[abc"]) {
+    expect(Nsfw.compile({ ...options, dictionary: `ash\nre:${invalid} => y` })).toEqual({ error: "regex", line: 2 })
+  }
+  expect(
+    Nsfw.compile({ ...options, dictionary: Array.from({ length: 33 }, (_, i) => `re:${i} => z`).join("\n") }),
+  ).toEqual({ error: "regex", line: 33 })
+})

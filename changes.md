@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- **설정 → NSFW 필터 → 구절·문장 치환**에서 한국어·영어 순화 표현 104쌍과 아동용 상황 변경 58쌍을 선택해 추가할 수 있습니다. 같은 위치에서는 긴 구절을 먼저 적용하고, 직접 지정한 치환어를 유지합니다. 예외(`구절 => $&`)와 RE2 정규식(`re:(정말) 나빠 => $1 아쉬워`)도 지원합니다. 정규식을 쓰면 응답 블록이 끝난 뒤에 결과를 표시합니다.
+- [APF 공유 예시](https://github.com/FrostCo/AdvancedProfanityFilter/discussions/269), [ParaDetox](https://huggingface.co/datasets/s-nlp/paradetox) 예문과 [KoDetox](https://huggingface.co/datasets/Jaime-Choi/KoDetox) 예문 2쌍(Haemin Choi, Soohwa Kwon, Jinwoo Shon, Sungjun Kang, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))을 포함했습니다. ParaDetox·KoDetox 원본은 요청할 때만 브라우저에서 불러옵니다. APF 설정과 K/DA·KOTOX 파일도 로컬에서 검색해 문장 전체 또는 바뀐 구절만 사전에 추가할 수 있습니다.
+
 - `service_watchdog` 설정을 Rust API 타입·기본 활성 flag 목록·스크립트 플러그인 타입 선언에도 공식 생성기로 반영했습니다. TypeScript 설정과 Rust 생성물의 불일치로 발생하던 drift 검사 실패를 수정했습니다.
 
 - 네이티브 CLI의 Windows 파일 감시는 이벤트 수신 시각과 큐 순서로 디바운스를 계산합니다. 감시 스레드가 늦게 재개되어도 하나의 burst를 중복 알림으로 나누지 않고, 50ms 이상 떨어진 별도 burst는 구별합니다. 무관한 이벤트가 계속 쌓일 때도 콜백과 감시 재장착을 처리하며, 기존 50ms 디바운스와 검사 대기 한도는 유지합니다.

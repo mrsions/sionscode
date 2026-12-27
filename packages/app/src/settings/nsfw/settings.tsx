@@ -7,6 +7,7 @@ import { english, korean } from "@opencode/util/nsfw-words"
 import { createMemo, createSignal, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
+import { Rewrites } from "./rewrites"
 import { useNsfw } from "./state"
 import "../masking/settings.css"
 
@@ -43,6 +44,7 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
     switch (result.error) {
       case "duplicate":
       case "entry":
+      case "regex":
         return t(`settings.nsfw.error.${result.error}`, { line: result.line })
       default:
         return t(`settings.nsfw.error.${result.error}`)
@@ -150,6 +152,7 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 </div>
                 <Show when={visible()}>
                   <p>{t("settings.nsfw.help")}</p>
+                  <p>{t("settings.nsfw.syntax")}</p>
                   <Textarea
                     aria-label={t("settings.nsfw.dictionary")}
                     data-scrollable
@@ -188,6 +191,11 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                   </ExternalLink>
                 </p>
               </section>
+              <Rewrites
+                dictionary={dictionary()}
+                disabled={data().busy}
+                onChange={(dictionary) => edit({ dictionary })}
+              />
               <section class="masking-fields">
                 <h3 class="settings-section-title">{t("settings.nsfw.preview")}</h3>
                 <p>{t("settings.nsfw.local")}</p>
