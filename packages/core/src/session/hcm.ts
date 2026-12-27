@@ -38,7 +38,7 @@ const Checkpoint = Schema.Struct({
       sources: Schema.Array(SessionMessage.ID),
     }),
   ),
-  requests: Schema.Array(Fact),
+  requests: Schema.Array(Schema.Struct({ ...Fact.fields, excerpt: Schema.optionalKey(Schema.String) })),
   corrections: Schema.Array(Fact),
   todos: Schema.Array(Fact),
   changes: Schema.Array(Fact),
@@ -428,7 +428,38 @@ export function checkpoint(
   }
 }
 
-export function render(saved: Checkpoint, tasks: boolean) {
+/** Only a prior, answered request may use an excerpt when the complete handoff will not
+ * fit. Keep the original in the checkpoint as well as in history. Never shorten a steer
+ * in the current exchange, a correction, or the goal of an unresolved check. */
+export function abbreviate(saved: Checkpoint, messages: Messages, clip: (text: string) => string): Checkpoint {
+  const latest = messages.findLastIndex((m) => m.type === "user")
+  const end = messages.findLastIndex(
+    (m, i) =>
+      i < latest &&
+      ((m.type === "assistant" && m.finish === "stop" && !m.error) || (m.type === "idle" && m.outcome === "succeeded")),
+  )
+  if (end < 0) return saved
+  // Requests carried over from an earlier checkpoint also precede this successful reply.
+  const protect = new Set(messages.slice(end + 1).filter((m) => m.type === "user").map((m) => m.id))
+  for (const item of saved.corrections) protect.add(item.source)
+  for (const check of saved.checks) if (check.goal && check.state !== "passed") protect.add(check.goal.source)
+  let changed = false
+  const requests = saved.requests.map((item) => {
+    if (item.excerpt || protect.has(item.source)) return item
+    const excerpt = clip(item.text)
+    if (excerpt === item.text) return item
+    changed = true
+    return { ...item, excerpt }
+  })
+  return changed ? { ...saved, requests } : saved
+}
+
+export function render(saved: Checkpoint, tasks: boolean, metadata?: SessionMessage.CompactionCompleted["metadata"]) {
+  // Only omit a duplicate if the retained range covers its ID and history actually
+  // rebuilt the verbatim user text. A missing or stale keepID must not hide a request.
+  const recent = typeof metadata?.recent === "string" ? metadata.recent : ""
+  const start = recent && metadata?.keepID ? saved.sources.findIndex((id) => id === metadata.keepID) : -1
+  const retained = start < 0 ? undefined : new Set(saved.sources.slice(start))
   // An interrupted task may outlive the last settled user request. Include its goal once,
   // linked to the original request, rather than treating a later request as the goal.
   const goals = new Map<SessionMessage.ID, Fact>()
@@ -442,6 +473,7 @@ export function render(saved: Checkpoint, tasks: boolean) {
     ...saved.corrections.map((item) => ["constraint/correction", item] as const),
     ...saved.requests
       .filter((r) => !saved.corrections.some((c) => c.source === r.source))
+      .filter((r) => !retained?.has(r.source) || !recent.includes(`[User]: ${r.text}`))
       .map((item) => ["request", item] as const),
     ...(tasks ? saved.todos.map((item) => ["open todo", item] as const) : []),
     ...saved.changes.map((item) => ["change", item] as const),
@@ -453,6 +485,14 @@ export function render(saved: Checkpoint, tasks: boolean) {
   ]
   if (!records.length) return
   const lines = records.map(([kind, item]) => {
+    if (
+      kind === "request" &&
+      item.excerpt &&
+      !saved.checks.some((c) => c.goal?.source === item.source && c.state !== "passed")
+    ) {
+      const excerpt = JSON.stringify(item.excerpt).replaceAll("<", "\\u003c")
+      return `Earlier request (excerpt) ${excerpt}\nOriginal request: recall_action(${JSON.stringify({ messageID: item.source })})`
+    }
     const text = JSON.stringify(item.text).replaceAll("<", "\\u003c")
     if ("failureCall" in item && item.failureCall) {
       const range = ActionOutput.failureRange(item.failureCall)
@@ -478,7 +518,7 @@ export function transport(id: string, messages: Messages, policy: FoldPlan.Polic
   const first = next[0]
   if (first?.type !== "compaction" || first.status !== "completed") return next
   const saved = prior(next, id)
-  const note = saved && render(saved, !!policy.todo_memory)
+  const note = saved && render(saved, !!policy.todo_memory, first.metadata)
   if (!note) return next
   return [{ ...first, summary: `${first.summary}\n\n${note}` }, ...next.slice(1)]
 }

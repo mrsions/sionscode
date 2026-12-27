@@ -103,7 +103,11 @@ The full transcript remains durable. Active model history after the compaction b
 
 With HCM v2 and Action memory enabled, a session with a successful billion-context or DCP compression in active history gets a one-time local checkpoint when the external compressor is no longer available. The runner summarizes settled history before delivering pending input, then rechecks the inbox. Failure or interruption leaves that input pending for the next resume. The completed checkpoint retires the old receipts. This handoff is independent of the usage threshold and `compaction.auto`, which external compressors may have disabled.
 
-If automatic compaction is enabled and the provider reports context overflow before durable assistant output or tool execution, the runner may perform one overflow-triggered compaction and rebuild the same logical Step. A second overflow, any overflow after durable output, or an overflow when automatic compaction is disabled is terminal.
+While HCM v2 and Action memory are enabled and no external compressor is available, HCM also owns the foreground window check and overflow recovery, even with `compaction.auto` off. This works without a prior external receipt. Turning off automatic compaction still disables background summary generation.
+
+If automatic compaction or standalone HCM is active and the provider reports context overflow before durable assistant output or tool execution, the runner may perform one overflow-triggered compaction and rebuild the same logical Step. A second overflow, an overflow after durable output, or an overflow without either recovery path is terminal.
+
+HCM budgets the rebuilt checkpoint against the session model. After a rejection it must also shrink the rejected transcript. If the full handoff would not fit, an earlier answered request may be sent as a source-linked excerpt. Its full text stays in the checkpoint and history. Current requests, corrections and unresolved failure evidence stay protected.
 
 ## Durable Events Are Session-Scoped
 

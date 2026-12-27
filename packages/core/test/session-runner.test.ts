@@ -1577,6 +1577,75 @@ describe("SessionRunnerLLM", () => {
     }),
   )
 
+  continuity.effect("HCM recovers provider context overflow with legacy auto off", () =>
+    Effect.gen(function* () {
+      const { s, recall } = yield* setupMemory
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ auto: false }))
+      yield* setupOverflowRecovery(s)
+      const original = (yield* s.messages).find((m) => m.type === "user")
+      if (!original) throw new Error("Missing original question")
+      yield* s.llm.push(
+        TestLLM.failAfter(providerRejected({ message: "prompt too long", classification: "context-overflow" })),
+        TestLLM.text("## Objective\n- Resume work", "summary"),
+        TestLLM.text("Recovered", "answer"),
+      )
+      yield* s.runPrompt("Continue")
+      expect(s.requests).toHaveLength(3)
+      const retry = userTexts(s.requests[2]).join("\n")
+      expect(JSON.stringify(s.requests[2].messages).length).toBeLessThan(JSON.stringify(s.requests[0].messages).length)
+      expect(retry).toContain("Resume work")
+      expect(retry).toContain("Earlier question")
+      expect(retry).toContain(`recall_action(${JSON.stringify({ messageID: original.id })})`)
+      expect(retry).toContain("Continue")
+      expect(yield* s.context).toMatchObject([
+        { type: "compaction", metadata: { hcm: { requests: [{ source: original.id, text: original.text }] } } },
+        { type: "assistant", finish: "stop" },
+      ])
+      expect((yield* recall(sessionID, original.id)).messages).toContainEqual(
+        expect.objectContaining({ messageID: original.id, text: original.text }),
+      )
+    }),
+  )
+
+  for (const size of [400, 1_600]) {
+    continuity.effect(`HCM compacts a full window before sending a ${size * 5}-character sample with auto off`, () =>
+      Effect.gen(function* () {
+        const s = yield* setup
+        const compaction = yield* SessionCompaction.Service
+        yield* compaction.transform((editor) => editor.configure({ auto: false }))
+        yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "first", 3_950))
+        yield* s.runPrompt("Correction: preserve analog input")
+        s.currentModel = compactModel
+        s.requests.length = 0
+        const latest = "Review this movement sample: " + "move ".repeat(size)
+        yield* s.llm.push(TestLLM.text("## Objective\n- Movement", "summary"), TestLLM.text("Reviewed", "answer"))
+        yield* s.runPrompt(latest)
+        expect(s.requests).toHaveLength(2)
+        expect(userTexts(s.requests[0]).at(-1)).toContain("Summarize only")
+        const sent = userTexts(s.requests[1]).join("\n")
+        expect(sent).toContain("Correction: preserve analog input")
+        expect(sent.split(latest)).toHaveLength(2)
+        expect(sent).toContain("## Objective\n- Movement")
+      }),
+    )
+  }
+
+  continuity.effect("HCM respects disabled automatic compaction while the external compressor is active", () =>
+    Effect.gen(function* () {
+      const s = yield* setup
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ auto: false }))
+      yield* setupOverflowRecovery(s)
+      yield* compressor(billion)
+      yield* s.llm.push(TestLLM.failAfter(providerRejected({ message: "prompt too long", classification: "context-overflow" })))
+      yield* s.admit("Continue")
+      expect((yield* s.resume.pipe(Effect.flip)).message).toBe("prompt too long")
+      expect(s.requests).toHaveLength(1)
+      expect((yield* s.messages).some((m) => m.type === "compaction")).toBe(false)
+    }),
+  )
+
   memory.effect("action memory without HCM does not take over external compression", () =>
     Effect.gen(function* () {
       const s = yield* setup
