@@ -3346,6 +3346,7 @@ export type ConfigEntry =
           cache_aware_compaction?: boolean
           marketplace?: boolean
           catalog_discovery?: boolean
+          codex2scode?: boolean
           execution_proxy?: boolean
           shell_noninteractive?: boolean
           restart_after_update?: boolean
@@ -4829,6 +4830,10 @@ export type ExperimentalSessionSkillInput = {
 }
 
 export type ExperimentalSessionSkillOutput = void
+
+export type ExperimentalSessionStopTreeInput = { readonly sessionID: string }
+
+export type ExperimentalSessionStopTreeOutput = void
 
 export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 

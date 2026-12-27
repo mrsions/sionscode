@@ -45,6 +45,7 @@ const serverGroups = {
   project_overlay: "configuration",
   identities: "configuration",
   env_secrets: "configuration",
+  codex2scode: "conversation",
   execution_proxy: "models",
   litellm: "models",
   model_masking: "models",

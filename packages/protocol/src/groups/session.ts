@@ -565,6 +565,20 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
       ),
     )
     .add(
+      HttpApiEndpoint.post("session.stopTree", "/api/experimental/session/:sessionID/stop-tree", {
+        params: { sessionID: Session.ID },
+        success: HttpApiSchema.NoContent,
+        error: SessionNotFoundError,
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.stopTree",
+          summary: "Stop a session and its descendants",
+          description:
+            "Cancel pending input and background jobs, interrupt execution and wait for the session tree to stop. Session history is retained. Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+    )
+    .add(
       HttpApiEndpoint.post("session.wait", "/api/experimental/session/:sessionID/wait", {
         params: { sessionID: Session.ID },
         success: HttpApiSchema.NoContent,

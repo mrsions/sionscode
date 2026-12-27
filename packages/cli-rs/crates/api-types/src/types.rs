@@ -3385,6 +3385,12 @@ pub struct ExperimentalSessionSkillInput {
     pub resume: Option<bool>,
 }
 
+/// Input of `Client::experimental_session_stop_tree`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSessionStopTreeInput {
+    pub session_id: SessionID,
+}
+
 /// Input of `Client::experimental_session_wait`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSessionWaitInput {
@@ -15934,6 +15940,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub marketplace: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_discovery: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex2scode: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_proxy: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

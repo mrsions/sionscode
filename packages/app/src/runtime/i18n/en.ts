@@ -184,11 +184,12 @@ export const configurationDescriptions = {
   "settings.experimental.detail.cache_aware_compaction":
     "When the current model’s prompt cache is likely still valid, use that model for summaries. Otherwise use the configured compaction model. Also applies to enabled action summaries.",
   "settings.experimental.detail.hcm_v2":
-    "Keep corrections, unfinished work and check results. When you resume a conversation after disabling the tool that compressed it, HCM summarizes it once, even if automatic compaction is off. Requires Action memory.",
+    "Keep corrections, unfinished work and check results. With no external compressor, HCM summarizes previously compressed conversations on first resume and makes room near the context limit, even if automatic compaction is off. Requires Action memory.",
   "settings.experimental.detail.todo_memory":
     "Group actions by task when Action memory and Task list tool are both on. Turn this off to group actions by request.",
   "settings.experimental.detail.marketplace": "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
+  "settings.experimental.detail.codex2scode": "Forward Codex prompts to a linked scode session. Run scode codex2scode install and trust the hooks in Codex.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
   "settings.configuration.detail.warming.activity": "Extend a live warming window on model requests (default), session views and writes, or views and writes across its location. Activity never resets the attempt count.",
@@ -645,6 +646,7 @@ export const dict = {
   "settings.configuration.key.experimental.hcm_v2": "Work continuity (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "Group action memory by task",
   "settings.configuration.key.experimental.catalog_discovery": "MCP and skill discovery",
+  "settings.configuration.key.experimental.codex2scode": "Codex → scode",
   "settings.configuration.key.experimental.execution_proxy": "Local execution proxy",
   "settings.configuration.key.compaction": "Conversation compaction",
   "settings.configuration.key.skills": "Skill discovery",
@@ -1974,6 +1976,8 @@ export const dict = {
   "settings.experimental.preview.go_notices.on": "A notice with a next step",
   "settings.experimental.preview.litellm.off": "No built-in LiteLLM option",
   "settings.experimental.preview.litellm.on": "Connect to a LiteLLM proxy",
+  "settings.experimental.preview.codex2scode.off": "Codex handles the prompt",
+  "settings.experimental.preview.codex2scode.on": "scode runs the task and Codex relays the result",
   "settings.experimental.preview.execution_proxy.off": "The client contacts the provider",
   "settings.experimental.preview.execution_proxy.on": "Calls go through a local proxy",
   "settings.experimental.preview.full_codemode.off": "No file changes shown for the script",

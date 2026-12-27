@@ -39,6 +39,7 @@ fn fork_commands_keep_the_typescript_grammar_and_delegate() {
         &["import", "codex", "--dry-run"],
         &["migration", "--dry-run"],
         &["recall", "ref", "1"],
+        &["codex2scode", "hook"],
         &["proxy", "gemini", "--", "--model", "gemini"],
         &["worker", "join", "invitation", "--replace"],
         &["worker", "run"],

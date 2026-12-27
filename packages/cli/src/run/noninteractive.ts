@@ -15,6 +15,7 @@ import {
 import { SessionMessage } from "@opencode/schema/session-message"
 import { EOL } from "node:os"
 import { toolOutputText, type MiniToolPart } from "@opencode/tui/mini/tool"
+import { projectedMessages } from "./projected-messages"
 import { UI } from "./ui"
 
 type Input = {
@@ -338,22 +339,6 @@ function terminalOutcome(event: Event): Outcome | undefined {
     id,
     outcome: "interrupted",
     error: { type: "aborted", message: `Session interrupted: ${event.data.reason}` },
-  }
-}
-
-async function projectedMessages(client: OpenCodeClient, sessionID: string, messageID: string) {
-  const messages: SessionMessageInfo[] = []
-  let cursor: string | undefined
-  while (true) {
-    const page = await client.message.list(
-      cursor ? { sessionID, limit: 200, cursor } : { sessionID, limit: 200, order: "desc" },
-    )
-    for (const message of page.data) {
-      if (message.id === messageID) return { found: true, messages: messages.toReversed() }
-      messages.push(message)
-    }
-    cursor = page.cursor.next ?? undefined
-    if (!cursor) return { found: false, messages: [] }
   }
 }
 

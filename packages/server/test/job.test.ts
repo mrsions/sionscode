@@ -99,7 +99,7 @@ it.live("lists background jobs by session, kind, and descendants until completio
       },
       run: Deferred.await(subagentGate),
     })
-    const subagentBg = yield* jobs.background(child.id)
+    yield* jobs.background(child.id)
 
     yield* jobs.start({
       id: "sh_child",
@@ -108,7 +108,7 @@ it.live("lists background jobs by session, kind, and descendants until completio
       recovery: { kind: "shell", sessionID: childID, shellID: "sh_child", command: "pytest" },
       run: Deferred.await(childShellGate),
     })
-    const childShellBg = yield* jobs.background("sh_child")
+    yield* jobs.background("sh_child")
 
     yield* jobs.start({
       id: "img_other",
@@ -174,13 +174,16 @@ it.live("lists background jobs by session, kind, and descendants until completio
     if (shellBg?.notificationID) yield* jobs.completeBackground(shellBg.notificationID)
     expect(yield* Effect.promise(() => api.experimental.job.list({ sessionID: root.id, kind: "shell" }))).toEqual([])
 
-    // Cleanup remaining test jobs.
-    yield* Deferred.succeed(fgGate, "done")
-    yield* Deferred.succeed(subagentGate, "done")
-    yield* Deferred.succeed(childShellGate, "done")
+    // A relay interrupt stops and joins the whole tree without disturbing a different conversation.
+    yield* Effect.promise(async () => {
+      await api.session.prompt({ sessionID: child.id, text: "pending", resume: false })
+      await api.experimental.session.stopTree({ sessionID: root.id })
+      expect(await api.experimental.job.list({ sessionID: root.id, descendants: true })).toEqual([])
+      expect(await api.session.inbox.list({ sessionID: child.id })).toEqual([])
+      expect((await api.experimental.job.list()).map((job) => job.id)).toEqual(["img_other"])
+      expect((await api.session.get({ sessionID: root.id })).id).toBe(root.id)
+    })
     yield* Deferred.succeed(imageGate, "done")
-    if (subagentBg?.notificationID) yield* jobs.completeBackground(subagentBg.notificationID)
-    if (childShellBg?.notificationID) yield* jobs.completeBackground(childShellBg.notificationID)
     if (imageBg?.notificationID) yield* jobs.completeBackground(imageBg.notificationID)
   }),
 )

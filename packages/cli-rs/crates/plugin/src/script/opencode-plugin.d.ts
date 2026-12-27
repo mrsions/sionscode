@@ -1562,6 +1562,7 @@ declare module "opencode:plugin" {
       cache_aware_compaction?: boolean
       marketplace?: boolean
       catalog_discovery?: boolean
+      codex2scode?: boolean
       execution_proxy?: boolean
       shell_noninteractive?: boolean
       restart_after_update?: boolean
@@ -5896,6 +5897,9 @@ declare module "opencode:plugin" {
           timezone?: string
           tools?: "none" | "summary" | "detail"
         }) => Promise<SessionStatsInfo>
+        stopTree: (input: {
+          sessionID: string
+        }) => Promise<void>
         wait: (input: {
           sessionID: string
         }) => Promise<void>

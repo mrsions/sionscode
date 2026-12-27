@@ -133,6 +133,15 @@ const Root = Spec.make(CLI_NAME, {
       description: "Read a saved Gemini action reference in the current project directory",
       params: { reference: Argument.String("reference"), number: Argument.Int("number") },
     }),
+    Spec.make("codex2scode", {
+      description: "Relay Codex prompts to scode (Codex 입력을 scode 세션에 전달)",
+      globalFlags: [Server],
+      params: {
+        action: Argument.Literals("action", ["install", "uninstall", "hook"]).pipe(
+          Argument.withDescription("Install, uninstall, or run the relay hook (훅 설치·제거·실행)"),
+        ),
+      },
+    }),
     Spec.make("proxy", {
       description: "Start Gemini CLI with Sionscode's local model proxy",
       globalFlags: ServerFlags,

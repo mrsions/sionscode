@@ -304,23 +304,24 @@ export const layer = Layer.effect(
       const settings = state.get()
       const context = trigger.context
 
-      // billion-context disables automatic compaction on install. HCM's one-time handoff is
-      // independent of that setting; ordinary threshold and overflow handling still honor it.
-      if ((trigger.reason === "auto" || trigger.reason === "overflow") && !settings.auto) return { status: "skipped" }
-      if (
-        trigger.reason === "auto" &&
-        !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
-      )
-        return { status: "skipped" }
+      const ceiling = calculateCeiling(context.model.limit, settings.buffer)
+      if (trigger.reason === "auto" && !due(context, ceiling, trigger.estimate)) return { status: "skipped" }
       const current = yield* flags.all
       const actionMemory = current.action_memory.enabled
+      const hcm = actionMemory && current.hcm_v2.enabled
+      // External compressors can leave auto off after removal. Standalone HCM still owns
+      // the foreground window check and one overflow recovery, never background precompute.
+      if (
+        (trigger.reason === "auto" || trigger.reason === "overflow") &&
+        !settings.auto &&
+        (!hcm || HcmTransition.active(context.tools))
+      )
+        return { status: "skipped" }
       // Only original, settled messages after the replayable checkpoint count. Neither a receipt
       // quoted in a summary nor a retained tail can start the same transition twice.
       if (
         trigger.reason === "hcm-transition" &&
-        (!actionMemory ||
-          !current.hcm_v2.enabled ||
-          !context.hcm?.messages.some((m) => m.type === "assistant" && m.content.some(HcmTransition.compressed)))
+        (!hcm || !context.hcm?.messages.some((m) => m.type === "assistant" && m.content.some(HcmTransition.compressed)))
       )
         return { status: "skipped" }
       const held = precomputed.get(context.session.id)
@@ -348,52 +349,69 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
-      const mode = actionMemory && current.hcm_v2.enabled ? yield* ActionMode.read(flags) : "off"
+      const mode = hcm ? yield* ActionMode.read(flags) : "off"
       const source = context.hcm ?? { messages: context.messages, roots: [] }
       const checkpoint = mode !== "off" ? Hcm.checkpoint(context.session.id, source, mode === "task") : undefined
-      const handoff = checkpoint && Hcm.render(checkpoint, mode === "task")
-      // The next step uses the session model and rebuilds the retained tail from the original rows,
-      // even if a smaller folded projection was sent to a different summarizer.
-      const room = checkpoint
-        ? calculateCeiling(context.model.limit, settings.buffer) -
-          estimateContext({ ...context, messages: [] }) -
-          Token.estimate(handoff ?? "")
-        : Infinity
-      const fits = (result: Result) => {
-        if (!checkpoint || result.native) return true
+      // A smaller summary model or a folded prefix can hide how much the session
+      // model will actually replay. Compare both sides of an overflow with the same
+      // local estimator, shrinking the transcript rather than the fixed system/tools.
+      const fixed = checkpoint ? estimateContext({ ...context, messages: [] }) : 0
+      const room =
+        checkpoint && trigger.reason === "overflow"
+          ? Math.min(
+              ceiling - fixed,
+              Math.floor((estimateContext({ ...context, invalidateMeasurement: true }) - fixed) * SHRINK_STEPS[0]),
+            )
+          : ceiling - fixed
+      const fit = Effect.fnUntraced(function* (candidate: Result) {
+        const result = yield* attachJobs(context.session.id, candidate)
+        if (!checkpoint || result.native) return result
+        const first = source.messages[0]
         const keep = result.metadata?.keepID
         const index = keep === undefined ? source.messages.length : source.messages.findIndex((m) => m.id === keep)
-        return index >= 0 && Token.estimate(result.text) + tailTokens(source, index) < room
+        if (!first || index < 0) return
+        // Preview the actual checkpoint wrapper, job lists and original (not folded)
+        // tail. The first row supplies an identity for this in-memory projection only.
+        const recent = keep === undefined ? result.metadata?.recent : tailText(source, index)
+        const fits = (saved: typeof checkpoint) => {
+          const preview: SessionMessage.CompactionCompleted = {
+            type: "compaction",
+            status: "completed",
+            id: first.id,
+            time: first.time,
+            reason: trigger.reason === "manual" ? "manual" : "auto",
+            summary: result.text,
+            metadata: { ...result.metadata, recent, hcm: saved },
+          }
+          const messages = Hcm.transport(context.session.id, [preview], { hcm: true, todo_memory: mode === "task" })
+          return toLLMMessages(messages, context.model.ref).reduce((sum, message) => sum + estimateMessage(message), 0) < room
+        }
+        if (fits(checkpoint)) return { ...result, metadata: { ...result.metadata, hcm: checkpoint } }
+        const shorter = Hcm.abbreviate(checkpoint, source.messages, clip)
+        if (shorter !== checkpoint && fits(shorter)) return { ...result, metadata: { ...result.metadata, hcm: shorter } }
+      })
+
+      if (held && !focused) {
+        const swapped = yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
+        const ready = swapped && (yield* fit(swapped))
+        if (ready) return yield* publish(ready.native ? trigger : selected, ready)
       }
-      const swapped =
-        held && !focused
-          ? yield* usePrecomputed(selected, held, tailLimit(budget, settings.precompute), native, policyKey)
-          : undefined
-      const compaction =
-        swapped && fits(swapped)
-          ? Effect.succeed(swapped)
-          : native
-            ? compactNatively(selected, budget, settings.keep)
-            : summarize(selected, budget, settings, actionMemory, agent?.system)
-      return yield* compaction.pipe(
-        Effect.matchEffect({
-          // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
-          // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) => {
-            if (!fits(result))
-              return publish(selected, {
-                error: { type: "compaction.failed", message: CANNOT_REDUCE },
-              })
-            if (result.native) return publish(trigger, result)
-            return publish(
-              selected,
-              checkpoint ? { ...result, metadata: { ...result.metadata, hcm: checkpoint } } : result,
-            )
-          },
-          onFailure: (failure) => publish(selected, failure).pipe(Effect.map(outcome =>
-            outcome.status === "failed" && selected !== trigger ? { ...outcome, separateModel: true } : outcome)),
-        }),
+      // Bound retained text before splitting: the writer may see only the prefix.
+      // Trimming afterwards would lose the messages between the summary and the tail.
+      const keep = checkpoint ? Math.min(settings.keep, Math.max(0, tailLimit(room))) : settings.keep
+      const attempt = yield* Effect.result(
+        native
+          ? compactNatively(selected, budget, settings.keep)
+          : summarize(selected, budget, { ...settings, keep }, actionMemory, agent?.system),
       )
+      if (Result.isFailure(attempt)) {
+        const outcome = yield* publish(selected, attempt.failure)
+        return outcome.status === "failed" && selected !== trigger ? { ...outcome, separateModel: true } : outcome
+      }
+      const ready = yield* fit(attempt.success)
+      if (!ready) return yield* publish(selected, { error: { type: "compaction.failed", message: CANNOT_REDUCE } })
+      // A window supplied by a hook belongs to the session model, not the summary writer.
+      return yield* publish(ready.native ? trigger : selected, ready)
     })
 
     /**
@@ -1061,6 +1079,22 @@ export const layer = Layer.effect(
         yield* bus.publish(SessionEvent.UsageRecorded, { sessionID, source: "compaction", ...usage })
       })
 
+    // Snapshot current jobs before sizing the checkpoint. A background draft may predate them.
+    const attachJobs = Effect.fnUntraced(function* (sessionID: SessionContext.Loaded["session"]["id"], result: Result) {
+      if (!(yield* flags.enabled("compaction_jobs"))) return result
+      const subagents = yield* SessionCompactionSubagents.collect(store, jobs, sessionID)
+      const background = yield* SessionCompactionBackground.collect(jobs, sessionID)
+      if (!subagents.length && !background.length) return result
+      return {
+        ...result,
+        metadata: {
+          ...(subagents.length && { subagents }),
+          ...(background.length && { background }),
+          ...result.metadata,
+        },
+      }
+    })
+
     const publish = Effect.fnUntraced(function* (
       trigger: Trigger,
       outcome: Result | Failure,
@@ -1081,18 +1115,6 @@ export const layer = Layer.effect(
         return { status: "failed", error: outcome.error }
       }
 
-      // Read when the compaction lands, not when its summary was written: a background summary may predate them.
-      const lists = (yield* flags.enabled("compaction_jobs"))
-        ? {
-            subagents: yield* SessionCompactionSubagents.collect(store, jobs, sessionID),
-            background: yield* SessionCompactionBackground.collect(jobs, sessionID),
-          }
-        : {}
-      const listed: Record<string, unknown> = Object.fromEntries(
-        Object.entries(lists).filter(([, items]) => items.length > 0),
-      )
-      const metadata = Object.keys(listed).length > 0 ? { ...listed, ...outcome.metadata } : outcome.metadata
-
       yield* bus.publish(
         SessionEvent.Compaction.Ended,
         {
@@ -1103,7 +1125,7 @@ export const layer = Layer.effect(
           text: outcome.text,
           ...usage,
         },
-        { metadata },
+        { metadata: outcome.metadata },
       )
       return { status: "completed" }
     })
@@ -1158,8 +1180,11 @@ const heldIndex = (held: Precomputed, context: SessionContext.Loaded) => {
 }
 
 /** Estimated text a swapped-in summary keeps verbatim: every message from `index` on. */
+const tailText = (context: Pick<SessionContext.Loaded, "messages">, index: number) =>
+  context.messages.slice(index).map(SessionRecentText.messageToText).filter(Boolean).join("\n\n")
+
 const tailTokens = (context: Pick<SessionContext.Loaded, "messages">, index: number) =>
-  Token.estimate(context.messages.slice(index).map(SessionRecentText.messageToText).filter(Boolean).join("\n\n"))
+  Token.estimate(tailText(context, index))
 
 const tailLimit = (budget: number, policy?: ConfigCompaction.Precompute) =>
   Math.floor(budget * (policy?.tail_percent === undefined ? PRECOMPUTED_TAIL_SHARE : policy.tail_percent / 100))

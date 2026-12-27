@@ -105,6 +105,8 @@ import type {
   ExperimentalSessionWarmingOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
+  ExperimentalSessionStopTreeInput,
+  ExperimentalSessionStopTreeOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
   ExperimentalSessionContextUsageInput,
@@ -1001,6 +1003,12 @@ const EndpointExperimentalSessionSkill = (raw: RawClient["server.session"]) => (
     }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalSessionStopTree =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionStopTreeInput) =>
+    preserveEffect<ExperimentalSessionStopTreeOutput>()(
+      raw["session.stopTree"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalSessionWait = (raw: RawClient["server.session"]) => (input: ExperimentalSessionWaitInput) =>
   preserveEffect<ExperimentalSessionWaitOutput>()(
     raw["session.wait"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
@@ -1077,6 +1085,7 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   cachePolicy: EndpointExperimentalSessionCachePolicy(raw),
   warming: EndpointExperimentalSessionWarming(raw),
   skill: EndpointExperimentalSessionSkill(raw),
+  stopTree: EndpointExperimentalSessionStopTree(raw),
   wait: EndpointExperimentalSessionWait(raw),
   contextUsage: EndpointExperimentalSessionContextUsage(raw),
   contextRaw: EndpointExperimentalSessionContextRaw(raw),

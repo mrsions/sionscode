@@ -18,6 +18,7 @@ pub const FLAGS: &[&str] = &[
     "cache_aware_compaction",
     "marketplace",
     "catalog_discovery",
+    "codex2scode",
     "execution_proxy",
     "shell_noninteractive",
     "restart_after_update",
@@ -80,6 +81,7 @@ pub const OPT_IN_ONLY: &[&str] = &[
     "hierarchical_action_memory",
     "hcm_v2",
     "cache_aware_compaction",
+    "codex2scode",
     "execution_proxy",
 ];
 

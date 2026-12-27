@@ -335,11 +335,12 @@ export const dict = {
   "settings.experimental.detail.cache_aware_compaction":
     "현재 모델의 프롬프트 캐시가 유효할 것으로 예상되면 그 모델로 요약합니다. 만료됐거나 확인할 수 없으면 설정한 압축 모델을 사용합니다. 행동 구간 요약을 켠 경우에도 적용됩니다.",
   "settings.experimental.detail.hcm_v2":
-    "사용자의 정정, 미완료 작업, 검사 결과를 보존합니다. 외부 도구로 압축한 대화는 도구를 끈 뒤 처음 재개할 때 한 번 정리합니다. 자동 압축이 꺼져 있어도 적용됩니다. 행동 단위 기억이 필요합니다.",
+    "정정, 미완료 작업, 검사 결과를 보존합니다. 외부 압축 도구를 끄면 해당 도구로 압축했던 대화를 처음 재개할 때 정리합니다. 자동 압축이 꺼져 있어도 대화가 한도에 가까워지면 다시 정리합니다. 행동 단위 기억이 필요합니다.",
   "settings.experimental.detail.todo_memory":
     "행동 단위 기억과 할 일 목록 도구가 모두 켜져 있으면 할 일별로 행동을 묶습니다. 이 설정을 끄면 요청별로 묶습니다.",
   "settings.experimental.detail.marketplace": "설정 → 확장에서 추천 스킬, 플러그인, MCP 서버를 찾아 설치합니다.",
   "settings.experimental.detail.catalog_discovery": "MCP 서버와 스킬의 요약을 보여 줍니다. 선택한 항목은 전체 내용을 표시하고 나머지는 필요할 때 검색합니다.",
+  "settings.experimental.detail.codex2scode": "Codex 입력을 연결된 scode 세션에 전달합니다. scode codex2scode install 실행 후 Codex에서 훅을 신뢰하세요.",
   "settings.experimental.detail.execution_proxy": "Claude Agent의 모델 호출과 명시적으로 실행한 Gemini CLI를 로컬 실행 프록시로 전달합니다.",
   "settings.configuration.detail.warming.max_attempts": "실제 모델 요청 한 번 이후 보낼 캐시 유지 요청의 최대 횟수입니다. 0이면 보내지 않고, 지정하지 않으면 횟수를 제한하지 않습니다.",
   "settings.configuration.detail.warming.activity": "모델 요청(기본값), 세션 조회·수정, 또는 같은 위치에서의 조회·수정이 있을 때 캐시 유지 기간을 연장합니다. 활동이 발생해도 시도 횟수는 초기화되지 않습니다.",
@@ -806,6 +807,7 @@ export const dict = {
   "settings.configuration.key.experimental.hcm_v2": "작업 연속성 보호 (HCM v2)",
   "settings.configuration.key.experimental.todo_memory": "할 일별로 행동 기록 묶기",
   "settings.configuration.key.experimental.catalog_discovery": "MCP 및 스킬 목록 탐색",
+  "settings.configuration.key.experimental.codex2scode": "Codex → scode",
   "settings.configuration.key.experimental.execution_proxy": "로컬 실행 프록시",
   "settings.configuration.key.compaction": "대화 압축",
   "settings.configuration.key.skills": "스킬 탐색",
@@ -989,6 +991,8 @@ export const dict = {
   "settings.experimental.preview.go_notices.on": "알림에서 다음 조치까지 안내",
   "settings.experimental.preview.litellm.off": "기본 연결 목록에 LiteLLM 없음",
   "settings.experimental.preview.litellm.on": "LiteLLM 프록시에 연결 가능",
+  "settings.experimental.preview.codex2scode.off": "Codex가 요청 처리",
+  "settings.experimental.preview.codex2scode.on": "scode가 작업하고 Codex가 결과 전달",
   "settings.experimental.preview.execution_proxy.off": "클라이언트가 제공업체에 직접 요청",
   "settings.experimental.preview.execution_proxy.on": "로컬 프록시를 거쳐 요청",
   "settings.experimental.preview.full_codemode.off": "스크립트가 바꾼 파일은 표시하지 않음",
