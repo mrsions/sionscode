@@ -4,6 +4,8 @@
 
 - 클라이언트 서비스 테스트에서 정리 중 늦게 시작한 controlled 자손도 다시 조회해 종료합니다. 마지막 조회 뒤 진입하거나 PID 정리가 누락된 자손은 임시 디렉터리가 사라지면 종료합니다. 정리 중·정리 후 시작과 PID 정리 생략을 실제 분리 프로세스로 검증하며, 제품 코드와 기존 검사 제한시간은 유지합니다.
 
+- Windows 제목 표시줄 하위 메뉴의 포인터 회귀 검사에서 가상 시계를 멈춘 뒤 명시한 시간만 진행합니다. CI 호출 지연이 300ms 메뉴 유예 시간에 더해져 다른 상위 메뉴가 열리던 테스트 경합을 제거했습니다. 실제 포인터 경로, 32ms 이동 간격, 하위 메뉴 유지·강조 검사와 시간 제한은 유지하며 제품 동작은 바꾸지 않습니다.
+
 - **설정 → Labs → 지속 추론 (Persistent)**을 켜면 웹과 TUI의 Build, Plan 옆에 **Persistent** 모드가 추가됩니다. OpenAI GPT-6.3 Astra와 Fast에서 일반 추론 강도 대신 별도의 지속 추론 설정(∞)을 사용합니다. 모드를 바꿔도 기존 추론 강도는 유지됩니다. `/persistent 작업 내용`으로 바로 시작하거나 `/persistent`로 켜고 `/persistent off`로 이전 모드로 돌아갑니다. 기본값은 꺼짐이며, 장시간 작업은 토큰 사용량과 비용이 늘어날 수 있습니다.
 - 한 작업의 기한은 대기 시간을 포함해 최대 24시간입니다. 기다리는 동안 지시를 즉시 전송하면 작업을 이어가고, 대기열에 추가한 메시지는 차례를 기다립니다. 중지하거나 기한이 지나면 새 메시지로 다시 시작할 수 있습니다. [Codex 공개 구현](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/core/src/context/world_state/persistent_mode.rs)과 [OpenAI Responses API의 지속 추론 규격](https://developers.openai.com/api/docs/guides/persistent-reasoning)에 맞춰 연결 방식별로 시간과 도구 호출 기록을 처리합니다.
 
