@@ -3336,6 +3336,7 @@ export type ConfigEntry =
           nsfw_filter?: boolean
           model_masking?: boolean
           model_fallback?: boolean
+          persistent_reasoning?: boolean
           workspace_temp?: boolean
           session_temp_cleanup?: boolean
           archive_temp_compaction?: boolean

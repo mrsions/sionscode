@@ -88,6 +88,7 @@ const SHORT_EFFORTS = new Map([
   ["minimal", "min"],
   ["medium", "med"],
   ["xhigh", "xhigh"],
+  ["persistent", "∞"],
 ])
 
 function useSpeedName() {

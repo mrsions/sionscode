@@ -34,6 +34,7 @@ const optIn = [
   "nsfw_filter",
   "model_masking",
   "model_fallback",
+  "persistent_reasoning",
   "archive_temp_compaction",
   "env_secrets",
   "model_speeds",

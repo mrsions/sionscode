@@ -52,6 +52,7 @@ const serverGroups = {
   model_masking: "models",
   nsfw_filter: "models",
   model_fallback: "models",
+  persistent_reasoning: "models",
   model_speeds: "models",
   model_promotions: "models",
   go_notices: "models",

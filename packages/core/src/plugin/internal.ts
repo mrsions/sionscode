@@ -16,6 +16,7 @@ import { Provider } from "../provider.js"
 import { Command } from "../command.js"
 import { Config } from "../config.js"
 import { Credential } from "../credential.js"
+import { Database } from "../database/database.js"
 import { EnvSecret } from "../env-secret.js"
 import { aiClient } from "../effect/app-node-platform.js"
 import { ConfigAgentPlugin } from "../config/plugin/agent.js"
@@ -153,6 +154,7 @@ const nodes = [
   Command.node,
   Config.node,
   Credential.node,
+  Database.node,
   EnvSecret.node,
   Bus.node,
   Environment.node,

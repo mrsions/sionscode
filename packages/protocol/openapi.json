@@ -24667,6 +24667,9 @@
               "model_fallback": {
                 "type": "boolean"
               },
+              "persistent_reasoning": {
+                "type": "boolean"
+              },
               "workspace_temp": {
                 "type": "boolean"
               },

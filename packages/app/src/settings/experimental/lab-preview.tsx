@@ -412,6 +412,12 @@ const sketches = {
       {on && <strong>→ {t("settings.experimental.preview.fastModel")}</strong>}
     </Line>
   ),
+  persistent_reasoning: (on, t) => (
+    <Line icon="models">
+      <bdi>GPT-6.3 Astra</bdi>
+      {on && <strong>∞ {t("settings.configuration.key.experimental.persistent_reasoning")}</strong>}
+    </Line>
+  ),
   model_speeds: (on, t) => (
     <div class="lab-menu">
       <Line icon="models">

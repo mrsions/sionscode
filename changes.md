@@ -1,5 +1,10 @@
 # sions 변경 기록
 
+## 2026-12-28
+
+- **설정 → Labs → 지속 추론 (Persistent)**을 켜면 OpenAI GPT-6.3 Astra와 Fast에서 `persistent` 추론 옵션을 선택할 수 있습니다. 웹과 TUI에서 `/persistent 작업 내용`으로 바로 시작하거나 `/persistent`로 켜고 `/persistent off`로 기본 추론으로 돌아갑니다. 기본값은 꺼짐이며, 장시간 작업은 토큰 사용량과 비용이 늘어날 수 있습니다.
+- 한 작업의 기한은 대기 시간을 포함해 최대 24시간입니다. 기다리는 동안 지시를 즉시 전송하면 작업을 이어가고, 대기열에 추가한 메시지는 차례를 기다립니다. 중지하거나 기한이 지나면 새 메시지로 다시 시작할 수 있습니다. [Codex 공개 구현](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/core/src/context/world_state/persistent_mode.rs)과 [OpenAI Responses API의 지속 추론 규격](https://developers.openai.com/api/docs/guides/persistent-reasoning)에 맞춰 연결 방식별로 시간과 도구 호출 기록을 처리합니다.
+
 ## 2026-12-27
 
 - **설정 → NSFW 필터 → 구절·문장 치환**에서 한국어·영어 순화 표현 104쌍과 아동용 상황 변경 58쌍을 선택해 추가할 수 있습니다. 같은 위치에서는 긴 구절을 먼저 적용하고, 직접 지정한 치환어를 유지합니다. 예외(`구절 => $&`)와 RE2 정규식(`re:(정말) 나빠 => $1 아쉬워`)도 지원합니다. 정규식을 쓰면 응답 블록이 끝난 뒤에 결과를 표시합니다.

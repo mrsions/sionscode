@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 import { Headers } from "effect/http"
 import { Api } from "../api.js"
@@ -6,7 +6,7 @@ import { Protocol } from "../route/protocol.js"
 import { HttpTransport } from "../route/transport/http.js"
 import type { AIError, LLMRequest, ToolChanges, ToolDefinition, ToolEntry } from "../schema/index.js"
 import { requestTTL } from "../cache-policy.js"
-import { resolveEffortUpdates } from "../effort-updates.js"
+import { resolveEffortUpdates, stripEffortUpdates } from "../effort-updates.js"
 import { addsTools, toolUpdateKinds, type ToolUpdateEncoding } from "../tool-updates.js"
 import { OpenResponses } from "./open-responses.js"
 import { OpenResponsesOptions } from "./utils/open-responses-options.js"
@@ -99,6 +99,7 @@ const OpenAIResponsesHostedToolItem = Schema.Union([
 ])
 
 type OpenAIResponsesTool =
+  | { readonly type: "clock" }
   | OpenResponses.Tool
   | OpenResponses.CustomTool
   | {
@@ -115,21 +116,30 @@ export type OpenAIResponsesBody = Omit<OpenResponses.OpenResponsesBody, "tools" 
   readonly tools?: ReadonlyArray<OpenAIResponsesTool>
   readonly tool_choice?: OpenResponses.ToolChoice | { readonly type: "image_generation" }
   readonly reasoning?: NonNullable<OpenResponses.OpenResponsesBody["reasoning"]> & {
+    readonly experimental?: { readonly persistent: { readonly deadline: "24h" } }
     readonly mode?: ReasoningMode
     readonly context?: ReasoningContext
   }
   readonly context_management?: ReadonlyArray<{ readonly type: "compaction"; readonly compact_threshold?: number }>
 }
 
+// Resolve after account routing: legacy Codex and the public Responses API use different wire contracts.
+const persistentMode = (request: LLMRequest) => {
+  if (request.native?.persistentReasoning !== true) return
+  return /^https:\/\/chatgpt\.com\/backend-api\/codex(?:\/|$)/.test(request.model.api.baseURL ?? "") ? "codex" : "api"
+}
+
 const adapter = {
   id: ADAPTER,
   name: NAME,
+  persistent: (request) => persistentMode(request) === "api",
   restoreHostedToolItem: (item: unknown) => (Schema.is(OpenAIResponsesHostedToolItem)(item) ? item : undefined),
 } satisfies OpenResponses.ProviderAdapter
 
 // GPT-6 and later default to `configuration_update` support, except in `reasoning.mode: "pro"`
 // or alongside automatic `context_management` compaction.
 const supportsEffortUpdates = (request: LLMRequest) => {
+  if (persistentMode(request)) return false
   if (request.native?.contextManagement !== undefined) return false
   if (request.native?.reasoningMode === "pro") return false
   if (Schema.is(Schema.Struct({ mode: Schema.Literal("pro") }))(request.http?.body?.reasoning)) return false
@@ -277,30 +287,55 @@ const fromRequest = Effect.fn("OpenAIResponses.fromRequest")(function* (
   )(request.native?.contextManagement)
   const options = OpenResponsesOptions.resolve(request)
   const reasoning = Schema.decodeUnknownSync(ReasoningOptions)(request.native ?? {})
-  const updates = resolveEffortUpdates(request, options.reasoningEffort)
-  const generation = OpenResponses.lowerGeneration(request, { ...options, reasoningEffort: updates.effort })
+  const persistent = persistentMode(request)
+  if (persistent && (request.http?.body?.conversation !== undefined || request.http?.body?.truncation !== undefined))
+    return yield* ProviderShared.invalidRequest(
+      "Persistent reasoning does not support conversation or truncation. / 지속 추론은 conversation 또는 truncation을 지원하지 않습니다.",
+    )
+  const updates = persistent
+    ? { request: stripEffortUpdates(request), effort: persistent === "codex" ? "disabled" : undefined }
+    : resolveEffortUpdates(request, options.reasoningEffort)
+  const generation = OpenResponses.lowerGeneration(request, {
+    ...options,
+    reasoningEffort: updates.effort,
+    ...(persistent && {
+      store: false,
+      truncation: undefined,
+      include: [...new Set([...(options.include ?? []), "reasoning.encrypted_content"])],
+    }),
+  })
   const custom = OpenAIFreeform.tools(request)
   const layout = yield* lowerToolLayout(request, custom)
   const conversation = yield* OpenResponses.lowerConversation(updates.request, {
     ...adapter,
     lowerToolChanges: toolChangeLowering(layout.head.length > 0, custom),
   })
+  if (persistent === "codex") {
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString()
+    conversation.input.push({
+      type: "message",
+      role: "developer",
+      content: `<current_time_reminder>It is ${now}.</current_time_reminder>`,
+    })
+  }
   return {
     model: conversation.model,
     input: [...layout.head, ...conversation.input],
     ...generation,
     ...Cache.openAIRequestTTL(requestTTL(request)),
-    ...(generation.reasoning || reasoning.reasoningMode || reasoning.reasoningContext
-      ? {
-          reasoning: {
-            ...generation.reasoning,
-            mode: reasoning.reasoningMode,
-            context: reasoning.reasoningContext,
-          },
-        }
-      : {}),
+    ...(persistent === "api"
+      ? { reasoning: { experimental: { persistent: { deadline: "24h" as const } }, summary: options.reasoningSummary } }
+      : generation.reasoning || reasoning.reasoningMode || reasoning.reasoningContext
+        ? {
+            reasoning: {
+              ...generation.reasoning,
+              mode: reasoning.reasoningMode,
+              context: reasoning.reasoningContext,
+            },
+          }
+        : {}),
     context_management: management?.map((edit) => ({ type: edit.type, compact_threshold: edit.compactThreshold })),
-    tools: layout.tools,
+    tools: persistent === "api" ? [...(layout.tools ?? []), { type: "clock" as const }] : layout.tools,
     tool_choice:
       request.tools.length === 0 && !addsTools(request)
         ? undefined
