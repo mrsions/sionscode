@@ -2294,6 +2294,8 @@ test("the Windows titlebar menu keeps a submenu open while the pointer crosses o
   await mockWorkspace(page, { name: "WindowsMenu", sessions: [] })
   await page.goto(`/e2e/utils/windows-menu.html?${new URLSearchParams({ server: SERVER })}`)
   await page.getByRole("button", { name: "OpenCode menu", exact: true }).click()
+  // Only runFor should advance hover/grace timers, not the time spent delivering pointer moves on a busy runner.
+  await holdClock(page)
   const file = page.getByRole("menuitem", { name: "File", exact: true })
   const fileBox = (await file.boundingBox())!
   const from = { x: fileBox.x + fileBox.width / 2, y: fileBox.y + fileBox.height / 2 }
