@@ -1549,6 +1549,7 @@ declare module "opencode:plugin" {
       nsfw_filter?: boolean
       model_masking?: boolean
       model_fallback?: boolean
+      persistent_reasoning?: boolean
       workspace_temp?: boolean
       session_temp_cleanup?: boolean
       archive_temp_compaction?: boolean
@@ -1566,6 +1567,7 @@ declare module "opencode:plugin" {
       execution_proxy?: boolean
       shell_noninteractive?: boolean
       restart_after_update?: boolean
+      service_watchdog?: boolean
       web_settings?: boolean
       todo?: boolean
       media_blob?: boolean
@@ -3003,6 +3005,9 @@ declare module "opencode:plugin" {
     requests: boolean
     replies: boolean
     wholeBlock: boolean
+    mosaicImages?: boolean
+    mosaicVideos?: boolean
+    mosaicAll?: boolean
     replacement: string
     dictionary: string
   }
@@ -5578,6 +5583,9 @@ declare module "opencode:plugin" {
           requests: boolean
           replies: boolean
           wholeBlock: boolean
+          mosaicImages?: boolean
+          mosaicVideos?: boolean
+          mosaicAll?: boolean
           replacement: string
           dictionary: string
         }) => Promise<{

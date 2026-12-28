@@ -1,20 +1,28 @@
 export * as Nsfw from "./nsfw.js"
 
+import { RE2JS } from "re2js"
+
 interface Options {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly mosaicImages?: boolean
+  readonly mosaicVideos?: boolean
+  readonly mosaicAll?: boolean
   readonly dictionary: string
   readonly replacement: string
 }
 
 interface Node {
   next?: Map<string, Node>
-  replacement?: string
+  replacement?: Replacement
 }
 
 export interface Filter {
   readonly wholeBlock: boolean
+  readonly mosaicImages?: boolean
+  readonly mosaicVideos?: boolean
+  readonly mosaicAll?: boolean
   readonly requests: boolean
   readonly replies: boolean
   readonly apply: (text: string) => string
@@ -22,10 +30,27 @@ export interface Filter {
 }
 
 export const maxLength = 65_536
+export const maxPhrase = 1024
+
+export interface Pair {
+  readonly from: string
+  readonly to: string
+}
+
+const patternPrefix = "re:"
+// Only an explicit rule can keep a match. A default marker or a capture
+// containing the same characters must never turn off filtering.
+const keep = Symbol("keep")
+type Replacement = string | typeof keep
+const capture = /\$(\$|[1-9]\d?)/g
+type Pattern = { regex: RE2JS; replacement: string }
 
 function entry(line: string) {
-  const [term, ...rest] = line.split("=>")
-  return { term: term.trim().toLowerCase(), value: rest.length ? rest.join("=>").trim() : undefined }
+  const [first, ...rest] = line.split("=>")
+  const text = first.trim()
+  const value = rest.length ? rest.join("=>").trim() : undefined
+  const pattern = value !== undefined && text.startsWith(patternPrefix)
+  return { term: pattern ? text : text.toLowerCase(), value, pattern }
 }
 
 /** Import only missing entries. A local replacement always wins over a preset. */
@@ -34,6 +59,25 @@ export function append(dictionary: string, preset: string) {
   const missing = preset.split("\n").filter((word) => !terms.has(word.toLowerCase()))
   if (!missing.length) return dictionary
   return [dictionary.trimEnd(), ...missing].filter(Boolean).join("\n")
+}
+
+/** Upgrade bare words in place. Explicit edits win, even if another preset includes the same phrase. */
+export function substitute(dictionary: string, pairs: readonly Pair[]) {
+  const lines = dictionary ? dictionary.split("\n") : []
+  const indices = new Map(lines.map((line, i) => [entry(line).term, i]))
+  for (const { from, to } of pairs) {
+    if (!from.trim() || !to.trim() || from.includes("=>") || /[\r\n]/.test(from + to)) continue
+    const line = `${from.trim()} => ${to.trim()}`
+    const key = entry(line).term
+    const index = indices.get(key)
+    if (index === undefined) {
+      indices.set(key, lines.length)
+      lines.push(line)
+    } else if (entry(lines[index]).value === undefined) {
+      lines[index] = line
+    }
+  }
+  return lines.join("\n")
 }
 
 const ascii = (s: string) => !!s && /[a-z0-9_]/i.test(s)
@@ -47,7 +91,25 @@ function boundary(last: string, next: string) {
   return true
 }
 
-function reader(root: Node, options: Options) {
+// Each matcher only moves forward. Look at the same original text as the trie;
+// generated replacements never become input for another rule.
+function cursor({ regex, replacement }: Pattern, text: string) {
+  const matcher = regex.matcher(text)
+  let found = matcher.find()
+  return (offset: number, end: number): { end: number; value: Replacement } | undefined => {
+    while (found && matcher.start() < offset) found = matcher.find()
+    if (!found || matcher.start() !== offset || matcher.end() <= end) return
+    const value: Replacement =
+      replacement === "$&"
+        ? keep
+        : replacement.replace(capture, (_, index: string) =>
+            index === "$" ? "$" : (matcher.group(Number(index)) ?? ""),
+          )
+    return { end: matcher.end(), value }
+  }
+}
+
+function reader(root: Node, options: Options, patterns: readonly Pattern[]) {
   let tail = ""
   let previous = ""
   let block = ""
@@ -57,23 +119,25 @@ function reader(root: Node, options: Options) {
   // and its right boundary rather than publishing the start of a filtered word.
   return (chunk: string, final: boolean) => {
     if (hidden) return ""
+    // An unbounded regex can depend on the final character of the part.
+    if (patterns.length && !final) {
+      tail += chunk
+      return ""
+    }
     const text = tail + chunk
+    const cursors = patterns.map((pattern) => cursor(pattern, text))
     let output = ""
     let offset = 0
     let i = 0
     for (; i < text.length; ) {
       const left = i ? text[i - 1] : previous
       const char = text[i]
-      if ((ascii(char) && ascii(left)) || (hangul(char) && hangul(left))) {
-        i++
-        continue
-      }
-
+      const inside = (ascii(char) && ascii(left)) || (hangul(char) && hangul(left))
       let node = root
       let end = i
-      let replacement: string | undefined
+      let replacement: Replacement | undefined
       let j = i
-      while (j < text.length && node.next) {
+      while (!inside && j < text.length && node.next) {
         const child = node.next.get(text[j].toLowerCase())
         if (!child) break
         node = child
@@ -84,8 +148,18 @@ function reader(root: Node, options: Options) {
         }
       }
       if (!final && j === text.length && (node.next || node.replacement !== undefined)) break
+      for (const next of cursors) {
+        const match = next(i, end)
+        if (!match) continue
+        end = match.end
+        replacement = match.value
+      }
       if (replacement === undefined) {
         i++
+        continue
+      }
+      if (replacement === keep) {
+        i = end
         continue
       }
       if (options.wholeBlock) {
@@ -108,21 +182,40 @@ function reader(root: Node, options: Options) {
 
 type Result =
   | { error: "direction" | "dictionary" | "replacement" | "limit" }
-  | { error: "duplicate" | "entry"; line: number }
+  | { error: "duplicate" | "entry" | "regex"; line: number }
   | { filter: Filter; count: number }
 
 export function compile(options: Options): Result {
-  if (!options.requests && !options.replies) return { error: "direction" }
+  if (!options.requests && !options.replies && !options.mosaicImages && !options.mosaicVideos)
+    return { error: "direction" }
   if (!options.replacement.trim() || options.replacement.length > 64 || /[\r\n]/.test(options.replacement))
     return { error: "replacement" }
   if (options.dictionary.length > maxLength) return { error: "limit" }
   const root: Node = {}
-  let count = 0
+  const patterns: Pattern[] = []
+  const seen = new Set<string>()
   for (const [index, line] of options.dictionary.split("\n").entries()) {
     if (!line.trim()) continue
-    const { term, value } = entry(line)
-    if (!term || term.length > 128 || (value !== undefined && (!value || value.length > 64)))
+    const { term, value, pattern } = entry(line)
+    if (!term || term.length > maxPhrase || (value !== undefined && (!value || value.length > maxPhrase)))
       return { error: "entry", line: index + 1 }
+    if (seen.has(term)) return { error: "duplicate", line: index + 1 }
+    seen.add(term)
+    if (pattern && value) {
+      const invalid = { error: "regex" as const, line: index + 1 }
+      if (patterns.length >= 32 || term.length > 259) return invalid
+      try {
+        const regex = RE2JS.compile(term.slice(patternPrefix.length), RE2JS.CASE_INSENSITIVE)
+        if (regex.matcher("").find()) return invalid
+        for (const [, group] of value.matchAll(capture)) {
+          if (group !== "$" && Number(group) > regex.groupCount()) return invalid
+        }
+        patterns.push({ regex, replacement: value })
+      } catch {
+        return invalid
+      }
+      continue
+    }
     let node = root
     for (let i = 0; i < term.length; i++) {
       const next = (node.next ??= new Map<string, Node>())
@@ -130,19 +223,20 @@ export function compile(options: Options): Result {
       next.set(term[i], child)
       node = child
     }
-    if (node.replacement !== undefined) return { error: "duplicate", line: index + 1 }
-    node.replacement = value ?? options.replacement
-    count++
+    node.replacement = value === "$&" ? keep : (value ?? options.replacement)
   }
-  if (!count) return { error: "dictionary" }
+  if (!seen.size && (options.requests || options.replies)) return { error: "dictionary" }
   return {
-    count,
+    count: seen.size,
     filter: {
       wholeBlock: options.wholeBlock,
+      mosaicImages: options.mosaicImages,
+      mosaicVideos: options.mosaicVideos,
+      mosaicAll: options.mosaicAll,
       requests: options.requests,
       replies: options.replies,
-      apply: (text) => reader(root, options)(text, true),
-      stream: () => reader(root, options),
+      apply: (text) => reader(root, options, patterns)(text, true),
+      stream: () => reader(root, options, patterns),
     },
   }
 }

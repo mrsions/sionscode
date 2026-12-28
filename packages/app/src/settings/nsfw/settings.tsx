@@ -7,6 +7,7 @@ import { english, korean } from "@opencode/util/nsfw-words"
 import { createMemo, createSignal, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
+import { Rewrites } from "./rewrites"
 import { useNsfw } from "./state"
 import "../masking/settings.css"
 
@@ -43,6 +44,7 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
     switch (result.error) {
       case "duplicate":
       case "entry":
+      case "regex":
         return t(`settings.nsfw.error.${result.error}`, { line: result.line })
       default:
         return t(`settings.nsfw.error.${result.error}`)
@@ -103,6 +105,37 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 </label>
               </section>
               <section class="masking-fields">
+                <h3 class="settings-section-title">{t("settings.nsfw.media")}</h3>
+                <p>{t("settings.nsfw.mediaScope")}</p>
+                <div class="masking-actions">
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicImages ?? false}
+                    onChange={(mosaicImages) => edit({ mosaicImages })}
+                  >
+                    {t("settings.nsfw.mosaicImages")}
+                  </Switch>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicVideos ?? false}
+                    onChange={(mosaicVideos) => edit({ mosaicVideos })}
+                  >
+                    {t("settings.nsfw.mosaicVideos")}
+                  </Switch>
+                </div>
+                <Show when={value().mosaicImages || value().mosaicVideos}>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().mosaicAll ?? false}
+                    onChange={(mosaicAll) => edit({ mosaicAll })}
+                  >
+                    {t("settings.nsfw.mosaicAll")}
+                  </Switch>
+                  <p>{value().mosaicAll ? t("settings.nsfw.fullHint") : t("settings.nsfw.autoHint")}</p>
+                  <p>{t("settings.nsfw.mediaSetup")}</p>
+                </Show>
+              </section>
+              <section class="masking-fields">
                 <div class="masking-actions">
                   <h3 class="settings-section-title">{t("settings.nsfw.dictionary")}</h3>
                   <Show when={valid()}>
@@ -119,6 +152,7 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 </div>
                 <Show when={visible()}>
                   <p>{t("settings.nsfw.help")}</p>
+                  <p>{t("settings.nsfw.syntax")}</p>
                   <Textarea
                     aria-label={t("settings.nsfw.dictionary")}
                     data-scrollable
@@ -157,6 +191,11 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                   </ExternalLink>
                 </p>
               </section>
+              <Rewrites
+                dictionary={dictionary()}
+                disabled={data().busy}
+                onChange={(dictionary) => edit({ dictionary })}
+              />
               <section class="masking-fields">
                 <h3 class="settings-section-title">{t("settings.nsfw.preview")}</h3>
                 <p>{t("settings.nsfw.local")}</p>

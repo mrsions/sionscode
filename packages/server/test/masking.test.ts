@@ -108,6 +108,9 @@ it.live("enables masking on a running server, hides saved patterns and restores 
       requests: true,
       replies: true,
       wholeBlock: false,
+      mosaicImages: false,
+      mosaicVideos: false,
+      mosaicAll: false,
       replacement: "***",
     })
     expect(defaults.dictionary.split("\n")).toHaveLength(475)
@@ -122,6 +125,13 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     yield* call(endpoint, "PATCH", { ...config, requests: false, wholeBlock: true, revision: 1 })
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("***")
     expect(sent[4]).toContain("Use " + secret)
+    const visuals = { mosaicImages: true, mosaicVideos: true, mosaicAll: true }
+    const only = { requests: false, replies: false, wholeBlock: false, replacement: "***", dictionary: "" }
+    yield* call(endpoint, "PATCH", { ...visuals, ...only, revision: 2 })
+    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, ...only, revision: 3 })
+    // A text-only client omits all three media fields.
+    yield* call(endpoint, "PATCH", { ...only, revision: 3, requests: true, dictionary: "test" })
+    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, revision: 4 })
     yield* call(labs, "PATCH", { revision: on.revision, key: "nsfw_filter", enabled: false })
     yield* call(endpoint, "GET", undefined, 503)
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")

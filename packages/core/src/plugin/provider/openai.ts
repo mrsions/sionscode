@@ -14,6 +14,7 @@ import { SessionAffinity } from "../../session/affinity.js"
 import type { PluginInternal } from "../internal.js"
 import { configuredSettings } from "./configured.js"
 import { storedCredential } from "./credential-settings.js"
+import { OpenAIPersistent } from "./openai-persistent.js"
 import { OpenAISubscriptionModels } from "./openai-subscription-models.js"
 import { ProviderRefresh } from "./refresh.js"
 
@@ -323,6 +324,7 @@ export const OpenAIPlugin = define({
         })
       }
     })
+    yield* OpenAIPersistent.register(ctx)
     yield* ctx.session.hook(
       "model.request",
       (evt) =>

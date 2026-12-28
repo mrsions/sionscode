@@ -24667,6 +24667,9 @@
               "model_fallback": {
                 "type": "boolean"
               },
+              "persistent_reasoning": {
+                "type": "boolean"
+              },
               "workspace_temp": {
                 "type": "boolean"
               },
@@ -24716,6 +24719,9 @@
                 "type": "boolean"
               },
               "restart_after_update": {
+                "type": "boolean"
+              },
+              "service_watchdog": {
                 "type": "boolean"
               },
               "web_settings": {
@@ -30700,6 +30706,15 @@
             "type": "boolean"
           },
           "wholeBlock": {
+            "type": "boolean"
+          },
+          "mosaicImages": {
+            "type": "boolean"
+          },
+          "mosaicVideos": {
+            "type": "boolean"
+          },
+          "mosaicAll": {
             "type": "boolean"
           },
           "replacement": {

@@ -47,6 +47,8 @@ export const dict = {
   "ui.sessionTurn.retry.attemptLine": "{{line}} - {{attempt}}번째 시도",
   "ui.sessionTurn.retry.geminiHot": "Gemini가 현재 과부하 상태입니다",
   "ui.sessionTurn.error.freeUsageExceeded": "무료 사용량 초과",
+  "ui.sessionTurn.error.nsfwMedia":
+    "NSFW 필터가 이 파일을 처리하지 못했습니다. 서버의 uv 설치 상태와 파일 형식, 크기를 확인하세요.",
   "ui.sessionTurn.error.nsfwFilter": "NSFW 필터가 도구 호출을 차단했습니다. 설정에서 사전을 확인하세요.",
   "ui.sessionTurn.error.modelMasking":
     "모델 마스킹으로 전송을 중단했습니다. 설정에서 잘못된 규칙이나 원문을 구분할 수 없는 별칭이 있는지 확인하세요.",

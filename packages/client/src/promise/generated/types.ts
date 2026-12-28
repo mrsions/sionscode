@@ -574,6 +574,9 @@ export type ModelMaskingFilter = {
   requests: boolean
   replies: boolean
   wholeBlock: boolean
+  mosaicImages?: boolean
+  mosaicVideos?: boolean
+  mosaicAll?: boolean
   replacement: string
   dictionary: string
 }
@@ -3333,6 +3336,7 @@ export type ConfigEntry =
           nsfw_filter?: boolean
           model_masking?: boolean
           model_fallback?: boolean
+          persistent_reasoning?: boolean
           workspace_temp?: boolean
           session_temp_cleanup?: boolean
           archive_temp_compaction?: boolean
@@ -3350,6 +3354,7 @@ export type ConfigEntry =
           execution_proxy?: boolean
           shell_noninteractive?: boolean
           restart_after_update?: boolean
+          service_watchdog?: boolean
           web_settings?: boolean
           todo?: boolean
           media_blob?: boolean
@@ -6209,6 +6214,9 @@ export type ExperimentalMaskingConfigureFilterInput = {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly mosaicImages?: boolean | undefined
+  readonly mosaicVideos?: boolean | undefined
+  readonly mosaicAll?: boolean | undefined
   readonly replacement: string
   readonly dictionary: string
 }

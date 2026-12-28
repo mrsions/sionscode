@@ -14342,6 +14342,12 @@ pub struct ModelMaskingFilter {
     pub replies: bool,
     #[serde(rename = "wholeBlock")]
     pub whole_block: bool,
+    #[serde(rename = "mosaicImages", default, skip_serializing_if = "Option::is_none")]
+    pub mosaic_images: Option<bool>,
+    #[serde(rename = "mosaicVideos", default, skip_serializing_if = "Option::is_none")]
+    pub mosaic_videos: Option<bool>,
+    #[serde(rename = "mosaicAll", default, skip_serializing_if = "Option::is_none")]
+    pub mosaic_all: Option<bool>,
     pub replacement: String,
     pub dictionary: String,
 }
@@ -14360,6 +14366,9 @@ pub struct ExperimentalMaskingConfigureFilterInput {
     pub requests: bool,
     pub replies: bool,
     pub whole_block: bool,
+    pub mosaic_images: Option<bool>,
+    pub mosaic_videos: Option<bool>,
+    pub mosaic_all: Option<bool>,
     pub replacement: String,
     pub dictionary: String,
 }
@@ -15915,6 +15924,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent_reasoning: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_temp: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_temp_cleanup: Option<bool>,
@@ -15948,6 +15959,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub shell_noninteractive: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_after_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_watchdog: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_settings: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

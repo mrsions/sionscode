@@ -16,13 +16,21 @@ type Offer = { toast?: number }
  */
 export function webUpdates(ctx: SetupContext<typeof definition>) {
   const [state, setState] = createSignal<WebUpdateState>(initialWebUpdate)
-  // The one "update ready" toast on screen, replaced when it is offered again.
+  // Replace a previous offer when the user checks again or a web build becomes ready.
   const offer: Offer = {}
 
+  const dismiss = () => {
+    if (offer.toast !== undefined) toaster.dismiss(offer.toast)
+    offer.toast = undefined
+  }
+
+  onCleanup(dismiss)
+
   const updater = startWebUpdater({
+    version: ctx.app.version,
     changed: setState,
     announce: () => {
-      if (offer.toast !== undefined) toaster.dismiss(offer.toast)
+      dismiss()
       offer.toast = showToast({
         title: ctx.t("web.ready.title"),
         description: ctx.t("web.ready.message"),
@@ -34,12 +42,29 @@ export function webUpdates(ctx: SetupContext<typeof definition>) {
       })
     },
     report: (report) => {
+      dismiss()
+
+      if (report.result === "upgrade") {
+        offer.toast = showToast({
+          title: ctx.t("web.upgrade.title", { version: report.version }),
+          description: ctx.t("web.upgrade.message", { current: ctx.app.version }),
+          persistent: true,
+        })
+
+        return
+      }
+
+      if (report.result === "release-failed")
+        return void showToast({ title: ctx.t("dialog.checkFailed.title"), description: ctx.t("web.check.failed") })
+
+      if (report.result === "web-only") return void showToast({ title: ctx.t("web.check.matched") })
+
       if (report.result === "up-to-date")
         return void showToast({
           variant: "success",
           icon: () => <Icon name="circle-check" />,
           title: ctx.t("toast.latest.title"),
-          description: ctx.t("toast.latest.description", { version: ctx.app.version }),
+          description: ctx.t("web.check.current", { version: ctx.app.version }),
         })
 
       showToast({ title: ctx.t("common.requestFailed"), description: report.message || undefined })

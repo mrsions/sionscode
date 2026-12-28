@@ -388,7 +388,7 @@ for (const action of ["tray", "picker"] as const) {
     const sessionID = "ses_go_limit"
     const model = { id: "glm-5-go", providerID: "opencode-go" }
 
-    const view = await openSession(page, {
+    const workspace = await mockWorkspace(page, {
       name: "GoLimit",
       sessions: [{ id: sessionID, agent: "build", model }],
       onFileWrite: () => undefined,
@@ -430,10 +430,15 @@ for (const action of ["tray", "picker"] as const) {
       }),
     })
 
+    // A refusal can arrive while the selected model is still a preview of the session's saved model.
+    const config = await holdRoute(page, /\/api\/config\?/, { method: "GET" })
+    await page.goto(sessionHref(sessionID))
+    const view = { ...workspace, editor: page.locator('[data-component="composer-editor"]') }
+    await config.arrived
     await expect(page.getByText("Refactor the parser", { exact: true })).toBeVisible()
-    // Loading the selected model clears the tray, just like switching models does.
     const modelButton = page.locator('[data-action="composer-model"]')
     await expect(modelButton).toContainText("GLM-5 Go")
+    await expect(modelButton).toHaveAttribute("data-control-type", "dialog")
 
     // The refusal OpenCode Console sends a Go subscriber at a limit, as core records it.
     const body = {
@@ -472,6 +477,10 @@ for (const action of ["tray", "picker"] as const) {
     await expect(page.getByText("OpenCode Go 5 hour usage limit reached.")).toHaveCount(0)
     await expect(page.getByRole("dialog")).toHaveCount(0)
 
+    // The loaded model control replaces its preview, but the refusal and its actions must stay.
+    config.release()
+    await expect(modelButton).toHaveAttribute("data-control-type", "presets")
+    await expect(tray).toBeVisible()
     // Extra Usage is turned on from the workspace's Go page in OpenCode Console.
     const popup = page.waitForEvent("popup")
     await tray.getByRole("button", { name: "Turn on Extra Usage", exact: true }).click()

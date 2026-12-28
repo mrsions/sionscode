@@ -117,6 +117,8 @@ const source = {
   "ui.sessionTurn.goAccess.paused": "{{product}} is paused until {{date}}.",
   "ui.sessionTurn.goAccess.pausedUndated": "{{product}} is paused.",
   "ui.sessionTurn.error.freeUsageExceeded": "Free usage exceeded",
+  "ui.sessionTurn.error.nsfwMedia":
+    "The NSFW filter could not process this media. Check uv on the server and the file format and size.",
   "ui.sessionTurn.error.nsfwFilter": "The NSFW filter blocked a tool call. Check the dictionary in Settings.",
   "ui.sessionTurn.error.modelMasking":
     "Model masking blocked this request. Check the rules for invalid or ambiguous replacements.",

@@ -95,7 +95,7 @@ export default function UpdatesSection(props: {
       <ui.SettingsRow
         id="settings-check-updates"
         title={ctx.t("check.title")}
-        description={ctx.t(props.action().description ?? "check.description")}
+        description={ctx.t(props.action().description ?? (ctx.desktop ? "check.description" : "web.check.description"))}
       >
         <ui.Button disabled={!props.action().run} onClick={() => props.run()}>
           {ctx.t(props.action().label)}

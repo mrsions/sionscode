@@ -10,8 +10,30 @@ export async function tmpdir() {
   return {
     path: directory,
     async [Symbol.asyncDispose]() {
-      await rm(directory, { recursive: true, force: true })
+      await removeTempDirectory(directory)
     },
+  }
+}
+
+// Bun 1.4.4 ignores rm's maxRetries on Windows. An external handle can temporarily prevent deletion.
+// Callers still must stop renderers, watchers and writes first; a persistent lock must fail the test.
+export async function removeTempDirectory(directory: string, remove: typeof rm = rm) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await remove(directory, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        attempt >= 3 ||
+        typeof error !== "object" ||
+        error === null ||
+        !("code" in error) ||
+        error.code !== "EBUSY"
+      )
+        throw error
+      await Bun.sleep(10 * (attempt + 1))
+    }
   }
 }
 

@@ -51,6 +51,7 @@ it.live("reports full_codemode and web_settings on by default in dev builds", ()
         nsfw_filter: false,
         model_masking: false,
         model_fallback: false,
+        service_watchdog: true,
       },
     })
   }),
@@ -74,6 +75,7 @@ it.live("reports full_codemode off and web_settings on by default in releases", 
       nsfw_filter: false,
       model_masking: false,
       model_fallback: false,
+      service_watchdog: true,
     })
   }),
 )
@@ -83,12 +85,12 @@ it.live("follows the project's opencode.json", () =>
     const on = yield* request({
       channel: "latest",
       project: {
-        experimental: { nsfw_filter: true, model_masking: true, model_fallback: true, full_codemode: true, web_settings: true, codex2scode: true, execution_proxy: true, action_memory: true, catalog_discovery: true },
+        experimental: { nsfw_filter: true, model_masking: true, model_fallback: true, full_codemode: true, web_settings: true, codex2scode: true, execution_proxy: true, action_memory: true, catalog_discovery: true, service_watchdog: true },
       },
     })
     const off = yield* request({
       channel: "dev",
-      project: { experimental: { full_codemode: false, web_settings: false } },
+      project: { experimental: { full_codemode: false, web_settings: false, service_watchdog: false } },
     })
     expect(on.body.data).toEqual({
       full_codemode: true,
@@ -105,6 +107,7 @@ it.live("follows the project's opencode.json", () =>
       nsfw_filter: true,
       model_masking: true,
       model_fallback: true,
+      service_watchdog: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -121,6 +124,7 @@ it.live("follows the project's opencode.json", () =>
       nsfw_filter: false,
       model_masking: false,
       model_fallback: false,
+      service_watchdog: false,
     })
   }),
 )
@@ -129,10 +133,14 @@ it.live("lets OPENCODE_FLAGS override config", () =>
   Effect.gen(function* () {
     const on = yield* request({
       channel: "latest",
-      overrides: "full_codemode",
-      project: { experimental: { full_codemode: false } },
+      overrides: "full_codemode,service_watchdog",
+      project: { experimental: { full_codemode: false, service_watchdog: false } },
     })
-    const off = yield* request({ channel: "dev", overrides: "-full_codemode" })
+    const off = yield* request({
+      channel: "dev",
+      overrides: "-full_codemode,-service_watchdog",
+      project: { experimental: { service_watchdog: true } },
+    })
     expect(on.body.data).toEqual({
       full_codemode: true,
       web_settings: true,
@@ -148,6 +156,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       nsfw_filter: false,
       model_masking: false,
       model_fallback: false,
+      service_watchdog: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -164,6 +173,7 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       nsfw_filter: false,
       model_masking: false,
       model_fallback: false,
+      service_watchdog: false,
     })
   }),
 )
@@ -186,6 +196,7 @@ it.live("only reports allowlisted flags", () =>
       "nsfw_filter",
       "model_masking",
       "model_fallback",
+      "service_watchdog",
     ])
   }),
 )

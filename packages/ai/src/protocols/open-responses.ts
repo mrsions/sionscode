@@ -154,7 +154,9 @@ export const CompactionItem = Schema.Struct({
 // Kept out of the baseline `InputItem` union: only the OpenAI extension accepts it.
 export type ConfigurationUpdate = {
   readonly type: "configuration_update"
-  readonly reasoning: { readonly effort: OpenResponsesOptions.ReasoningEffort }
+  readonly reasoning:
+    | { readonly effort: OpenResponsesOptions.ReasoningEffort }
+    | { readonly experimental: { readonly persistent: { readonly deadline: "24h" } } }
 }
 
 export type HostedToolReplayItem = { readonly type: string; readonly id: string; readonly [key: string]: unknown }
@@ -178,12 +180,32 @@ export type CustomTool = {
 
 export type HostedTool = { readonly type: string; readonly [key: string]: unknown }
 
+// The hosted clock is part of reasoning, not a request for the client to run a tool.
+const TimingItem = Schema.Union([
+  Schema.Struct({
+    type: Schema.tag("reasoning_deadline"),
+    id: Schema.String,
+    deadline: Schema.String,
+    reason: Schema.String,
+  }),
+  Schema.Struct({ type: Schema.tag("current_time_reminder"), id: Schema.String, current_time: Schema.String }),
+  Schema.Struct({ type: Schema.tag("clock_call"), id: Schema.String, call_id: Schema.String }),
+  Schema.Struct({
+    type: Schema.tag("clock_call_output"),
+    id: Schema.String,
+    call_id: Schema.String,
+    output: Schema.String,
+  }),
+])
+const isTimingItem = Schema.is(TimingItem)
+
 type NamedTool = { readonly type: "function" | "custom"; readonly name: string }
 
 // `function_call_output.output` accepts either a plain string or an ordered
 // array of content items so tools can return images and files in addition to text.
 // https://www.openresponses.org/reference
 export type InputItem =
+  | typeof TimingItem.Type
   | typeof CompactionItem.Type
   | ConfigurationUpdate
   // Tools added mid-conversation. Only the OpenAI extension lowers it; other hosts fold tool updates.
@@ -380,6 +402,7 @@ export const decodeChannelEvent = Schema.decodeUnknownEffect(Protocol.jsonEvent(
 export interface ProviderAdapter {
   readonly id: string
   readonly name: string
+  readonly persistent?: (request: LLMRequest) => boolean
   readonly nativeTool?: (native: NonNullable<ToolDefinition["native"]>) => Effect.Effect<HostedTool, AIError>
   readonly lowerMedia?: (input: {
     readonly part: MediaPart
@@ -396,6 +419,7 @@ const BASE_ADAPTER: ProviderAdapter = { id: ADAPTER, name: NAME }
 export interface ParserState {
   readonly provider: LLMRequest["model"]["provider"]
   readonly completedCompactions: ReadonlySet<string>
+  readonly timing?: ReadonlySet<string>
   readonly id: string
   readonly name: string
   readonly metadataKey: string
@@ -603,6 +627,8 @@ const rejectsPendingCommentary = (request: LLMRequest) =>
 
 export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, adapter: ProviderAdapter) {
   const input: InputItem[] = []
+  const persistent = adapter.persistent?.(request)
+  let hasDeadline = false
   const key = metadataKey(request.model)
   const custom = OpenAIFreeform.tools(request)
   const pendingCommentaryRejected = rejectsPendingCommentary(request)
@@ -638,6 +664,8 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
 
     if (message.role === "user") {
       const content = yield* Effect.forEach(message.content, (part) => lowerUserContent(part, request, adapter))
+      if (content.length > 0 && hasDeadline && rawMetadata?.persistentRestart === true)
+        input.push({ type: "configuration_update", reasoning: { experimental: { persistent: { deadline: "24h" } } } })
       if (content.length > 0)
         input.push({ type: "message", role: "user", content, id: metadata?.itemId, status: metadata?.status })
       continue
@@ -692,6 +720,12 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
         }
         if (part.type === "reasoning") {
           flushText()
+          const timing = part.native?.[key]?.timing
+          if (timing !== undefined && persistent && isTimingItem(timing)) {
+            if (timing.type === "reasoning_deadline") hasDeadline = true
+            input.push(timing)
+            continue
+          }
           const reasoning = lowerReasoning(part, key)
           if (!reasoning) continue
           const existing = reasoning.id === undefined ? undefined : reasoningItems[reasoning.id]
@@ -1239,6 +1273,16 @@ const onFunctionCallArgumentsDelta = Effect.fnUntraced(function* (state: ParserS
 const onOutputItemDone = Effect.fnUntraced(function* (state: ParserState, item: NormalizedEvent["item"]) {
   if (!item) return [state, NO_EVENTS] satisfies StepResult
 
+  // Empty, model-scoped reasoning parts retain the exact position among messages and calls.
+  if (state.timing && isTimingItem(item)) {
+    if (state.timing.has(item.id)) return [state, NO_EVENTS] satisfies StepResult
+    const native = nativeMetadata(state, { timing: item })
+    return [
+      { ...state, lifecycle: Lifecycle.start(state.lifecycle), timing: new Set([...state.timing, item.id]) },
+      [StreamEvent.reasoningStart({ id: item.id, native }), StreamEvent.reasoningEnd({ id: item.id, native })],
+    ] satisfies StepResult
+  }
+
   if (item.type === "compaction") {
     if (typeof item.encrypted_content !== "string")
       return yield* ProviderShared.eventError(state.id, "Compaction output is missing its encrypted content")
@@ -1375,6 +1419,10 @@ const onOutputItemDone = Effect.fnUntraced(function* (state: ParserState, item: 
 })
 
 const onResponseFinish = Effect.fnUntraced(function* (state: ParserState, event: Event) {
+  if (event.response?.incomplete_details?.reason === "reasoning_deadline_exceeded")
+    return yield* ProviderShared.invalidRequest(
+      "The persistent reasoning deadline expired. Send a new message to continue. / 지속 추론 시간이 만료됐습니다. 계속하려면 새 메시지를 보내세요.",
+    )
   let current = state
   const events: StreamEvent[] = []
   if (event.type === "response.completed") {
@@ -1387,6 +1435,7 @@ const onResponseFinish = Effect.fnUntraced(function* (state: ParserState, event:
           "Cannot recover a compaction checkpoint after output has been emitted",
         )
       const recoverable =
+        (current.timing && isTimingItem(item)) ||
         item.type === "compaction" ||
         ((item.type === "function_call" || item.type === "custom_tool_call") && current.tools[item.id] !== undefined)
       if (!recoverable) continue
@@ -1554,6 +1603,7 @@ export const step = (state: ParserState, event: NormalizedEvent) => {
 export const initial = (request: LLMRequest, adapter: ProviderAdapter = BASE_ADAPTER): ParserState => ({
   provider: request.model.provider,
   completedCompactions: new Set<string>(),
+  timing: adapter.persistent?.(request) ? new Set<string>() : undefined,
   id: adapter.id,
   name: adapter.name,
   metadataKey: metadataKey(request.model),

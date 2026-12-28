@@ -1,10 +1,18 @@
 import { Money } from "@opencode/schema/money"
-import { Agent } from "@opencode/schema/agent"
+import { Agent } from "@opencode/core/agent"
 import { Session } from "@opencode/core/session"
-import { LanguageModel } from "@opencode/ai/effect"
+import { ai, LanguageModel, Message } from "@opencode/ai/effect"
+import { compileRequest } from "@opencode/ai/testing"
 import { openai } from "@opencode/ai/providers/openai"
 import { describe, expect } from "bun:test"
-import { Context, DateTime, Effect } from "effect"
+import { Clock, Context, DateTime, Effect, Fiber } from "effect"
+import { TestClock } from "effect/testing"
+import { Document, Event, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
+import { Config } from "@opencode/core/config"
+import { Command } from "@opencode/core/command"
+import { Database } from "@opencode/core/database/database"
+import { Flag } from "@opencode/core/flag"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
 import { Location } from "@opencode/core/location"
@@ -13,16 +21,23 @@ import { ModelsDev } from "@opencode/core/models-dev"
 import { Bus } from "@opencode/core/bus"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { AgentPlugin } from "@opencode/core/plugin/agent"
+import { PlanPlugin } from "@opencode/core/plugin/plan"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { GithubCopilotPlugin } from "@opencode/core/plugin/provider/github-copilot"
 import { OpenAIPlugin } from "@opencode/core/plugin/provider/openai"
 import { Project } from "@opencode/core/project"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
+import { SessionEvent } from "@opencode/core/session/event"
+import { SessionInbox } from "@opencode/core/session/inbox"
+import { SessionMessage } from "@opencode/core/session/message"
+import { PersistentReasoning } from "@opencode/core/session/persistent-reasoning"
+import { Tool } from "@opencode/core/tool"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { drain } from "../lib/clock"
+import { advance, drain, trackSleeps } from "../lib/clock"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
 
@@ -88,7 +103,221 @@ const request = Effect.fn(function* (
   }
 })
 
+const setPersistent = Effect.fnUntraced(function* (enabled: boolean) {
+  const config = yield* Config.Test
+  const bus = yield* Bus.Service
+  const experimental = new ConfigExperimental.Info({ persistent_reasoning: enabled })
+  yield* config.setEntries([new Document({ type: "document", info: new Info({ experimental }) })])
+  yield* bus.publish(Event.Updated, {})
+  yield* drain
+})
+
 describe("OpenAIPlugin", () => {
+  it.effect("offers Persistent on Astra only after opt-in and restores saved selections when Labs is off", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Provider.Service
+      const models = yield* Model.Service
+      const hooks = yield* PluginHooks.Service
+      const tools = yield* Tool.Service
+      const commands = yield* Command.Service
+      const agents = yield* Agent.Service
+      const plugin = yield* Plugin.Service
+      yield* AgentPlugin.Plugin.effect(yield* PluginHost.make(plugin, "build"))
+      yield* PlanPlugin.Plugin.effect(yield* PluginHost.make(plugin, "plan"))
+      const modes = agents
+        .list()
+        .pipe(
+          Effect.map((items) =>
+            items.filter((item) => item.mode === "primary" && !item.hidden).map((item) => String(item.name)),
+          ),
+        )
+      const providerID = Provider.ID.openai
+      const astra = Model.ID.make("gpt-6.3-astra")
+      const fast = Model.ID.make("gpt-6.3-astra-fast")
+      const other = Model.ID.make("gpt-6.2-astra")
+      const credentials = yield* Credential.Service
+      yield* catalog.transform((catalog) => {
+        catalog.update(providerID, (draft) => {
+          draft.package = "@opencode/ai/providers/openai"
+        })
+        for (const id of [astra, fast, other])
+          catalog.models.update(providerID, id, (draft) => {
+            draft.variants = ["high", "disabled"].map((id) => ({ id: Model.VariantID.make(id), settings: {} }))
+          })
+      })
+      yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.Key.make({ type: "key", key: "sk-test" }),
+      })
+      yield* addPlugin()
+      const variants = (id: Model.ID) =>
+        models
+          .get(providerID, id)
+          .pipe(Effect.map((model) => required(model).variants.map((variant) => String(variant.id))))
+      const hasWait = tools.list().pipe(Effect.map((items) => items.some((tool) => tool.name === "persistent_wait")))
+      const model = Model.Ref.make({ providerID, id: astra, variant: Model.VariantID.make("persistent") })
+      const base = { sessionID: Session.ID.make("ses_test"), agent: Agent.ID.make("build"), model }
+      const resolve = (kind: "primary" | "compaction") =>
+        hooks.trigger("session", "experimental.model.resolve", { ...base, kind })
+      const context = () =>
+        hooks.trigger("session", "context", { ...base, options: {}, tools: {}, system: [], messages: [] })
+
+      expect(yield* variants(astra)).toEqual(["high"])
+      expect(yield* hasWait).toBe(false)
+      expect(yield* commands.get("persistent")).toBeUndefined()
+      expect(yield* modes).toEqual(["Build", "Plan"])
+      yield* setPersistent(true)
+      expect(yield* modes).toEqual(["Build", "Plan", "Persistent"])
+      expect((yield* agents.get(Agent.ID.make("persistent")))?.model).toEqual({ providerID, id: astra })
+      expect(yield* variants(astra)).toEqual(["high", "persistent"])
+      expect(yield* variants(fast)).toContain("persistent")
+      expect(yield* variants(other)).not.toContain("persistent")
+      expect(yield* hasWait).toBe(true)
+      expect((yield* resolve("primary")).model.variant).toBe(model.variant)
+      expect((yield* resolve("compaction")).model.variant).toBeUndefined()
+      const enabled = yield* context()
+      expect(enabled.options.persistentReasoning).toBe(true)
+      expect(enabled.system.at(-1)?.text).toContain("<persistent_mode>")
+
+      const sessions = yield* Session.Service
+      const location = yield* Location.Service
+      const ordinary = Model.Ref.make({ providerID, id: fast, variant: Model.VariantID.make("high") })
+      const { id: sessionID } = yield* sessions.create({
+        location: { directory: location.directory },
+        agent: Agent.ID.make("plan"),
+        model: ordinary,
+      })
+      const command = (text: string) =>
+        commands.execute({ name: "persistent", invocation: { sessionID, prompt: { text }, delivery: "steer" } })
+      yield* command("")
+      const running = yield* sessions.get(sessionID)
+      expect(running.agent).toBe(Agent.ID.make("persistent"))
+      expect(running.model).toEqual(ordinary)
+      const route = (kind: "primary" | "compaction") =>
+        hooks.trigger("session", "experimental.model.resolve", {
+          sessionID,
+          agent: required(running.agent),
+          model: ordinary,
+          kind,
+        })
+      expect((yield* route("primary")).model).toEqual({ ...model, id: fast })
+      expect((yield* route("compaction")).model).toEqual(ordinary)
+      yield* command("on")
+      yield* command("off")
+      const restored = yield* sessions.get(sessionID)
+      expect(restored.agent).toBe(Agent.ID.make("plan"))
+      expect(restored.model).toEqual(ordinary)
+      expect(yield* sessions.inbox(sessionID)).toHaveLength(0)
+
+      yield* setPersistent(false)
+      expect(yield* modes).toEqual(["Build", "Plan"])
+      expect((yield* route("primary")).model).toEqual(ordinary)
+      expect(yield* variants(astra)).toEqual(["high"])
+      expect(yield* hasWait).toBe(false)
+      expect(yield* commands.get("persistent")).toBeUndefined()
+      expect((yield* resolve("primary")).model.variant).toBeUndefined()
+      expect((yield* context()).options.persistentReasoning).toBeUndefined()
+    }),
+  )
+
+  it.effect("wakes a persistent wait on steering, preserving inbox ownership and the original deadline", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const bus = yield* Bus.Service
+      const flags = yield* Flag.Service
+      const sessions = yield* Session.Service
+      const location = yield* Location.Service
+      const inbox = yield* SessionInbox.Service
+      const { id: sessionID } = yield* sessions.create({ location: { directory: location.directory } })
+      yield* setPersistent(true)
+      const admit = (delivery: "queue" | "steer") =>
+        inbox.admit({
+          sessionID,
+          id: SessionMessage.ID.create(),
+          item: { type: "user", delivery, payload: { text: "Check" } },
+        })
+      const first = yield* admit("steer")
+      yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: first.id })
+      const cutoff = yield* PersistentReasoning.deadline(db, sessionID)
+      const wait = PersistentReasoning.wait(db, bus, flags, sessionID, 60_000)
+      const pending = yield* wait.pipe(Effect.forkScoped({ startImmediately: true }))
+      const queued = yield* admit("queue")
+      yield* drain
+      expect(pending.pollUnsafe()).toBeUndefined()
+      // Publish the committed change directly: steerInbox would also start a separate runner in this fixture.
+      yield* bus.publish(SessionEvent.InboxDeliveryChanged, { sessionID, inboxID: queued.id, delivery: "steer" })
+      yield* advance(() => pending.pollUnsafe() !== undefined)
+      expect(yield* Fiber.join(pending)).toBe("interrupted")
+      expect(yield* SessionInbox.has(db, sessionID, "steer")).toBe(true)
+      expect(yield* wait).toBe("interrupted")
+      expect((yield* sessions.inbox(sessionID)).map((item) => item.id)).toEqual([queued.id])
+      yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: queued.id })
+      expect(yield* PersistentReasoning.deadline(db, sessionID)).toBe(cutoff)
+      yield* sessions.switchModel({
+        sessionID,
+        model: Model.Ref.make({ providerID: Provider.ID.openai, id: Model.ID.make("gpt-6.3-astra") }),
+      })
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("persistent") })
+      const waiting = yield* wait.pipe(Effect.forkScoped({ startImmediately: true }))
+      yield* drain
+      expect(waiting.pollUnsafe()).toBeUndefined()
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("build") })
+      yield* advance(() => waiting.pollUnsafe() !== undefined)
+      expect(yield* Fiber.join(waiting)).toBe("interrupted")
+      expect(yield* wait).toBe("interrupted")
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("persistent") })
+      yield* TestClock.setTime(cutoff - 30_000)
+      const sleeps = yield* trackSleeps
+      const last = yield* wait.pipe(
+        Effect.provideService(Clock.Clock, sleeps.clock),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* advance(() => sleeps.pending() === 1 || last.pollUnsafe() !== undefined)
+      expect(sleeps.pending()).toBe(1)
+      expect(yield* PersistentReasoning.deadline(db, sessionID)).toBe(cutoff)
+      yield* TestClock.setTime(cutoff)
+      expect(yield* Fiber.join(last)).toBe("expired")
+      expect(yield* wait).toBe("expired")
+    }),
+  )
+
+  it.effect("renews an unfinished persistent turn on the next user prompt, never on a steer", () =>
+    Effect.gen(function* () {
+      const model = openai({ apiKey: "test" }).model("gpt-6.3-astra")
+      const metadataKey = model.api.metadataKey ?? model.provider
+      const time = { created: DateTime.makeUnsafe(0) }
+      const restart = SessionMessage.User.make({ id: SessionMessage.ID.create(), time, text: "Resume" })
+      const steer = SessionMessage.User.make({ id: SessionMessage.ID.create(), time, text: "Focus on Windows" })
+      const timing = { type: "reasoning_deadline", id: "rd_1", deadline: "2026-12-28T00:00:00Z", reason: "activated" }
+      const transcript = {
+        metadataKey,
+        system: [],
+        messages: [
+          Message.assistant({ type: "reasoning", text: "", native: { [metadataKey]: { timing } } }),
+          Message.make({ role: "user", id: restart.id, content: restart.text }),
+          Message.make({ role: "user", id: steer.id, content: steer.text }),
+        ],
+      }
+      const idle = SessionMessage.Idle.make({ id: SessionMessage.ID.create(), time, outcome: "interrupted" })
+      PersistentReasoning.prepare(transcript, [idle, restart, steer], Date.parse("2026-12-29T00:00:00Z"))
+      const { body } = yield* compileRequest(
+        ai.request({
+          model,
+          messages: transcript.messages,
+          system: transcript.system,
+          native: { persistentReasoning: true },
+        }),
+      )
+      expect(body.input).toMatchObject([
+        { role: "developer", content: expect.stringContaining("2026-12-29T00:00:00.000Z") },
+        timing,
+        { type: "configuration_update", reasoning: { experimental: { persistent: { deadline: "24h" } } } },
+        { role: "user" },
+        { role: "user" },
+      ])
+    }),
+  )
+
   it.effect("registers browser and headless ChatGPT OAuth methods", () =>
     Effect.gen(function* () {
       yield* addPlugin()

@@ -7,6 +7,7 @@ import { Effect, FileSystem, Option, Result, Schedule, Schema } from "effect"
 import { randomBytes } from "crypto"
 import path from "path"
 import { selfCommand } from "../util/process"
+import { ServiceWatchdog } from "./service-watchdog"
 import { ServiceBoot } from "./service-boot"
 import { UpdateSchedule } from "./update-schedule"
 import { RemoteTunnel } from "./remote-tunnel"
@@ -310,7 +311,7 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
     }
     case "disabled": {
       if (value !== "true" && value !== "false") throw new Error("Disabled must be true or false")
-      if (value === "true") yield* Service.stop(yield* options())
+      if (value === "true") yield* ServiceWatchdog.stop(yield* options())
       yield* write({ ...(yield* read()), disabled: value === "true" })
       return
     }
@@ -319,7 +320,7 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
       const stopOptions = yield* options()
       // A tunnel that cannot be created leaves remote access off instead of a service that keeps retrying.
       if (value === "true") yield* RemoteTunnel.ensure()
-      yield* Service.stop(stopOptions)
+      yield* ServiceWatchdog.stop(stopOptions)
       if (value === "true") {
         yield* remote()
         return
@@ -328,25 +329,25 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
       return
     }
     case "hostname": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       yield* write({ ...(yield* read()), hostname: value })
       return
     }
     case "port": {
       const port = Number(value)
       if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("Port must be between 1 and 65535")
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       yield* write({ ...(yield* read()), port })
       return
     }
     case "password": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       yield* password(value)
       return
     }
     case "env": {
       if (nestedValue === undefined) throw new Error(`Usage: ${CLI_NAME} service set env <key> <value>`)
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const existing = yield* read()
       yield* write({ ...existing, env: { ...existing.env, [value]: nestedValue } })
       return
@@ -360,7 +361,7 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
         })
       )
         throw new Error("CORS must be a comma-separated list of HTTP(S) origins without paths or trailing slashes")
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       yield* write({ ...(yield* read()), cors })
       return
     }
@@ -385,31 +386,31 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
       return
     }
     case "remote": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       yield* disableRemote()
       return
     }
     case "hostname": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const { hostname: _hostname, ...next } = yield* read()
       yield* write(next)
       return
     }
     case "port": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const { port: _port, ...next } = yield* read()
       yield* write(next)
       return
     }
     case "password": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const { password: _password, ...next } = yield* read()
       yield* write(next)
       return
     }
     case "env": {
       if (name === undefined) throw new Error(`Usage: ${CLI_NAME} service unset env <key>`)
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const existing = yield* read()
       const { [name]: _removed, ...env } = existing.env ?? {}
       const { env: _existingEnv, ...rest } = existing
@@ -417,7 +418,7 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
       return
     }
     case "cors": {
-      yield* Service.stop(yield* options())
+      yield* ServiceWatchdog.stop(yield* options())
       const { cors: _cors, ...next } = yield* read()
       yield* write(next)
       return

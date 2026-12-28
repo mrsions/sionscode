@@ -1,0 +1,24 @@
+.settings-masking .rewrite-list {
+  display: grid;
+  gap: 12px;
+
+  li {
+    display: grid;
+    gap: 8px;
+    padding-block-start: 12px;
+    border-block-start: 0.5px solid var(--v2-border-border-base);
+  }
+
+  .rewrite-candidate {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+
+    > div {
+      flex: 1 1 220px;
+      min-width: 0;
+      white-space: pre-wrap;
+    }
+  }
+}

@@ -123,7 +123,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             })
           batch(() => {
             const changed = this.current()?.id !== id
-            if (changed) model.remember()
+            if (changed) model.remember(id)
             setAgentStore("current", id)
             if (route.data.type === "session") setAgentStore("draftBySession", route.data.sessionID, { agent: id })
             // Retain both selections while agent and model commits arrive separately.
@@ -368,14 +368,30 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         }),
       )
 
+      const persistent = (id = agent.current()?.id) => {
+        const model = currentSelection()
+        return id === "persistent" && model && findModel(model)?.variants.some((variant) => variant.id === "persistent")
+      }
+
       return {
         current: currentModel,
         selection: currentSelection,
-        remember() {
+        remember(next: string) {
           const current = agent.current()
           const selection = currentSelection()
-          if (route.data.type !== "session" || !current || !selection) return
-          setSessionSelection(route.data.sessionID, current.id, { ...selection })
+          if (!current || !selection) return
+          if (route.data.type !== "session") {
+            if (persistent(next) && !selectionState.newSessionModelByLocationAgent[locationAgentKey(next)])
+              setSelectionState("newSessionModelByLocationAgent", locationAgentKey(next), {
+                providerID: selection.providerID,
+                modelID: selection.modelID,
+              })
+            return
+          }
+          const id = route.data.sessionID
+          setSessionSelection(id, current.id, { ...selection })
+          if (persistent(next) && !selectionState.selectionBySessionAgent[id]?.[next])
+            setSessionSelection(id, next, { ...selection })
         },
         available(model = currentModel()) {
           return model ? isModelValid(model) : false
@@ -494,16 +510,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             return currentSelection()?.variant
           },
           current() {
-            return this.selected()
+            return persistent() ? "persistent" : this.selected()
           },
           list() {
             const m = currentSelection()
-            if (!m) return []
+            if (!m || persistent()) return []
             return findModel(m)?.variants?.map((variant) => variant.id) ?? []
           },
           set(value: string | undefined) {
             const m = currentSelection()
-            if (!m) return
+            if (!m || persistent()) return
             if (route.data.type === "session") {
               setSessionDraft(route.data.sessionID, { ...m, variant: normalizeModelVariant(value) })
             }

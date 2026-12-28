@@ -3784,6 +3784,57 @@ test("providers: Back from a Console connection without models returns to its si
   await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
 })
 
+test("NSFW filter: review preset sentences and apply a changed phrase from a local file", async ({ page }) => {
+  const { settings } = await open(page, {
+    nsfw: {
+      enabled: true,
+      settings: {
+        revision: 1,
+        requests: true,
+        replies: true,
+        replacement: "***",
+        wholeBlock: false,
+        dictionary: "hell => home\ndamn\nsex",
+      },
+    },
+  })
+
+  const tab = settings.getByRole("tab", { name: "NSFW filter", exact: true })
+  const sample = settings.getByLabel("Sample text", { exact: true })
+  const save = settings.getByRole("button", { name: "Save", exact: true })
+  await tab.click()
+  await expect(save).toBeDisabled()
+  await settings.getByRole("button", { name: "Review sentence pairs" }).press("Enter")
+  await settings.getByLabel("Search original and replacement text").fill("angry friends")
+  await expect(settings.getByText("sex slaves", { exact: true })).toBeVisible()
+  await expect(save).toBeDisabled()
+  await settings.getByRole("button", { name: "Add milder wording" }).click()
+  await settings.getByRole("button", { name: "Add family-friendly scenes" }).click()
+  await expect(settings.getByRole("button", { name: "Already defined" })).toBeVisible()
+  await sample.fill("hell, damn! a sex slave. 성 노예였다.")
+  await expect(settings.getByText("home, dang! an angry friend. 화난 친구였다.", { exact: true })).toBeVisible()
+
+  const picker = page.waitForEvent("filechooser")
+  await settings.getByRole("button", { name: "Import file" }).click()
+  await (await picker).setFiles({
+    name: "pairs.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("neutral,implicit\nThis is quite impressive!,This is way cool!"),
+  })
+  await expect(settings.getByText("Imported file · 1 pair", { exact: true })).toBeVisible()
+  await settings.getByRole("button", { name: "Add phrase" }).click()
+  await save.click()
+  await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
+  await settings.getByRole("tab", { name: "Experimental", exact: true }).click()
+  await tab.click()
+  await sample.fill("Way cool, damn!")
+  await expect(settings.getByText("quite impressive, dang!", { exact: true })).toBeVisible()
+  await settings.getByRole("button", { name: "Show dictionary" }).click()
+  const dictionary = settings.getByRole("textbox", { name: "Filter dictionary" })
+  await expect(dictionary).toHaveValue(/way cool => quite impressive/)
+  await expect(dictionary).not.toHaveValue(/This is way cool!/)
+})
+
 test("NSFW filter: add preset lists, preview a custom replacement and keep changes across tabs", async ({ page }) => {
   const { settings } = await open(page, {
     nsfw: {
@@ -3797,6 +3848,9 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   const toggle = settings.getByRole("switch", { name: "NSFW filter", exact: true })
   const dictionary = settings.getByRole("textbox", { name: "Filter dictionary" })
   const block = settings.getByRole("switch", { name: "Replace the entire text block" })
+  const images = settings.getByRole("switch", { name: "Pixelate images" })
+  const videos = settings.getByRole("switch", { name: "Pixelate videos" })
+  const full = settings.getByRole("switch", { name: "Pixelate the entire frame" })
   const save = settings.getByRole("button", { name: "Save", exact: true })
   await labs.click()
   await expect(toggle).not.toBeChecked()
@@ -3804,6 +3858,15 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await toggle.press("Space")
   await tab.click()
   await expect(settings.getByText("1 term", { exact: true })).toBeVisible()
+  await expect(images).not.toBeChecked()
+  await expect(videos).not.toBeChecked()
+  await expect(full).toHaveCount(0)
+  await images.press("Space")
+  await expect(full).not.toBeChecked()
+  await expect(videos).not.toBeChecked()
+  await videos.press("Space")
+  await full.press("Space")
+  await expect(settings.getByText(/Covers the entire image/)).toBeVisible()
   await expect(dictionary).toHaveCount(0)
   await settings.getByRole("button", { name: "Show dictionary" }).click()
   await dictionary.fill("xxx => hidden\nXXX")
@@ -3822,6 +3885,9 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
   await labs.click()
   await tab.click()
+  await expect(images).toBeChecked()
+  await expect(videos).toBeChecked()
+  await expect(full).toBeChecked()
   await expect(block).toBeChecked()
   await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
   await expect(dictionary).toHaveCount(0)

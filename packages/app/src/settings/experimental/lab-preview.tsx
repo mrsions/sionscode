@@ -412,6 +412,12 @@ const sketches = {
       {on && <strong>→ {t("settings.experimental.preview.fastModel")}</strong>}
     </Line>
   ),
+  persistent_reasoning: (on, t) => (
+    <Line icon="models">
+      <bdi>GPT-6.3 Astra</bdi>
+      {on && <strong>∞ {t("settings.configuration.key.experimental.persistent_reasoning")}</strong>}
+    </Line>
+  ),
   model_speeds: (on, t) => (
     <div class="lab-menu">
       <Line icon="models">
@@ -441,6 +447,7 @@ const sketches = {
   ),
   shell_noninteractive: flow([icon("terminal"), icon("clock")], [icon("terminal"), icon("check")]),
   restart_after_update: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
+  service_watchdog: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   web_settings: (on, t) => (
     <div class="lab-menu">
       <Line icon="flask">{t("settings.tab.experimental")}</Line>

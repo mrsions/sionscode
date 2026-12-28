@@ -14,6 +14,7 @@ import {
   durableVariantSelection,
   getConfiguredAgentVariant,
   INHERIT_VARIANT,
+  modeVariant,
   resolveModelVariant,
   variantSelectionFrom,
 } from "@/providers/models/variant"
@@ -149,7 +150,7 @@ export function createComposerModelSelection(input: {
   const local = useLocal()
   const prompt = useComposerState()
   const configuredModel = useConfiguredModel()
-  const [remembered, setRemembered] = createStore<Record<string, ModelKey | undefined>>({})
+  const [remembered, setRemembered] = createStore<Record<string, ReturnType<typeof prompt.model.current>>>({})
   createEffect(
     on(
       () => input.agent()?.name,
@@ -157,8 +158,10 @@ export function createComposerModelSelection(input: {
         if (!name || !previous || name === previous) return
         batch(() => {
           const model = prompt.model.current()
-          setRemembered(previous, model ? { providerID: model.providerID, modelID: model.modelID } : undefined)
-          prompt.model.set(remembered[name] ? { ...remembered[name] } : undefined)
+          setRemembered(previous, model ? { ...model } : undefined)
+          const carry = model && modeVariant(name, models.find(model)?.variants)
+          const next = remembered[name] ?? (carry ? model : undefined)
+          prompt.model.set(next ? { ...next } : undefined)
         })
       },
     ),
@@ -215,12 +218,16 @@ export function createComposerModelSelection(input: {
     return item && { providerID: item.provider.id, modelID: item.id }
   }
 
+  const fixedVariant = (item?: ModelKey) =>
+    modeVariant(input.agent()?.name, (item ? models.find(item) : current())?.variants)
+
   const selection = {
+    fixedVariant,
     trackSessionCommit: local.model.trackSessionCommit,
     remembered: (): AgentChoices =>
       Object.fromEntries(
         Object.entries(remembered).flatMap(([name, model]) =>
-          model ? [[name, { providerID: model.providerID, modelID: model.modelID, variant: INHERIT_VARIANT }]] : [],
+          model ? [[name, { ...model, variant: variantSelectionFrom(model.variant) }]] : [],
         ),
       ),
     ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
@@ -338,9 +345,10 @@ export function createComposerModelSelection(input: {
         })
       },
       list() {
-        return Object.keys(current()?.variants ?? {})
+        return fixedVariant() ? [] : Object.keys(current()?.variants ?? {})
       },
       set(value: string | undefined) {
+        if (fixedVariant()) return
         batch(() => {
           const model = current()
 

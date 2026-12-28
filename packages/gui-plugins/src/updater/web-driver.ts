@@ -1,4 +1,5 @@
-import { CHECK_TIMEOUT_MS, initialWebUpdate, transitionWebUpdate } from "./web-machine"
+import { Schema } from "effect"
+import { CHECK_TIMEOUT_MS, initialWebUpdate, stableVersion, transitionWebUpdate } from "./web-machine"
 import type { WebUpdateEffect, WebUpdateEvent, WebUpdateState, WebWorker } from "./web-machine"
 
 /** How often an open, visible window asks the server for a newer build. */
@@ -17,16 +18,16 @@ type Current = {
   timers: { check?: ReturnType<typeof setTimeout>; apply?: ReturnType<typeof setTimeout> }
 }
 
-export type WebUpdateReport =
-  | { readonly result: "up-to-date" }
-  | { readonly result: "failed"; readonly message: string }
+export type WebUpdateReport = Extract<WebUpdateEffect, { type: "report" }>
 
 export type WebUpdaterOptions = {
+  /** Version embedded in the web build served by the CLI. */
+  readonly version: string
   /** The state changed. */
   readonly changed: (state: WebUpdateState) => void
   /** A newer build is ready to load. */
   readonly announce: () => void
-  /** The user's check found nothing newer, or failed with `message` (empty when the browser gave none). */
+  /** The outcome of a manual check when there is no web build ready to reload. */
   readonly report: (report: WebUpdateReport) => void
 }
 
@@ -43,6 +44,7 @@ export function startWebUpdater(options: WebUpdaterOptions) {
 
   const current: Current = { state: initialWebUpdate, timers: {} }
 
+  const lifetime = new AbortController()
   const queue: WebUpdateEvent[] = []
 
   const cleanup: (() => void)[] = []
@@ -74,6 +76,17 @@ export function startWebUpdater(options: WebUpdaterOptions) {
     if (effect.type === "announce") return options.announce()
 
     if (effect.type === "report") return options.report(effect)
+
+    if (effect.type === "check-release") {
+      const version = options.version
+      const attempt = effect.attempt
+
+      if (!stableVersion(version)) return dispatch({ type: "release.checked", attempt, current: version })
+
+      return void latestRelease(lifetime.signal).then((latest) =>
+        dispatch({ type: "release.checked", attempt, current: version, latest }),
+      )
+    }
 
     if (effect.type === "reload") return location.reload()
 
@@ -170,10 +183,32 @@ export function startWebUpdater(options: WebUpdaterOptions) {
     reset: () => dispatch({ type: "reset.requested" }),
     dispose: () => {
       dispatch({ type: "disposed" })
+      lifetime.abort()
       clearTimeout(current.timers.check)
       clearTimeout(current.timers.apply)
       cleanup.splice(0).forEach((run) => run())
     },
+  }
+}
+
+const isRelease = Schema.is(Schema.Struct({ version: Schema.String }))
+
+async function latestRelease(signal: AbortSignal) {
+  try {
+    const response = await fetch("https://registry.npmjs.org/sionscode/latest", {
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    })
+
+    if (!response.ok) return
+
+    const data = await response.json()
+
+    return isRelease(data) ? data.version : undefined
+  } catch {
+    return undefined
   }
 }
 

@@ -515,7 +515,12 @@ function createModelSelectorController(input: {
         if (variant !== undefined) model.variant.set(variant ?? undefined)
       })
     },
-    variant: (item: ModelItem) => model.variant.current({ providerID: item.provider.id, modelID: item.id }),
+    fixed: (item: ModelItem) => model.fixedVariant?.({ providerID: item.provider.id, modelID: item.id }),
+    variant: (item: ModelItem) => {
+      const key = { providerID: item.provider.id, modelID: item.id }
+
+      return model.fixedVariant?.(key) ?? model.variant.current(key)
+    },
     favorites: () => model.favorite.list().filter((item) => visible(item) && inProvider(item)),
     recent: () => model.recent().flatMap((item) => (item && visible(item) && inProvider(item) ? [item] : [])),
     toggleFavorite: (item: ModelItem) => model.favorite.toggle({ providerID: item.provider.id, modelID: item.id }),
@@ -665,7 +670,11 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const menuKeys = createMemo(() => selectFlyoutMenuKeys(flyout()))
 
   // The flyout's items: Default, then each variant, then Favorite.
-  const menuOptions = (item: ModelItem) => [undefined, ...variantsOf(item)]
+  const menuOptions = (item: ModelItem) => {
+    const fixed = controller.fixed(item)
+
+    return fixed ? [fixed] : [undefined, ...variantsOf(item)]
+  }
 
   const setSearch = (value: string) => {
     setQuery({ search: value, navigated: false })

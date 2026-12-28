@@ -2,7 +2,7 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { Cause, Effect, Exit, FiberMap, Layer, Stream } from "effect"
+import { Cause, Clock, Effect, Exit, FiberMap, Layer, Stream } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -19,6 +19,7 @@ import { SessionContext } from "../context.js"
 import { SessionFallback } from "../fallback.js"
 import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
+import { PersistentReasoning } from "../persistent-reasoning.js"
 import { SessionBackground } from "../background.js"
 import { Job } from "../../job.js"
 import { SessionHistory } from "../history.js"
@@ -366,6 +367,27 @@ const layer = Layer.effect(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
+        const persistent = PersistentReasoning.selected(raw.model.ref)
+        if (
+          raw.agent.id === PersistentReasoning.agentID &&
+          !persistent &&
+          (yield* flags.enabled("persistent_reasoning"))
+        )
+          return yield* new StepFailedError({
+            error: { type: "persistent_model_unsupported", message: PersistentReasoning.unsupported },
+          })
+        const deadline =
+          persistent && (yield* flags.enabled("persistent_reasoning"))
+            ? yield* PersistentReasoning.deadline(db, sessionID)
+            : undefined
+        if (deadline !== undefined && (yield* Clock.currentTimeMillis) >= deadline)
+          return yield* new StepFailedError({
+            error: {
+              type: "reasoning_deadline_exceeded",
+              message:
+                "The persistent reasoning deadline expired. Send a new message to continue. / 지속 추론 시간이 만료됐습니다. 계속하려면 새 메시지를 보내세요.",
+            },
+          })
         const projection = yield* folds.project(sessionID, raw.messages, "primary", raw)
         const loaded = { ...raw, ...projection }
         const estimate = SessionCompaction.estimatePrompt(loaded)
@@ -395,6 +417,7 @@ const layer = Layer.effect(
           messages: loaded.messages,
           attachmentPaths: loaded.attachmentPaths,
         })
+        if (deadline !== undefined) PersistentReasoning.prepare(transcript, loaded.messages, deadline)
         const protectedParts =
           loaded.hcm && (yield* hooks.has("session", "context", loaded.model.ref.providerID))
             ? Hcm.evidence(transcript.messages)

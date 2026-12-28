@@ -295,6 +295,71 @@ test("restores durable agents even when the agent selector is hidden", () => {
   expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "high" })
 })
 
+function enablePersistent(f: ReturnType<typeof fixture>) {
+  // Location sync replaces whole catalogs, including the two supported model speeds.
+  f.set("models", (items) =>
+    items.map((item) =>
+      item.id === "a" || item.id === "b"
+        ? { ...item, variants: [...item.variants, { id: "persistent", settings: {} }] }
+        : item,
+    ),
+  )
+  f.set("agents", [agent("build"), agent("plan"), agent("persistent", key("a"))])
+}
+
+test("Persistent appears live beside Build and Plan and overrides effort without changing the session choice", () => {
+  const f = fixture({ session: durable("b", "high", "plan") })
+  f.set("visible", false)
+  const { local } = f.mount()
+  expect(local.agent.visible()).toBe(false)
+  enablePersistent(f)
+  expect(local.agent.visible()).toBe(true)
+  local.agent.move(1)
+  expect(selection(local)).toEqual({ agent: "persistent", model: "b", variant: "high" })
+  expect(local.model.fixedVariant()).toBe("persistent")
+  expect(local.model.variant.list()).toEqual([])
+  local.model.variant.set("low")
+  local.agent.move(-1)
+  expect(local.model.fixedVariant()).toBeUndefined()
+  expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "high" })
+  local.agent.set("persistent")
+  f.set("agents", [agent("build"), agent("plan")])
+  expect(local.agent.visible()).toBe(false)
+  expect(local.model.fixedVariant()).toBeUndefined()
+  expect(local.agent.current()?.name).toBe("build")
+})
+
+test("Persistent switches to its own model when necessary, then restores the Build selection", () => {
+  const f = fixture({ session: durable("c", "low") })
+  enablePersistent(f)
+  const { local } = f.mount()
+  local.agent.set("persistent")
+  expect(local.model.current()?.id).toBe("a")
+  expect(local.model.fixedVariant()).toBe("persistent")
+  local.agent.set("build")
+  expect(selection(local)).toEqual({ agent: "build", model: "c", variant: "low" })
+})
+
+test("a draft keeps its effort through Persistent and hands the original choice off to the session", () => {
+  const f = fixture()
+  f.set("route", "id", undefined)
+  enablePersistent(f)
+  const { local, composer } = f.mount(true)
+
+  if (!composer) throw new Error("missing draft composer")
+  composer.set(key("b"))
+  composer.variant.set("high")
+  local.agent.set("persistent")
+  expect(composer.current()?.id).toBe("b")
+  expect(composer.fixedVariant()).toBe("persistent")
+  composer.variant.cycle()
+  f.setPreferences("variant", "provider/b", "low")
+  expect(composer.remembered().build?.variant).toEqual({ type: "named", value: "high" })
+  local.agent.set("build")
+  expect(composer.fixedVariant()).toBeUndefined()
+  expect(composer.variant.current()).toBe("high")
+})
+
 test("waits for initial configuration and reloads it after reconnecting", () => {
   const f = fixture({ config: "provider/b" })
   f.set("configLoaded", false)

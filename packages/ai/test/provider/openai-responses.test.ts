@@ -3023,6 +3023,89 @@ describe("OpenAI Responses route", () => {
     }),
   )
 
+  it.effect("keeps the persistent deadline and hosted clock in order across stateless tool steps", () =>
+    Effect.gen(function* () {
+      const astra = OpenAI.openai({ apiKey: "test" }).model("gpt-6.3-astra")
+      const native = { persistentReasoning: true, reasoningEffort: "high", store: true, truncation: "auto" }
+      const input = ai.request({
+        model: astra,
+        messages: [Message.effort({ previous: "low", effort: "high" }), Message.user("Check the result.")],
+        native,
+      })
+      const { body } = yield* compileRequest(input)
+      expect(body.reasoning).toEqual({ experimental: { persistent: { deadline: "24h" } } })
+      expect(body.store).toBe(false)
+      expect(body.include).toEqual(["reasoning.encrypted_content"])
+      expect(body.truncation).toBeUndefined()
+      expect(body.tools).toContainEqual({ type: "clock" })
+      expect(body.input).toHaveLength(1)
+
+      const deadline = { type: "reasoning_deadline", id: "rd_1", deadline: "2026-12-29T00:00:00Z", reason: "activated" }
+      const time = { type: "current_time_reminder", id: "tm_1", current_time: "2026-12-28T00:00:00Z" }
+      const call = { type: "clock_call", id: "cc_1", call_id: "call_1" }
+      const result = { type: "clock_call_output", id: "co_1", call_id: "call_1", output: "2026-12-28T00:00:01Z" }
+      const thought = { type: "reasoning", id: "rs_1", encrypted_content: "opaque", summary: [] }
+      const output = [deadline, time, thought, call, result]
+      const response = yield* generateResponse(input).pipe(
+        Effect.provide(
+          fixedResponse(
+            sseEvents(...output.slice(0, -1).map((item) => ({ type: "response.output_item.done", item })), {
+              type: "response.completed",
+              response: { id: "resp_1", output },
+            }),
+          ),
+        ),
+      )
+      expect(response.toolCalls).toEqual([])
+      expect(response.finish.reason).toBe("stop")
+      const messages = [response.message, Message.user("Continue.")]
+      const next = yield* compileRequest(ai.request({ model: astra, messages, native }))
+      expect(next.body.input.slice(0, -1)).toEqual(output)
+      expect(next.body.reasoning).toEqual(body.reasoning)
+
+      const ordinary = yield* compileRequest(ai.request({ model: astra, messages }))
+      expect(ordinary.body.input.slice(0, -1)).toEqual([thought])
+      expect(ordinary.body.tools).toBeUndefined()
+    }),
+  )
+
+  it.effect("uses Codex's disabled effort and local time instead of the hosted clock on the ChatGPT backend", () =>
+    Effect.gen(function* () {
+      const codex = OpenAI.openai({ baseURL: "https://chatgpt.com/backend-api/codex", apiKey: "test" })
+      const { body } = yield* compileRequest(
+        ai.request({
+          model: codex.model("gpt-6.3-astra"),
+          native: { persistentReasoning: true, reasoningEffort: "high" },
+          prompt: "Check the result.",
+        }),
+      )
+      expect(body.reasoning).toEqual({ effort: "disabled" })
+      expect(body.tools).toBeUndefined()
+      expect(body.input.at(-1)).toMatchObject({
+        role: "developer",
+        content: expect.stringContaining("<current_time_reminder>"),
+      })
+    }),
+  )
+
+  it.effect("ends an expired persistent request without retrying the incomplete stream", () =>
+    Effect.gen(function* () {
+      const error = yield* ai.generate({ ...request, native: { persistentReasoning: true } }).pipe(
+        Effect.provide(
+          fixedResponse(
+            sseEvents({
+              type: "response.incomplete",
+              response: { id: "resp_1", incomplete_details: { reason: "reasoning_deadline_exceeded" } },
+            }),
+          ),
+        ),
+        Effect.flip,
+      )
+      expect(error.reason._tag).toBe("InvalidRequest")
+      expect(error.message).toContain("deadline expired")
+    }),
+  )
+
   it.effect("maps incomplete response reasons", () =>
     Effect.gen(function* () {
       const generate = (incompleteDetails: object) =>

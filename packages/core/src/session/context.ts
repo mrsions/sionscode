@@ -1,6 +1,7 @@
 export * as SessionContext from "./context.js"
 
 import type { ModelFallback } from "@opencode/schema/model-fallback"
+import { PersistentReasoning } from "./persistent-reasoning.js"
 import { Model } from "../model.js"
 import { Permission } from "../permission.js"
 import { Context, Effect, Layer } from "effect"
@@ -202,7 +203,11 @@ const layer = Layer.effect(
         return yield* Effect.interrupt
 
       yield* mcpTools.flush
-      const agent = yield* agents.select(session.agent)
+      const requested = yield* agents.select(session.agent)
+      const agent =
+        !requested.info && requested.id === PersistentReasoning.agentID && !(yield* flags.enabled("persistent_reasoning"))
+          ? yield* agents.select(undefined)
+          : requested
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
@@ -241,6 +246,9 @@ const layer = Layer.effect(
       const catalogSettings = (yield* flags.enabled("catalog_discovery"))
         ? McpCatalog.settings(yield* config.entries())
         : undefined
+      const visibility = modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full })
+      if (!selected || !PersistentReasoning.selected({ ...selected.info, variant: selected.variant }, agent.id))
+        visibility.hidden.add("persistent_wait")
       const tools = yield* registry.snapshot(policy, {
         catalog: catalogSettings,
         onMcpSearch: catalogSettings ? mcpUsage.searched : undefined,
@@ -253,7 +261,7 @@ const layer = Layer.effect(
         ).pipe(Context.add(Location.Service, location)),
         agents: agentRunner,
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
-        tools: modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
+        tools: visibility,
       })
       const catalog = tools.catalog && {
         ...tools.catalog,
