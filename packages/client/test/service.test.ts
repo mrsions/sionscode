@@ -1,7 +1,9 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { expect, spyOn, test } from "bun:test"
 import { Effect, FileSystem } from "effect"
-import { readdir, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
+import { readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Service, type EnsureReason } from "../src/effect/service"
 import {
@@ -11,10 +13,67 @@ import {
   stopSignal,
   stoppedExitCode,
 } from "./fixture/service-fixture"
-import { accelerate } from "./fixture/service-timing"
+import { accelerate, waitForExit } from "./fixture/service-timing"
 
 const ensure = accelerate(Service.ensure)
 const stop = accelerate(Service.stop)
+
+test.each(["during", "after", "omitted"] as const)(
+  "cleans up controlled contenders: %s disposal",
+  async (admission) => {
+    const fixture = await serviceFixture()
+    const command = fixture.command("controlled")
+    const first = spawn(command[0], command.slice(1), { detached: true, stdio: "ignore" })
+    const firstClosed = new Promise((resolve) => first.once("close", resolve))
+    const delayed = fixture.command("controlled", "hold-start")
+    const late = spawn(delayed[0], delayed.slice(1), { detached: true, stdio: ["pipe", "pipe", "ignore"] })
+    const lateClosed = new Promise((resolve) => late.once("close", resolve))
+    const waiting = new Promise((resolve) => late.stdout.once("data", resolve))
+    const kill = process.kill.bind(process)
+    let admitted: Promise<unknown> | undefined
+    const signal = spyOn(process, "kill").mockImplementation((pid, value) => {
+      if (pid === first.pid && value === "SIGTERM" && admission === "during") {
+        // The disposer has already read its PID snapshot. Admit the second contender before the first exits.
+        late.stdin.end()
+        admitted = fixture.waitForStarts(2).then(() => kill(pid, "SIGTERM"))
+        return true
+      }
+      return kill(pid, value)
+    })
+    try {
+      await fixture.waitForStarts(1)
+      await waiting
+      if (admission === "omitted") {
+        late.stdin.end()
+        await fixture.waitForStarts(2)
+        // Model a removed fixture directory without any PID-based cleanup.
+        await rm(fixture.directory, { recursive: true, force: true })
+      } else await fixture[Symbol.asyncDispose]()
+      if (admission === "during") expect(() => kill(late.pid!, 0)).toThrow()
+      if (admission === "after") late.stdin.end()
+      await admitted
+      await waitForExit(first.pid!)
+      await waitForExit(late.pid!)
+      await lateClosed
+      expect(existsSync(fixture.directory)).toBe(false)
+      expect(() => kill(first.pid!, 0)).toThrow()
+      expect(() => kill(late.pid!, 0)).toThrow()
+      if (admission === "after") expect(late.exitCode).toBe(0)
+    } finally {
+      signal.mockRestore()
+      for (const child of [first, late]) {
+        try {
+          kill(child.pid!, "SIGKILL")
+        } catch {
+          // The fixture has already stopped this child.
+        }
+      }
+      await Promise.all([firstClosed, lateClosed])
+      await admitted
+      await fixture[Symbol.asyncDispose]()
+    }
+  },
+)
 
 test("a concurrent same-version start cannot invalidate a resolved endpoint", async () => {
   await using fixture = await serviceFixture()

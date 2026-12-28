@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { appendFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Flock } from "../../../util/src/flock"
@@ -67,9 +68,19 @@ if (mode === "signal") process.kill(process.pid, process.platform === "win32" ? 
 
 let controlled = ""
 if (mode === "controlled") {
+  if (delay === "hold-start") {
+    console.log("waiting to start")
+    for await (const _ of process.stdin) {
+    }
+  }
+  // Disposal may finish before a detached contender reaches its first instruction.
+  if (!existsSync(path.dirname(registration))) process.exit(0)
   await appendFile(registration + ".starts", process.pid + "\n")
   const release = registration + `.release-${process.pid}`
-  while (!(await Bun.file(release).exists())) await Bun.sleep(5)
+  while (!(await Bun.file(release).exists())) {
+    if (!existsSync(path.dirname(registration))) process.exit(0)
+    await Bun.sleep(5)
+  }
   controlled = await Bun.file(release).text()
   if (controlled === "fail") {
     process.stderr.write("actionable startup failure: storage initialization denied\n")

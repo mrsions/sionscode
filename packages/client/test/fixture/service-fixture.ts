@@ -85,22 +85,31 @@ export async function serviceFixture() {
       throw new Error(`Timed out waiting for ${file}`)
     },
     async [Symbol.asyncDispose]() {
-      // Include detached contenders that never registered, even when an assertion fails.
-      for (const pid of await starts()) pids.add(pid)
-      await Promise.all([
-        ...processes.map(async (subprocess) => {
+      await Promise.all(
+        processes.map(async (subprocess) => {
           subprocess.kill("SIGTERM")
           await subprocess.exited
         }),
-        ...[...pids].map(async (pid) => {
-          try {
-            process.kill(pid, "SIGTERM")
-          } catch (error) {
-            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
-          }
-          await waitForExit(pid)
-        }),
-      ]).finally(() => rm(directory, { recursive: true, force: true }))
+      )
+      const stopped = new Set<number>()
+      while (true) {
+        // Starting contenders can append while an earlier batch is being stopped.
+        for (const pid of await starts()) pids.add(pid)
+        const pending = [...pids].filter((pid) => !stopped.has(pid))
+        if (pending.length === 0) break
+        await Promise.all(
+          pending.map(async (pid) => {
+            try {
+              process.kill(pid, "SIGTERM")
+            } catch (error) {
+              if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+            }
+            await waitForExit(pid)
+            stopped.add(pid)
+          }),
+        )
+      }
+      await rm(directory, { recursive: true, force: true })
     },
   }
 }
