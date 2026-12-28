@@ -304,43 +304,33 @@ function enablePersistent(f: ReturnType<typeof fixture>) {
         : item,
     ),
   )
-  f.set("agents", [agent("build"), agent("plan"), agent("persistent", key("a"))])
 }
 
-test("Persistent appears live beside Build and Plan and overrides effort without changing the session choice", () => {
+test("Persistent joins the effort list live without changing Plan or revealing hidden agents", () => {
   const f = fixture({ session: durable("b", "high", "plan") })
   f.set("visible", false)
+  const original = f.state.models
   const { local } = f.mount()
-  expect(local.agent.visible()).toBe(false)
+  expect(local.model.variant.list()).toEqual(["low", "high"])
   enablePersistent(f)
-  expect(local.agent.visible()).toBe(true)
-  local.agent.move(1)
-  expect(selection(local)).toEqual({ agent: "persistent", model: "b", variant: "high" })
-  expect(local.model.fixedVariant()).toBe("persistent")
-  expect(local.model.variant.list()).toEqual([])
-  local.model.variant.set("low")
-  local.agent.move(-1)
-  expect(local.model.fixedVariant()).toBeUndefined()
+  expect(local.agent.visible()).toBe(false)
+  expect(local.model.variant.list()).toEqual(["low", "high", "persistent"])
+  local.model.variant.cycle()
+  expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "persistent" })
+  f.set("models", original)
+  expect(local.model.variant.list()).not.toContain("persistent")
+  expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: undefined })
+})
+
+test("a retired Persistent agent falls back to the configured default without losing the saved model", () => {
+  const f = fixture({ session: durable("b", "high", "persistent"), agents: [agent("plan"), agent("build")] })
+  const { local } = f.mount()
   expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "high" })
-  local.agent.set("persistent")
-  f.set("agents", [agent("build"), agent("plan")])
-  expect(local.agent.visible()).toBe(false)
-  expect(local.model.fixedVariant()).toBeUndefined()
-  expect(local.agent.current()?.name).toBe("build")
-})
-
-test("Persistent switches to its own model when necessary, then restores the Build selection", () => {
-  const f = fixture({ session: durable("c", "low") })
-  enablePersistent(f)
-  const { local } = f.mount()
-  local.agent.set("persistent")
-  expect(local.model.current()?.id).toBe("a")
-  expect(local.model.fixedVariant()).toBe("persistent")
   local.agent.set("build")
-  expect(selection(local)).toEqual({ agent: "build", model: "c", variant: "low" })
+  expect(selection(local).model).toBe("a")
 })
 
-test("a draft keeps its effort through Persistent and hands the original choice off to the session", () => {
+test("a draft remembers Persistent as an explicit effort and can switch back to a normal effort", () => {
   const f = fixture()
   f.set("route", "id", undefined)
   enablePersistent(f)
@@ -348,15 +338,15 @@ test("a draft keeps its effort through Persistent and hands the original choice 
 
   if (!composer) throw new Error("missing draft composer")
   composer.set(key("b"))
-  composer.variant.set("high")
-  local.agent.set("persistent")
-  expect(composer.current()?.id).toBe("b")
-  expect(composer.fixedVariant()).toBe("persistent")
-  composer.variant.cycle()
+  composer.variant.set("persistent")
+  expect(local.agent.current()?.name).toBe("build")
+  expect(composer.variant.current()).toBe("persistent")
+  local.agent.set("plan")
   f.setPreferences("variant", "provider/b", "low")
-  expect(composer.remembered().build?.variant).toEqual({ type: "named", value: "high" })
+  expect(composer.remembered().build?.variant).toEqual({ type: "named", value: "persistent" })
   local.agent.set("build")
-  expect(composer.fixedVariant()).toBeUndefined()
+  expect(composer.variant.current()).toBe("persistent")
+  composer.variant.set("high")
   expect(composer.variant.current()).toBe("high")
 })
 

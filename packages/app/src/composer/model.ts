@@ -13,6 +13,7 @@ import { useComments } from "@/composer/comments"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { orderedSpeeds } from "@/providers/models/speed"
+import { variantLabel } from "@/providers/models/variant"
 import { usePluginHost } from "@/runtime/plugin/host"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -652,11 +653,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
         return agents.visible && agents.options.length > 0
           ? {
-              options: () =>
-                adapter.controls().agents.options.map((name) => ({
-                  id: name,
-                  label: name === "persistent" ? `∞ ${name}` : name,
-                })),
+              options: () => adapter.controls().agents.options.map((name) => ({ id: name, label: name })),
               current: () => adapter.controls().agents.current,
               onSelect: (value: string) => adapter.controls().agents.select(value),
               keybind: () => command.keybindParts("agent.cycle"),
@@ -667,7 +664,10 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
         options: () => {
           const preview = adapter.controls().model.preview
 
-          return (preview ? ["default", ...preview.variants] : variants()).map((value) => ({ id: value, label: value }))
+          return (preview ? ["default", ...preview.variants] : variants()).map((value) => ({
+            id: value,
+            label: variantLabel(value),
+          }))
         },
         current: () =>
           adapter.controls().model.preview?.variant ??
