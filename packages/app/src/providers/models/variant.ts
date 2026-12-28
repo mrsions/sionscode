@@ -24,6 +24,11 @@ export const INHERIT_VARIANT: VariantSelection = Object.freeze({ type: "inherit"
 
 export const DEFAULT_VARIANT: VariantSelection = Object.freeze({ type: "default" })
 
+// The agent overrides the request, not the effort saved in the draft, session or model preferences.
+export function modeVariant(agent: string | undefined, variants: Model["variants"]) {
+  return agent === "persistent" && variants && "persistent" in variants ? "persistent" : undefined
+}
+
 type VariantInput = {
   variants: readonly string[]
   selected: VariantSelection

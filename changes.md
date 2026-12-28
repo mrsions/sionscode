@@ -2,7 +2,7 @@
 
 ## 2026-12-28
 
-- **설정 → Labs → 지속 추론 (Persistent)**을 켜면 OpenAI GPT-6.3 Astra와 Fast에서 `persistent` 추론 옵션을 선택할 수 있습니다. 웹과 TUI에서 `/persistent 작업 내용`으로 바로 시작하거나 `/persistent`로 켜고 `/persistent off`로 기본 추론으로 돌아갑니다. 기본값은 꺼짐이며, 장시간 작업은 토큰 사용량과 비용이 늘어날 수 있습니다.
+- **설정 → Labs → 지속 추론 (Persistent)**을 켜면 웹과 TUI의 Build, Plan 옆에 **Persistent** 모드가 추가됩니다. OpenAI GPT-6.3 Astra와 Fast에서 일반 추론 강도 대신 별도의 지속 추론 설정(∞)을 사용합니다. 모드를 바꿔도 기존 추론 강도는 유지됩니다. `/persistent 작업 내용`으로 바로 시작하거나 `/persistent`로 켜고 `/persistent off`로 이전 모드로 돌아갑니다. 기본값은 꺼짐이며, 장시간 작업은 토큰 사용량과 비용이 늘어날 수 있습니다.
 - 한 작업의 기한은 대기 시간을 포함해 최대 24시간입니다. 기다리는 동안 지시를 즉시 전송하면 작업을 이어가고, 대기열에 추가한 메시지는 차례를 기다립니다. 중지하거나 기한이 지나면 새 메시지로 다시 시작할 수 있습니다. [Codex 공개 구현](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/core/src/context/world_state/persistent_mode.rs)과 [OpenAI Responses API의 지속 추론 규격](https://developers.openai.com/api/docs/guides/persistent-reasoning)에 맞춰 연결 방식별로 시간과 도구 호출 기록을 처리합니다.
 
 ## 2026-12-27

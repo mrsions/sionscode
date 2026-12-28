@@ -1,5 +1,5 @@
 import { Money } from "@opencode/schema/money"
-import { Agent } from "@opencode/schema/agent"
+import { Agent } from "@opencode/core/agent"
 import { Session } from "@opencode/core/session"
 import { ai, LanguageModel, Message } from "@opencode/ai/effect"
 import { compileRequest } from "@opencode/ai/testing"
@@ -21,6 +21,8 @@ import { ModelsDev } from "@opencode/core/models-dev"
 import { Bus } from "@opencode/core/bus"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { AgentPlugin } from "@opencode/core/plugin/agent"
+import { PlanPlugin } from "@opencode/core/plugin/plan"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { GithubCopilotPlugin } from "@opencode/core/plugin/provider/github-copilot"
 import { OpenAIPlugin } from "@opencode/core/plugin/provider/openai"
@@ -118,6 +120,17 @@ describe("OpenAIPlugin", () => {
       const hooks = yield* PluginHooks.Service
       const tools = yield* Tool.Service
       const commands = yield* Command.Service
+      const agents = yield* Agent.Service
+      const plugin = yield* Plugin.Service
+      yield* AgentPlugin.Plugin.effect(yield* PluginHost.make(plugin, "build"))
+      yield* PlanPlugin.Plugin.effect(yield* PluginHost.make(plugin, "plan"))
+      const modes = agents
+        .list()
+        .pipe(
+          Effect.map((items) =>
+            items.filter((item) => item.mode === "primary" && !item.hidden).map((item) => String(item.name)),
+          ),
+        )
       const providerID = Provider.ID.openai
       const astra = Model.ID.make("gpt-6.3-astra")
       const fast = Model.ID.make("gpt-6.3-astra-fast")
@@ -152,7 +165,10 @@ describe("OpenAIPlugin", () => {
       expect(yield* variants(astra)).toEqual(["high"])
       expect(yield* hasWait).toBe(false)
       expect(yield* commands.get("persistent")).toBeUndefined()
+      expect(yield* modes).toEqual(["Build", "Plan"])
       yield* setPersistent(true)
+      expect(yield* modes).toEqual(["Build", "Plan", "Persistent"])
+      expect((yield* agents.get(Agent.ID.make("persistent")))?.model).toEqual({ providerID, id: astra })
       expect(yield* variants(astra)).toEqual(["high", "persistent"])
       expect(yield* variants(fast)).toContain("persistent")
       expect(yield* variants(other)).not.toContain("persistent")
@@ -165,23 +181,37 @@ describe("OpenAIPlugin", () => {
 
       const sessions = yield* Session.Service
       const location = yield* Location.Service
+      const ordinary = Model.Ref.make({ providerID, id: fast, variant: Model.VariantID.make("high") })
       const { id: sessionID } = yield* sessions.create({
         location: { directory: location.directory },
-        model: Model.Ref.make({ providerID, id: fast, variant: Model.VariantID.make("high") }),
+        agent: Agent.ID.make("plan"),
+        model: ordinary,
       })
       const command = (text: string) =>
         commands.execute({ name: "persistent", invocation: { sessionID, prompt: { text }, delivery: "steer" } })
       yield* command("")
-      expect((yield* sessions.get(sessionID)).model).toEqual({ ...model, id: fast })
+      const running = yield* sessions.get(sessionID)
+      expect(running.agent).toBe(Agent.ID.make("persistent"))
+      expect(running.model).toEqual(ordinary)
+      const route = (kind: "primary" | "compaction") =>
+        hooks.trigger("session", "experimental.model.resolve", {
+          sessionID,
+          agent: required(running.agent),
+          model: ordinary,
+          kind,
+        })
+      expect((yield* route("primary")).model).toEqual({ ...model, id: fast })
+      expect((yield* route("compaction")).model).toEqual(ordinary)
+      yield* command("on")
       yield* command("off")
-      expect((yield* sessions.get(sessionID)).model).toEqual({
-        providerID,
-        id: fast,
-        variant: Model.VariantID.make("default"),
-      })
+      const restored = yield* sessions.get(sessionID)
+      expect(restored.agent).toBe(Agent.ID.make("plan"))
+      expect(restored.model).toEqual(ordinary)
       expect(yield* sessions.inbox(sessionID)).toHaveLength(0)
 
       yield* setPersistent(false)
+      expect(yield* modes).toEqual(["Build", "Plan"])
+      expect((yield* route("primary")).model).toEqual(ordinary)
       expect(yield* variants(astra)).toEqual(["high"])
       expect(yield* hasWait).toBe(false)
       expect(yield* commands.get("persistent")).toBeUndefined()
@@ -223,6 +253,19 @@ describe("OpenAIPlugin", () => {
       expect((yield* sessions.inbox(sessionID)).map((item) => item.id)).toEqual([queued.id])
       yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: queued.id })
       expect(yield* PersistentReasoning.deadline(db, sessionID)).toBe(cutoff)
+      yield* sessions.switchModel({
+        sessionID,
+        model: Model.Ref.make({ providerID: Provider.ID.openai, id: Model.ID.make("gpt-6.3-astra") }),
+      })
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("persistent") })
+      const waiting = yield* wait.pipe(Effect.forkScoped({ startImmediately: true }))
+      yield* drain
+      expect(waiting.pollUnsafe()).toBeUndefined()
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("build") })
+      yield* advance(() => waiting.pollUnsafe() !== undefined)
+      expect(yield* Fiber.join(waiting)).toBe("interrupted")
+      expect(yield* wait).toBe("interrupted")
+      yield* sessions.switchAgent({ sessionID, agent: Agent.ID.make("persistent") })
       yield* TestClock.setTime(cutoff - 30_000)
       const sleeps = yield* trackSleeps
       const last = yield* wait.pipe(
@@ -235,11 +278,6 @@ describe("OpenAIPlugin", () => {
       yield* TestClock.setTime(cutoff)
       expect(yield* Fiber.join(last)).toBe("expired")
       expect(yield* wait).toBe("expired")
-      yield* sessions.switchModel({
-        sessionID,
-        model: Model.Ref.make({ providerID: Provider.ID.openai, id: Model.ID.make("gpt-6.3-astra") }),
-      })
-      expect(yield* wait).toBe("interrupted")
     }),
   )
 

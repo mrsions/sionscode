@@ -458,7 +458,7 @@ export const dict = {
   "settings.configuration.key.experimental.profile_import": "프로필 및 대화 가져오기",
   "settings.configuration.key.experimental.model_promotions": "모델 할인 및 혜택",
   "settings.configuration.key.experimental.persistent_reasoning": "지속 추론 (Persistent)",
-  "settings.experimental.detail.persistent_reasoning": "GPT-6.3 Astra에서 Persistent를 선택하거나 /persistent를 입력하면 한 작업을 최대 24시간 수행합니다. 도중에 지시를 추가하거나 작업을 중지할 수 있습니다. 토큰 사용량과 비용이 늘어날 수 있습니다.",
+  "settings.experimental.detail.persistent_reasoning": "Build, Plan 옆에 Persistent 모드를 추가합니다. GPT-6.3 Astra에서 일반 추론 강도 대신 최대 24시간의 별도 기한을 사용합니다. /persistent로 시작하고 /persistent off로 돌아갑니다. 토큰 사용량과 비용이 늘어날 수 있습니다.",
   "settings.experimental.preview.persistent_reasoning.off": "기본 추론 옵션만 표시",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent 선택 가능",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",

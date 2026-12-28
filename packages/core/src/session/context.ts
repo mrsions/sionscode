@@ -203,7 +203,11 @@ const layer = Layer.effect(
         return yield* Effect.interrupt
 
       yield* mcpTools.flush
-      const agent = yield* agents.select(session.agent)
+      const requested = yield* agents.select(session.agent)
+      const agent =
+        !requested.info && requested.id === PersistentReasoning.agentID && !(yield* flags.enabled("persistent_reasoning"))
+          ? yield* agents.select(undefined)
+          : requested
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
@@ -243,7 +247,7 @@ const layer = Layer.effect(
         ? McpCatalog.settings(yield* config.entries())
         : undefined
       const visibility = modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full })
-      if (!selected || !PersistentReasoning.selected({ ...selected.info, variant: selected.variant }))
+      if (!selected || !PersistentReasoning.selected({ ...selected.info, variant: selected.variant }, agent.id))
         visibility.hidden.add("persistent_wait")
       const tools = yield* registry.snapshot(policy, {
         catalog: catalogSettings,

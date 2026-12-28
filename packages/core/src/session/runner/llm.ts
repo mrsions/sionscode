@@ -367,8 +367,17 @@ const layer = Layer.effect(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
+        const persistent = PersistentReasoning.selected(raw.model.ref)
+        if (
+          raw.agent.id === PersistentReasoning.agentID &&
+          !persistent &&
+          (yield* flags.enabled("persistent_reasoning"))
+        )
+          return yield* new StepFailedError({
+            error: { type: "persistent_model_unsupported", message: PersistentReasoning.unsupported },
+          })
         const deadline =
-          PersistentReasoning.selected(raw.model.ref) && (yield* flags.enabled("persistent_reasoning"))
+          persistent && (yield* flags.enabled("persistent_reasoning"))
             ? yield* PersistentReasoning.deadline(db, sessionID)
             : undefined
         if (deadline !== undefined && (yield* Clock.currentTimeMillis) >= deadline)

@@ -3,6 +3,7 @@ export * as PersistentReasoning from "./persistent-reasoning.js"
 import { SystemPart } from "@opencode/ai/effect"
 import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm"
 import { Clock, Effect, Fiber, Stream } from "effect"
+import { Agent } from "../agent.js"
 import type { Bus } from "../bus.js"
 import type { Database } from "../database/database.js"
 import type { Flag } from "../flag.js"
@@ -13,9 +14,12 @@ import type { SessionMessage } from "./message.js"
 import type { SessionSchema } from "./schema.js"
 import { SessionMessageTable, SessionTable } from "./sql.js"
 
+export const agentID = Agent.ID.make("persistent")
 export const supported = (id: string) => id === "gpt-6.3-astra" || id === "gpt-6.3-astra-fast"
-export const selected = (model: { providerID: string; id: string; variant?: string }) =>
-  model.providerID === "openai" && supported(model.id) && model.variant === "persistent"
+export const selected = (model: { providerID: string; id: string; variant?: string }, agent?: string) =>
+  model.providerID === "openai" && supported(model.id) && (agent === agentID || model.variant === "persistent")
+export const unsupported =
+  "Select OpenAI GPT-6.3 Astra for Persistent mode. / Persistent 모드에서는 OpenAI GPT-6.3 Astra를 선택하세요."
 
 export const prompt = `<persistent_mode>
 Work on the user's current objective until you have verified the result, need a user decision, or reach a real blocker. Treat new instructions as steering. Respect existing permissions, limits and stop requests.
@@ -49,6 +53,30 @@ export function prepare(
 }
 
 type DB = Database.Interface["db"]
+
+// Read the durable switch instead of keeping a second per-session preference for /persistent off.
+export const previousAgent = Effect.fn("PersistentReasoning.previousAgent")(function* (
+  db: DB,
+  sessionID: SessionSchema.ID,
+) {
+  const table = SessionMessageTable
+  const last = yield* db
+    .select({ data: table.data })
+    .from(table)
+    .where(and(eq(table.session_id, sessionID), eq(table.type, "agent-switched")))
+    .orderBy(desc(table.seq))
+    .limit(1)
+    .get()
+    .pipe(Effect.orDie)
+  if (
+    last &&
+    "agent" in last.data &&
+    last.data.agent === agentID &&
+    "previous" in last.data &&
+    typeof last.data.previous === "string"
+  )
+    return Agent.ID.make(last.data.previous)
+})
 
 // A queued prompt can follow a final answer without an idle event. A steer, retry, compaction
 // or server restart must not restart the clock, even when the prompt window has been replaced.
@@ -93,11 +121,16 @@ export const wait = Effect.fn("PersistentReasoning.wait")(function* (
 ) {
   // Subscribe before reading the durable inbox. Only the runner may deliver a pending message.
   const wake = yield* bus
-    .subscribe([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged, SessionEvent.ModelSelected])
+    .subscribe([
+      SessionEvent.InboxEnqueued,
+      SessionEvent.InboxDeliveryChanged,
+      SessionEvent.ModelSelected,
+      SessionEvent.AgentSelected,
+    ])
     .pipe(
       Stream.filter((event) => event.data.sessionID === sessionID),
       Stream.filter((event) => {
-        if (event.type === "session.model.selected") return !selected(event.data.model)
+        if (event.type === "session.agent.selected" || event.type === "session.model.selected") return true
         if (event.type === "session.inbox.enqueued") return event.data.item.delivery === "steer"
         return event.data.delivery === "steer"
       }),
@@ -113,12 +146,12 @@ export const wait = Effect.fn("PersistentReasoning.wait")(function* (
     return "interrupted"
   // A switch may already have committed while the model was still streaming this call.
   const session = yield* db
-    .select({ model: SessionTable.model })
+    .select({ model: SessionTable.model, agent: SessionTable.agent })
     .from(SessionTable)
     .where(eq(SessionTable.id, sessionID))
     .get()
     .pipe(Effect.orDie)
-  if (!session || (session.model && !selected(session.model))) return "interrupted"
+  if (!session || (session.model && !selected(session.model, session.agent ?? undefined))) return "interrupted"
   const remaining = (yield* deadline(db, sessionID)) - (yield* Clock.currentTimeMillis)
   if (remaining <= 0) return "expired"
   return yield* Effect.raceAll([
