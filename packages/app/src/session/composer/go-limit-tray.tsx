@@ -196,7 +196,16 @@ export function SessionGoLimitTray(props: {
     return current && `${current.provider.id}:${current.id}`
   })
 
-  createEffect(on(model, () => setLimit(undefined), { defer: true }))
+  // Resolving the initial model is not a switch: a refusal can arrive before its config finishes loading.
+  createEffect(
+    on(
+      model,
+      (_, previous) => {
+        if (previous !== undefined) setLimit(undefined)
+      },
+      { defer: true },
+    ),
+  )
 
   onCleanup(
     location().event.on("session.step.failed", (event) => {
