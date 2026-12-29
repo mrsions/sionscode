@@ -14,7 +14,6 @@ import {
   durableVariantSelection,
   getConfiguredAgentVariant,
   INHERIT_VARIANT,
-  modeVariant,
   resolveModelVariant,
   variantSelectionFrom,
 } from "@/providers/models/variant"
@@ -159,8 +158,7 @@ export function createComposerModelSelection(input: {
         batch(() => {
           const model = prompt.model.current()
           setRemembered(previous, model ? { ...model } : undefined)
-          const carry = model && modeVariant(name, models.find(model)?.variants)
-          const next = remembered[name] ?? (carry ? model : undefined)
+          const next = remembered[name]
           prompt.model.set(next ? { ...next } : undefined)
         })
       },
@@ -218,11 +216,7 @@ export function createComposerModelSelection(input: {
     return item && { providerID: item.provider.id, modelID: item.id }
   }
 
-  const fixedVariant = (item?: ModelKey) =>
-    modeVariant(input.agent()?.name, (item ? models.find(item) : current())?.variants)
-
   const selection = {
-    fixedVariant,
     trackSessionCommit: local.model.trackSessionCommit,
     remembered: (): AgentChoices =>
       Object.fromEntries(
@@ -345,10 +339,9 @@ export function createComposerModelSelection(input: {
         })
       },
       list() {
-        return fixedVariant() ? [] : Object.keys(current()?.variants ?? {})
+        return Object.keys(current()?.variants ?? {})
       },
       set(value: string | undefined) {
-        if (fixedVariant()) return
         batch(() => {
           const model = current()
 

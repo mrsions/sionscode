@@ -23,7 +23,7 @@ export function DialogVariant() {
       .filter((variant) => variant !== "default")
       .map((variant) => ({
         value: variant,
-        title: variant,
+        title: variant === "persistent" ? "∞ Persistent" : variant,
         onSelect: () => {
           dialog.clear()
           local.model.variant.set(variant)

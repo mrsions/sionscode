@@ -57,26 +57,36 @@ test("switching agents restores their model and variant within the session", asy
   expect(setup.local.model.selection()).toEqual({ providerID: "provider", modelID: "third", variant: "high" })
 })
 
-test("Persistent uses the active Astra speed without overwriting the previous mode's effort", async () => {
-  const astra = "gpt-6.3-astra"
-  const fast = { providerID: "provider", id: astra + "-fast", variant: "high" }
+test("Persistent is an effort on the current model and leaves the active agent alone", async () => {
+  const fast = { providerID: "provider", id: "gpt-6.3-astra-fast", variant: "high" }
   await using setup = await renderLocal({
-    models: [model(astra, ["high", "persistent"]), model(fast.id, ["high", "persistent"])],
-    agents: [agent("build"), agent("plan"), agent("persistent", { providerID: "provider", id: astra })],
+    models: [model(fast.id, ["high", "persistent"])],
+    agents: [agent("build"), agent("plan")],
     sessions: [session("ses_first", fast, "plan")],
   })
   await setup.data.session.sync("ses_first")
   setup.route.navigate({ type: "session", sessionID: "ses_first" })
-  setup.local.agent.move(1)
-  expect(setup.local.agent.current()?.id).toBe("persistent")
-  expect(setup.local.model.current()?.modelID).toBe(fast.id)
-  expect(setup.local.model.variant.current()).toBe("persistent")
-  expect(setup.local.model.variant.list()).toEqual([])
+  expect(setup.local.model.variant.list()).toEqual(["high", "persistent"])
   setup.local.model.variant.cycle()
-  expect(setup.local.model.selection()?.variant).toBe("high")
-  setup.local.agent.move(-1)
   expect(setup.local.agent.current()?.id).toBe("plan")
+  expect(setup.local.model.selection()).toEqual({ providerID: "provider", modelID: fast.id, variant: "persistent" })
+  setup.local.model.variant.set("high")
   expect(setup.local.model.variant.current()).toBe("high")
+  expect(setup.local.agent.current()?.id).toBe("plan")
+})
+
+test("sessions with the retired Persistent agent retain their model on the configured default agent", async () => {
+  await using setup = await renderLocal({
+    agents: [agent("plan"), agent("build")],
+    models: [model("first"), model("second", ["high"])],
+    sessions: [session("ses_first", { providerID: "provider", id: "second", variant: "high" }, "persistent")],
+  })
+  await setup.data.session.sync("ses_first")
+  setup.route.navigate({ type: "session", sessionID: "ses_first" })
+  expect(setup.local.agent.current()?.id).toBe("plan")
+  expect(setup.local.model.selection()).toEqual({ providerID: "provider", modelID: "second", variant: "high" })
+  setup.local.agent.set("build")
+  expect(setup.local.model.current()?.modelID).toBe("first")
 })
 
 test("agent and model drafts are isolated across sessions and survive navigation", async () => {

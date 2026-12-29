@@ -1,4 +1,6 @@
 const source = {
+  "ui.skill.codemodeAgents.description":
+    "Optional advanced patterns for Code Mode scripts that call agent(), agent.start() or llm(): fan-out, verification, schemas, retries and worker lifetimes.",
   "ui.preview.controls": "Preview controls",
   "ui.preview.zoomIn": "Zoom in",
   "ui.preview.zoomOut": "Zoom out",

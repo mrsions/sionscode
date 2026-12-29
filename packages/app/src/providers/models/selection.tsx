@@ -34,7 +34,6 @@ import {
   durableVariantSelection,
   getConfiguredAgentVariant,
   INHERIT_VARIANT,
-  modeVariant,
   normalizeVariant,
   resolveModelVariant,
   variantSelectionFrom,
@@ -345,11 +344,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       )
     })
 
-    const agentsVisible = createMemo(
-      () =>
-        settings.visibility.customAgents() || hasCustomAgent(list()) || list().some((item) => item.name === "persistent"),
-    )
-
+    const agentsVisible = createMemo(() => settings.visibility.customAgents() || hasCustomAgent(list()))
     const connected = createMemo(() => new Set(providers.selectable().map((item) => item.id)))
 
     // The location object is rebuilt whenever its info loads, so key on the folder: reopening the same workspace
@@ -420,8 +415,13 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const durable = () => {
       const session = id()
+      const saved = session ? data.session.get(session) : undefined
 
-      return session ? data.session.get(session) : undefined
+      // The retired Persistent agent's model belongs to the same default agent the server resolves.
+      if (saved?.agent === "persistent" && !list().some((item) => item.name === saved.agent))
+        return { agent: list()[0]?.name, model: saved.model }
+
+      return saved
     }
 
     const edit = (change: SelectionEdit) => {
@@ -452,15 +452,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           const previous = snapshot()
 
           if (previous.agent === item.name) return
-          const carry = modeVariant(item.name, current()?.variants) && !scope()?.choices[item.name]
           edit({ type: "agent", agent: item.name, previous })
-
-          if (carry && previous.choice) {
-            edit({ type: "model", agent: item.name, choice: previous.choice })
-
-            return
-          }
-
           // Pin both choices while the agent and model acknowledgments arrive separately.
           const selected = current()
 
@@ -626,12 +618,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       return item && { providerID: item.provider.id, modelID: item.id }
     }
 
-    const fixedVariant = (item?: ModelKey) =>
-      modeVariant(agent.current()?.name, (item ? models.find(item) : current())?.variants)
-
     const model = {
       ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
-      fixedVariant,
       key,
       preview,
       current,
@@ -771,12 +759,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         list() {
           const item = current()
 
-          if (!item?.variants || fixedVariant()) return []
+          if (!item?.variants) return []
 
           return Object.keys(item.variants)
         },
         set(value: string | undefined) {
-          if (fixedVariant()) return
           batch(() => {
             const model = current()
 
@@ -854,7 +841,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
   },
 })
 
-type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed" | "fixedVariant"
+type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed"
 
 export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], OptionalSelection> &
   Partial<Pick<ReturnType<typeof useLocal>["model"], OptionalSelection>>

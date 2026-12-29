@@ -671,8 +671,8 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       Effect.tryPromise({ try: run, catch: failure }).pipe(
         Effect.tapError((error) => Effect.logWarning(`failed to ${what}`, { server, error: error.message })),
       )
-    // Listing is read-only, so a transient failure is safe to retry.
-    const list = <A>(what: string, run: (signal: AbortSignal) => Promise<A>) =>
+    // Catalog listings and resource reads are safe to retry after transient failures.
+    const read = <A>(what: string, run: (signal: AbortSignal) => Promise<A>) =>
       retrying(what, Effect.tryPromise({ try: run, catch: (error) => error })).pipe(
         Effect.mapError(failure),
         Effect.tapError((error) => Effect.logWarning(`failed to ${what}`, { server, error: error.message })),
@@ -697,7 +697,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       const events: unknown[] = []
       let cursor: string | undefined
       for (let page = 0; page < EVENT_LIST_PAGES; page++) {
-        const result = yield* list("list MCP events", (signal) =>
+        const result = yield* read("list MCP events", (signal) =>
           client.request({ method: "events/list", params: cursor === undefined ? {} : { cursor } }, EventList, {
             ...catalog,
             signal,
@@ -851,7 +851,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       skills: skills?.supported
         ? {
             list: () =>
-              list("list MCP skills", (signal) => skills.list({}, { ...catalog, signal })).pipe(
+              read("list MCP skills", (signal) => skills.list({}, { ...catalog, signal })).pipe(
                 Effect.tap((result) =>
                   Effect.forEach(
                     result.invalid,
@@ -887,7 +887,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       // relisted an expired list before a call either.
       tools: () =>
         advertised("tools")
-          ? list("list MCP tools", (signal) =>
+          ? read("list MCP tools", (signal) =>
               client.listTools(undefined, { ...catalog, cacheMode: "bypass", signal }),
             ).pipe(
               // Our SDK patch leaves the listed tools unchecked, so one malformed tool doesn't fail the
@@ -939,25 +939,25 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
           : Effect.succeed([]),
       prompts: () =>
         advertised("prompts")
-          ? list("list MCP prompts", (signal) => client.listPrompts(undefined, { ...catalog, signal })).pipe(
+          ? read("list MCP prompts", (signal) => client.listPrompts(undefined, { ...catalog, signal })).pipe(
               Effect.map((r) => r.prompts),
             )
           : Effect.succeed([]),
       resources: () =>
         advertised("resources")
-          ? list("list MCP resources", (signal) => client.listResources(undefined, { ...catalog, signal })).pipe(
+          ? read("list MCP resources", (signal) => client.listResources(undefined, { ...catalog, signal })).pipe(
               Effect.map((r) => r.resources),
             )
           : Effect.succeed([]),
       resourceTemplates: () =>
         advertised("resources")
-          ? list("list MCP resource templates", (signal) =>
+          ? read("list MCP resource templates", (signal) =>
               client.listResourceTemplates(undefined, { ...catalog, signal }),
             ).pipe(Effect.map((r) => r.resourceTemplates))
           : Effect.succeed([]),
       readResource: (input) => {
         if (!advertised("resources")) return Effect.succeed(undefined)
-        return request("read MCP resource", (signal) =>
+        return read("read MCP resource", (signal) =>
           client.readResource({ uri: input.uri }, { signal: claim(signal, input), timeout: execution }),
         )
       },

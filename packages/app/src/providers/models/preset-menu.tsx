@@ -34,6 +34,7 @@ import { ProviderModelIcon } from "./provider-group"
 import { matchesModelSearch } from "./search"
 import type { ModelSelection } from "./selection"
 import { orderedSpeeds } from "./speed"
+import { variantLabel } from "./variant"
 import "./preset-menu.css"
 
 type Item = ReturnType<ModelSelection["list"]>[number]
@@ -139,7 +140,6 @@ export function createModelPresets(input: { model: ModelSelection }) {
 
   const find = (preset: Preset) => catalog().get(`${preset.providerID}:${preset.modelID}`)
   const variantsOf = (item: Item) => Object.keys(item.variants ?? {})
-  const fixed = (item?: Item) => input.model.fixedVariant?.(item && keyOf(item))
   // The effort a model runs at when nothing names one: the one last used with it.
   const variantOf = (item: Item) => input.model.variant.current(keyOf(item))
 
@@ -209,7 +209,6 @@ export function createModelPresets(input: { model: ModelSelection }) {
   return {
     listed,
     find,
-    fixed,
     variantsOf,
     variantOf,
     speedsOf,
@@ -316,8 +315,8 @@ export function ModelPresetControl(props: {
           <Show when={item()}>{(value) => <PresetIcon item={value()} />}</Show>
           <span class="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap leading-4">
             <bdi class="min-w-0 truncate">{item()?.name ?? language.t("dialog.model.select.title")}</bdi>
-            <Show when={controller.fixed() ? "∞" : controller.current()?.variant}>
-              {(variant) => <span class="shrink-0 capitalize text-v2-text-text-muted">{variant()}</span>}
+            <Show when={controller.current()?.variant}>
+              {(variant) => <span class="shrink-0 capitalize text-v2-text-text-muted">{variantLabel(variant())}</span>}
             </Show>
             <Show when={item() && controller.current()?.speed}>
               {(speed) => <SpeedMark speed={speed()} offered={controller.speedsOf(item()!)} />}
@@ -654,8 +653,6 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
     })
 
   const setEffort = (row: Row, variant: string | undefined, apply: boolean) => {
-    if (controller.fixed(row.item)) return
-
     if (variant !== undefined && !controller.variantsOf(row.item).includes(variant)) return
     adjust(row, { ...row.preset, variant }, apply)
   }
@@ -920,9 +917,6 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
   // The highlighted model's own levels, Default first: nothing in the row is ever unavailable.
   const levels = createMemo(() => {
     const row = active()
-    const fixed = row && controller.fixed(row.item)
-
-    if (fixed) return [fixed]
 
     return [
       undefined,
@@ -941,8 +935,7 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
   // Many levels beside a speed don't fit by their full names.
   const crowded = () => levels().length + (speeds().length > 0 ? 2 : 0) > 8
 
-  const effortLabel = (level: string | undefined) =>
-    level === undefined ? language.t("common.default") : crowded() ? (SHORT_EFFORTS.get(level) ?? level) : level
+  const effortLabel = (level: string | undefined) => variantLabel(level ?? language.t("common.default"))
 
   const speedName = useSpeedName()
 
@@ -1092,7 +1085,7 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
                         active={active()?.id === line().row.id}
                         current={isCurrent(line().row)}
                         query={speedQuery(query()).text || query()}
-                        effort={controller.fixed(line().row.item) ?? line().row.preset.variant ?? language.t("common.default")}
+                        effort={effortLabel(line().row.preset.variant)}
                         showEffort={
                           // "On offer" rows are for finding the offer: who pays and what it is, not the effort.
                           !line().row.id.startsWith("offer:") &&
@@ -1125,12 +1118,13 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
                     tabIndex={-1}
                     data-slot="model-presets-level"
                     class="capitalize"
-                    disabled={!active() || !!controller.fixed(active()?.item)}
-                    aria-pressed={(controller.fixed(active()?.item) ?? active()?.preset.variant) === level}
-                    title={level ?? language.t("common.default")}
+                    disabled={!active()}
+                    aria-pressed={active()?.preset.variant === level}
+                    aria-label={effortLabel(level)}
+                    title={effortLabel(level)}
                     onClick={() => active() && setEffort(active()!, level, true)}
                   >
-                    {effortLabel(level)}
+                    {level && crowded() ? (SHORT_EFFORTS.get(level) ?? level) : effortLabel(level)}
                   </button>
                 )}
               </For>

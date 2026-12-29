@@ -399,7 +399,7 @@ export const dict = {
   "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.model_promotions": "Model discounts and offers",
   "settings.configuration.key.experimental.persistent_reasoning": "Persistent reasoning",
-  "settings.experimental.detail.persistent_reasoning": "Adds Persistent next to Build and Plan. On GPT-6.3 Astra, it uses a separate reasoning budget of up to 24 hours instead of your usual effort. Use /persistent to start or /persistent off to return. Token usage and cost may increase.",
+  "settings.experimental.detail.persistent_reasoning": "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Keep your current agent and work on one task for up to 24 hours. Use /persistent to enable it or /persistent off to restore the previous effort. Token usage and cost may increase.",
   "settings.experimental.preview.persistent_reasoning.off": "Standard reasoning options",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",
