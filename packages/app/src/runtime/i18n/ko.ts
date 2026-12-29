@@ -435,6 +435,8 @@ export const dict = {
     "연결된 프로바이더에 이미지 모델이 있을 때 제공되는 generate_image 도구의 설정입니다.",
   "settings.configuration.detail.experimental.image_generate.model":
     "에이전트가 모델을 지정하지 않았을 때 generate_image가 사용할 기본 모델입니다(providerID/modelID). 사용할 수 없으면 자동으로 선택합니다.",
+  "settings.configuration.detail.persistent_max_hours":
+    "도구 대기를 포함해 지속 추론으로 한 작업을 진행할 수 있는 최대 시간입니다. 1~720 사이의 정수를 입력하세요. 기본값은 24시간이며 720시간은 30일입니다. 작업을 마치면 일찍 종료합니다.",
   "settings.configuration.detail.experimental.subagent_depth":
     "하위 에이전트의 최대 중첩 깊이입니다. 기본값은 1입니다.",
   "settings.configuration.detail.experimental.location_idle_timeout":
@@ -458,7 +460,8 @@ export const dict = {
   "settings.configuration.key.experimental.profile_import": "프로필 및 대화 가져오기",
   "settings.configuration.key.experimental.model_promotions": "모델 할인 및 혜택",
   "settings.configuration.key.experimental.persistent_reasoning": "지속 추론 (Persistent)",
-  "settings.experimental.detail.persistent_reasoning": "GPT-6.3 Astra의 추론 강도에 ∞ Persistent를 추가합니다. 현재 에이전트를 유지한 채 한 작업을 최대 24시간 이어갑니다. /persistent로 켜고 /persistent off로 이전 추론 강도로 돌아갑니다. 토큰 사용량과 비용이 늘어날 수 있습니다.",
+  "settings.experimental.detail.persistent_reasoning":
+    "GPT-6.3 Astra의 추론 강도에 ∞ Persistent를 추가합니다. /persistent로 켜고 /persistent off로 이전 강도로 돌아갑니다. 설정 → 구성에서 최대 시간(기본 24시간, 최대 30일)을 정할 수 있습니다. 작업이 길어지면 토큰 사용량과 비용이 늘어날 수 있습니다.",
   "settings.experimental.preview.persistent_reasoning.off": "기본 추론 옵션만 표시",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent 선택 가능",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",
@@ -493,8 +496,10 @@ export const dict = {
     "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다.",
   "settings.configuration.detail.experimental.shell_noninteractive":
     "자동 셸 명령이 입력, 편집기 또는 페이지 넘김을 기다리지 않게 합니다. 대화형 터미널은 기존 설정을 사용합니다. 로컬·개발 빌드는 기본으로 켜고 릴리스는 끕니다.",
+  "settings.experimental.detail.service_update_prompt": "웹에서 새 scode 버전을 알리고 실행 중인 작업이 끝나면 설치하도록 요청할 수 있습니다.",
   "settings.experimental.detail.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다.",
   "settings.experimental.detail.service_watchdog": "`scode service start`로 시작한 서비스가 예기치 않게 종료되면 자동으로 다시 시작합니다.",
+  "settings.configuration.detail.experimental.service_update_prompt": "웹에서 새 scode 버전을 알리고 실행 중인 작업이 끝나면 설치하도록 요청할 수 있습니다. 기본값은 켜짐입니다.",
   "settings.configuration.detail.experimental.restart_after_update": "자동 업데이트가 끝나면 서비스가 유휴 상태일 때 다시 시작합니다. 기본값은 켜짐입니다.",
   "settings.configuration.detail.experimental.service_watchdog": "`scode service start`로 시작한 서비스가 예기치 않게 종료되면 자동으로 다시 시작합니다. 기본값은 켜짐입니다.",
   "settings.experimental.detail.nsfw_filter":
@@ -672,6 +677,7 @@ export const dict = {
   "settings.configuration.key.cli.mouse": "터미널 마우스 입력",
   "settings.configuration.key.cli.cursor": "터미널 커서",
   "settings.configuration.key.experimental.shell_noninteractive": "자동 셸 입력 대기 방지",
+  "settings.configuration.key.experimental.service_update_prompt": "웹에서 서비스 업데이트 알림",
   "settings.configuration.key.experimental.restart_after_update": "자동 업데이트 후 서비스 다시 시작",
   "settings.configuration.key.experimental.service_watchdog": "서비스 종료 시 자동 재시작",
   "settings.configuration.key.service.updateSchedule": "서비스 업데이트 일정",
@@ -852,6 +858,7 @@ export const dict = {
   "settings.configuration.key.mcp.timeout.startup": "MCP 시작 시간 제한(ms)",
   "settings.configuration.key.mcp.timeout.catalog": "MCP 도구 탐색 시간 제한(ms)",
   "settings.configuration.key.mcp.timeout.execution": "MCP 도구 실행 시간 제한(ms)",
+  "settings.configuration.key.persistent_max_hours": "지속 추론 (Persistent) 최대 시간",
   "settings.configuration.key.experimental.subagent_depth": "하위 에이전트의 최대 중첩 깊이",
   "settings.configuration.key.experimental.image_generate.model": "기본 이미지 생성 모델",
   "settings.configuration.key.experimental.video_generate.model": "기본 동영상 생성 모델",
@@ -1044,8 +1051,10 @@ export const dict = {
   "settings.experimental.preview.profile_import.on": "CLI로 프로필 복사 또는 이동",
   "settings.experimental.preview.shell_noninteractive.off": "명령이 입력을 기다릴 수 있음",
   "settings.experimental.preview.shell_noninteractive.on": "입력 없이 실행하고 결과 출력",
+  "settings.experimental.preview.service_update_prompt.off": "웹 알림 끄기",
   "settings.experimental.preview.restart_after_update.off": "다음 시작 때 새 버전 적용",
   "settings.experimental.preview.service_watchdog.off": "중지 상태 유지",
+  "settings.experimental.preview.service_update_prompt.on": "설치 여부 묻기",
   "settings.experimental.preview.restart_after_update.on": "유휴 상태에서 다시 시작해 적용",
   "settings.experimental.preview.service_watchdog.on": "자동으로 다시 시작",
   "settings.experimental.preview.web_settings.off": "실험 기능에서 스위치만 조정",

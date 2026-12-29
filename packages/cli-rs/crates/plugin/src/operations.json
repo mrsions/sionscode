@@ -226,6 +226,8 @@
 "experimental.flag.get":{"method":"GET","path":"/api/experimental/flag","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "experimental.settings.boot":{"method":"GET","path":"/api/experimental/settings/boot","fields":[],"body":null,"reply":"json"},
 "experimental.settings.setBoot":{"method":"PATCH","path":"/api/experimental/settings/boot","fields":[["enabled","payload",false,null]],"body":"object","reply":"json"},
+"experimental.settings.update":{"method":"GET","path":"/api/experimental/settings/update","fields":[],"body":null,"reply":"json"},
+"experimental.settings.requestUpdate":{"method":"POST","path":"/api/experimental/settings/update","fields":[["version","payload",false,null]],"body":"object","reply":"json"},
 "experimental.settings.labs":{"method":"GET","path":"/api/experimental/settings/labs","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "experimental.settings.setLab":{"method":"PATCH","path":"/api/experimental/settings/labs","fields":[["location","query",true,"{ directory: string? }?"],["key","payload",false,null],["enabled","payload",false,null],["revision","payload",false,null]],"body":"object","reply":"json"},
 "experimental.settings.catalog":{"method":"GET","path":"/api/experimental/settings/catalog","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},

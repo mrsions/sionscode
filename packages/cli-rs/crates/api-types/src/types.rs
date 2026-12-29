@@ -14548,6 +14548,34 @@ pub struct ExperimentalSettingsSetBootOutput {
     pub disabled: bool,
 }
 
+literal_enum! {
+SettingsServiceUpdateState {
+    Available => "available",
+    Requested => "requested",
+    Installed => "installed",
+    Failed => "failed",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsServiceUpdate {
+    pub version: String,
+    pub state: SettingsServiceUpdateState,
+    pub automatic: bool,
+}
+
+/// Output of `Client::experimental_settings_update`.
+pub type ExperimentalSettingsUpdateOutput = Option<SettingsServiceUpdate>;
+
+/// Input of `Client::experimental_settings_request_update`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSettingsRequestUpdateInput {
+    pub version: String,
+}
+
+/// Output of `Client::experimental_settings_request_update`.
+pub type ExperimentalSettingsRequestUpdateOutput = Option<SettingsServiceUpdate>;
+
 /// Input of `Client::experimental_settings_labs`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSettingsLabsInput {
@@ -15958,6 +15986,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell_noninteractive: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_update_prompt: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_after_update: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service_watchdog: Option<bool>,
@@ -16045,6 +16075,8 @@ pub struct ConfigEntryDocumentInfo {
     pub username: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent_max_hours: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automations: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

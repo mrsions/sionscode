@@ -3,6 +3,7 @@ import { showToast, toaster } from "@opencode/ui/toast"
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Command, createKeyed, SettingsPage, TitlebarItem, type SetupContext } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
+import { serviceUpdates } from "./service-driver"
 import { startWebUpdater } from "./web-driver"
 import { initialWebUpdate, webUpdateAction, webUpdatePending, type WebUpdateState } from "./web-machine"
 import type definition from "./index"
@@ -15,6 +16,7 @@ type Offer = { toast?: number }
  * server for a saved copy that will not update.
  */
 export function webUpdates(ctx: SetupContext<typeof definition>) {
+  const showUpdate = serviceUpdates(ctx)
   const [state, setState] = createSignal<WebUpdateState>(initialWebUpdate)
   // Replace a previous offer when the user checks again or a web build becomes ready.
   const offer: Offer = {}
@@ -45,6 +47,8 @@ export function webUpdates(ctx: SetupContext<typeof definition>) {
       dismiss()
 
       if (report.result === "upgrade") {
+        if (showUpdate(report.version)) return
+
         offer.toast = showToast({
           title: ctx.t("web.upgrade.title", { version: report.version }),
           description: ctx.t("web.upgrade.message", { current: ctx.app.version }),

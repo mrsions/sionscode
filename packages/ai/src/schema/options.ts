@@ -211,6 +211,8 @@ export type LanguageModelSanitizerCompatibility = "gemini" | "moonshot" | "none"
 /** How the model's endpoint departs from its protocol on the wire; the protocol adapts each request to it. */
 export interface LanguageModelCompatibility {
   readonly sanitizer?: LanguageModelSanitizerCompatibility
+  /** OpenAI Responses: Codex uses local time reminders; the public API requires the hosted clock. */
+  readonly persistentReasoning?: "codex" | "api"
   readonly reasoningField?: string
   /** Require every assistant message to include its reasoning field, even when empty. */
   readonly requireReasoning?: boolean

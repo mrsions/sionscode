@@ -50,6 +50,12 @@ describe("settings search index", () => {
           configuration: true,
           fields: [
             { key: "cli.theme", access: "terminal", paths: [], description: "Color theme settings" },
+            {
+              key: "persistent_max_hours",
+              access: "edit",
+              paths: [],
+              description: en["settings.configuration.detail.persistent_max_hours"],
+            },
             { key: "future", access: "file", paths: [], description: "New server guidance" },
           ],
         },
@@ -61,6 +67,10 @@ describe("settings search index", () => {
       expect.objectContaining({ title: korean["settings.configuration.key.cli.theme"] }),
     )
     expect(rankSettings("cli.theme", items)[0].view.target).toBe("config:cli.theme")
+    expect(rankSettings("30일", items)[0]).toMatchObject({
+      title: korean["settings.configuration.key.persistent_max_hours"],
+      view: { tab: "configuration", target: "config:persistent_max_hours" },
+    })
     expect(items.find((item) => item.view.target === "config:future")?.description).toBe("New server guidance")
   })
 

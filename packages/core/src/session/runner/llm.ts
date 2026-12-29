@@ -7,6 +7,7 @@ import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
 import { ServerHandoff } from "../../codemode/handoff-signal.js"
+import { Config } from "../../config.js"
 import { Environment } from "../../environment/index.js"
 import { Flag } from "../../flag.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
@@ -59,6 +60,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const config = yield* Config.Service
     const flags = yield* Flag.Service
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
@@ -369,7 +371,7 @@ const layer = Layer.effect(
         initial = undefined
         const deadline =
           PersistentReasoning.selected(raw.model.ref) && (yield* flags.enabled("persistent_reasoning"))
-            ? yield* PersistentReasoning.deadline(db, sessionID)
+            ? yield* PersistentReasoning.deadline(db, sessionID, yield* PersistentReasoning.maxHours(config))
             : undefined
         if (deadline !== undefined && (yield* Clock.currentTimeMillis) >= deadline)
           return yield* new StepFailedError({
@@ -420,6 +422,7 @@ const layer = Layer.effect(
             model: loaded.model,
             tools: loaded.tools,
             system: transcript.system,
+            persistentDeadline: deadline,
             messages: stepLimitReached
               ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
               : transcript.messages,
@@ -694,6 +697,7 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Bus.node,
+    Config.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,

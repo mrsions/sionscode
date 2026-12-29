@@ -3,7 +3,7 @@ import { CHECK_TIMEOUT_MS, initialWebUpdate, stableVersion, transitionWebUpdate 
 import type { WebUpdateEffect, WebUpdateEvent, WebUpdateState, WebWorker } from "./web-machine"
 
 /** How often an open, visible window asks the server for a newer build. */
-const CHECK_INTERVAL_MS = 10 * 60_000
+const CHECK_INTERVAL_MS = 60_000
 
 /** The channel the app's windows share to reload together after a reset. */
 const RESET_CHANNEL = "opencode.updater.reset"
@@ -33,7 +33,7 @@ export type WebUpdaterOptions = {
 
 /**
  * Runs the web update machine against this window's service worker registration. It checks for a newer build when the
- * window opens, comes back into view or reconnects, and every ten minutes while visible. Without service workers (an
+ * window opens, comes back into view or reconnects, and every minute while visible. Without service workers (an
  * insecure origin, or development) it stays `unavailable`.
  */
 export function startWebUpdater(options: WebUpdaterOptions) {

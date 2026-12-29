@@ -2726,6 +2726,22 @@ pub fn experimental_settings_set_boot(
     call
 }
 
+/// `GET /api/experimental/settings/update` (`update`)
+pub fn experimental_settings_update() -> Call<ExperimentalSettingsUpdateOutput> {
+    Call::new("GET", "/api/experimental/settings/update".to_owned(), Reply::Json, 200, &[400, 401, 404, 503])
+}
+
+/// `POST /api/experimental/settings/update` (`requestUpdate`)
+pub fn experimental_settings_request_update(
+    input: &ExperimentalSettingsRequestUpdateInput,
+) -> Call<ExperimentalSettingsRequestUpdateOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/settings/update".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    call.field("version", &input.version);
+    call
+}
+
 /// `GET /api/experimental/settings/labs` (`labs`)
 pub fn experimental_settings_labs(input: &ExperimentalSettingsLabsInput) -> Call<ExperimentalSettingsLabsOutput> {
     let mut call =
@@ -4238,6 +4254,13 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.settings.setBoot" => Some((|| {
             Ok(experimental_settings_set_boot(&ExperimentalSettingsSetBootInput { enabled: field(input, "enabled")? })
                 .cast())
+        })()),
+        "experimental.settings.update" => Some((|| Ok(experimental_settings_update().cast()))()),
+        "experimental.settings.requestUpdate" => Some((|| {
+            Ok(experimental_settings_request_update(&ExperimentalSettingsRequestUpdateInput {
+                version: field(input, "version")?,
+            })
+            .cast())
         })()),
         "experimental.settings.labs" => Some((|| {
             Ok(experimental_settings_labs(&ExperimentalSettingsLabsInput { location: field(input, "location")? })

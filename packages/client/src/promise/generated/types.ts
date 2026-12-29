@@ -591,6 +591,12 @@ export type MarketplaceItem = {
   installed: boolean
 }
 
+export type SettingsServiceUpdate = {
+  version: string
+  state: "available" | "requested" | "installed" | "failed"
+  automatic: boolean
+}
+
 export type SettingsPreview = { path: string; before: JsonValue | null; after: JsonValue | null; changed: boolean }
 
 export type ConfigModelShort = string
@@ -3079,6 +3085,7 @@ export type ConfigEntry =
         enterprise?: { url?: string }
         username?: string
         timezone?: string
+        persistent_max_hours?: number
         automations?: boolean
         permissions?: PermissionRuleset
         policies?: Array<{
@@ -3353,6 +3360,7 @@ export type ConfigEntry =
           codex2scode?: boolean
           execution_proxy?: boolean
           shell_noninteractive?: boolean
+          service_update_prompt?: boolean
           restart_after_update?: boolean
           service_watchdog?: boolean
           web_settings?: boolean
@@ -6251,6 +6259,12 @@ export type ExperimentalSettingsBootOutput = { enabled: boolean; disabled: boole
 export type ExperimentalSettingsSetBootInput = { readonly enabled: boolean }
 
 export type ExperimentalSettingsSetBootOutput = { enabled: boolean; disabled: boolean }
+
+export type ExperimentalSettingsUpdateOutput = SettingsServiceUpdate | null
+
+export type ExperimentalSettingsRequestUpdateInput = { readonly version: string }
+
+export type ExperimentalSettingsRequestUpdateOutput = SettingsServiceUpdate | null
 
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

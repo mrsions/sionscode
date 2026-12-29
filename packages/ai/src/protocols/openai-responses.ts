@@ -123,9 +123,10 @@ export type OpenAIResponsesBody = Omit<OpenResponses.OpenResponsesBody, "tools" 
   readonly context_management?: ReadonlyArray<{ readonly type: "compaction"; readonly compact_threshold?: number }>
 }
 
-// Resolve after account routing: legacy Codex and the public Responses API use different wire contracts.
+// Token sharing and API keys use the same URL. Prefer the resolved account's contract over URL detection.
 const persistentMode = (request: LLMRequest) => {
   if (request.native?.persistentReasoning !== true) return
+  if (request.model.compatibility?.persistentReasoning) return request.model.compatibility.persistentReasoning
   return /^https:\/\/chatgpt\.com\/backend-api\/codex(?:\/|$)/.test(request.model.api.baseURL ?? "") ? "codex" : "api"
 }
 

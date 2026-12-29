@@ -25,6 +25,8 @@ import { ConfigWatcher } from "./config/watcher.js"
 import { ConfigWarming } from "./config/warming.js"
 import { ConfigWorktree } from "./config/worktree.js"
 
+export const defaultPersistentMaxHours = 24
+
 export class Info extends Schema.Class<Info>("Config.Info")({
   $schema: optional(Schema.String).annotate({
     description: "JSON schema reference for configuration validation",
@@ -57,6 +59,12 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   timezone: Schema.String.pipe(optional).annotate({
     description: "IANA time zone for schedules, e.g. America/Los_Angeles. Defaults to the server's local zone",
   }),
+  persistent_max_hours: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 720 }))
+    .pipe(optional)
+    .annotate({
+      description:
+        "Maximum time for one Persistent task, including tool waits. Enter 1–720 whole hours (720 = 30 days). Defaults to 24. Tasks can finish earlier.",
+    }),
   automations: Schema.Boolean.pipe(optional).annotate({
     description:
       "Run prompts, shell commands or Code Mode actions on a timer, on a cron schedule, or on push events from connected MCP servers. Defaults to true; set false to disable.",

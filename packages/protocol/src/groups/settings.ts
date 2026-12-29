@@ -30,6 +30,19 @@ export const SettingsGroup = HttpApiGroup.make("server.settings")
     }).annotateMerge(annotations("setBoot", "Change the service's system startup registration")),
   )
   .add(
+    HttpApiEndpoint.get("experimental.settings.update", "/api/experimental/settings/update", {
+      success: Schema.NullOr(Settings.ServiceUpdate),
+      error: readErrors,
+    }).annotateMerge(annotations("update", "Read the service's pending update")),
+  )
+  .add(
+    HttpApiEndpoint.post("experimental.settings.requestUpdate", "/api/experimental/settings/update", {
+      payload: Schema.Struct({ version: Schema.String }),
+      success: Schema.NullOr(Settings.ServiceUpdate),
+      error: readErrors,
+    }).annotateMerge(annotations("requestUpdate", "Install the offered update when active work finishes")),
+  )
+  .add(
     HttpApiEndpoint.get("experimental.settings.labs", "/api/experimental/settings/labs", {
       query: LocationQuery,
       success: Settings.Labs,

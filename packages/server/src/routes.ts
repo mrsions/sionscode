@@ -259,7 +259,14 @@ function makeRoutes(
             WellKnown.Service,
           )(context),
         ),
-        ServerInfo.layer(serviceURLs, Context.get(context, Global.Service).tmp, options.app, options.hostSettings, options.serviceBoot),
+        ServerInfo.layer(
+          serviceURLs,
+          Context.get(context, Global.Service).tmp,
+          options.app,
+          options.hostSettings,
+          options.serviceBoot,
+          options.serviceUpdate,
+        ),
       )
       const api = HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
         Layer.provide(handlers.pipe(Layer.provide(services), Layer.provide(Layer.succeed(CorsConfig, options)))),

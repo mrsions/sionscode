@@ -259,6 +259,15 @@ const resolveCatalogModel = Effect.fn("ModelResolver.resolveCatalogModel")(funct
       const base = resolved.compatibility
         ? capabilities(built.capabilities, resolved.compatibility)
         : built.capabilities
+      const compatibility = resolved.compatibility
+        ? Object.assign({}, built.compatibility, Struct.omit(resolved.compatibility, CAPABILITY_KEYS))
+        : built.compatibility
+      // ChatGPT token sharing reaches api.openai.com but rejects the hosted clock. Use the
+      // credential resolved for this call, which can differ from the active account on fallback.
+      const tokenSharing =
+        resolved.providerID === Provider.ID.openai &&
+        credential?.type === "oauth" &&
+        credential.methodID === "chatgpt-token-sharing"
       return LanguageModel.update(built, {
         provider: resolved.canonical ?? resolved.providerID,
         // The catalog's freeform formats decide whether the AI package sends a tool as raw text, and with which grammar.
@@ -267,9 +276,7 @@ const resolveCatalogModel = Effect.fn("ModelResolver.resolveCatalogModel")(funct
           tools: { ...base?.tools, freeform: model.capabilities.freeform ?? [] },
           ...(model.capabilities.temperature === undefined ? {} : { temperature: model.capabilities.temperature }),
         },
-        compatibility: resolved.compatibility
-          ? Object.assign({}, built.compatibility, Struct.omit(resolved.compatibility, CAPABILITY_KEYS))
-          : built.compatibility,
+        compatibility: tokenSharing ? { ...compatibility, persistentReasoning: "codex" } : compatibility,
         // Timeouts and body encoding are transport policy, so they land on the model's options instead of package settings.
         options: {
           ...built.options,

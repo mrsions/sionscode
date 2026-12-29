@@ -99,6 +99,8 @@ export interface Input {
   readonly system: Array<SystemPart>
   readonly messages: Array<SessionHookMessage.RequestMessage>
   readonly toolChoice?: LLMRequestInput["toolChoice"]
+  /** Absolute task cutoff in milliseconds, independent of a provider's rolling window. */
+  readonly persistentDeadline?: number
   /** Only the durable runner may use a stateful WebSocket. */
   readonly webSocket?: "session"
   /** Prompt size, measured by the provider or estimated. The default output limit leaves room for it. */
@@ -533,6 +535,7 @@ export const layer = Layer.effect(
         entries.filter(([k]) => Object.hasOwn(GenerationOptions.fields, k)),
       ) as GenerationOptionsFields
       const native = Object.fromEntries(entries.filter(([k]) => !Object.hasOwn(GenerationOptions.fields, k)))
+      if (input.persistentDeadline !== undefined) native.persistentDeadline = input.persistentDeadline
       const affinity = SessionAffinity.get(session)
       const base = ai.request({
         model: model.model,

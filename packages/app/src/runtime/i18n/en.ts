@@ -283,6 +283,8 @@ export const configurationDescriptions = {
     "Settings for the generate_image tool, which is offered while a connected provider has an image model.",
   "settings.configuration.detail.experimental.image_generate.model":
     "Default model for the generate_image tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+  "settings.configuration.detail.persistent_max_hours":
+    "Maximum time for one Persistent task, including tool waits. Enter 1–720 whole hours (720 = 30 days). Defaults to 24. Tasks can finish earlier.",
   "settings.configuration.detail.experimental.subagent_depth": "Maximum subagent nesting depth. Defaults to 1.",
   "settings.configuration.detail.experimental.location_idle_timeout":
     'How long a location can go without session activity before its services are unloaded. Running sessions and background jobs keep a location loaded. Set to false to never unload (default: "60 minutes")',
@@ -333,8 +335,10 @@ export const configurationDescriptions = {
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
   "settings.configuration.detail.experimental.shell_noninteractive":
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings. Defaults to on in local and dev builds and off in releases.",
+  "settings.experimental.detail.service_update_prompt": "Show new scode versions in the web app and offer to install when active work finishes.",
   "settings.experimental.detail.restart_after_update": "Restart the background service after an automatic update when the service is idle.",
   "settings.experimental.detail.service_watchdog": "Restart the background service if it exits unexpectedly after `scode service start`.",
+  "settings.configuration.detail.experimental.service_update_prompt": "Show new scode versions in the web app and offer to install when active work finishes. Enabled by default.",
   "settings.configuration.detail.experimental.restart_after_update": "Restart the background service after an automatic update when the service is idle. Enabled by default.",
   "settings.configuration.detail.experimental.service_watchdog": "Restart the background service if it exits unexpectedly after `scode service start`. Enabled by default.",
   "settings.experimental.detail.web_settings":
@@ -399,7 +403,8 @@ export const dict = {
   "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.model_promotions": "Model discounts and offers",
   "settings.configuration.key.experimental.persistent_reasoning": "Persistent reasoning",
-  "settings.experimental.detail.persistent_reasoning": "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Keep your current agent and work on one task for up to 24 hours. Use /persistent to enable it or /persistent off to restore the previous effort. Token usage and cost may increase.",
+  "settings.experimental.detail.persistent_reasoning":
+    "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Use /persistent to enable it or /persistent off to restore the previous effort. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more.",
   "settings.experimental.preview.persistent_reasoning.off": "Standard reasoning options",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",
@@ -551,6 +556,7 @@ export const dict = {
   "settings.configuration.key.cli.mouse": "Terminal mouse input",
   "settings.configuration.key.cli.cursor": "Terminal cursor",
   "settings.configuration.key.experimental.shell_noninteractive": "Prevent prompts in automated shell commands",
+  "settings.configuration.key.experimental.service_update_prompt": "Service update prompts on the web",
   "settings.configuration.key.experimental.restart_after_update": "Restart service after automatic updates",
   "settings.configuration.key.experimental.service_watchdog": "Restart service on unexpected exit",
   "settings.configuration.key.service.updateSchedule": "Service update schedule",
@@ -707,6 +713,7 @@ export const dict = {
   "settings.configuration.key.mcp.timeout.startup": "MCP startup timeout (ms)",
   "settings.configuration.key.mcp.timeout.catalog": "MCP tool discovery timeout (ms)",
   "settings.configuration.key.mcp.timeout.execution": "MCP tool execution timeout (ms)",
+  "settings.configuration.key.persistent_max_hours": "Persistent time limit (hours)",
   "settings.configuration.key.experimental.subagent_depth": "Maximum subagent depth",
   "settings.configuration.key.experimental.image_generate.model": "Default image generation model",
   "settings.configuration.key.experimental.video_generate.model": "Default video generation model",
@@ -2029,8 +2036,10 @@ export const dict = {
   "settings.experimental.preview.profile_import.on": "Copy or move with the CLI",
   "settings.experimental.preview.shell_noninteractive.off": "Commands can wait for input",
   "settings.experimental.preview.shell_noninteractive.on": "Run without prompts or pagers",
+  "settings.experimental.preview.service_update_prompt.off": "No web prompt",
   "settings.experimental.preview.restart_after_update.off": "Apply on next start",
   "settings.experimental.preview.service_watchdog.off": "Leave the service stopped",
+  "settings.experimental.preview.service_update_prompt.on": "Offer to install",
   "settings.experimental.preview.restart_after_update.on": "Restart when idle to apply",
   "settings.experimental.preview.service_watchdog.on": "Restart automatically",
   "settings.experimental.preview.web_settings.off": "Feature switches in Experimental",

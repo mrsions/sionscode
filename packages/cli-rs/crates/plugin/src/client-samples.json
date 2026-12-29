@@ -226,6 +226,8 @@
 "experimental.flag.get":{"location":{"directory":"s3"}},
 "experimental.settings.boot":{},
 "experimental.settings.setBoot":{"enabled":true},
+"experimental.settings.update":{},
+"experimental.settings.requestUpdate":{"version":"s0"},
 "experimental.settings.labs":{"location":{"directory":"s3"}},
 "experimental.settings.setLab":{"location":{"directory":"s3"},"key":"s0","enabled":true,"revision":"s0"},
 "experimental.settings.catalog":{"location":{"directory":"s3"}},

@@ -82,6 +82,10 @@ export interface MockServerConfig {
   onNativePathOpen?: (input: { path: string; reveal?: boolean; machine?: string }) => void
   machines?: readonly Machine.Info[]
   configEntries?: unknown[]
+  // No offer by default, like a host without a service updater or with its prompt disabled.
+  serviceUpdate?: Resolvable<Settings.ServiceUpdate | null>
+  // Scenarios own version validation and state changes; unconfigured install requests answer 501.
+  onServiceUpdate?: (version: string) => Settings.ServiceUpdate | null
   labs?: {
     switches: Settings.Labs["switches"]
     setLab?(input: { key: string; enabled: boolean; revision: string }): Settings.Labs
@@ -1125,6 +1129,14 @@ function mockHandlers(
           })
         },
         settingsBoot: () => Effect.succeed(null),
+        settingsUpdate: () => Effect.sync(() => resolve(config.serviceUpdate ?? null)),
+        settingsRequestUpdate: (ctx) => Effect.suspend(() => {
+          const request = config.onServiceUpdate
+
+          if (!request) return unsupported("request service updates", "onServiceUpdate")
+
+          return Effect.sync(() => request(ctx.payload.version))
+        }),
         settingsCatalog: () => Effect.sync(() => config.configuration?.fields ?? []),
         settingsInspect: (ctx) => Effect.sync(() => config.configuration?.inspect(ctx.query.scope)),
         settingsLabs: () => Effect.sync(catalogLabs),

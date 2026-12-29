@@ -123,8 +123,10 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           return yield* Effect.fail(new Error("Startup registration did not change"))
         return { enabled: registered, disabled }
       })
+      const updates = UpdateSchedule.make()
       const launch = start(
         {
+          serviceUpdate: registrationFile && SIONS_RELEASE ? updates.status : undefined,
           serviceBoot: registrationFile ? (enabled) => Effect.runPromiseWith(context)(serviceBoot(enabled)) : undefined,
           hostSettings: async () => {
             const { hostSettings } = await import("./config/settings-catalog")
@@ -240,7 +242,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           Effect.provide(context),
           Effect.map((settings) =>
             UpdateSchedule.allows(
-              settings.updateSchedule ?? UpdateSchedule.defaultValue,
+              updates.requested() ? "0m" : settings.updateSchedule ?? UpdateSchedule.defaultValue,
               server.idleMillis(),
               new Date(),
             ),
@@ -251,6 +253,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         )
         yield* updater
           .schedule({
+            updates,
             ready,
             available: server.updateAvailable,
             installed: server.updated,

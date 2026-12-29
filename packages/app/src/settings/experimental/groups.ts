@@ -40,6 +40,7 @@ const serverGroups = {
   home_memory: "memory",
   sqlite_fts: "memory",
   profile_import: "configuration",
+  service_update_prompt: "configuration",
   restart_after_update: "configuration",
   service_watchdog: "configuration",
   web_settings: "configuration",

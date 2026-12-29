@@ -5,6 +5,13 @@ import { ConfigPolicy } from "./config/policy.js"
 import { Permission } from "./permission.js"
 import { optional } from "./schema.js"
 
+export interface ServiceUpdate extends Schema.Schema.Type<typeof ServiceUpdate> {}
+export const ServiceUpdate = Schema.Struct({
+  version: Schema.String,
+  state: Schema.Literals(["available", "requested", "installed", "failed"]),
+  automatic: Schema.Boolean,
+}).annotate({ identifier: "Settings.ServiceUpdate" })
+
 export const Scope = Schema.Literals(["global", "project", "personal"])
 export type Scope = typeof Scope.Type
 

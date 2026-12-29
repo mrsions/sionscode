@@ -7,6 +7,12 @@ import type { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
 
 /** The application runtime: everything the service graph reads, with or without an HTTP listener in front. */
 export const AppOptions = Schema.Struct({
+  /** Reads the service's offer, or requests the exact version already offered. */
+  serviceUpdate: Schema.optional(
+    Schema.declare(
+      (input): input is (version?: string) => Settings.ServiceUpdate | null => typeof input === "function",
+    ),
+  ),
   /** Only a managed service can read or change its own OS startup registration. */
   serviceBoot: Schema.optional(
     Schema.declare(

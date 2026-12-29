@@ -438,6 +438,9 @@ import type {
   ExperimentalSettingsBootOutput,
   ExperimentalSettingsSetBootInput,
   ExperimentalSettingsSetBootOutput,
+  ExperimentalSettingsUpdateOutput,
+  ExperimentalSettingsRequestUpdateInput,
+  ExperimentalSettingsRequestUpdateOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2711,6 +2714,29 @@ export function make(options: ClientOptions) {
               method: "PATCH",
               path: `/api/experimental/settings/boot`,
               body: { enabled: input["enabled"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        update: (requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsUpdateOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/settings/update`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        requestUpdate: (input: ExperimentalSettingsRequestUpdateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSettingsRequestUpdateOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/settings/update`,
+              body: { version: input["version"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 503],
               empty: false,

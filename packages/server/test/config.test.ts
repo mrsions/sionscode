@@ -6,6 +6,7 @@ import { Config } from "@opencode/schema/config"
 import { Mcp } from "@opencode/schema/mcp"
 import { parseInline } from "@opencode/core/config"
 import { Effect, Option, Schema } from "effect"
+import { initRepo } from "../../core/test/fixture/git"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { serve } from "../../core/test/mcp/fixture/http"
 import { it } from "../../core/test/lib/effect"
@@ -387,6 +388,8 @@ it.live(
       const file = path.join(dir, "opencode.jsonc")
       const defaults = path.join(global, "globalconfig.json")
       yield* Effect.promise(() => Promise.all([fs.mkdir(global), fs.mkdir(dir, { recursive: true })]))
+      // A workspace-local temp directory must not inherit the checkout's project settings.
+      yield* Effect.promise(() => initRepo(project))
       const globalText = JSON.stringify({
         experimental: { web_settings: true, project_overlay: false },
         compaction: { auto: true },
@@ -433,6 +436,12 @@ it.live(
       expect(fields.find((field) => field.key === "compaction")?.pathDescriptions?.["compaction.buffer"]).toContain(
         "context window",
       )
+      expect(fields.find((field) => field.key === "persistent_max_hours")).toMatchObject({
+        access: "edit",
+        control: "number",
+        defaultValue: 24,
+        description: expect.stringContaining("720"),
+      })
       expect(fields.find((field) => field.key === "warming")).toMatchObject({
         access: "edit",
         control: "warming",
@@ -490,6 +499,9 @@ it.live(
       expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe(projectText)
       for (const update of [
         { key: "timezone", value: "Europe/Paris" },
+        { key: "persistent_max_hours", value: 0 },
+        { key: "persistent_max_hours", value: 24.5 },
+        { key: "persistent_max_hours", value: 721 },
         { key: "compaction.keep.tokens", value: 5000 },
         { key: "compaction.buffer", value: "101%" },
         { key: "compaction.summary.model", value: "no-provider" },
@@ -513,6 +525,8 @@ it.live(
         expect((yield* request("apply", "PATCH", new Settings.Change({ ...change, ...update }))).status).toBe(400)
       }
       for (const update of [
+        { key: "persistent_max_hours", value: 1 },
+        { key: "persistent_max_hours", value: 720 },
         { key: "compaction.summary.prompt", value: "행동\n근거" },
         { key: "compaction.summary.model", value: "test/model#small" },
         { key: "compaction.action_memory.max_cues", value: 0 },
@@ -584,6 +598,20 @@ it.live(
         value: { docs: "Look here for references", "docs/find": "Find by title." },
       }))
       expect(noted.status).toBe(200)
+      const notes = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => noted.json()))
+      const limit = yield* request(
+        "apply",
+        "PATCH",
+        new Settings.Change({
+          ...change,
+          revision: notes.inspection.target!.revision,
+          key: "persistent_max_hours",
+          value: 720,
+        }),
+      )
+      expect(limit.status).toBe(200)
+      const limited = Schema.decodeUnknownSync(Settings.Saved)(yield* Effect.promise(() => limit.json()))
+      expect(limited.inspection.effective.persistent_max_hours).toBe(720)
       expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toContain("// keep the team note")
       yield* Effect.promise(() => fs.writeFile(file, "{ invalid JSONC"))
       const broken = yield* request("inspect")
@@ -1082,6 +1110,40 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
       expect(grouped.switches.find((item) => item.key === "todo")?.enabled).toBe(false)
       const ungrouped = await read(await set("todo_memory", false, grouped.revision))
       expect(ungrouped.switches.find((item) => item.key === "todo_memory")?.enabled).toBe(false)
+    })
+  }),
+)
+
+it.live("service update offers require authentication and follow the live Labs switch", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-update-")))
+    const requests: string[] = []
+    const offer = { version: "1.2.3", automatic: false, state: "available" } as const
+    const server = yield* startServer(tmp.path, undefined, (version) => {
+      if (version === undefined) return offer
+      requests.push(version)
+      return { ...offer, state: "requested" }
+    })
+    const url = new URL("/api/experimental/settings/update", server.base)
+    const labs = new URL("/api/experimental/settings/labs", server.base)
+    const headers = { ...server.headers, "content-type": "application/json" }
+    const post = { method: "POST", body: JSON.stringify({ version: offer.version }) }
+    const toggle = async (enabled: boolean) => {
+      const { revision } = Schema.decodeUnknownSync(Settings.Labs)(await (await fetch(labs, { headers })).json())
+      const body = JSON.stringify({ key: "service_update_prompt", enabled, revision })
+      expect((await fetch(labs, { method: "PATCH", body, headers })).status).toBe(200)
+    }
+    yield* Effect.promise(async () => {
+      expect((await fetch(url)).status).toBe(401)
+      expect((await fetch(url, post)).status).toBe(401)
+      expect(await (await fetch(url, { headers })).json()).toEqual(offer)
+      await toggle(false)
+      expect(await (await fetch(url, { headers })).json()).toBeNull()
+      expect(await (await fetch(url, { ...post, headers })).json()).toBeNull()
+      expect(requests).toEqual([])
+      await toggle(true)
+      expect(await (await fetch(url, { ...post, headers })).json()).toEqual({ ...offer, state: "requested" })
+      expect(requests).toEqual([offer.version])
     })
   }),
 )
