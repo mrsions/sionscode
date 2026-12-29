@@ -24122,6 +24122,11 @@
           "timezone": {
             "type": "string"
           },
+          "persistent_max_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          },
           "automations": {
             "type": "boolean"
           },

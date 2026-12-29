@@ -317,6 +317,59 @@ describe("OpenAIPlugin", () => {
     ),
   )
 
+  it.effect("applies a 30-day limit from the original prompt and wakes a pending wait when the limit changes", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const bus = yield* Bus.Service
+      const flags = yield* Flag.Service
+      const config = yield* Config.Test
+      const sessions = yield* Session.Service
+      const location = yield* Location.Service
+      const inbox = yield* SessionInbox.Service
+      const { id: sessionID } = yield* sessions.create({ location: { directory: location.directory } })
+      const global = new Document({
+        type: "document",
+        info: new Info({ experimental: new ConfigExperimental.Info({ persistent_reasoning: true }) }),
+      })
+      const project = (hours: number) =>
+        new Document({ type: "document", info: new Info({ persistent_max_hours: hours }) })
+      yield* config.setEntries([global, project(720)])
+      yield* bus.publish(Event.Updated, {})
+      yield* drain
+      const prompt = yield* inbox.admit({
+        sessionID,
+        id: SessionMessage.ID.create(),
+        item: { type: "user", delivery: "steer", payload: { text: "Monitor" } },
+      })
+      yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: prompt.id })
+      const start = yield* Clock.currentTimeMillis
+      const cutoff = PersistentReasoning.maxHours(config).pipe(
+        Effect.flatMap((hours) => PersistentReasoning.deadline(db, sessionID, hours)),
+      )
+      const end = start + 30 * 86_400_000
+      expect(yield* cutoff).toBe(end)
+      // Advance only the wait's clock, not a month of unrelated plugin maintenance timers.
+      const clock = yield* TestClock.make()
+      yield* clock.setTime(start + 25 * 3_600_000)
+      const wait = PersistentReasoning.wait(db, bus, flags, config, sessionID, 60_000).pipe(
+        Effect.provideService(Clock.Clock, clock),
+      )
+      const pending = yield* wait.pipe(Effect.forkScoped({ startImmediately: true }))
+      yield* drain
+      expect(pending.pollUnsafe()).toBeUndefined()
+      yield* config.setEntries([global, project(1)])
+      yield* bus.publish(Event.Updated, {})
+      yield* advance(() => pending.pollUnsafe() !== undefined)
+      expect(yield* Fiber.join(pending)).toBe("interrupted")
+      expect(yield* cutoff).toBe(start + 3_600_000)
+      expect(yield* wait).toBe("expired")
+      yield* config.setEntries([global, project(720)])
+      yield* clock.setTime(end)
+      expect(yield* cutoff).toBe(end)
+      expect(yield* wait).toBe("expired")
+    }),
+  )
+
   it.effect("wakes a persistent wait on steering, preserving inbox ownership and the original deadline", () =>
     Effect.gen(function* () {
       const db = (yield* Database.Service).db
@@ -335,8 +388,11 @@ describe("OpenAIPlugin", () => {
         })
       const first = yield* admit("steer")
       yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: first.id })
-      const cutoff = yield* PersistentReasoning.deadline(db, sessionID)
-      const wait = PersistentReasoning.wait(db, bus, flags, sessionID, 60_000)
+      const config = yield* Config.Service
+      const hours = yield* PersistentReasoning.maxHours(config)
+      expect(hours).toBe(24)
+      const cutoff = yield* PersistentReasoning.deadline(db, sessionID, hours)
+      const wait = PersistentReasoning.wait(db, bus, flags, config, sessionID, 60_000)
       const pending = yield* wait.pipe(Effect.forkScoped({ startImmediately: true }))
       const queued = yield* admit("queue")
       yield* drain
@@ -349,7 +405,7 @@ describe("OpenAIPlugin", () => {
       expect(yield* wait).toBe("interrupted")
       expect((yield* sessions.inbox(sessionID)).map((item) => item.id)).toEqual([queued.id])
       yield* bus.publish(SessionEvent.InboxDelivered, { sessionID, inboxID: queued.id })
-      expect(yield* PersistentReasoning.deadline(db, sessionID)).toBe(cutoff)
+      expect(yield* PersistentReasoning.deadline(db, sessionID, hours)).toBe(cutoff)
       const astra = { providerID: Provider.ID.openai, id: Model.ID.make("gpt-6.3-astra") }
       const active = Model.Ref.make({ ...astra, variant: Model.VariantID.make("persistent") })
       yield* sessions.switchModel({ sessionID, model: active })
@@ -369,7 +425,7 @@ describe("OpenAIPlugin", () => {
       )
       yield* advance(() => sleeps.pending() === 1 || last.pollUnsafe() !== undefined)
       expect(sleeps.pending()).toBe(1)
-      expect(yield* PersistentReasoning.deadline(db, sessionID)).toBe(cutoff)
+      expect(yield* PersistentReasoning.deadline(db, sessionID, hours)).toBe(cutoff)
       yield* TestClock.setTime(cutoff)
       expect(yield* Fiber.join(last)).toBe("expired")
       expect(yield* wait).toBe("expired")

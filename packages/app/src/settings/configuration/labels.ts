@@ -180,6 +180,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["mcp.timeout.startup", "settings.configuration.key.mcp.timeout.startup"],
   ["mcp.timeout.catalog", "settings.configuration.key.mcp.timeout.catalog"],
   ["mcp.timeout.execution", "settings.configuration.key.mcp.timeout.execution"],
+  ["persistent_max_hours", "settings.configuration.key.persistent_max_hours"],
   ["experimental.subagent_depth", "settings.configuration.key.experimental.subagent_depth"],
   ["experimental.image_generate.model", "settings.configuration.key.experimental.image_generate.model"],
   ["experimental.video_generate.model", "settings.configuration.key.experimental.video_generate.model"],

@@ -16076,6 +16076,8 @@ pub struct ConfigEntryDocumentInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent_max_hours: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automations: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<PermissionRuleset>,

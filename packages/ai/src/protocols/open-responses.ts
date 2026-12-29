@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Clock, Effect, Option, Schema } from "effect"
 import type { Content } from "@opencode/schema/tool"
 import { Api } from "../api.js"
 import { HttpTransport } from "../route/transport/http.js"
@@ -625,10 +625,16 @@ const DEFAULT_EFFORT = "medium"
 const rejectsPendingCommentary = (request: LLMRequest) =>
   request.model.provider === "meta" || /(?:^|\/)muse-/i.test(request.model.id)
 
+const renewPersistent = (): ConfigurationUpdate => ({
+  type: "configuration_update",
+  reasoning: { experimental: { persistent: { deadline: "24h" } } },
+})
+
 export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, adapter: ProviderAdapter) {
   const input: InputItem[] = []
   const persistent = adapter.persistent?.(request)
-  let hasDeadline = false
+  let hostedDeadline: number | undefined
+  let afterTool: number | undefined
   const key = metadataKey(request.model)
   const custom = OpenAIFreeform.tools(request)
   const pendingCommentaryRejected = rejectsPendingCommentary(request)
@@ -664,8 +670,10 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
 
     if (message.role === "user") {
       const content = yield* Effect.forEach(message.content, (part) => lowerUserContent(part, request, adapter))
-      if (content.length > 0 && hasDeadline && rawMetadata?.persistentRestart === true)
-        input.push({ type: "configuration_update", reasoning: { experimental: { persistent: { deadline: "24h" } } } })
+      if (content.length > 0 && hostedDeadline !== undefined && rawMetadata?.persistentRestart === true) {
+        input.push(renewPersistent())
+        afterTool = undefined
+      }
       if (content.length > 0)
         input.push({ type: "message", role: "user", content, id: metadata?.itemId, status: metadata?.status })
       continue
@@ -722,7 +730,12 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
           flushText()
           const timing = part.native?.[key]?.timing
           if (timing !== undefined && persistent && isTimingItem(timing)) {
-            if (timing.type === "reasoning_deadline") hasDeadline = true
+            if (timing.type === "reasoning_deadline") {
+              // Restore the acknowledged update at its original position on stateless replay.
+              if (timing.reason === "updated" && afterTool !== undefined) input.splice(afterTool, 0, renewPersistent())
+              hostedDeadline = Date.parse(timing.deadline)
+              afterTool = undefined
+            }
             input.push(timing)
             continue
           }
@@ -792,6 +805,7 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
         ])
       }
       flushText()
+      afterTool = undefined
       continue
     }
 
@@ -801,9 +815,22 @@ export const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest, a
         call_id: part.id,
         output: yield* lowerToolResultOutput(part, request, adapter),
       })
+      if (persistent) afterTool = input.length
     }
   }
 
+  // OpenAI accepts only 24h windows. Renew after a tool in the last hour or after a slow
+  // tool crossed the window. The task cutoff never moves, even when a steer follows the tool.
+  const cutoff = request.native?.persistentDeadline
+  if (
+    afterTool !== undefined &&
+    hostedDeadline !== undefined &&
+    typeof cutoff === "number" &&
+    cutoff > hostedDeadline
+  ) {
+    const now = yield* Clock.currentTimeMillis
+    if (now < cutoff && now >= hostedDeadline - 3_600_000) input.splice(afterTool, 0, renewPersistent())
+  }
   return input
 })
 

@@ -4,6 +4,7 @@ import { SystemPart } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Clock, Effect, Schema, Stream } from "effect"
 import { Bus } from "../../bus.js"
+import { Config } from "../../config.js"
 import { Database } from "../../database/database.js"
 import { Flag } from "../../flag.js"
 import { Model } from "../../model.js"
@@ -16,6 +17,7 @@ const variant = Model.VariantID.make("persistent")
 
 export const register = Effect.fnUntraced(function* (ctx: Context) {
   const flags = yield* Flag.Service
+  const config = yield* Config.Service
   const bus = yield* Bus.Service
   const database = yield* Database.Service
   const sessions = yield* Session.Service
@@ -112,7 +114,7 @@ export const register = Effect.fnUntraced(function* (ctx: Context) {
         output: Schema.String,
         execute: ({ duration_ms }, { sessionID }) =>
           Effect.gen(function* () {
-            const reason = yield* PersistentReasoning.wait(database.db, bus, flags, sessionID, duration_ms)
+            const reason = yield* PersistentReasoning.wait(database.db, bus, flags, config, sessionID, duration_ms)
             return { output: `Wait ${reason} at ${new Date(yield* Clock.currentTimeMillis).toISOString()}` }
           }),
       })

@@ -43,6 +43,7 @@ export const editable = new Map(
     default_agent: field(Schema.NonEmptyString, "text"),
     snapshots: field(Schema.Boolean, "boolean", true),
     timezone: field(Schema.NonEmptyString, "text"),
+    persistent_max_hours: field(Config.Info.fields.persistent_max_hours, "number", Config.defaultPersistentMaxHours),
     automations: field(Schema.Boolean, "boolean", true),
     warming: field(ConfigWarming.Warming, "warming", false),
     "catalog.summary_model": field(ConfigModel.Selection, "model"),

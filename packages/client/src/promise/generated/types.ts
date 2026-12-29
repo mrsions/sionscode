@@ -3085,6 +3085,7 @@ export type ConfigEntry =
         enterprise?: { url?: string }
         username?: string
         timezone?: string
+        persistent_max_hours?: number
         automations?: boolean
         permissions?: PermissionRuleset
         policies?: Array<{

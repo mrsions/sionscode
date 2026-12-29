@@ -283,6 +283,8 @@ export const configurationDescriptions = {
     "Settings for the generate_image tool, which is offered while a connected provider has an image model.",
   "settings.configuration.detail.experimental.image_generate.model":
     "Default model for the generate_image tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+  "settings.configuration.detail.persistent_max_hours":
+    "Maximum time for one Persistent task, including tool waits. Enter 1–720 whole hours (720 = 30 days). Defaults to 24. Tasks can finish earlier.",
   "settings.configuration.detail.experimental.subagent_depth": "Maximum subagent nesting depth. Defaults to 1.",
   "settings.configuration.detail.experimental.location_idle_timeout":
     'How long a location can go without session activity before its services are unloaded. Running sessions and background jobs keep a location loaded. Set to false to never unload (default: "60 minutes")',
@@ -401,7 +403,8 @@ export const dict = {
   "settings.configuration.key.experimental.profile_import": "Import profiles and conversations",
   "settings.configuration.key.experimental.model_promotions": "Model discounts and offers",
   "settings.configuration.key.experimental.persistent_reasoning": "Persistent reasoning",
-  "settings.experimental.detail.persistent_reasoning": "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Keep your current agent and work on one task for up to 24 hours. Use /persistent to enable it or /persistent off to restore the previous effort. Token usage and cost may increase.",
+  "settings.experimental.detail.persistent_reasoning":
+    "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Use /persistent to enable it or /persistent off to restore the previous effort. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more.",
   "settings.experimental.preview.persistent_reasoning.off": "Standard reasoning options",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",
@@ -710,6 +713,7 @@ export const dict = {
   "settings.configuration.key.mcp.timeout.startup": "MCP startup timeout (ms)",
   "settings.configuration.key.mcp.timeout.catalog": "MCP tool discovery timeout (ms)",
   "settings.configuration.key.mcp.timeout.execution": "MCP tool execution timeout (ms)",
+  "settings.configuration.key.persistent_max_hours": "Persistent time limit (hours)",
   "settings.configuration.key.experimental.subagent_depth": "Maximum subagent depth",
   "settings.configuration.key.experimental.image_generate.model": "Default image generation model",
   "settings.configuration.key.experimental.video_generate.model": "Default video generation model",

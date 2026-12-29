@@ -1414,6 +1414,7 @@ declare module "opencode:plugin" {
     }
     username?: string
     timezone?: string
+    persistent_max_hours?: number
     automations?: boolean
     permissions?: PermissionRuleset
     policies?: Array<{

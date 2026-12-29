@@ -8,7 +8,8 @@ export const sionscode = {
   nsfw_filter: "Filter model text with a dictionary and optionally pixelate sensitive regions in images and videos. Off by default.",
   model_masking: "Replace matching text before sending it to models and restore the original in replies and tool calls. Off by default.",
   model_fallback: "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
-  persistent_reasoning: "Offer Persistent reasoning on GPT-6.3 Astra for tasks lasting up to 24 hours. This can increase token usage and cost. Off by default.",
+  persistent_reasoning:
+    "Add ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more. Off by default.",
   workspace_temp:
     "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
   session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",

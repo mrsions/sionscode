@@ -1,6 +1,7 @@
 import { describe, expect } from "bun:test"
 import { ConfigProvider, Effect, Layer, Logger, Ref, Stream } from "effect"
 import { Headers, HttpClientRequest } from "effect/http"
+import { TestClock } from "effect/testing"
 import {
   AI,
   ai,
@@ -3066,6 +3067,59 @@ describe("OpenAI Responses route", () => {
       const ordinary = yield* compileRequest(ai.request({ model: astra, messages }))
       expect(ordinary.body.input.slice(0, -1)).toEqual([thought])
       expect(ordinary.body.tools).toBeUndefined()
+    }),
+  )
+
+  it.effect("renews only a due hosted window after a tool and replays it once on a longer Persistent task", () =>
+    Effect.gen(function* () {
+      const model = OpenAI.openai({ apiKey: "test" }).model("gpt-6.3-astra")
+      const key = model.api.metadataKey ?? model.provider
+      const hour = 3_600_000
+      const cutoff = 720 * hour
+      const deadline = (hours: number, reason: string) => {
+        const timing = {
+          type: "reasoning_deadline",
+          id: "rd_" + hours,
+          deadline: new Date(hours * hour).toISOString(),
+          reason,
+        }
+        return Message.assistant({ type: "reasoning", text: "", native: { [key]: { timing } } })
+      }
+      const step = [
+        Message.user("Monitor the job."),
+        deadline(24, "activated"),
+        Message.assistant(ToolCallPart.make({ id: "call_1", name: "check", input: {} })),
+        Message.tool({ id: "call_1", name: "check", result: "pending" }),
+        Message.user("Also check the output."),
+      ]
+      const input = (messages: typeof step, persistentDeadline = cutoff) =>
+        compileRequest(ai.request({ model, messages, native: { persistentReasoning: true, persistentDeadline } })).pipe(
+          Effect.map(({ body }) => body.input),
+        )
+      const update = { type: "configuration_update", reasoning: { experimental: { persistent: { deadline: "24h" } } } }
+      yield* TestClock.setTime(22 * hour)
+      expect(yield* input(step)).not.toContainEqual(update)
+      yield* TestClock.setTime(23 * hour)
+      expect(yield* input(step, 24 * hour)).not.toContainEqual(update)
+      const renewed = yield* input(step)
+      expect(renewed.slice(-3)).toMatchObject([{ type: "function_call_output" }, update, { role: "user" }])
+      yield* TestClock.setTime(25 * hour)
+      expect(yield* input(step)).toEqual(renewed)
+      const next = [
+        ...step,
+        deadline(49, "updated"),
+        Message.assistant(ToolCallPart.make({ id: "call_2", name: "check", input: {} })),
+        Message.tool({ id: "call_2", name: "check", result: "pending" }),
+      ]
+      expect((yield* input(next)).slice(0, renewed.length)).toEqual(renewed)
+      const updates = (messages: typeof step) =>
+        Effect.map(input(messages), (items) => items.filter((item) => item.type === "configuration_update"))
+      expect(yield* updates(next)).toEqual([update])
+      yield* TestClock.setTime(50 * hour)
+      expect(yield* updates(next)).toEqual([update, update])
+      expect(yield* updates([...next, Message.assistant("Done."), Message.user("Another task.")])).toEqual([update])
+      yield* TestClock.setTime(cutoff)
+      expect(yield* updates(next)).toEqual([update])
     }),
   )
 
