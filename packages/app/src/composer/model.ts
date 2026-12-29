@@ -1,6 +1,7 @@
 import { showImagePreview } from "@opencode/session-ui/image-preview"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { skillDescription } from "@opencode/ui/i18n/skill-description"
 import { ClientError } from "@opencode/client"
 import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
 import type { Links, MountedSession } from "@opencode/plugin/gui"
@@ -329,7 +330,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       id: `skill:${skill.id}`,
       kind: "skill" as const,
       label: `@${skill.id}`,
-      description: skill.description,
+      description: skillDescription(skill, language.tDynamic),
       mention: {
         type: "skill" as const,
         id: Skill.ID.make(skill.id),

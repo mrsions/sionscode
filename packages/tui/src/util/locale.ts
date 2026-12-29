@@ -1,4 +1,13 @@
+import type { SkillInfo } from "@opencode/client/promise"
+import { dict } from "@opencode/ui/i18n/ko"
+import { skillDescription } from "@opencode/ui/i18n/skill-description"
 import { stringWidth } from "./string-width"
+
+const systemLanguage = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).language
+
+export function describeSkill(skill: Pick<SkillInfo, "path" | "description">) {
+  return skillDescription(skill, (key, source) => (systemLanguage === "ko" ? dict[key] : source))
+}
 
 export function titlecase(str: string) {
   return str.replace(/\b\w/g, (c) => c.toUpperCase())

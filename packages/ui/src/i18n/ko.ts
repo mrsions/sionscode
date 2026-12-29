@@ -1,4 +1,6 @@
 export const dict = {
+  "ui.skill.codemodeAgents.description":
+    "agent(), agent.start(), llm()을 호출하는 Code Mode 스크립트의 심화 가이드입니다. 병렬 실행, 결과 검증, 스키마, 재시도, 워커 종료 시점을 필요할 때 참고하세요.",
   "ui.sessionReview.title": "세션 변경 사항",
   "ui.sessionReview.title.lastTurn": "마지막 턴 변경 사항",
   "ui.sessionReview.diffStyle.unified": "통합 보기",

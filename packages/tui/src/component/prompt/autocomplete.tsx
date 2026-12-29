@@ -437,7 +437,7 @@ export function Autocomplete(props: {
     (data.location.skill.list(location.current) ?? []).map(
       (skill): AutocompleteOption => ({
         display: "@" + skill.id,
-        description: skill.description,
+        description: Locale.describeSkill(skill),
         kind: "skill",
         onSelect: () => {
           insertPart(skill.id, {

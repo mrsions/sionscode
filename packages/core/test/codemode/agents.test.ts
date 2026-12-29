@@ -409,11 +409,19 @@ await llm("x", { model: "openai/gpt-5#high" })`,
 })
 
 describe("instructions", () => {
+  test("the full guide and the optional skill both require the user's request to start agents", async () => {
+    const full = await Effect.runPromise(CodeModeAgents.instructions(true, true)[0]!.read)
+    const skillContent = await Bun.file(new URL("../../src/tool/plugin/codemode-agents.md", import.meta.url)).text()
+    for (const guide of [full, skillContent]) {
+      expect(guide).toContain("Start agents only when the user explicitly requests")
+    }
+  })
+
   test("hides agent() and agent.start() when subagent spawning is denied", async () => {
     const full = await Effect.runPromise(CodeModeAgents.instructions(true, true)[0]!.read)
     const llmOnly = await Effect.runPromise(CodeModeAgents.instructions(true, false)[0]!.read)
     expect(typeof full === "string" && full).toContain("agent.start(")
-    expect(typeof full === "string" && full).toContain("Handles close automatically when `execute` returns")
+    expect(typeof full === "string" && full).toContain("A worker belongs to the script that started it")
     expect(typeof llmOnly === "string" && llmOnly).toContain("llm(")
     expect(typeof llmOnly === "string" && llmOnly).not.toContain("agent.start(")
     expect(typeof llmOnly === "string" && llmOnly).not.toContain("await agent(")
