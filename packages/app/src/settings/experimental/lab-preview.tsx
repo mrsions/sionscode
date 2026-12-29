@@ -446,6 +446,7 @@ const sketches = {
     </div>
   ),
   shell_noninteractive: flow([icon("terminal"), icon("clock")], [icon("terminal"), icon("check")]),
+  service_update_prompt: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   restart_after_update: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   service_watchdog: flow([icon("server"), icon("clock")], [icon("server"), icon("check")]),
   web_settings: (on, t) => (

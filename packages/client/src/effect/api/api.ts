@@ -3670,6 +3670,15 @@ export type ExperimentalSettingsSetBootOperation<E = never> = (
   input: ExperimentalSettingsSetBootInput,
 ) => Effect.Effect<ExperimentalSettingsSetBootOutput, E>
 
+export type ExperimentalSettingsUpdateOutput = Settings.ServiceUpdate | null
+export type ExperimentalSettingsUpdateOperation<E = never> = () => Effect.Effect<ExperimentalSettingsUpdateOutput, E>
+
+export type ExperimentalSettingsRequestUpdateInput = { readonly version: string }
+export type ExperimentalSettingsRequestUpdateOutput = Settings.ServiceUpdate | null
+export type ExperimentalSettingsRequestUpdateOperation<E = never> = (
+  input: ExperimentalSettingsRequestUpdateInput,
+) => Effect.Effect<ExperimentalSettingsRequestUpdateOutput, E>
+
 export type ExperimentalSettingsLabsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3736,6 +3745,8 @@ export type ExperimentalSettingsApplyOperation<E = never> = (
 export interface ExperimentalSettingsApi<E = never> {
   readonly boot: ExperimentalSettingsBootOperation<E>
   readonly setBoot: ExperimentalSettingsSetBootOperation<E>
+  readonly update: ExperimentalSettingsUpdateOperation<E>
+  readonly requestUpdate: ExperimentalSettingsRequestUpdateOperation<E>
   readonly labs: ExperimentalSettingsLabsOperation<E>
   readonly setLab: ExperimentalSettingsSetLabOperation<E>
   readonly catalog: ExperimentalSettingsCatalogOperation<E>

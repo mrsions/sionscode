@@ -62,6 +62,7 @@ const every = (
       "profile_import",
       "catalog_discovery",
       "web_settings",
+      "service_update_prompt",
       "restart_after_update",
       "service_watchdog",
       "todo",

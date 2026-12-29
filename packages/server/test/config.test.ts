@@ -1086,6 +1086,40 @@ it.live("Labs can enable the disabled configuration editor and disable it again 
   }),
 )
 
+it.live("service update offers require authentication and follow the live Labs switch", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-update-")))
+    const requests: string[] = []
+    const offer = { version: "1.2.3", automatic: false, state: "available" } as const
+    const server = yield* startServer(tmp.path, undefined, (version) => {
+      if (version === undefined) return offer
+      requests.push(version)
+      return { ...offer, state: "requested" }
+    })
+    const url = new URL("/api/experimental/settings/update", server.base)
+    const labs = new URL("/api/experimental/settings/labs", server.base)
+    const headers = { ...server.headers, "content-type": "application/json" }
+    const post = { method: "POST", body: JSON.stringify({ version: offer.version }) }
+    const toggle = async (enabled: boolean) => {
+      const { revision } = Schema.decodeUnknownSync(Settings.Labs)(await (await fetch(labs, { headers })).json())
+      const body = JSON.stringify({ key: "service_update_prompt", enabled, revision })
+      expect((await fetch(labs, { method: "PATCH", body, headers })).status).toBe(200)
+    }
+    yield* Effect.promise(async () => {
+      expect((await fetch(url)).status).toBe(401)
+      expect((await fetch(url, post)).status).toBe(401)
+      expect(await (await fetch(url, { headers })).json()).toEqual(offer)
+      await toggle(false)
+      expect(await (await fetch(url, { headers })).json()).toBeNull()
+      expect(await (await fetch(url, { ...post, headers })).json()).toBeNull()
+      expect(requests).toEqual([])
+      await toggle(true)
+      expect(await (await fetch(url, { ...post, headers })).json()).toEqual({ ...offer, state: "requested" })
+      expect(requests).toEqual([offer.version])
+    })
+  }),
+)
+
 it.live("startup registration belongs to the authenticated host and the restart switch follows server settings", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-startup-")))

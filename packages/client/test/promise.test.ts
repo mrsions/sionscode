@@ -90,6 +90,8 @@ test("exposes every standard HTTP API group", () => {
   expect(Object.keys(client.experimental.settings)).toEqual([
     "boot",
     "setBoot",
+    "update",
+    "requestUpdate",
     "labs",
     "setLab",
     "catalog",

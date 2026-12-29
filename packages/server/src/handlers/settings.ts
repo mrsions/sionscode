@@ -45,6 +45,17 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
     const global = yield* Global.Service
     const locations = yield* LocationServiceMap.Service
 
+    const update = Effect.fnUntraced(function* (version?: string) {
+      const host = yield* ServerInfo.Service
+      if (!host.serviceUpdate) return null
+      const ref = Location.Ref.make({ directory: AbsolutePath.make(global.config) })
+      const enabled = yield* Flag.enabled("service_update_prompt").pipe(
+        Effect.provide(locations.get(ref)),
+        locationErrors,
+      )
+      return enabled ? host.serviceUpdate(version) : null
+    })
+
     const boot = Effect.gen(function* () {
       const host = yield* ServerInfo.Service
       if (!host.serviceBoot) return
@@ -121,6 +132,8 @@ export const SettingsHandler = HttpApiBuilder.group(Api, "server.settings", (han
           return yield* Effect.tryPromise(() => configure(payload.enabled)).pipe(Effect.mapError(bootError))
         }),
       )
+      .handle("experimental.settings.update", () => update())
+      .handle("experimental.settings.requestUpdate", ({ payload }) => update(payload.version))
       .handle("experimental.settings.labs", (ctx) =>
         labs(!!explicitDirectory(ctx.request, ctx.query.location)).pipe(Effect.map((result) => result.view), atSource(ctx)),
       )

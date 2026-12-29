@@ -126,6 +126,7 @@ function resultDetail(result: { code: number; stdout: string; stderr: string }) 
 
 export interface Interface {
   readonly schedule: (options: {
+    updates: ReturnType<typeof UpdateSchedule.make>
     ready: Effect.Effect<boolean>
     available: (version: string) => Effect.Effect<void>
     installed: (version: string) => Effect.Effect<void>
@@ -775,7 +776,13 @@ const make = Effect.gen(function* () {
       install: (version) =>
         install(
           version,
-          readPolicy().pipe(Effect.flatMap((policy) => (policy === "auto" ? options.ready : Effect.succeed(false)))),
+          readPolicy().pipe(
+            Effect.flatMap((policy) =>
+              policy === "auto" || (policy === "notify" && options.updates.requested())
+                ? options.ready
+                : Effect.succeed(false),
+            ),
+          ),
         ),
     })
 

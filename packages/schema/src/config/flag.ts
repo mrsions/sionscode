@@ -33,6 +33,7 @@ export const sionscode = {
   execution_proxy: "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   shell_noninteractive:
     "Keep pipe-backed shell commands from waiting for interactive prompts, editors or pagers. Interactive terminals keep their own settings.",
+  service_update_prompt: "Offer pending service updates in the web app and allow installation when active work finishes.",
   restart_after_update: "Restart the background service after an automatic update when the service is idle.",
   service_watchdog: "Restart the background service if it exits unexpectedly after `scode service start`.",
   web_settings: "Inspect configuration sources and edit supported fields from web settings.",
@@ -118,6 +119,7 @@ export const defaultOn: ReadonlySet<Key> = new Set([
   "profile_import",
   "catalog_discovery",
   "web_settings",
+  "service_update_prompt",
   "restart_after_update",
   "service_watchdog",
   "todo",

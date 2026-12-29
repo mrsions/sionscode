@@ -434,6 +434,9 @@ import type {
   ExperimentalSettingsBootOutput,
   ExperimentalSettingsSetBootInput,
   ExperimentalSettingsSetBootOutput,
+  ExperimentalSettingsUpdateOutput,
+  ExperimentalSettingsRequestUpdateInput,
+  ExperimentalSettingsRequestUpdateOutput,
   ExperimentalSettingsLabsInput,
   ExperimentalSettingsLabsOutput,
   ExperimentalSettingsSetLabInput,
@@ -2731,6 +2734,19 @@ const EndpointExperimentalSettingsSetBoot =
       ),
     )
 
+const EndpointExperimentalSettingsUpdate = (raw: RawClient["server.settings"]) => () =>
+  preserveEffect<ExperimentalSettingsUpdateOutput>()(
+    raw["experimental.settings.update"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalSettingsRequestUpdate =
+  (raw: RawClient["server.settings"]) => (input: ExperimentalSettingsRequestUpdateInput) =>
+    preserveEffect<ExperimentalSettingsRequestUpdateOutput>()(
+      raw["experimental.settings.requestUpdate"]({ payload: { version: input["version"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const EndpointExperimentalSettingsLabs =
   (raw: RawClient["server.settings"]) => (input?: ExperimentalSettingsLabsInput) =>
     preserveEffect<ExperimentalSettingsLabsOutput>()(
@@ -2803,6 +2819,8 @@ const EndpointExperimentalSettingsApply =
 const adaptGroupExperimentalSettings = (raw: RawClient["server.settings"]) => ({
   boot: EndpointExperimentalSettingsBoot(raw),
   setBoot: EndpointExperimentalSettingsSetBoot(raw),
+  update: EndpointExperimentalSettingsUpdate(raw),
+  requestUpdate: EndpointExperimentalSettingsRequestUpdate(raw),
   labs: EndpointExperimentalSettingsLabs(raw),
   setLab: EndpointExperimentalSettingsSetLab(raw),
   catalog: EndpointExperimentalSettingsCatalog(raw),
