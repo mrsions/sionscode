@@ -7,6 +7,7 @@ import { openai } from "@opencode/ai/providers/openai"
 import { describe, expect } from "bun:test"
 import { Clock, Context, DateTime, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
+import { HttpClient, HttpClientResponse } from "effect/http"
 import { Document, Event, Info } from "@opencode/schema/config"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Config } from "@opencode/core/config"
@@ -17,6 +18,7 @@ import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
 import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { Bus } from "@opencode/core/bus"
 import { Plugin } from "@opencode/core/plugin"
@@ -24,6 +26,7 @@ import { PluginHost } from "@opencode/core/plugin/host"
 import { AgentPlugin } from "@opencode/core/plugin/agent"
 import { PlanPlugin } from "@opencode/core/plugin/plan"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
+import { ChatGPTPlugin } from "@opencode/core/plugin/provider/chatgpt"
 import { GithubCopilotPlugin } from "@opencode/core/plugin/provider/github-copilot"
 import { OpenAIPlugin } from "@opencode/core/plugin/provider/openai"
 import { Project } from "@opencode/core/project"
@@ -226,6 +229,92 @@ describe("OpenAIPlugin", () => {
       expect((yield* resolve("primary")).model.variant).toBeUndefined()
       expect((yield* context()).options.persistentReasoning).toBeUndefined()
     }),
+  )
+
+  it.effect("starts Persistent through ChatGPT token sharing and reserves the hosted clock for API keys", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Provider.Service
+      const credentials = yield* Credential.Service
+      const plugin = yield* Plugin.Service
+      const resolver = yield* ModelResolver.Service
+      const requests = yield* SessionModelRequest.Service
+      const sessions = yield* Session.Service
+      const location = yield* Location.Service
+      const providerID = Provider.ID.openai
+      const id = Model.ID.make("gpt-6.3-astra")
+      yield* catalog.transform((editor) => {
+        editor.update(providerID, (provider) => {
+          provider.package = "@opencode/ai/providers/openai/responses"
+        })
+        editor.models.update(providerID, id, (model) => {
+          model.modelID = id
+        })
+      })
+      yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-token-sharing"),
+          access: "chatgpt-token",
+          refresh: "refresh",
+          expires: Date.now() + 60_000,
+          metadata: { clientID: "oaiapp_issued" },
+        }),
+      })
+      const key = yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.Key.make({ type: "key", key: "sk-test" }),
+        activate: false,
+      })
+      const http = HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}, { status: 404 }))),
+      )
+      yield* ChatGPTPlugin.effect(yield* PluginHost.make(plugin, ChatGPTPlugin.id)).pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+      )
+      yield* addPlugin()
+      yield* setPersistent(true)
+      const ref = Model.Ref.make({ providerID, id, variant: Model.VariantID.make("persistent") })
+      const agent = Agent.ID.make("build")
+      const session = yield* sessions.create({ location: { directory: location.directory }, agent, model: ref })
+      const compile = Effect.fnUntraced(function* (account?: string) {
+        const model = required(yield* resolver.resolve(ref, account ? { model: ref, account } : undefined))
+        const prepared = yield* requests.primary({
+          session,
+          agent,
+          model,
+          system: [],
+          messages: [Message.user("Check.")],
+        })
+        expect(prepared.request.model.api.baseURL).toBe("https://api.openai.com/v1")
+        return (yield* compileRequest(prepared.request)).body
+      })
+      const sharing = yield* compile()
+      expect(sharing.tools ?? []).not.toContainEqual({ type: "clock" })
+      expect(sharing.reasoning).toEqual({ effort: "disabled", summary: "auto" })
+      expect(sharing.store).toBe(false)
+      expect(sharing.input.at(-1)).toMatchObject({
+        role: "developer",
+        content: expect.stringContaining("<current_time_reminder>"),
+      })
+
+      const api = yield* compile(`credential:${key.id}`)
+      expect(api.tools).toContainEqual({ type: "clock" })
+      expect(api.reasoning).toEqual({ experimental: { persistent: { deadline: "24h" } }, summary: "auto" })
+      expect(api.input.at(-1)).toMatchObject({ role: "user" })
+    }).pipe(
+      Effect.provide(ModelResolver.layer),
+      Effect.provide(SessionModelRequest.layer),
+      Effect.provideService(
+        ModelsDev.Service,
+        subscriptionCatalog({ current: { "openai-chatgpt": ["gpt-6.3-astra"] } }),
+      ),
+      Effect.provideService(SessionModelTransport.Service, {
+        context: () => Context.empty(),
+        close: () => Effect.void,
+        closeAll: Effect.void,
+      }),
+    ),
   )
 
   it.effect("wakes a persistent wait on steering, preserving inbox ownership and the original deadline", () =>
