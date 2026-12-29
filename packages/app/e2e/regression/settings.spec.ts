@@ -69,6 +69,61 @@ const patched = (page: Page) =>
     (request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/api/project/${projectID}`,
   )
 
+test("service update defaults to no offer and rejects unconfigured install requests", async ({ page }) => {
+  const update = page.waitForResponse((response) =>
+    response.request().method() === "GET" && new URL(response.url()).pathname === "/api/experimental/settings/update",
+  )
+
+  await open(page)
+  const response = await update
+  expect(response.status()).toBe(200)
+  expect(await response.json()).toBeNull()
+  await expect(page.getByRole("button", { name: "Install when idle", exact: true })).toHaveCount(0)
+
+  const rejected = await page.evaluate(async () => {
+    const response = await fetch("/api/experimental/settings/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "99.0.0" }),
+    })
+
+    return { status: response.status, body: await response.json() }
+  })
+
+  expect(rejected.status).toBe(501)
+  expect(rejected.body._tag).toBe("MockUnsupported")
+})
+
+test("service update sends the offered version and shows pending installation", async ({ page }) => {
+  let offer: Settings.ServiceUpdate = { version: "99.0.0", state: "available", automatic: false }
+  const requested: string[] = []
+  await open(page, {
+    serviceUpdate: () => offer,
+    onServiceUpdate: (version) => {
+      requested.push(version)
+
+      if (version !== offer.version) return null
+
+      offer = { ...offer, state: "requested" }
+
+      return offer
+    },
+  })
+  await expect(page.getByText("scode 99.0.0 is available", { exact: true })).toBeVisible()
+
+  const response = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/experimental/settings/update",
+  )
+
+  await page.getByRole("button", { name: "Install when idle", exact: true }).click()
+  const pending = await response
+  expect(pending.status()).toBe(200)
+  expect(pending.request().postDataJSON()).toEqual({ version: "99.0.0" })
+  expect(await pending.json()).toEqual({ version: "99.0.0", state: "requested", automatic: false })
+  await expect(page.getByText("scode 99.0.0 will install when active work finishes.", { exact: true })).toBeVisible()
+  expect(requested).toEqual(["99.0.0"])
+})
+
 test("settings has its own route and returns through app history", async ({ page }) => {
   const { settings } = await open(page)
   const home = page.getByRole("button", { name: "Home", exact: true })
