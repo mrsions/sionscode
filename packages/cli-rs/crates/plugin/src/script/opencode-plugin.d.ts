@@ -1566,6 +1566,7 @@ declare module "opencode:plugin" {
       codex2scode?: boolean
       execution_proxy?: boolean
       shell_noninteractive?: boolean
+      service_update_prompt?: boolean
       restart_after_update?: boolean
       service_watchdog?: boolean
       web_settings?: boolean
@@ -4628,6 +4629,12 @@ declare module "opencode:plugin" {
     inspection: SettingsInspectionEncoded
   }
 
+  export type SettingsServiceUpdate = {
+    version: string
+    state: "available" | "requested" | "installed" | "failed"
+    automatic: boolean
+  }
+
   export type SettingsSourceEncoded = {
     id: string
     path?: string
@@ -5942,6 +5949,9 @@ declare module "opencode:plugin" {
           location?: { directory?: string }
           payload: SettingsChangeEncoded
         }) => Promise<SettingsPreviewEncoded>
+        requestUpdate: (input: {
+          version: string
+        }) => Promise<SettingsServiceUpdate | null>
         setBoot: (input: {
           enabled: boolean
         }) => Promise<{
@@ -5954,6 +5964,7 @@ declare module "opencode:plugin" {
           enabled: boolean
           revision: string
         }) => Promise<SettingsLabsEncoded>
+        update: (input?: {}) => Promise<SettingsServiceUpdate | null>
       }
       skill: {
         file: (input: {

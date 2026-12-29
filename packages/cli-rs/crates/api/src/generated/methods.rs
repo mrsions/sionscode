@@ -307,6 +307,14 @@ impl Client {
         ExperimentalSettingsBootOutput
     );
     endpoint!(" `PATCH /api/experimental/settings/boot` (`setBoot`)", experimental_settings_set_boot, experimental_settings_set_boot_call, json, ExperimentalSettingsSetBootOutput, input: ExperimentalSettingsSetBootInput);
+    endpoint!(
+        " `GET /api/experimental/settings/update` (`update`)",
+        experimental_settings_update,
+        experimental_settings_update_call,
+        json,
+        ExperimentalSettingsUpdateOutput
+    );
+    endpoint!(" `POST /api/experimental/settings/update` (`requestUpdate`)", experimental_settings_request_update, experimental_settings_request_update_call, json, ExperimentalSettingsRequestUpdateOutput, input: ExperimentalSettingsRequestUpdateInput);
     endpoint!(" `GET /api/experimental/settings/labs` (`labs`)", experimental_settings_labs, experimental_settings_labs_call, json, ExperimentalSettingsLabsOutput, input: ExperimentalSettingsLabsInput);
     endpoint!(" `PATCH /api/experimental/settings/labs` (`setLab`)", experimental_settings_set_lab, experimental_settings_set_lab_call, json, ExperimentalSettingsSetLabOutput, input: ExperimentalSettingsSetLabInput);
     endpoint!(" `GET /api/experimental/settings/catalog` (`catalog`)", experimental_settings_catalog, experimental_settings_catalog_call, json, ExperimentalSettingsCatalogOutput, input: ExperimentalSettingsCatalogInput);
