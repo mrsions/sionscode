@@ -81,7 +81,9 @@ After a local outcome, continuation reloads projected history and begins a new S
 
 ## Retry Is Narrow And Observable
 
-Generic scheduled retry covers rate-limit and provider-internal failures, transport failures that are unsent or have unknown delivery, and provider output classified as an incomplete stream. The initial request plus at most four retries use jittered exponential backoff, increased when the provider supplies a longer retry delay.
+Generic scheduled retry covers rate-limit and provider-internal failures, transport failures that are unsent or have unknown delivery, and provider output classified as an incomplete stream. The initial request plus at most ten retries use jittered exponential backoff. Transport timeouts allow at most three retries. A longer `Retry-After` raises the delay, up to fifteen minutes.
+
+An unreachable host and HTTP 503 `request_body_busy` (a proxy refused the body before forwarding it) share a separate one-hour window starting at the first such failure in a step. Their backoff doubles from two seconds to a thirty-second cap before applying `Retry-After`. These failures do not spend the ordinary retry allowance.
 
 Before durable output, generic retries retain the logical step number and assistant message ID and do not consume another agent-step allowance. An incomplete stream after durable output instead preserves the failed partial assistant, adds a synthetic continuation instruction, and continues with a new assistant message ID under the same retry budget. Provider continuation rejection permits one immediate full-context rebuild without a scheduled-retry event. `session.retry.scheduled` records generic backoff; later activity or a terminal execution event clears projected retry state.
 
