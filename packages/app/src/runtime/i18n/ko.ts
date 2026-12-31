@@ -464,9 +464,9 @@ export const dict = {
     "GPT-6.3 Astra의 추론 강도에 ∞ Persistent를 추가합니다. /persistent로 켜고 /persistent off로 이전 강도로 돌아갑니다. 설정 → 구성에서 최대 시간(기본 24시간, 최대 30일)을 정할 수 있습니다. 작업이 길어지면 토큰 사용량과 비용이 늘어날 수 있습니다.",
   "settings.experimental.preview.persistent_reasoning.off": "기본 추론 옵션만 표시",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent 선택 가능",
-  "settings.configuration.key.experimental.astra_bili_delta": "Astra 증분 전송 (Bili)",
+  "settings.configuration.key.experimental.astra_bili_delta": "증분 전송 (Bili)",
   "settings.experimental.detail.astra_bili_delta":
-    "GPT-6.3 Astra와 Astra Fast는 대화를 압축하기 전까지 같은 WebSocket 연결로 전체 전송과 증분 전송을 번갈아 사용합니다. 압축 기록은 별도로 관리합니다. Bili에서 storage.unified=full과 rollout.features.wsDeltaContinuation=true를 설정해야 합니다. 기본값은 꺼짐입니다.",
+    "모델에 관계없이 증분 전송을 지원하는 Responses WebSocket 연결에서 전체 대화와 새 메시지를 번갈아 보냅니다. 압축 기록은 별도로 관리하며, 압축 후에는 전체 대화를 보냅니다. Bili에서 storage.unified=full과 rollout.features.wsDeltaContinuation=true를 설정해야 합니다. 기본값은 꺼짐입니다.",
   "settings.experimental.preview.astra_bili_delta.off": "Bili가 전체 대화를 다시 처리",
   "settings.experimental.preview.astra_bili_delta.on": "전체 전송과 증분 전송을 번갈아 사용",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",

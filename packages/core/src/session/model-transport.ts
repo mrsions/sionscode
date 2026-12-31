@@ -26,7 +26,7 @@ export interface Handshake {
  */
 export interface Interceptor {
   readonly handshake?: (
-    connect: Handshake,
+    connect: Handshake & { readonly supportsContinuation?: boolean },
     previousMode?: "full" | "incremental",
   ) => Effect.Effect<Handshake & { readonly allowContinuation?: boolean }>
   readonly send?: (frame: string) => Effect.Effect<string>
@@ -68,7 +68,10 @@ export const layer = Layer.effect(
       onHandshake: (input) =>
         Effect.flatMap(CurrentInterceptor, (interceptor) =>
           interceptor?.handshake
-            ? interceptor.handshake({ url: input.url, headers: { ...input.headers } }, input.previousMode)
+            ? interceptor.handshake(
+                { url: input.url, headers: { ...input.headers }, supportsContinuation: input.supportsContinuation },
+                input.previousMode,
+              )
             : Effect.succeed(input),
         ),
       onSend: (input) =>

@@ -71,6 +71,7 @@ export const select = Effect.fnUntraced(function* (
   }
   // Bili remembers plugin mode per conversation. Isolate the proxy transcript while
   // preserving the provider's session-id (which can be the parent's cache affinity).
+  // Keep the original suffix so existing proxy histories survive model changes and upgrades.
   const id = `${sessionID}-astra-delta`
   plain["x-opencode-session-id"] = id
   if (!plain["session-id"]?.trim()) plain["session-id"] = sessionID

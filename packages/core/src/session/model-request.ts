@@ -631,12 +631,8 @@ export const layer = Layer.effect(
       // HTTP hooks wrap every HTTP request, including the WebSocket fallback path. The route decides
       // which transport actually carries the request, so both hook families are always offered.
       const websocket = input.webSocket === "session" && model.transport === "websocket"
-      const delta =
-        websocket &&
-        kind === "primary" &&
-        model.ref.providerID === "openai" &&
-        (model.ref.id === "gpt-6.3-astra" || model.ref.id === "gpt-6.3-astra-fast") &&
-        (yield* flags.enabled("astra_bili_delta"))
+      // Keep the original Labs key so existing opt-ins carry over to compatible routes.
+      const delta = websocket && kind === "primary" && (yield* flags.enabled("astra_bili_delta"))
       const interceptor: SessionModelTransport.Interceptor | undefined = websocket
         ? {
             handshake: (connect, previousMode) =>
@@ -648,7 +644,7 @@ export const layer = Layer.effect(
                 })
                 .pipe(
                   Effect.flatMap(({ url, headers }) =>
-                    delta
+                    delta && connect.supportsContinuation
                       ? BiliDelta.select(client, session.id, { url, headers }, previousMode)
                       : Effect.succeed({ url, headers }),
                   ),

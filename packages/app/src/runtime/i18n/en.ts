@@ -191,7 +191,7 @@ export const configurationDescriptions = {
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.codex2scode": "Forward Codex prompts to a linked scode session. Run scode codex2scode install and trust the hooks in Codex.",
   "settings.experimental.detail.astra_bili_delta":
-    "GPT-6.3 Astra and Astra Fast alternate full and incremental requests on the same WebSocket until Bili compresses the conversation. Uses a separate compression history. Requires storage.unified=full and rollout.features.wsDeltaContinuation=true in Bili. Off by default.",
+    "On compatible Responses WebSockets, alternate between the full conversation and new messages until Bili compresses the conversation. Applies to all models and uses a separate compression history. Requires storage.unified=full and rollout.features.wsDeltaContinuation=true in Bili. Off by default.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
   "settings.configuration.detail.warming.activity": "Extend a live warming window on model requests (default), session views and writes, or views and writes across its location. Activity never resets the attempt count.",
@@ -409,7 +409,7 @@ export const dict = {
     "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Use /persistent to enable it or /persistent off to restore the previous effort. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more.",
   "settings.experimental.preview.persistent_reasoning.off": "Standard reasoning options",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
-  "settings.configuration.key.experimental.astra_bili_delta": "Astra incremental requests (Bili)",
+  "settings.configuration.key.experimental.astra_bili_delta": "Incremental requests (Bili)",
   "settings.experimental.preview.astra_bili_delta.off": "Bili reprocesses the full conversation",
   "settings.experimental.preview.astra_bili_delta.on": "Alternate full and incremental requests",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",

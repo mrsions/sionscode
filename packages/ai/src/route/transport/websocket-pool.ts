@@ -52,7 +52,11 @@ export interface Settings {
   readonly onEvent?: (event: Event) => Effect.Effect<void>
   /** Its result selects the socket, so changed headers open a new one. */
   readonly onHandshake?: (
-    input: Handshake & Served & { readonly previousMode?: ChannelCreate["mode"] },
+    input: Handshake &
+      Served & {
+        readonly previousMode?: ChannelCreate["mode"]
+        readonly supportsContinuation?: boolean
+      },
   ) => Effect.Effect<Handshake & { readonly allowContinuation?: boolean }>
   readonly onSend?: (input: Served & { readonly frame: string }) => Effect.Effect<string>
   readonly onReceive?: (input: Served & { readonly frame: string }) => Effect.Effect<string>
@@ -247,6 +251,7 @@ export const make = Effect.fn("WebSocketPool.make")(function* (settings: Setting
           session: owner.session,
           request: input.request,
           previousMode: owner.socket?.checkpoint?.mode,
+          supportsContinuation: input.driver.supportsContinuation,
           url: input.connect.url,
           headers: { ...input.connect.headers },
         })

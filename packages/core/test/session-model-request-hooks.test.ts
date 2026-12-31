@@ -10,7 +10,9 @@ import {
   ToolDefinition,
 } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
+import { Azure } from "@opencode/ai/providers/azure"
 import { OpenAI } from "@opencode/ai/providers/openai"
+import { XAI } from "@opencode/ai/providers/xai"
 import { Agent } from "@opencode/schema/agent"
 import { Document, Info } from "@opencode/schema/config"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
@@ -371,7 +373,7 @@ describe("SessionModelRequest HTTP hooks", () => {
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
   )
 
-  it.live("opts Astra into Bili delta continuation and replays the full conversation if the checkpoint is lost", () =>
+  it.live("opts compatible Responses WebSockets into Bili delta continuation across models and providers", () =>
     Effect.gen(function* () {
       const hooks = yield* PluginHooks.Service
       const config = yield* Config.Test
@@ -384,7 +386,10 @@ describe("SessionModelRequest HTTP hooks", () => {
       let status: "ready" | "folded" | "unknown" = "ready"
       const server = yield* makeWebSocketServer({
         http(request) {
-          probes.push({ url: request.url, auth: request.headers.has("authorization") })
+          probes.push({
+            url: request.url,
+            auth: request.headers.has("authorization") || request.headers.has("api-key"),
+          })
           if (new URL(request.url).searchParams.get("conversationId") === session.id) {
             if (!originalFold)
               return Response.json({ ok: false, error: "unknown plugin conversation" }, { status: 404 })
@@ -440,17 +445,15 @@ describe("SessionModelRequest HTTP hooks", () => {
         const experimental = new ConfigExperimental.Info({ astra_bili_delta: enabled })
         return config.setEntries([new Document({ type: "document", info: new Info({ experimental }) })])
       }
-      const call = Effect.fnUntraced(function* (id: string, messages: Message[]) {
+      const settings = {
+        apiKey: "fixture",
+        baseURL: server.url.replace(/^ws/, "http").replace(/responses$/, ""),
+      }
+      const call = Effect.fnUntraced(function* (selected: LanguageModel, messages: Message[]) {
         const prepared = yield* requests.primary({
           session,
           agent: Agent.ID.make("build"),
-          model: SessionRunnerModel.resolved(
-            OpenAI.model(id, {
-              apiKey: "fixture",
-              baseURL: server.url.replace(/^ws/, "http").replace(/responses$/, ""),
-            }),
-            { ...model, transport: "websocket" },
-          ),
+          model: SessionRunnerModel.resolved(selected, { ...model, transport: "websocket" }),
           messages,
           system: [],
           webSocket: "session",
@@ -458,7 +461,7 @@ describe("SessionModelRequest HTTP hooks", () => {
         if (!prepared.context) throw new Error("Expected a WebSocket context")
         return yield* ai.generate(prepared.request, prepared.options).pipe(Effect.provideContext(prepared.context))
       })
-      const astra = "gpt-6.3-astra"
+      const astra = OpenAI.model("gpt-6.3-astra", settings)
       const first = Message.user("First")
       yield* call(astra, [first])
       expect(paths).toEqual([plugin])
@@ -496,10 +499,30 @@ describe("SessionModelRequest HTTP hooks", () => {
       yield* call(astra, [...fifth, folded.message, Message.user("Sixth")])
       expect(frames[7].input).toHaveLength(11)
       expect(probes.some(({ url }) => url.endsWith(`/__bili/plugin/status?conversationId=${proxyID}`))).toBe(true)
+      status = "ready"
+      // Each model starts with a full request, then continues from its own reply.
+      for (const selected of [
+        OpenAI.model("gpt-5.5", settings),
+        Azure.model("custom-deployment", { apiKey: "azure-fixture", resourceName: "fixture" }),
+        XAI.model("grok-4", { ...settings, native: { store: true } }),
+      ]) {
+        const initial = yield* call(selected, [first])
+        expect(paths.at(-1)).toBe(`/bili/${upstream}`)
+        expect(frames.at(-1)?.previous_response_id).toBeUndefined()
+        const checkpoint = `resp_${frames.length}`
+        yield* call(selected, [first, initial.message, Message.user("Next")])
+        expect(frames.at(-1)).toMatchObject({ model: selected.id, previous_response_id: checkpoint })
+        expect(frames.at(-1)?.input).toHaveLength(1)
+      }
+      expect(server.state.headers.some((headers) => headers["api-key"] === "azure-fixture")).toBe(true)
       expect(probes.some(({ auth }) => auth)).toBe(false)
-      yield* call("gpt-5.5", [first])
+
+      // The same xAI model in stateless mode cannot continue. Keep its plugin history.
+      const before = probes.length
+      yield* call(XAI.model("grok-4", settings), [first])
       expect(paths.at(-1)).toBe(plugin)
-      yield* call("gpt-6.3-astra-fast", [first])
+      expect(probes).toHaveLength(before)
+      yield* call(OpenAI.model("gpt-6.3-astra-fast", settings), [first])
       expect(paths.at(-1)).toBe(`/bili/${upstream}`)
       yield* toggle(false)
       yield* call(astra, history)

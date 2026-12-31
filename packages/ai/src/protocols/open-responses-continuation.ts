@@ -142,15 +142,14 @@ const rejected = (
 
 export const driver = (input: DriverInput): WebSocketChannelDriver => {
   const { previous_response_id: _previousResponseID, ...request } = input.request
-  const shape = input.continuation ?? ((fields: Readonly<Record<string, unknown>>) => fields)
+  const fields = input.continuation ? input.continuation(request) : request
   let output: OpenResponses.StreamItem[] = []
   return {
+    supportsContinuation: fields !== undefined,
     create: (checkpoint) =>
       Effect.sync(() => {
         output = []
         const previous = checkpointValue(checkpoint)
-        // Ask the route first: diffing the whole history is wasted when it declines the continuation.
-        const fields = previous ? shape(request) : undefined
         const delta = previous && fields ? incremental(request, previous) : undefined
         if (!previous || !fields || !delta)
           return { message: ProviderShared.encodeJson(request), mode: "full" as const }
