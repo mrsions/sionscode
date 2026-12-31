@@ -412,6 +412,7 @@ const sketches = {
       {on && <strong>→ {t("settings.experimental.preview.fastModel")}</strong>}
     </Line>
   ),
+  astra_bili_delta: flow([icon("sessions-stack"), icon("server")], [icon("prompt"), icon("server")]),
   persistent_reasoning: (on, t) => (
     <Line icon="models">
       <bdi>GPT-6.3 Astra</bdi>

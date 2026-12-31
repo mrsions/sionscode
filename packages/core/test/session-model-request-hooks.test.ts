@@ -1,11 +1,25 @@
 import { describe, expect } from "bun:test"
-import { AssistantMessage, LanguageModel, Message, ReasoningPart, TextPart, ToolDefinition } from "@opencode/ai/effect"
+import {
+  AI,
+  ai,
+  AssistantMessage,
+  LanguageModel,
+  Message,
+  ReasoningPart,
+  TextPart,
+  ToolDefinition,
+} from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
+import { OpenAI } from "@opencode/ai/providers/openai"
 import { Agent } from "@opencode/schema/agent"
+import { Document, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Money } from "@opencode/schema/money"
 import { Session } from "@opencode/schema/session"
 import type { SessionRequestKind, SessionRequestMessage } from "@opencode/plugin/effect/session"
 import { App } from "@opencode/core/app"
+import { Config } from "@opencode/core/config"
+import { WebSocketConstructor } from "@opencode/core/effect/websocket-constructor"
 import { Location } from "@opencode/core/location"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Project } from "@opencode/core/project"
@@ -14,9 +28,10 @@ import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { Context, DateTime, Effect } from "effect"
-import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import pkg from "../package.json"
 import { testEffect } from "./lib/effect"
+import { makeWebSocketServer } from "./lib/websocket-server"
 import { PluginTestLayer } from "./plugin/fixture"
 
 const it = testEffect(PluginTestLayer)
@@ -354,6 +369,155 @@ describe("SessionModelRequest HTTP hooks", () => {
       expect(content).toEqual([sent("edited"), sent("stored")])
       expect(seen).toEqual([signed("edited"), signed("stored")])
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.live("opts Astra into Bili delta continuation and replays the full conversation if the checkpoint is lost", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const config = yield* Config.Test
+      const requests = yield* SessionModelRequest.Service
+      const paths: string[] = []
+      const frames: Record<string, unknown>[] = []
+      const probes: { url: string; auth: boolean }[] = []
+      const proxyID = `${session.id}-astra-delta`
+      let originalFold = false
+      let status: "ready" | "folded" | "unknown" = "ready"
+      const server = yield* makeWebSocketServer({
+        http(request) {
+          probes.push({ url: request.url, auth: request.headers.has("authorization") })
+          if (new URL(request.url).searchParams.get("conversationId") === session.id) {
+            if (!originalFold)
+              return Response.json({ ok: false, error: "unknown plugin conversation" }, { status: 404 })
+            return Response.json({ ok: true, sessionId: session.id, pluginAgent: "opencode", blocks: [{ id: "b0" }] })
+          }
+          if (status === "unknown") return new Response(null, { status: 503 })
+          return Response.json({
+            ok: true,
+            sessionId: proxyID,
+            pluginAgent: null,
+            blocks: status === "folded" ? [{ id: "b1", active: true }] : [],
+          })
+        },
+        upgrade(request) {
+          const url = new URL(request.url)
+          paths.push(url.pathname + url.search)
+          return true
+        },
+        message(socket, data) {
+          const send = (event: unknown) => socket.send(JSON.stringify(event))
+          const frame = JSON.parse(data.toString())
+          frames.push(frame)
+          if (frame.previous_response_id === "resp_4") {
+            send({ type: "error", status: 400, error: { code: "previous_response_not_found", message: "No anchor" } })
+            return
+          }
+          const id = `resp_${frames.length}`
+          const item = {
+            type: "message",
+            id: `msg_${frames.length}`,
+            role: "assistant",
+            content: [{ type: "output_text", text: "Hello" }],
+          }
+          send({ type: "response.created", response: { id } })
+          send({ type: "response.output_item.added", output_index: 0, item })
+          send({ type: "response.output_text.delta", item_id: item.id, delta: "Hello" })
+          send({ type: "response.output_item.done", output_index: 0, item })
+          send({ type: "response.completed", response: { id, output: [item] } })
+        },
+      })
+      const upstream = "https://example.test/v1/responses?api-version=1"
+      const plugin = `/bili/responses/${upstream}`
+      yield* hooks.register("session", "experimental.ws.handshake", (event) =>
+        Effect.sync(() => {
+          event.url = new URL(plugin, server.url).href
+          event.headers["session-id"] = "parent-affinity"
+          event.headers["x-bili-plugin"] = "opencode"
+          event.headers["x-bili-plugin-conversation"] = event.sessionID
+          event.headers["x-bili-plugin-agent"] = "build"
+        }),
+      )
+      const toggle = (enabled: boolean) => {
+        const experimental = new ConfigExperimental.Info({ astra_bili_delta: enabled })
+        return config.setEntries([new Document({ type: "document", info: new Info({ experimental }) })])
+      }
+      const call = Effect.fnUntraced(function* (id: string, messages: Message[]) {
+        const prepared = yield* requests.primary({
+          session,
+          agent: Agent.ID.make("build"),
+          model: SessionRunnerModel.resolved(
+            OpenAI.model(id, {
+              apiKey: "fixture",
+              baseURL: server.url.replace(/^ws/, "http").replace(/responses$/, ""),
+            }),
+            { ...model, transport: "websocket" },
+          ),
+          messages,
+          system: [],
+          webSocket: "session",
+        })
+        if (!prepared.context) throw new Error("Expected a WebSocket context")
+        return yield* ai.generate(prepared.request, prepared.options).pipe(Effect.provideContext(prepared.context))
+      })
+      const astra = "gpt-6.3-astra"
+      const first = Message.user("First")
+      yield* call(astra, [first])
+      expect(paths).toEqual([plugin])
+      yield* toggle(true)
+      const reply = yield* call(astra, [first])
+      expect(paths[1]).toBe(`/bili/${upstream}`)
+      const headers = server.state.headers.at(-1) ?? {}
+      expect(headers).toMatchObject({ authorization: "Bearer fixture", "session-id": "parent-affinity" })
+      expect(headers["x-opencode-session-id"]).toBe(proxyID)
+      expect(Object.keys(headers).some((key) => key.startsWith("x-bili-plugin"))).toBe(false)
+      const history = [first, reply.message, Message.user("Next")]
+      const second = yield* call(astra, history)
+      const third = [...history, second.message, Message.user("Third")]
+      const refresh = yield* call(astra, third)
+      expect(frames[1].previous_response_id).toBeUndefined()
+      expect(frames[2]).toMatchObject({ previous_response_id: "resp_2", input: [{ role: "user" }] })
+      expect(frames[2].input).toHaveLength(1)
+      // Bili stores the last incoming body. A delta on top of a delta loses the original prefix.
+      expect(frames[3].previous_response_id).toBeUndefined()
+      expect(frames[3].input).toHaveLength(5)
+      expect(server.state.opens).toBe(2)
+      const fourth = [...third, refresh.message, Message.user("Fourth")]
+      const rejected = yield* call(astra, fourth).pipe(Effect.flip)
+      expect(rejected.reason).toMatchObject({ delivery: "rejected", recovery: "retry-full" })
+      // The runner retries once before any output, using the same session.
+      const retried = yield* call(astra, fourth)
+      expect(frames[4].previous_response_id).toBe("resp_4")
+      expect(frames[5].previous_response_id).toBeUndefined()
+      expect(frames[5].input).toHaveLength(7)
+      status = "folded"
+      const fifth = [...fourth, retried.message, Message.user("Fifth")]
+      const folded = yield* call(astra, fifth)
+      expect(frames[6].input).toHaveLength(9)
+      status = "unknown"
+      yield* call(astra, [...fifth, folded.message, Message.user("Sixth")])
+      expect(frames[7].input).toHaveLength(11)
+      expect(probes.some(({ url }) => url.endsWith(`/__bili/plugin/status?conversationId=${proxyID}`))).toBe(true)
+      expect(probes.some(({ auth }) => auth)).toBe(false)
+      yield* call("gpt-5.5", [first])
+      expect(paths.at(-1)).toBe(plugin)
+      yield* call("gpt-6.3-astra-fast", [first])
+      expect(paths.at(-1)).toBe(`/bili/${upstream}`)
+      yield* toggle(false)
+      yield* call(astra, history)
+      expect(paths.at(-1)).toBe(plugin)
+      expect(server.state.headers.at(-1)?.["x-bili-plugin-conversation"]).toBe(session.id)
+      // Enabling the switch must not abandon an existing plugin summary.
+      originalFold = true
+      status = "ready"
+      yield* toggle(true)
+      yield* call(astra, history)
+      expect(paths.at(-1)).toBe(plugin)
+    }).pipe(
+      Effect.provide(SessionModelRequest.layer),
+      Effect.provide(SessionModelTransport.layer),
+      Effect.provide(WebSocketConstructor.layer),
+      Effect.provide(AI.layer),
+      Effect.provide(FetchHttpClient.layer),
+    ),
   )
 
   it.effect("offers WebSocket alongside HTTP hooks and routes the WebSocket hooks", () =>

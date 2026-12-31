@@ -15954,6 +15954,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persistent_reasoning: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_bili_delta: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_temp: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_temp_cleanup: Option<bool>,

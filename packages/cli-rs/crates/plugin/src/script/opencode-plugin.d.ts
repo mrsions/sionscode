@@ -1551,6 +1551,7 @@ declare module "opencode:plugin" {
       model_masking?: boolean
       model_fallback?: boolean
       persistent_reasoning?: boolean
+      astra_bili_delta?: boolean
       workspace_temp?: boolean
       session_temp_cleanup?: boolean
       archive_temp_compaction?: boolean

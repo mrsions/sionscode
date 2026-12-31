@@ -7,6 +7,7 @@ import { AIError, AIErrorReason, TransportError, timeoutConfig } from "../../sch
 import type { LLMRequest } from "../../schema/index.js"
 import type {
   ChannelCheckpoint,
+  ChannelCreate,
   ChannelObservation,
   WebSocketChannelExchange,
   WebSocketChannelExecution,
@@ -50,7 +51,9 @@ export interface Settings {
   readonly fallback?: Fallback
   readonly onEvent?: (event: Event) => Effect.Effect<void>
   /** Its result selects the socket, so changed headers open a new one. */
-  readonly onHandshake?: (input: Handshake & Served) => Effect.Effect<Handshake>
+  readonly onHandshake?: (
+    input: Handshake & Served & { readonly previousMode?: ChannelCreate["mode"] },
+  ) => Effect.Effect<Handshake & { readonly allowContinuation?: boolean }>
   readonly onSend?: (input: Served & { readonly frame: string }) => Effect.Effect<string>
   readonly onReceive?: (input: Served & { readonly frame: string }) => Effect.Effect<string>
 }
@@ -92,7 +95,7 @@ interface Connection {
   readonly openedAt: number
   active?: Active
   closing: boolean
-  checkpoint?: ChannelCheckpoint
+  checkpoint?: { readonly value: ChannelCheckpoint; readonly mode: ChannelCreate["mode"] }
   pending?: { readonly token: object; readonly checkpoint: ChannelCheckpoint }
   reader?: Fiber.Fiber<unknown, unknown>
 }
@@ -243,6 +246,7 @@ export const make = Effect.fn("WebSocketPool.make")(function* (settings: Setting
       ? yield* settings.onHandshake({
           session: owner.session,
           request: input.request,
+          previousMode: owner.socket?.checkpoint?.mode,
           url: input.connect.url,
           headers: { ...input.connect.headers },
         })
@@ -299,7 +303,8 @@ export const make = Effect.fn("WebSocketPool.make")(function* (settings: Setting
     if (!socket) return fallback(exchange)
 
     if (socket.pending) socket.pending = socket.checkpoint = undefined
-    const create = yield* exchange.driver.create(socket.checkpoint).pipe(
+    if (selected?.allowContinuation === false) socket.checkpoint = undefined
+    const create = yield* exchange.driver.create(socket.checkpoint?.value).pipe(
       Effect.tapError(() => retire(owner, socket)),
       Effect.onInterrupt(() => retire(owner, socket)),
     )
@@ -444,7 +449,7 @@ export const make = Effect.fn("WebSocketPool.make")(function* (settings: Setting
     )
     const complete = Effect.sync(() => {
       if (owner.socket !== socket || socket.pending?.token !== token) return
-      socket.checkpoint = socket.pending.checkpoint
+      socket.checkpoint = { value: socket.pending.checkpoint, mode: create.mode }
       socket.pending = undefined
     })
     return { frames, complete, http: socket.channel.http }

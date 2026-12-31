@@ -24828,6 +24828,9 @@
               "persistent_reasoning": {
                 "type": "boolean"
               },
+              "astra_bili_delta": {
+                "type": "boolean"
+              },
               "workspace_temp": {
                 "type": "boolean"
               },

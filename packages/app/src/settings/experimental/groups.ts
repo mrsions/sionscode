@@ -54,6 +54,7 @@ const serverGroups = {
   nsfw_filter: "models",
   model_fallback: "models",
   persistent_reasoning: "models",
+  astra_bili_delta: "models",
   model_speeds: "models",
   model_promotions: "models",
   go_notices: "models",
