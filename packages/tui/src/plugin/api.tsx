@@ -181,7 +181,7 @@ export function createPluginContext(input: {
     },
     app: { version: host.app.version, channel: host.app.channel },
     renderer: host.renderer,
-    client: host.client.api,
+    client: host.client.pluginApi,
     data: host.data,
     attention: host.attention,
     get theme() {

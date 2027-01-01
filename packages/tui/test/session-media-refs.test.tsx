@@ -1,10 +1,11 @@
 import { ImageRenderable, InputRenderable, VideoRenderable } from "@opentui/core"
-import type { SessionMessageAssistant, SessionMessageInfo } from "@opencode/client"
+import type { OpenCodeEvent, SessionMessageAssistant, SessionMessageInfo } from "@opencode/client"
 import { expect, test } from "bun:test"
 import { collectSessionMedia, mediaName, viewerMedia } from "../src/component/media/model"
 import type { Config } from "../src/config"
 import { createAppFixture } from "./fixture/app"
-import { directory, json } from "./fixture/tui-client"
+import type { TuiInput } from "../src/app"
+import { createEventStream, directory, json } from "./fixture/tui-client"
 import { takeDraft } from "../src/component/prompt/draft-stash"
 import type { PromptInfo } from "../src/prompt/history"
 import { copyPlugin } from "./fixture/fixture"
@@ -85,6 +86,43 @@ const gone: Respond = () =>
   json({ _tag: "FileNotFoundError", path: `/api/experimental/media/${hash}`, message: "gone" }, { status: 404 })
 const unavailable: Respond = () => new Response("unavailable", { status: 503 })
 
+function probeMessage(request: Request): SessionMessageAssistant {
+  const capabilities = request.headers.get("x-opencode-capabilities")?.split(/,\s*/) ?? []
+  const display = capabilities.includes("experimental-tool-display")
+  return {
+    type: "assistant",
+    id: "msg_probe",
+    agent: "build",
+    model: { providerID: "fixture", id: "fixture" },
+    finish: "stop",
+    time: { created: 2, completed: 3 },
+    content: [
+      { type: "text", text: "Looked at it" },
+      {
+        type: "tool",
+        id: "call_probe",
+        name: "bash",
+        time: { created: 2, completed: 3 },
+        state: {
+          status: "completed",
+          input: { command: display ? "display-command" : "original-command" },
+          content: [
+            { type: "text", text: display ? "display-output" : "original-output" },
+            {
+              type: "file",
+              uri: capabilities.includes("experimental-media-uri") ? `media:${hash}` : pngURI,
+              mime: "image/png",
+              name: "probe.png",
+            },
+          ],
+        },
+      },
+    ],
+  }
+}
+
+const probeUser = { ...messages[1], files: [{ ...messages[1].files![0], uri: pngURI }] }
+
 /** Opens the session against a fake server. `calls` logs media reads and rewinds as `<request> <status>`. */
 async function openSession(server: {
   inbox?: unknown[]
@@ -94,12 +132,16 @@ async function openSession(server: {
   config?: Config.Info
   height?: number
   revert?: { messageID: string }
+  probe?: boolean
+  connection?: (url: string) => TuiInput["server"]
 }) {
   // Drafts are stashed per tab for the whole process, so an earlier test or test file would prefill a composer. A home
   // draft would also turn the slash command typed there by `leaveAndReturn` into more text.
   for (const id of [undefined, session.id, forked.id]) takeDraft(id)
   const calls: string[] = []
   const capabilities = new Map<string, string | null>()
+  const streams = { ui: createEventStream(), plugin: createEventStream() }
+  const connections: { capability: string | null; authorization: string | null }[] = []
   const logged: Partial<Record<string, Respond>> = {
     [MEDIA]: image,
     [REVERT]: () => json({ data: session }),
@@ -113,16 +155,37 @@ async function openSession(server: {
     height: server.height ?? 30,
     config: { animations: false, tabs: { enabled: false }, plugins: server.plugins, ...server.config },
     args: { sessionID: session.id },
+    server: server.connection,
     fetch: async (url, request) => {
       const key = `${request.method} ${url.pathname}`
       const [, id, rest] = /^\/api\/(?:experimental\/)?session\/([^/]+)(.*)$/.exec(url.pathname) ?? []
       const info = [{ ...session, revert: server.revert }, forked].find((item) => item.id === id)
+      if (server.probe && url.pathname === "/api/event") {
+        const capability = request.headers.get("x-opencode-capabilities")
+        connections.push({ capability, authorization: request.headers.get("authorization") })
+        return (capability ? streams.ui : streams.plugin).v2()
+      }
       if (rest === "/message") {
         capabilities.set(url.pathname, request.headers.get("x-opencode-capabilities"))
         return json({
-          data: id === session.id ? (server.messages ?? messages) : id === forked.id ? forkedMessages : [],
+          data: server.probe
+            ? [
+                probeMessage(request),
+                request.headers.get("x-opencode-capabilities")?.includes("experimental-media-uri")
+                  ? messages[1]
+                  : probeUser,
+              ]
+            : id === session.id
+              ? (server.messages ?? messages)
+              : id === forked.id
+                ? forkedMessages
+                : [],
           cursor: {},
         })
+      }
+      if (server.probe && rest === "/message/msg_probe") {
+        capabilities.set(url.pathname, request.headers.get("x-opencode-capabilities"))
+        return json({ data: probeMessage(request) })
       }
       if (url.pathname === "/api/session") return json({ data: [{ ...session, revert: server.revert }], cursor: {} })
       // Sending a prompt needs an agent and a model.
@@ -148,7 +211,7 @@ async function openSession(server: {
     },
   })
   await waitForHighlightedFrame(setup, (frame) => frame.includes("Looked at it"))
-  return Object.assign(setup, { calls, capabilities })
+  return Object.assign(setup, { calls, capabilities, streams, connections })
 }
 
 type App = Awaited<ReturnType<typeof openSession>>
@@ -209,7 +272,7 @@ const shown = (frame: string) => frame.split("What is in [Image 1]").length - 1
 
 test("reads transcripts with media refs and loads a ref's bytes before /undo rewinds its message", async () => {
   await using app = await openSession({})
-  expect([...app.capabilities.values()]).toEqual(["experimental-media-uri"])
+  expect([...app.capabilities.values()]).toEqual(["experimental-media-uri, experimental-tool-display"])
   // Image previews are off by default, so showing the transcript reads no media.
   expect(app.calls).toEqual([])
 
@@ -372,15 +435,122 @@ test("forking from a prompt whose image is gone does not fork", async () => {
   expect(app.calls).toEqual([`${MEDIA} 404`])
 }, 20000)
 
-test("plugins read messages with inline bytes while the transcript reads media refs", async () => {
+async function report(directory: string, name: string) {
+  const path = `${directory}/${name}.json`
+  const deadline = Date.now() + 5000
+  while (!(await Bun.file(path).exists())) {
+    if (Date.now() >= deadline) throw new Error(`Plugin report was not written: ${name}`)
+    await Bun.sleep(10)
+  }
+  return Bun.file(path).json()
+}
+
+test("plugins read original messages and events with inline bytes while the transcript opts into display and refs", async () => {
   await using plugin = await copyPlugin("client-reads")
-  await using app = await openSession({ plugins: [plugin.directory] })
-  await app.waitForFrame(() => app.capabilities.size === 2)
+  await using app = await openSession({ plugins: [plugin.directory], probe: true })
+  const read = await report(plugin.directory, "read-1")
+  const original = probeMessage(new Request("http://fixture"))
+  expect(read.listed.data).toEqual([original, probeUser])
+  expect(read.fetched).toEqual(original)
 
   expect(Object.fromEntries(app.capabilities)).toEqual({
-    [`/api/session/${session.id}/message`]: "experimental-media-uri",
+    [`/api/session/${session.id}/message`]: "experimental-media-uri, experimental-tool-display",
     "/api/session/ses_plugin_probe/message": null,
+    "/api/session/ses_plugin_probe/message/msg_probe": null,
   })
+  const event: OpenCodeEvent = {
+    id: "evt_probe",
+    created: 4,
+    type: "session.tool.success",
+    durable: { aggregateID: "ses_plugin_probe", seq: 1, version: 2 },
+    data: {
+      sessionID: "ses_plugin_probe",
+      assistantMessageID: "msg_probe",
+      id: "call_probe",
+      executed: true,
+      content: [
+        { type: "text", text: "original-output" },
+        { type: "file", uri: pngURI, mime: "image/png" },
+      ],
+    },
+  }
+  app.streams.plugin.emit(event)
+  expect(await report(plugin.directory, "event-1")).toEqual({
+    event,
+    display: probeMessage(
+      new Request("http://fixture", {
+        headers: { "x-opencode-capabilities": "experimental-media-uri, experimental-tool-display" },
+      }),
+    ),
+  })
+  expect(app.connections.map((item) => item.capability).toSorted()).toEqual(["experimental-tool-display", null])
+}, 20000)
+
+test("a plugin's retained client methods use the new endpoint and credentials after managed reconnect", async () => {
+  await using plugin = await copyPlugin("client-reads")
+  const switched = Promise.withResolvers<void>()
+  const pluginConnected = Promise.withResolvers<void>()
+  let reconnects = 0
+  const forwarded: { path: string; capability: string | null; authorization: string | null }[] = []
+  let relay: ReturnType<typeof Bun.serve> | undefined
+  const auth = (password: string) => ({ type: "basic" as const, username: "fixture", password })
+  try {
+    await using app = await openSession({
+      plugins: [plugin.directory],
+      probe: true,
+      connection: (url) => {
+        relay = Bun.serve({
+          port: 0,
+          fetch: (request) => {
+            const target = new URL(request.url)
+            forwarded.push({
+              path: target.pathname,
+              capability: request.headers.get("x-opencode-capabilities"),
+              authorization: request.headers.get("authorization"),
+            })
+            if (target.pathname === "/api/event") switched.resolve()
+            if (target.pathname === "/api/event" && !request.headers.has("x-opencode-capabilities"))
+              pluginConnected.resolve()
+            return fetch(new Request(new URL(target.pathname + target.search, url), request))
+          },
+        })
+        return {
+          endpoint: { url, auth: auth("initial") },
+          service: {
+            reconnect: async () => {
+              reconnects++
+              return { url: relay!.url.toString(), auth: auth("reconnected") }
+            },
+            restart: async () => {},
+          },
+        }
+      },
+    })
+    const first = await report(plugin.directory, "read-1")
+    app.streams.ui.disconnect()
+    await switched.promise
+    // The UI's new stream proves the provider installed both clients. Only now close the plugin stream.
+    app.streams.plugin.disconnect()
+    expect(await report(plugin.directory, "read-2")).toEqual(first)
+    await pluginConnected.promise
+    expect(reconnects).toBe(1)
+    const expectedAuth = `Basic ${Buffer.from("fixture:reconnected").toString("base64")}`
+    expect(forwarded.filter((item) => item.path.startsWith("/api/session/ses_plugin_probe/"))).toEqual([
+      { path: "/api/session/ses_plugin_probe/message", capability: null, authorization: expectedAuth },
+      { path: "/api/session/ses_plugin_probe/message/msg_probe", capability: null, authorization: expectedAuth },
+    ])
+    expect(forwarded.filter((item) => item.path === "/api/event")).toEqual([
+      { path: "/api/event", capability: "experimental-tool-display", authorization: expectedAuth },
+      { path: "/api/event", capability: null, authorization: expectedAuth },
+    ])
+    // Both first connections inherited authentication, but only the UI opted into substituted events.
+    expect(app.connections.slice(0, 2).map((item) => item.authorization)).toEqual([
+      `Basic ${Buffer.from("fixture:initial").toString("base64")}`,
+      `Basic ${Buffer.from("fixture:initial").toString("base64")}`,
+    ])
+  } finally {
+    await relay?.stop(true)
+  }
 }, 20000)
 
 async function leaveAndReturn(app: App) {
