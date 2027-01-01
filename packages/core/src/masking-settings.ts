@@ -36,6 +36,7 @@ type Saved = typeof Saved.Type
 export class Invalid extends Schema.TaggedError<Invalid>()("InvalidMaskingRule", { code: Schema.String }) {}
 
 export interface Interface {
+  readonly display: Effect.Effect<Nsfw.Filter["apply"] | undefined>
   readonly filterEnabled: Effect.Effect<boolean, Invalid>
   readonly filter: Effect.Effect<ModelMasking.Filter, Invalid>
   readonly updateFilter: (input: ModelMasking.Filter) => Effect.Effect<ModelMasking.Filter, Invalid>
@@ -131,6 +132,13 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
         enabled,
         filterEnabled,
         filter,
+        // Live tool progress can arrive many times per second. Reuse the compiled
+        // dictionary, including changes made through updateFilter, between requests.
+        display: Effect.gen(function* () {
+          if (!(yield* filterEnabled)) return
+          const current = cached?.filter ?? (yield* activeFilter)
+          return current.replies ? current.apply : undefined
+        }).pipe(Effect.catch(() => Effect.succeed(undefined))),
         updateFilter: (input) =>
           lock.withPermits(1)(
             Effect.gen(function* () {
@@ -147,6 +155,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
               const result = Nsfw.compile(saved)
               if ("error" in result) return yield* new Invalid({ code: result.error })
               yield* kv.set(filterKey, saved)
+              cached = { revision: saved.revision, filter: result.filter }
               return saved
             }),
           ),

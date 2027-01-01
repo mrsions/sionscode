@@ -2837,7 +2837,7 @@ export const dict = {
     "Replace words and phrases in model requests and replies on this server.",
   "settings.nsfw.requests": "Filter text sent to the model",
   "settings.nsfw.replies": "Filter model replies",
-  "settings.nsfw.scope": "Your original messages stay in the conversation. If a tool argument matches the reply filter, the call is blocked before execution.",
+  "settings.nsfw.scope": "Your messages and the arguments tools run with stay intact. The request filter replaces matches in tool inputs and results sent to the model. The reply filter does the same in the conversation.",
   "settings.nsfw.media": "Images and videos",
   "settings.nsfw.mediaScope":
     "Pixelate copies sent to models and new model outputs on this server. Original attachments and past conversations stay as they are.",

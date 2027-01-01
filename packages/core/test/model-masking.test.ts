@@ -301,31 +301,45 @@ it.effect("filters interleaved reply fragments and authoritative ends even witho
   }),
 )
 
-it.effect("does not execute or preview an argument that reply filtering would change", () =>
+it.effect("preserves executable arguments and stream fragments while filtering text and subsequent requests", () =>
   Effect.gen(function* () {
     const raw = yield* AI.Service
     const provider = yield* TestLLM.Test
     const client = ModelMaskingClient.wrap(raw, filtered())
-    const input = { command: "open red" }
+    const input = { command: "open red.txt", items: ["example term", secret.replacement, 1] }
+    const original = { ...input, items: ["example term", secret.pattern, 1] }
     const tool = { id: "id", name: "run" }
+    const call = StreamEvent.toolCall({ ...tool, input })
+    const request = ai.request({ model, prompt: secret.pattern })
     yield* provider.push(
-      TestLLM.toolCalls(
-        StreamEvent.toolInputDelta({ ...tool, text: JSON.stringify(input), input }),
-        StreamEvent.toolCall({ ...tool, input }),
-      ),
+      TestLLM.toolCalls(StreamEvent.toolInputDelta({ ...tool, text: JSON.stringify(input), input }), call),
+      TestLLM.toolCalls(call),
+      TestLLM.text("red", "done"),
     )
-    const seen: string[] = []
-    const failure = yield* client.stream(ai.request({ model, prompt: "safe" })).pipe(
-      Stream.runForEach((event) =>
-        Effect.sync(() => {
-          seen.push(event.type)
-        }),
-      ),
-      Effect.flip,
-    )
-    expect(failure.reason._tag).toBe("ContentPolicy")
-    expect(seen).not.toContain("tool-input-delta")
-    expect(seen).not.toContain("tool-call")
+    const events = yield* Stream.runCollect(client.stream(request))
+    const deltas = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(deltas.map((event) => event.text).join(""))).toEqual(original)
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(original)
+    const answer = yield* client.generate(request)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: original })
+
+    const next = ai.request({
+      model,
+      messages: [
+        ...request.messages,
+        answer.message,
+        { role: "tool", content: { type: "tool-result", ...tool, result: { type: "text", value: "opened red.txt" } } },
+      ],
+    })
+    const reply = yield* client.generate(next)
+    const sent = (yield* provider.requests())[2].messages
+    expect(sent[1].content[0]).toMatchObject({
+      input: { command: "open ***.txt", items: ["phrase", secret.replacement, 1] },
+    })
+    expect(sent[2].content[0]).toMatchObject({ result: { value: "opened ***.txt" } })
+    expect(next.messages[1].content[0]).toMatchObject({ input: original })
+    expect(next.messages[2].content[0]).toMatchObject({ result: { value: "opened red.txt" } })
+    expect(reply.message.content[0]).toMatchObject({ text: "***" })
   }),
 )
 

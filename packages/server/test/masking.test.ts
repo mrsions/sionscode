@@ -2,7 +2,15 @@ import path from "node:path"
 import { expect } from "bun:test"
 import { ModelMasking } from "@opencode/schema/model-masking"
 import { Settings } from "@opencode/schema/settings"
-import { Effect, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
+import { OpenCode } from "@opencode/client"
+import { Agent } from "@opencode/core/agent"
+import { Bus } from "@opencode/core/bus"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
+import { Session } from "@opencode/schema/session"
+import { SessionEvent } from "@opencode/schema/session-event"
+import { SessionMessage } from "@opencode/schema/session-message"
 import { FetchHttpClient } from "effect/http"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
@@ -135,5 +143,97 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     yield* call(labs, "PATCH", { revision: on.revision, key: "nsfw_filter", enabled: false })
     yield* call(endpoint, "GET", undefined, 503)
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")
+  }),
+)
+
+it.live("substitutes live and reloaded tool text only for display clients, keeping executable data intact", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-tool-display-")))
+    const directory = path.join(tmp.path, "global")
+    yield* Effect.promise(() =>
+      Bun.write(path.join(directory, "globalconfig.json"), JSON.stringify({ experimental: { nsfw_filter: true } })),
+    )
+    const server = yield* serveRoutes({
+      database: { path: ":memory:" },
+      config: { directory, claude: false },
+      fs: { filewatcher: false },
+      models: { fetch: false },
+    })
+    const client = (toolDisplay: boolean) =>
+      OpenCode.make({
+        baseUrl: "http://opencode.local",
+        toolDisplay,
+        fetch: Object.assign(
+          (input: string | URL | Request, init?: RequestInit) => server.handler(new Request(input, init)),
+          {
+            preconnect: fetch.preconnect,
+          },
+        ),
+      })
+    const ui = client(true)
+    const sdk = client(false)
+    const config = {
+      revision: 0,
+      replies: true,
+      requests: false,
+      wholeBlock: false,
+      dictionary: "red => blue",
+      replacement: "***",
+    }
+    yield* Effect.promise(() => ui.experimental.masking.configureFilter(config))
+    const sessionID = Session.ID.make((yield* Effect.promise(() => sdk.session.create())).id)
+    const assistantMessageID = SessionMessage.ID.create()
+    const bus = Context.get(server.context, Bus.Service)
+    const connection = (api: typeof ui) => {
+      const stream = api.event
+        .subscribe({ types: ["session.tool.called", "session.tool.success"] })
+        [Symbol.asyncIterator]()
+      return {
+        read: Effect.promise(async () => (await stream.next()).value),
+        close: Effect.promise(async () => {
+          await stream.return?.()
+        }),
+      }
+    }
+    const display = connection(ui)
+    const original = connection(sdk)
+    yield* Effect.addFinalizer(() => Effect.all([display.close, original.close], { discard: true }))
+    expect((yield* display.read).type).toBe("server.connected")
+    expect((yield* original.read).type).toBe("server.connected")
+    yield* bus.publish(SessionEvent.Step.Started, {
+      sessionID,
+      assistantMessageID,
+      agent: Agent.ID.make("build"),
+      model: { id: Model.ID.make("model"), providerID: Provider.ID.make("provider") },
+      started: 1,
+    })
+    const call = { sessionID, assistantMessageID, id: "red" }
+    yield* bus.publish(SessionEvent.Tool.Input.Started, { ...call, name: "run" })
+    const input = { command: "read red.txt", nested: ["red", 12] }
+    const shown = { command: "read blue.txt", nested: ["blue", 12] }
+    yield* bus.publish(SessionEvent.Tool.Called, { ...call, input, executed: false })
+    expect(yield* display.read).toMatchObject({ type: "session.tool.called", data: { id: "red", input: shown } })
+    expect(yield* original.read).toMatchObject({ data: { input } })
+    const result = (text: string) => ({
+      content: [{ type: "text" as const, text }] as const,
+      metadata: { output: text, sessionID: "red" },
+    })
+    yield* bus.publish(SessionEvent.Tool.Success, { ...call, ...result("red"), executed: false })
+    expect(yield* display.read).toMatchObject({ type: "session.tool.success", data: result("blue") })
+    expect(yield* original.read).toMatchObject({ data: result("red") })
+    const key = { sessionID, messageID: assistantMessageID }
+    const message = (api: typeof ui) => Effect.promise(() => api.session.message.get(key))
+    const before = { content: [{ state: { input, ...result("red") } }] }
+    const after = { content: [{ state: { input: shown, ...result("blue") } }] }
+    expect(yield* message(ui)).toMatchObject(after)
+    expect(yield* message(sdk)).toMatchObject(before)
+    expect(yield* Effect.promise(() => ui.session.message.get(key, { toolDisplay: false }))).toMatchObject(before)
+    expect(
+      (yield* Effect.promise(() => ui.message.list({ sessionID }))).data.find((item) => item.id === assistantMessageID),
+    ).toMatchObject(after)
+    yield* Effect.promise(() =>
+      ui.experimental.masking.configureFilter({ ...config, revision: 1, requests: true, replies: false }),
+    )
+    expect(yield* message(ui)).toMatchObject(before)
   }),
 )

@@ -56,15 +56,17 @@ function tool(entry: ToolEntry, rewrite: Rewrite): ToolEntry {
   })
 }
 
-export function assistant(message: AssistantMessage, rewrite: Rewrite): AssistantMessage {
+// A tool call is executable data. Only undo reversible aliases on receipt;
+// dictionary substitutions belong to the next outbound copy and the display.
+export function assistant(message: AssistantMessage, rewrite: Rewrite, toolData: Rewrite): AssistantMessage {
   return new AssistantMessage({
     ...message,
     content: message.content.map((part) => {
       switch (part.type) {
         case "tool-call":
-          return { ...part, input: strings(part.input, rewrite) }
+          return { ...part, input: strings(part.input, toolData) }
         case "tool-result":
-          return { ...part, result: toolResult(part.result, rewrite) }
+          return { ...part, result: toolResult(part.result, toolData) }
         case "reasoning":
         case "text":
           return { ...part, text: rewrite(part.text) }
@@ -77,10 +79,10 @@ export function assistant(message: AssistantMessage, rewrite: Rewrite): Assistan
   })
 }
 
-export function message(input: Message, rewrite: Rewrite, control = rewrite): Message {
+export function message(input: Message, rewrite: Rewrite, control: Rewrite, toolData = rewrite): Message {
   switch (input.role) {
     case "assistant":
-      return assistant(input, rewrite)
+      return assistant(input, rewrite, toolData)
     case "system":
       return Message.make({
         ...input,
@@ -99,7 +101,7 @@ export function message(input: Message, rewrite: Rewrite, control = rewrite): Me
     case "tool":
       return Message.make({
         ...input,
-        content: input.content.map((part) => ({ ...part, result: toolResult(part.result, rewrite) })),
+        content: input.content.map((part) => ({ ...part, result: toolResult(part.result, toolData) })),
       })
   }
 }
@@ -134,9 +136,6 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
     case "text-delta":
     case "reasoning-delta":
     case "tool-input-delta": {
-      // Under reply filtering, a partial JSON preview can expose a blocked
-      // argument. Only publish the validated, complete tool-call event.
-      if (event.type === "tool-input-delta" && codec.filter?.replies) return []
       const key = event.type + event.id
       const read = pending.get(key)?.read ?? codec.reader(event.type === "tool-input-delta")
       const part = read(event.text, false)
@@ -163,18 +162,21 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
       if (event.type === "tool-call") output.push({ ...event, input: strings(event.input, codec.restore) })
       else if (event.type === "tool-input-error") {
         const raw = codec.json.decode(event.raw).text
-        output.push({ ...event, raw: codec.filter?.replies ? codec.filter.apply(raw) : raw })
+        output.push({ ...event, raw })
       } else output.push(event)
       return output
     }
     case "tool-result":
-      return [{ ...event, result: toolResult(event.result, codec.reply) }]
+      return [{ ...event, result: toolResult(event.result, codec.restore) }]
     case "compaction":
       return ["text" in event && event.text ? { ...event, text: codec.reply(event.text) } : event]
     case "step-finish":
       return [...flush(pending), event]
     case "finish":
-      return [...flush(pending), { ...event, message: event.message && assistant(event.message, codec.reply) }]
+      return [
+        ...flush(pending),
+        { ...event, message: event.message && assistant(event.message, codec.reply, codec.restore) },
+      ]
     default:
       return [event]
   }

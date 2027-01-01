@@ -76,9 +76,9 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
       request.headers.get("authorization"),
     ]),
   ).toEqual([
-    ["/api/session/ses_1/message", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
+    ["/api/session/ses_1/message", "experimental-media-uri, experimental-tool-display", `Basic ${btoa("opencode:secret")}`],
     ["/api/session/ses_1/message", null, `Basic ${btoa("opencode:secret")}`],
-    ["/api/session/ses_1/message/msg_1", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
+    ["/api/session/ses_1/message/msg_1", "experimental-media-uri, experimental-tool-display", `Basic ${btoa("opencode:secret")}`],
     ["/api/session/ses_1/inbox", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
     ["/api/session", null, `Basic ${btoa("opencode:secret")}`],
   ])

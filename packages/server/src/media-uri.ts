@@ -8,6 +8,13 @@ const MEDIA_URI_CAPABILITY = "experimental-media-uri"
  * actually left as refs (`experimental.media_blob`), so this only picks which read to call.
  */
 export const wantsMediaRefs = (request: HttpServerRequest.HttpServerRequest) =>
-  request.headers[CAPABILITIES_HEADER]?.split(",").some(
-    (token) => token.trim().toLowerCase() === MEDIA_URI_CAPABILITY,
-  ) ?? false
+  hasCapability(request, MEDIA_URI_CAPABILITY)
+
+export const wantsToolDisplay = (request: HttpServerRequest.HttpServerRequest) =>
+  hasCapability(request, "experimental-tool-display")
+
+function hasCapability(request: HttpServerRequest.HttpServerRequest, capability: string) {
+  return (
+    request.headers[CAPABILITIES_HEADER]?.split(",").some((token) => token.trim().toLowerCase() === capability) ?? false
+  )
+}

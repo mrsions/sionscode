@@ -20,10 +20,14 @@ export class EncodingError extends Schema.TaggedError<EncodingError>()("EventFee
 
 export type Error = SubscriberOverflowError | EncodingError
 
+type Frame = string | OpenCodeEvent
+type Subscription = { types?: ReadonlySet<string>; display: boolean }
+
 export interface Interface {
   /** Opens a stream of encoded events, with the random ID that addresses it, e.g. to subscribe it to more events. */
   readonly subscribe: (
     types?: ReadonlyArray<string>,
+    display?: (event: OpenCodeEvent) => Effect.Effect<OpenCodeEvent>,
   ) => Effect.Effect<{ readonly id: string; readonly events: Stream.Stream<string, Error> }, never, Scope.Scope>
 }
 
@@ -54,7 +58,7 @@ export const make = Effect.fn("EventFeed.make")(function* (
 ) {
   const capacity = options?.capacity ?? SubscriberCapacity
   const render = options?.encode ?? frame
-  const subscribers = new Map<Queue.Queue<string, Error>, ReadonlySet<string> | undefined>()
+  const subscribers = new Map<Queue.Queue<Frame, Error>, Subscription>()
 
   const fail = (error: Error) =>
     Effect.sync(() => {
@@ -63,7 +67,7 @@ export const make = Effect.fn("EventFeed.make")(function* (
       for (const subscriber of current) Queue.failCauseUnsafe(subscriber, Cause.fail(error))
     })
 
-  const offer = (subscriber: Queue.Queue<string, Error>, encoded: string) => {
+  const offer = (subscriber: Queue.Queue<Frame, Error>, encoded: Frame) => {
     if (Queue.offerUnsafe(subscriber, encoded)) return
     subscribers.delete(subscriber)
     Queue.failCauseUnsafe(subscriber, Cause.fail(new SubscriberOverflowError({ capacity })))
@@ -72,8 +76,14 @@ export const make = Effect.fn("EventFeed.make")(function* (
   const publish = Effect.fnUntraced(function* (event: Event.Payload) {
     if (!isOpenCodeEvent(event)) return
     let encoded: string | undefined
-    for (const [subscriber, types] of subscribers) {
+    for (const [subscriber, { types, display }] of subscribers) {
       if (types && !types.has(event.type)) continue
+      // Defer UI work to the reader. Publishing and execution must never wait
+      // for a client's filter or for a settings read.
+      if (display && event.type.startsWith("session.tool.")) {
+        offer(subscriber, event)
+        continue
+      }
       encoded ??= yield* Effect.try({
         try: () => render(event),
         catch: (cause) => new EncodingError({ eventID: event.id, eventType: event.type, cause }),
@@ -95,12 +105,14 @@ export const make = Effect.fn("EventFeed.make")(function* (
   yield* Effect.addFinalizer(() => unsubscribe)
 
   return Service.of({
-    subscribe: (types) =>
+    subscribe: (types, display) =>
       Effect.gen(function* () {
         const queue = yield* Effect.acquireRelease(
-          Queue.dropping<string, Error>(capacity).pipe(
+          Queue.dropping<Frame, Error>(capacity).pipe(
             Effect.tap((queue) =>
-              Effect.sync(() => subscribers.set(queue, types?.length ? new Set(types) : undefined)),
+              Effect.sync(() =>
+                subscribers.set(queue, { types: types?.length ? new Set(types) : undefined, display: !!display }),
+              ),
             ),
           ),
           (queue) =>
@@ -136,7 +148,21 @@ export const make = Effect.fn("EventFeed.make")(function* (
             }),
           { discard: true },
         )
-        return { id, events: Stream.fromQueue(queue) }
+        const events = Stream.fromQueue(queue).pipe(
+          Stream.mapEffect((value) => {
+            if (typeof value === "string") return Effect.succeed(value)
+            const view = display ? display(value) : Effect.succeed(value)
+            return view.pipe(
+              Effect.flatMap((event) =>
+                Effect.try({
+                  try: () => render(event),
+                  catch: (cause) => new EncodingError({ eventID: event.id, eventType: event.type, cause }),
+                }),
+              ),
+            )
+          }),
+        )
+        return { id, events }
       }),
   })
 })

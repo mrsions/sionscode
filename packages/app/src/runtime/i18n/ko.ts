@@ -1149,7 +1149,7 @@ export const dict = {
     "이 서버에서 모델에 보내는 텍스트와 답변에 포함된 단어나 문구를 바꿉니다.",
   "settings.nsfw.requests": "모델에 보내는 텍스트 필터링",
   "settings.nsfw.replies": "모델 답변 필터링",
-  "settings.nsfw.scope": "대화에는 내가 쓴 원문이 남습니다. 도구 인수가 답변 필터에 걸리면 실행 전에 호출을 차단합니다.",
+  "settings.nsfw.scope": "내 메시지와 도구 실행 인수는 원문을 유지합니다. 도구 인수와 결과는 모델에 보낼 때는 전송 필터로, 대화에 표시할 때는 답변 필터로 치환합니다.",
   "settings.nsfw.media": "사진 및 동영상",
   "settings.nsfw.mediaScope":
     "이 서버에서 모델에 보내는 사본과 새로 생성한 결과에 모자이크를 적용합니다. 원본 첨부 파일과 이전 대화는 그대로 유지됩니다.",
