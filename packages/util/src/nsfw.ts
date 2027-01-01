@@ -22,6 +22,12 @@ interface Node {
   replacement?: Replacement
 }
 
+// Ordered, non-overlapping ranges already replaced by the private masking layer.
+export interface ProtectedSpan {
+  readonly start: number
+  readonly end: number
+}
+
 export interface Filter {
   readonly wholeBlock: boolean
   readonly mosaicImages?: boolean
@@ -30,8 +36,8 @@ export interface Filter {
   readonly requests: boolean
   readonly replies: boolean
   readonly replacement: string
-  readonly apply: (text: string) => string
-  readonly aliases?: (text: string, assign: RequestAliases["assign"]) => string
+  readonly apply: (text: string, spans?: readonly ProtectedSpan[]) => string
+  readonly aliases?: (text: string, assign: RequestAliases["assign"], spans?: readonly ProtectedSpan[]) => string
   readonly stream: () => (chunk: string, final: boolean) => string
 }
 
@@ -98,21 +104,27 @@ function boundary(last: string, next: string) {
   return true
 }
 
-// Each matcher only moves forward. Look at the same original text as the trie;
-// generated replacements never become input for another rule.
-function cursor({ regex, replacement }: Pattern, text: string) {
-  const matcher = regex.matcher(text)
-  let found = matcher.find()
+// Match each unprotected interval independently: a greedy alternative must
+// not consume an alias and hide another match on either side. Include the
+// preceding character for ^ and word boundaries, and the following one for
+// assertions that would otherwise see a false end of input.
+function cursor({ regex, replacement }: Pattern, text: string, start: number, limit: number) {
+  const base = Math.max(0, start - 1)
+  const right = /\\[bBz]|\$/.test(regex.pattern()) ? limit + 1 : limit
+  const matcher = regex.matcher(text.slice(base, right))
+  let found = matcher.find(start - base)
   return (offset: number, end: number): { end: number; value: Replacement } | undefined => {
-    while (found && matcher.start() < offset) found = matcher.find()
-    if (!found || matcher.start() !== offset || matcher.end() <= end) return
+    while (found && base + matcher.start() < offset) found = matcher.find()
+    if (!found || base + matcher.start() !== offset) return
+    const next = base + matcher.end()
+    if (next <= end || next > limit) return
     const value: Replacement =
       replacement === "$&"
         ? keep
         : replacement.replace(capture, (_, index: string) =>
             index === "$" ? "$" : (matcher.group(Number(index)) ?? ""),
           )
-    return { end: matcher.end(), value }
+    return { end: next, value }
   }
 }
 
@@ -151,7 +163,7 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[], assi
 
   // Each reader belongs to one response part. Wait for a possible longer match
   // and its right boundary rather than publishing the start of a filtered word.
-  return (chunk: string, final: boolean) => {
+  return (chunk: string, final: boolean, spans?: readonly ProtectedSpan[]) => {
     if (hidden) return ""
     // An unbounded regex can depend on the final character of the part.
     if (patterns.length && !final) {
@@ -159,11 +171,21 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[], assi
       return ""
     }
     const text = tail + chunk
-    const cursors = patterns.map((pattern) => cursor(pattern, text))
+    let cursors: ReturnType<typeof cursor>[] | undefined
     let output = ""
     let offset = 0
     let i = 0
+    let range = 0
     scan: for (; i < text.length; ) {
+      // Never match inside a private alias or across its boundary.
+      const span = spans?.[range]
+      if (span && i === span.start) {
+        i = span.end
+        cursors = undefined
+        range++
+        continue
+      }
+      const limit = span?.start ?? text.length
       const left = i ? text[i - 1] : previous
       const char = text[i]
       const inside = (ascii(char) && ascii(left)) || (hangul(char) && hangul(left))
@@ -171,9 +193,10 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[], assi
       let end = i
       let replacement: Replacement | undefined
       let j = i
-      while (!inside && j < text.length && node.next) {
+      while (!inside && j < limit && node.next) {
         const child = node.next.get(text[j].toLowerCase())
         if (!child) break
+        if (span && j + child.label.length > limit) break
         let k = 1
         while (k < child.label.length && child.label[k] === text[j + k]?.toLowerCase()) k++
         if (k < child.label.length) {
@@ -188,6 +211,7 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[], assi
         }
       }
       if (!final && j === text.length && (node.next || node.replacement !== undefined)) break
+      cursors ??= patterns.map((pattern) => cursor(pattern, text, i, limit))
       for (const next of cursors) {
         const match = next(i, end)
         if (!match) continue
@@ -277,10 +301,10 @@ export function compile(options: Options): Result {
       requests: options.requests,
       replies: options.replies,
       replacement: options.replacement,
-      apply: (text) => reader(root, options, patterns)(text, true),
+      apply: (text, spans) => reader(root, options, patterns)(text, true, spans),
       aliases:
         (options.numbered || options.secretAliases) && options.requests && !options.wholeBlock
-          ? (text, assign) => reader(root, options, patterns, assign)(text, true)
+          ? (text, assign, spans) => reader(root, options, patterns, assign)(text, true, spans)
           : undefined,
       stream: () => reader(root, options, patterns),
     },

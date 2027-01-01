@@ -1,5 +1,6 @@
 import type { MaskingSettings } from "@opencode/core/masking-settings"
 import { strings } from "@opencode/core/model-masking/text"
+import { toolInput } from "@opencode/core/model-masking/tool-input"
 import type { OpenCodeEvent } from "@opencode/protocol/groups/event"
 import type { SessionMessage } from "@opencode/schema/session-message"
 import type { SessionError } from "@opencode/schema/session-error"
@@ -30,7 +31,7 @@ function error(value: SessionError.Error, rewrite: Rewrite) {
 }
 
 function state(value: SessionMessage.ToolState, rewrite: Rewrite): SessionMessage.ToolState {
-  if (value.status === "streaming") return { ...value, input: rewrite(value.input) }
+  if (value.status === "streaming") return { ...value, input: toolInput(value.input, rewrite) }
   const input = strings(value.input, rewrite)
   if (value.status === "running") return { ...value, input, metadata: metadata(value.metadata, rewrite) }
   const meta = value.metadata && metadata(value.metadata, rewrite)
@@ -64,7 +65,7 @@ export function event(value: OpenCodeEvent, rewrite: Rewrite): OpenCodeEvent {
       // The full argument is published by input.ended/called. A partial token may not match yet.
       return { ...value, data: { ...value.data, delta: "" } }
     case "session.tool.input.ended":
-      return { ...value, data: { ...value.data, text: rewrite(value.data.text) } }
+      return { ...value, data: { ...value.data, text: toolInput(value.data.text, rewrite) } }
     case "session.tool.called":
       return { ...value, data: { ...value.data, input: strings(value.data.input, rewrite) } }
     case "session.tool.progress":

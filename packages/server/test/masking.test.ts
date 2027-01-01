@@ -148,7 +148,12 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, ...only, revision: 3 })
     // A text-only client omits the media and numbering settings.
     yield* call(endpoint, "PATCH", { ...only, revision: 3, requests: true, dictionary: "test" })
-    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, numbered: true, secretAliases: false, revision: 4 })
+    expect((yield* call(endpoint)).data).toMatchObject({
+      ...visuals,
+      numbered: true,
+      secretAliases: false,
+      revision: 4,
+    })
     yield* call(endpoint, "PATCH", { ...config, numbered: true, revision: 4 })
     yield* call("generate/text", "POST", { ...generate, prompt: "Use Try Try_1" })
     expect(sent[5]).toContain("Try_2 Try Try_1")
@@ -192,7 +197,7 @@ it.live("substitutes live and reloaded tool text only for display clients, keepi
       replies: true,
       requests: false,
       wholeBlock: false,
-      dictionary: "red => blue",
+      dictionary: "red => blue\n12 => twelve",
       replacement: "***",
     }
     yield* Effect.promise(() => ui.experimental.masking.configureFilter(config))
@@ -201,7 +206,7 @@ it.live("substitutes live and reloaded tool text only for display clients, keepi
     const bus = Context.get(server.context, Bus.Service)
     const connection = (api: typeof ui) => {
       const stream = api.event
-        .subscribe({ types: ["session.tool.called", "session.tool.success"] })
+        .subscribe({ types: ["session.tool.input.ended", "session.tool.called", "session.tool.success"] })
         [Symbol.asyncIterator]()
       return {
         read: Effect.promise(async () => (await stream.next()).value),
@@ -224,8 +229,19 @@ it.live("substitutes live and reloaded tool text only for display clients, keepi
     })
     const call = { sessionID, assistantMessageID, id: "red" }
     yield* bus.publish(SessionEvent.Tool.Input.Started, { ...call, name: "run" })
-    const input = { command: "read red.txt", nested: ["red", 12] }
-    const shown = { command: "read blue.txt", nested: ["blue", 12] }
+    const input = { command: "read red.txt", nested: ["red", 12], red: ["12", "line\nred"] }
+    const shown = { command: "read blue.txt", nested: ["blue", 12], red: ["twelve", "line\nblue"] }
+    const text = JSON.stringify(input)
+    const key = { sessionID, messageID: assistantMessageID }
+    const message = (api: typeof ui) => Effect.promise(() => api.session.message.get(key))
+    yield* bus.publish(SessionEvent.Tool.Input.Ended, { ...call, text })
+    expect(yield* display.read).toMatchObject({
+      type: "session.tool.input.ended",
+      data: { id: "red", text: JSON.stringify(shown) },
+    })
+    expect(yield* original.read).toMatchObject({ data: { text } })
+    expect(yield* message(ui)).toMatchObject({ content: [{ state: { input: JSON.stringify(shown) } }] })
+    expect(yield* message(sdk)).toMatchObject({ content: [{ state: { input: text } }] })
     yield* bus.publish(SessionEvent.Tool.Called, { ...call, input, executed: false })
     expect(yield* display.read).toMatchObject({ type: "session.tool.called", data: { id: "red", input: shown } })
     expect(yield* original.read).toMatchObject({ data: { input } })
@@ -236,8 +252,6 @@ it.live("substitutes live and reloaded tool text only for display clients, keepi
     yield* bus.publish(SessionEvent.Tool.Success, { ...call, ...result("red"), executed: false })
     expect(yield* display.read).toMatchObject({ type: "session.tool.success", data: result("blue") })
     expect(yield* original.read).toMatchObject({ data: result("red") })
-    const key = { sessionID, messageID: assistantMessageID }
-    const message = (api: typeof ui) => Effect.promise(() => api.session.message.get(key))
     const before = { content: [{ state: { input, ...result("red") } }] }
     const after = { content: [{ state: { input: shown, ...result("blue") } }] }
     expect(yield* message(ui)).toMatchObject(after)

@@ -539,6 +539,137 @@ test("keeps embedded matches reversible and a dictionary marker distinct from bo
   expect([...wire].map((char) => read(char, false).text).join("") + read("", true).text).toBe(codec.restore(wire))
 })
 
+test("treats private aliases as opaque in both literal and regex dictionary matching", () => {
+  for (const numbered of [false, true]) {
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: false,
+      wholeBlock: false,
+      numbered,
+      secretAliases: true,
+      replacement: "***",
+      dictionary: "red\nred cat => dog\nre:secret_ => other\nre:^cat => start\ncat => pet",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const codec = compileRules(
+      [
+        { ...secret, pattern: "private", replacement: "red-17" },
+        { ...domain, replacement: "" },
+      ],
+      rules.filter,
+    )()
+    const input = "private cat naver.com red"
+    const wire = codec.prepare((send) => send(input))
+    codec.verify()
+    const [fixed, animal, host, color] = wire.split(" ")
+    expect(fixed).toBe("red-17")
+    expect(animal).toBe(numbered ? "pet_1" : "pet")
+    expect(host).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+    expect(color).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+    expect(codec.restore(wire)).toBe(numbered ? input : "private pet naver.com red")
+  }
+})
+
+test("dictionary matches cannot consume part of a private alias or trigger a whole-block match on it", () => {
+  for (const wholeBlock of [false, true]) {
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: false,
+      wholeBlock,
+      replacement: "***",
+      dictionary: "red => orange\nred blue => purple\nre:blue => yellow",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const codec = compileRules([{ ...secret, pattern: "private", replacement: "blue" }], rules.filter)()
+    const [lone, adjacent] = codec.prepare((send) => [send("private"), send("red private")])
+    codec.verify()
+    expect(lone).toBe("blue")
+    expect(adjacent).toBe(wholeBlock ? "***" : "orange blue")
+  }
+})
+
+test("regex matches inside or across private aliases do not hide the next term or reset anchors", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "re:(blue )?red => orange\nre:^cat => start\nre:cat$ => last\nre:fox blue fox|fox => bear",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, pattern: "private", replacement: "blue" }], rules.filter)()
+  const output = codec.prepare((send) => [
+    send("private red private cat tail"),
+    send("catprivate catprivate cat"),
+    send("fox private fox private fox"),
+  ])
+  codec.verify()
+  expect(output).toEqual(["blue orange blue cat tail", "startblue catblue last", "bear blue bear blue bear"])
+})
+
+it.effect("preserves lazy tool previews instead of parsing the growing argument after every delta", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(create))
+    const tool = { id: "call", name: "write" }
+    const input = { value: secret.replacement }
+    let reads = 0
+    yield* provider.push(
+      TestLLM.toolCalls(
+        ...Array.from(JSON.stringify(input), (text) => ({
+          ...StreamEvent.toolInputDelta({ ...tool, text }),
+          get input() {
+            reads++
+            return input
+          },
+        })),
+        StreamEvent.toolCall({ ...tool, input }),
+      ),
+    )
+    const events = yield* Stream.runCollect(client.stream(ai.request({ model, prompt: secret.pattern })))
+    expect(reads).toBe(0)
+    const last = events.filter((event) => event.type === "tool-input-delta").at(-1)
+    expect(last?.input).toEqual({ value: secret.pattern })
+    expect(reads).toBe(1)
+  }),
+)
+
+it.effect("decodes only JSON string values, including escaped boundaries and split Unicode escapes", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(
+      raw,
+      Effect.sync(
+        compileRules([
+          { ...secret, numbered: true, replacement: "walk" },
+          { ...domain, pattern: "private", replacement: "42" },
+        ]),
+      ),
+    )
+    const tool = { id: "call", name: "read" }
+    const json = String.raw`{"walk_1":"walk_1\nwalk_1\twalk_1\/walk\u005f1","nested":[42,{"42":"42","x":"\u0078walk_1 \"walk_1\""}]}`
+    const input = JSON.parse(json)
+    const expected = {
+      walk_1: [secret.pattern, "\n", secret.pattern, "\t", secret.pattern, "/", secret.pattern].join(""),
+      nested: [42, { "42": "private", x: `xwalk_1 "${secret.pattern}"` }],
+    }
+    yield* provider.push(
+      TestLLM.toolCalls(
+        ...Array.from(json, (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        StreamEvent.toolInputEnd(tool),
+        StreamEvent.toolCall({ ...tool, input }),
+      ),
+    )
+    const request = ai.request({ model, prompt: `${secret.pattern} private` })
+    const events = yield* Stream.runCollect(client.stream(request))
+    const deltas = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(deltas.map((item) => item.text).join(""))).toEqual(expected)
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
+  }),
+)
+
 test("a dictionary replacement cannot forge a private alias in another field", () => {
   const rules = Nsfw.compile({
     requests: true,

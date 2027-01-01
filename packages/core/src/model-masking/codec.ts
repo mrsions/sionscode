@@ -2,6 +2,7 @@ import type { ModelMasking } from "@opencode/schema/model-masking"
 import type { Nsfw } from "@opencode/util/nsfw"
 import { RequestAliases } from "@opencode/util/request-aliases"
 import { RE2JS } from "re2js"
+import { toolInputReader } from "./tool-input.js"
 
 export type Rule = ModelMasking.Rule & { readonly pattern: string }
 
@@ -103,20 +104,17 @@ class Decoder {
   }
 }
 
-const escaped = (text: string) => JSON.stringify(text).slice(1, -1)
-
 // One instance per invocation, never per session. Rewrites are simultaneous: a later
 // rule cannot see a previous alias, and the reply cannot recursively expand an original.
 export class Codec {
   private readonly aliases = new Map<string, string>()
   private readonly dictionary = new Map<string, string>()
   private names?: RequestAliases
-  private readonly fields = new Map<string, string>()
+  private readonly fields = new Map<string, { masked: string; spans: Nsfw.ProtectedSpan[] }>()
   private readonly filtered: [string, string][] = []
   private readonly matched = new Set<string>()
   private size = 0
-  readonly plain = new Decoder()
-  readonly json = new Decoder()
+  private readonly plain = new Decoder()
 
   constructor(
     private readonly rules: readonly Compiled[],
@@ -139,21 +137,26 @@ export class Codec {
   // Cover private values first: replacing part of a key with a dictionary entry
   // before masking would expose the rest of the key to the model.
   outgoing = (text: string) => {
-    if (!this.filter?.requests) return this.mask(text)
-    if (this.filter.wholeBlock) {
-      const block = this.filter.apply(text)
-      if (block !== text) return this.mask(block)
-    }
+    const filter = this.filter
+    if (!filter?.requests) return this.mask(text)
+    // Match whole blocks against the original exactly once. A private alias
+    // containing a dictionary word must not cause the entire field to disappear.
+    if (filter.wholeBlock) return this.mask(filter.apply(text))
     const masked = this.mask(text)
+    const spans = this.fields.get(text)?.spans
     const names = this.names
     const filtered =
-      this.filter.aliases && names
-        ? this.filter.aliases(masked, (original, base, left, right) => {
-            const alias = names.assign(original, base, left, right)
-            this.dictionary.set(alias, original)
-            return alias
-          })
-        : this.filter.apply(masked)
+      filter.aliases && names
+        ? filter.aliases(
+            masked,
+            (original, base, left, right) => {
+              const alias = names.assign(original, base, left, right)
+              this.dictionary.set(alias, original)
+              return alias
+            },
+            spans,
+          )
+        : filter.apply(masked, spans)
     if (this.rules.length && masked !== filtered) {
       if (this.containsProtected(filtered)) throw new Invalid("collision")
       this.filtered.push([masked, filtered])
@@ -168,8 +171,12 @@ export class Codec {
 
   // Aliases and dictionary matches may both span several provider deltas.
   reader(json = false) {
-    const decoder = json ? this.json : this.plain
-    const filter = !json && this.filter?.replies ? this.filter.stream() : undefined
+    if (json) return toolInputReader(() => this.readText())
+    return this.readText(this.filter?.replies ? this.filter.stream() : undefined)
+  }
+
+  private readText(filter?: ReturnType<Nsfw.Filter["stream"]>) {
+    const decoder = this.plain
     let tail = ""
     let previous = ""
     return (chunk: string, final: boolean) => {
@@ -188,7 +195,7 @@ export class Codec {
   mask = (text: string) => {
     if (!this.rules.length) return text
     const saved = this.fields.get(text)
-    if (saved !== undefined || !text) return saved ?? text
+    if (saved || !text) return saved?.masked ?? text
     const hits: Match[] = []
     const add = (start: number, end: number, alias: string, order: number) => {
       if (start === end) throw new Invalid("pattern")
@@ -217,6 +224,7 @@ export class Codec {
     hits.sort((a, b) => a.start - b.start || a.order - b.order)
     let offset = 0
     let result = ""
+    const spans: Nsfw.ProtectedSpan[] = []
     for (const hit of hits) {
       const original = text.slice(hit.start, hit.end)
       if (!this.matched.has(original)) {
@@ -236,22 +244,18 @@ export class Codec {
         this.size += alias.length
         if (this.size > 262_144) throw new Invalid("limit")
         this.aliases.set(original, alias)
-        this.register(alias, original, bounded)
+        this.plain.add(alias, original, bounded)
       }
       result += text.slice(offset, hit.start)
       const token = bounded ? RequestAliases.render(alias, result.at(-1), text[hit.end]) : alias
-      if (token !== alias) this.register(token, original, true)
+      if (token !== alias) this.plain.add(token, original, true)
+      spans.push({ start: result.length, end: result.length + token.length })
       result += token
       offset = hit.end
     }
     result += text.slice(offset)
-    this.fields.set(text, result)
+    this.fields.set(text, { masked: result, spans })
     return result
-  }
-
-  private register(alias: string, original: string, bounded: boolean) {
-    this.plain.add(alias, original, bounded)
-    this.json.add(escaped(alias), escaped(original), bounded)
   }
 
   // A larger regex can win the overlap and still copy another rule's secret
@@ -274,7 +278,7 @@ export class Codec {
   // request, or formed by two adjacent replacements, cannot be safely reversed.
   verify() {
     if (this.aliases.size) {
-      for (const [original, masked] of this.fields) {
+      for (const [original, { masked }] of this.fields) {
         if (original !== masked && this.containsProtected(masked)) throw new Invalid("collision")
         if (this.restore(masked) !== original) throw new Invalid("collision")
       }
@@ -291,7 +295,7 @@ export class Codec {
     }
     // Verify the private layer first. Dictionary substitutions intentionally
     // change the masked text; they are reversible only on the return path.
-    for (const [alias, original] of this.dictionary) this.register(alias, original, true)
+    for (const [alias, original] of this.dictionary) this.plain.add(alias, original, true)
     this.dictionary.clear()
     this.names = undefined
     this.filtered.length = 0

@@ -13,6 +13,7 @@ import {
 } from "@opencode/ai/effect"
 import { Stream } from "effect"
 import type { Codec } from "./codec.js"
+import { toolInput } from "./tool-input.js"
 
 type Rewrite = (text: string) => string
 
@@ -133,22 +134,37 @@ function flush(pending: Pending, key?: string) {
 
 function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEvent[] {
   switch (event.type) {
-    case "text-delta":
-    case "reasoning-delta":
     case "tool-input-delta": {
+      const { type, id, name, namespace } = event
+      const key = type + id
+      const read = pending.get(key)?.read ?? codec.reader(true)
+      const part = read(event.text, false)
+      // Don't spread the provider event: its input getter parses all fragments
+      // so far. Eagerly evaluating it on every delta makes large calls quadratic.
+      const delta = { type, id, name, namespace, text: "" }
+      pending.set(key, { read, event: delta })
+      if (!part.text) return []
+      let input: unknown
+      return [
+        {
+          ...delta,
+          text: part.text,
+          get input() {
+            if (part.pending) return
+            return (input ??= strings(event.input, codec.restore))
+          },
+        },
+      ]
+    }
+    case "text-delta":
+    case "reasoning-delta": {
       const key = event.type + event.id
-      const read = pending.get(key)?.read ?? codec.reader(event.type === "tool-input-delta")
+      const read = pending.get(key)?.read ?? codec.reader()
       const part = read(event.text, false)
       // Token matches also need the previous character across chunks.
-      if (part.pending || part.keep)
-        pending.set(key, {
-          read,
-          event: { ...event, text: "", ...(event.type === "tool-input-delta" && { input: undefined }) },
-        })
+      if (part.pending || part.keep) pending.set(key, { read, event: { ...event, text: "" } })
       else pending.delete(key)
-      if (!part.text) return []
-      if (event.type !== "tool-input-delta") return [{ ...event, text: part.text }]
-      return [{ ...event, text: part.text, input: part.pending ? undefined : strings(event.input, codec.restore) }]
+      return part.text ? [{ ...event, text: part.text }] : []
     }
     case "text-end":
     case "reasoning-end":
@@ -162,7 +178,7 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
       const output = flush(pending, "tool-input-delta" + event.id)
       if (event.type === "tool-call") output.push({ ...event, input: strings(event.input, codec.restore) })
       else if (event.type === "tool-input-error") {
-        const raw = codec.json.decode(event.raw).text
+        const raw = toolInput(event.raw, codec.restore)
         output.push({ ...event, raw })
       } else output.push(event)
       return output
