@@ -16,6 +16,20 @@ function compile(input = options) {
   return result
 }
 
+test("bulk sentences keep local choices and handle partial matches within a compressed path", () => {
+  const rows = Array.from({ length: 8000 }, (_, i) => ({ from: "long shared prefix " + i, to: "result " + i }))
+  const dictionary = Nsfw.substitute("long shared prefix 1 => custom", [
+    ...rows,
+    { from: "long shared prefix 7999", to: "other" },
+    { from: "long shared", to: "short" },
+  ])
+  const { filter, count } = compile({ ...options, dictionary })
+  expect(count).toBe(8001)
+  const stream = filter.stream()
+  expect(stream("long shared pre", false)).toBe("")
+  expect(stream("fix 7999, long shared prefix 1, long shared press", true)).toBe("result 7999, custom, short press")
+})
+
 test("bundled lists merge without losing per-term overrides or adding duplicates", () => {
   const ko = Nsfw.append("XXX => hidden", korean)
   const both = Nsfw.append(ko, english)

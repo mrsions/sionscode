@@ -3864,6 +3864,8 @@ test("NSFW filter: review preset sentences and apply a changed phrase from a loc
   await expect(settings.getByText("sex slaves", { exact: true })).toBeVisible()
   await expect(save).toBeDisabled()
   await settings.getByRole("button", { name: "Add milder wording" }).click()
+  await settings.getByRole("button", { name: "Add all results" }).click()
+  await expect(settings.getByRole("button", { name: "Already defined" })).toBeVisible()
   await settings.getByRole("button", { name: "Add family-friendly scenes" }).click()
   await expect(settings.getByRole("button", { name: "Already defined" })).toBeVisible()
   await sample.fill("hell, damn! a sex slave. 성 노예였다.")

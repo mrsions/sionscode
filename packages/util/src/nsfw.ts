@@ -14,6 +14,7 @@ interface Options {
 }
 
 interface Node {
+  label: string
   next?: Map<string, Node>
   replacement?: Replacement
 }
@@ -29,7 +30,7 @@ export interface Filter {
   readonly stream: () => (chunk: string, final: boolean) => string
 }
 
-export const maxLength = 65_536
+export const maxLength = 4_194_304
 export const maxPhrase = 1024
 
 export interface Pair {
@@ -109,6 +110,33 @@ function cursor({ regex, replacement }: Pattern, text: string) {
   }
 }
 
+// Compress single-child paths: full sentences otherwise allocate a Map for nearly every character.
+function insert(root: Node, term: string, replacement: Replacement) {
+  let node = root
+  let rest = term
+  while (rest.length) {
+    const next = (node.next ??= new Map<string, Node>())
+    const child = next.get(rest[0])
+    if (!child) {
+      next.set(rest[0], { label: rest, replacement })
+      return
+    }
+    const label = child.label
+    let length = 1
+    while (length < label.length && rest[length] === label[length]) length++
+    if (length < label.length) {
+      const branch = { label: label.slice(0, length), next: new Map([[label[length], child]]) }
+      child.label = label.slice(length)
+      next.set(rest[0], branch)
+      node = branch
+    } else {
+      node = child
+    }
+    rest = rest.slice(length)
+  }
+  node.replacement = replacement
+}
+
 function reader(root: Node, options: Options, patterns: readonly Pattern[]) {
   let tail = ""
   let previous = ""
@@ -129,7 +157,7 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[]) {
     let output = ""
     let offset = 0
     let i = 0
-    for (; i < text.length; ) {
+    scan: for (; i < text.length; ) {
       const left = i ? text[i - 1] : previous
       const char = text[i]
       const inside = (ascii(char) && ascii(left)) || (hangul(char) && hangul(left))
@@ -140,8 +168,14 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[]) {
       while (!inside && j < text.length && node.next) {
         const child = node.next.get(text[j].toLowerCase())
         if (!child) break
+        let k = 1
+        while (k < child.label.length && child.label[k] === text[j + k]?.toLowerCase()) k++
+        if (k < child.label.length) {
+          if (!final && j + k === text.length) break scan
+          break
+        }
         node = child
-        j++
+        j += k
         if (node.replacement !== undefined && boundary(text[j - 1], text[j])) {
           replacement = node.replacement
           end = j
@@ -191,7 +225,7 @@ export function compile(options: Options): Result {
   if (!options.replacement.trim() || options.replacement.length > 64 || /[\r\n]/.test(options.replacement))
     return { error: "replacement" }
   if (options.dictionary.length > maxLength) return { error: "limit" }
-  const root: Node = {}
+  const root: Node = { label: "" }
   const patterns: Pattern[] = []
   const seen = new Set<string>()
   for (const [index, line] of options.dictionary.split("\n").entries()) {
@@ -216,14 +250,7 @@ export function compile(options: Options): Result {
       }
       continue
     }
-    let node = root
-    for (let i = 0; i < term.length; i++) {
-      const next = (node.next ??= new Map<string, Node>())
-      const child = next.get(term[i]) ?? {}
-      next.set(term[i], child)
-      node = child
-    }
-    node.replacement = value === "$&" ? keep : (value ?? options.replacement)
+    insert(root, term, value === "$&" ? keep : (value ?? options.replacement))
   }
   if (!seen.size && (options.requests || options.replies)) return { error: "dictionary" }
   return {

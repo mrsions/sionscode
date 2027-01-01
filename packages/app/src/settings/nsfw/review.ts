@@ -13,7 +13,7 @@ export function useReview() {
     lifetime.abort()
   })
 
-  async function load(input: { source: keyof typeof sources } | { source: "file"; file: File }) {
+  async function load(input: { source: keyof typeof sources | "both" } | { source: "file"; file: File }) {
     const id = uuid()
     const { source } = input
     const claim = dispatch({ type: "load", source, id })
@@ -25,12 +25,17 @@ export function useReview() {
     signal.addEventListener("abort", timeout, { once: true })
 
     try {
-      const file = input.source === "file" ? input.file : await download(input.source, signal)
+      const files =
+        input.source === "both"
+          ? await Promise.all([download("para", signal), download("ko", signal)])
+          : [input.source === "file" ? input.file : await download(input.source, signal)]
 
-      if (file.size > maxBytes) return dispatch({ type: "failure", id, error: "size" })
-      const text = await file.text()
+      if (files.some((file) => file.size > maxBytes)) return dispatch({ type: "failure", id, error: "size" })
+      const groups = await Promise.all(files.map(async (file) => candidates(await file.text())))
       signal.throwIfAborted()
-      const rows = await candidates(text)
+
+      if (groups.some((rows) => !rows.length)) return dispatch({ type: "failure", id, error: "format" })
+      const rows = groups.flat()
 
       dispatch({ type: "success", id, rows })
     } catch {

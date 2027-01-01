@@ -6,7 +6,7 @@ export const sources = {
   ko: "https://huggingface.co/datasets/Jaime-Choi/KoDetox/resolve/64881d8833996c996e8d906540c17bdff552dfa6/kodetox.json",
 }
 
-export type Source = keyof typeof sources | "file"
+export type Source = keyof typeof sources | "both" | "file"
 
 export const maxBytes = 12 * 1024 * 1024
 
