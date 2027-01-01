@@ -194,6 +194,8 @@ test("opaque aliases are stable only within one invocation, and fixed replacemen
   const input = "sample.naver.com naver.com sample.naver.com"
   const masked = codec.mask(input)
   const [first, second, again] = masked.split(" ")
+  expect(first).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+  expect(second).toMatch(/^secret_[A-Za-z0-9]{8}$/)
   expect(first).toBe(again)
   expect(first).not.toBe(second)
   expect(masked).not.toContain("naver.com")
@@ -202,6 +204,25 @@ test("opaque aliases are stable only within one invocation, and fixed replacemen
   expect(() => compileRules([{ ...domain, replacement: "test.com" }])().mask(input)).toThrow("collision")
   expect(() => compileRules([{ ...domain, pattern: ".*" }])).toThrow("pattern")
   expect(() => compileRules([{ ...domain, replacement: "$2" }])).toThrow("capture")
+})
+
+test("random aliases do not put a protected prefix back into private or dictionary replacements", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    secretAliases: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "red",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, pattern: "secret", replacement: "" }], rules.filter)()
+  const input = "secret red secret mask_a7K2p9Qx"
+  const wire = codec.prepare((send) => send(input))
+  codec.verify()
+  expect(wire).not.toContain("secret")
+  expect(wire).not.toContain(" red ")
+  expect(codec.restore(wire)).toBe(input)
 })
 
 test("priority, literal dollar signs, case folding and optional regex groups preserve exact input", () => {
@@ -340,6 +361,56 @@ it.effect("preserves executable arguments and stream fragments while filtering t
     expect(next.messages[1].content[0]).toMatchObject({ input: original })
     expect(next.messages[2].content[0]).toMatchObject({ result: { value: "opened red.txt" } })
     expect(reply.message.content[0]).toMatchObject({ text: "***" })
+  }),
+)
+
+it.effect("restores bare exclusions from a split tool call only in the request that sent them", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: true,
+      numbered: true,
+      secretAliases: true,
+      wholeBlock: false,
+      replacement: "***",
+      dictionary: "red\nrun => walk\n파랑",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(compileRules([], rules.filter)))
+    const prompt = "RED run 파랑 red RED secret_Ab12Cd34"
+    const tool = { id: "q", name: "search" }
+    const request = ai.request({ model, prompt })
+    let token = ""
+    yield* provider.serve((sent) => {
+      const content = sent.messages[0].content[0]
+      if (content.type !== "text") throw new Error("Expected text")
+      const [upper, verb, blue, lower, again, literal] = content.text.split(" ")
+      for (const name of [upper, blue, lower]) expect(name).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+      expect(new Set([upper, blue, lower, literal]).size).toBe(4)
+      expect(again).toBe(upper)
+      expect(verb).toBe("walk_1")
+      expect(literal).toBe("secret_Ab12Cd34")
+      token = upper
+      const input = { query: content.text, paths: [`${upper}.txt`, `x${upper}`, `${upper}_backup`] }
+      return TestLLM.toolCalls(
+        ...Array.from(JSON.stringify(input), (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        StreamEvent.toolCall({ ...tool, input }),
+      )
+    })
+    const events = yield* Stream.runCollect(client.stream(request))
+    const expected = { query: prompt, paths: ["RED.txt", `x${token}`, `${token}_backup`] }
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
+    const fragments = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(fragments.map((event) => event.text).join(""))).toEqual(expected)
+    const previous = token
+    const answer = yield* client.generate(request)
+    expect(token).not.toBe(previous)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: { query: prompt } })
+    yield* provider.push(TestLLM.toolCall("next", "search", { query: previous }))
+    const next = yield* client.generate(ai.request({ model, prompt: "unrelated" }))
+    expect(next.message.content[0]).toMatchObject({ input: { query: previous } })
   }),
 )
 

@@ -10,7 +10,7 @@ const options = {
   wholeBlock: false,
 }
 
-function compile(input = options) {
+function compile(input: Parameters<typeof Nsfw.compile>[0] = options) {
   const result = Nsfw.compile(input)
   if ("error" in result) throw new Error(result.error)
   return result
@@ -135,4 +135,17 @@ test("preview numbers outbound pairs only, retaining literal identifiers, except
   expect(filter.apply(sample)).toBe("walk man, walk man, walk, man_1, ***, skip, walk")
   expect(Nsfw.preview(compile({ ...settings, requests: false }).filter, sample)).toBe(filter.apply(sample))
   expect(Nsfw.preview(compile({ ...settings, wholeBlock: true }).filter, sample)).toBe("***")
+})
+
+test("secret aliases affect bare outbound terms only, independently of numbering", () => {
+  const settings = { ...options, dictionary: "ash\nash tree => oak\nskip => $&", secretAliases: true }
+  const { filter } = compile(settings)
+  const input = "ash ash tree skip ash trash"
+  const preview = Nsfw.preview(filter, input)
+  expect(preview).toMatch(/^(secret_[a-zA-Z0-9]{8}) oak skip \1 trash$/)
+  expect(Nsfw.preview(filter, input)).not.toBe(preview)
+  expect(filter.apply(input)).toBe("*** oak skip *** trash")
+  expect(Nsfw.preview(compile({ ...settings, requests: false }).filter, input)).toBe(filter.apply(input))
+  expect(Nsfw.preview(compile({ ...settings, wholeBlock: true }).filter, input)).toBe("***")
+  expect(Nsfw.preview(compile({ ...settings, secretAliases: false }).filter, input)).toBe(filter.apply(input))
 })

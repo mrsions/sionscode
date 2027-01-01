@@ -14348,6 +14348,8 @@ pub struct ModelMaskingFilter {
     pub whole_block: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<bool>,
+    #[serde(rename = "secretAliases", default, skip_serializing_if = "Option::is_none")]
+    pub secret_aliases: Option<bool>,
     #[serde(rename = "mosaicImages", default, skip_serializing_if = "Option::is_none")]
     pub mosaic_images: Option<bool>,
     #[serde(rename = "mosaicVideos", default, skip_serializing_if = "Option::is_none")]
@@ -14373,6 +14375,7 @@ pub struct ExperimentalMaskingConfigureFilterInput {
     pub replies: bool,
     pub whole_block: bool,
     pub numbered: Option<bool>,
+    pub secret_aliases: Option<bool>,
     pub mosaic_images: Option<bool>,
     pub mosaic_videos: Option<bool>,
     pub mosaic_all: Option<bool>,

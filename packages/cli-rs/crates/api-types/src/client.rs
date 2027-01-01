@@ -2651,6 +2651,9 @@ pub fn experimental_masking_configure_filter(
     if let Some(value) = &input.numbered {
         call.field("numbered", value);
     }
+    if let Some(value) = &input.secret_aliases {
+        call.field("secretAliases", value);
+    }
     if let Some(value) = &input.mosaic_images {
         call.field("mosaicImages", value);
     }
@@ -4229,6 +4232,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 replies: field(input, "replies")?,
                 whole_block: field(input, "wholeBlock")?,
                 numbered: field(input, "numbered")?,
+                secret_aliases: field(input, "secretAliases")?,
                 mosaic_images: field(input, "mosaicImages")?,
                 mosaic_videos: field(input, "mosaicVideos")?,
                 mosaic_all: field(input, "mosaicAll")?,

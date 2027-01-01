@@ -123,6 +123,7 @@ it.live("enables masking on a running server, hides saved patterns and restores 
       replies: true,
       wholeBlock: false,
       numbered: false,
+      secretAliases: true,
       mosaicImages: false,
       mosaicVideos: false,
       mosaicAll: false,
@@ -130,7 +131,8 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     })
     expect(defaults.dictionary.split("\n")).toHaveLength(475)
     yield* call("generate/text", "POST", { ...generate, prompt: "test xxx" })
-    expect(sent[2]).toContain("test ***")
+    expect(sent[2]).toMatch(/test secret_[A-Za-z0-9]{8}/)
+    expect(sent[2]).not.toContain("test xxx")
     const config = { ...defaults, dictionary: "Use => Try" }
     expect((yield* call(endpoint, "PATCH", { ...config, dictionary: "Use\nUSE" }, 400)).message).toBe("duplicate")
     expect((yield* call(endpoint, "PATCH", config)).data).toEqual({ ...config, revision: 1 })
@@ -142,14 +144,17 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect(sent[4]).toContain("Use " + secret)
     const visuals = { mosaicImages: true, mosaicVideos: true, mosaicAll: true }
     const only = { requests: false, replies: false, wholeBlock: false, replacement: "***", dictionary: "" }
-    yield* call(endpoint, "PATCH", { ...visuals, ...only, numbered: true, revision: 2 })
+    yield* call(endpoint, "PATCH", { ...visuals, ...only, numbered: true, secretAliases: false, revision: 2 })
     expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, ...only, revision: 3 })
     // A text-only client omits the media and numbering settings.
     yield* call(endpoint, "PATCH", { ...only, revision: 3, requests: true, dictionary: "test" })
-    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, numbered: true, revision: 4 })
+    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, numbered: true, secretAliases: false, revision: 4 })
     yield* call(endpoint, "PATCH", { ...config, numbered: true, revision: 4 })
     yield* call("generate/text", "POST", { ...generate, prompt: "Use Try Try_1" })
     expect(sent[5]).toContain("Try_2 Try Try_1")
+    yield* call(endpoint, "PATCH", { ...defaults, revision: 5, secretAliases: false })
+    yield* call("generate/text", "POST", { ...generate, prompt: "test xxx" })
+    expect(sent[6]).toContain("test ***")
     yield* call(labs, "PATCH", { revision: on.revision, key: "nsfw_filter", enabled: false })
     yield* call(endpoint, "GET", undefined, 503)
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")

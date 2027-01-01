@@ -30878,6 +30878,9 @@
           "numbered": {
             "type": "boolean"
           },
+          "secretAliases": {
+            "type": "boolean"
+          },
           "mosaicImages": {
             "type": "boolean"
           },

@@ -219,7 +219,7 @@
 "experimental.masking.configure":{"location":{"directory":"s3"},"revision":2,"rules":[{"id":"s2","name":"s2","enabled":true,"mode":"literal","ignoreCase":true,"numbered":true,"replacement":"s2","pattern":"s2"}]},
 "experimental.masking.preview":{"location":{"directory":"s3"},"revision":2,"rules":[{"id":"s2","name":"s2","enabled":true,"mode":"literal","ignoreCase":true,"numbered":true,"replacement":"s2","pattern":"s2"}],"sample":"s0"},
 "experimental.masking.filter":{"location":{"directory":"s3"}},
-"experimental.masking.configureFilter":{"location":{"directory":"s3"},"revision":2,"requests":true,"replies":true,"wholeBlock":true,"numbered":true,"mosaicImages":true,"mosaicVideos":true,"mosaicAll":true,"replacement":"s0","dictionary":"s0"},
+"experimental.masking.configureFilter":{"location":{"directory":"s3"},"revision":2,"requests":true,"replies":true,"wholeBlock":true,"numbered":true,"secretAliases":true,"mosaicImages":true,"mosaicVideos":true,"mosaicAll":true,"replacement":"s0","dictionary":"s0"},
 "experimental.usage.limits":{"location":{"directory":"s3"}},
 "experimental.marketplace.list":{"location":{"directory":"s3"}},
 "experimental.marketplace.install":{"location":{"directory":"s3"},"id":"s0"},

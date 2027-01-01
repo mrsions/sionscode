@@ -576,6 +576,7 @@ export type ModelMaskingFilter = {
   replies: boolean
   wholeBlock: boolean
   numbered?: boolean
+  secretAliases?: boolean
   mosaicImages?: boolean
   mosaicVideos?: boolean
   mosaicAll?: boolean
@@ -6228,6 +6229,7 @@ export type ExperimentalMaskingConfigureFilterInput = {
   readonly replies: boolean
   readonly wholeBlock: boolean
   readonly numbered?: boolean | undefined
+  readonly secretAliases?: boolean | undefined
   readonly mosaicImages?: boolean | undefined
   readonly mosaicVideos?: boolean | undefined
   readonly mosaicAll?: boolean | undefined

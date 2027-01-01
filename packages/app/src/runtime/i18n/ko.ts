@@ -1238,10 +1238,13 @@ export const dict = {
   "settings.masking.numbered": "번호 별칭 사용",
   "settings.masking.numberedHint":
     "예: run → walk 규칙을 쓰면 모델은 run을 walk_1로, 원래의 walk는 그대로 받습니다. 한 요청에서 같은 원문에는 같은 번호를 쓰고, 이미 있는 별칭은 건너뜁니다.",
+  "settings.nsfw.secretAliases": "치환어가 없는 항목에 임의 별칭 사용",
+  "settings.nsfw.secretHint":
+    "치환어가 없는 사전 항목은 모델에 secret_a7K2p9Qx처럼 보냅니다. 같은 요청에서만 별칭을 재사용하고 도구 실행 전에 원문으로 복원합니다. 답변 필터를 켜면 화면에는 기본 치환어가 표시됩니다.",
   "settings.nsfw.numberedHint":
     "run => walk처럼 치환어를 지정하면 run은 walk_1로 보내고 원래의 walk는 그대로 둡니다. 모델이 도구 인수에 walk_1을 쓰면 실행 전에 run으로 복원합니다. 답변 필터를 켜면 화면에는 치환어가 표시됩니다.",
   "settings.masking.priority":
-    "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 임의의 별칭을 만듭니다.",
+    "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 secret_a7K2p9Qx 같은 임의의 별칭을 만듭니다.",
   "settings.masking.add": "규칙 추가",
   "settings.masking.defaultName": "규칙 {{index}}",
   "settings.masking.name": "규칙 이름",

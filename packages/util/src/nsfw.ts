@@ -1,7 +1,7 @@
 export * as Nsfw from "./nsfw.js"
 
 import { RE2JS } from "re2js"
-import { NumberedAliases } from "./numbered-aliases.js"
+import { RequestAliases } from "./request-aliases.js"
 
 interface Options {
   readonly requests: boolean
@@ -11,6 +11,7 @@ interface Options {
   readonly mosaicVideos?: boolean
   readonly mosaicAll?: boolean
   readonly numbered?: boolean
+  readonly secretAliases?: boolean
   readonly dictionary: string
   readonly replacement: string
 }
@@ -30,7 +31,7 @@ export interface Filter {
   readonly replies: boolean
   readonly replacement: string
   readonly apply: (text: string) => string
-  readonly numbered?: (text: string, assign: NumberedAliases["assign"]) => string
+  readonly aliases?: (text: string, assign: RequestAliases["assign"]) => string
   readonly stream: () => (chunk: string, final: boolean) => string
 }
 
@@ -142,7 +143,7 @@ function insert(root: Node, term: string, replacement: Replacement) {
   node.replacement = replacement
 }
 
-function reader(root: Node, options: Options, patterns: readonly Pattern[], assign?: NumberedAliases["assign"]) {
+function reader(root: Node, options: Options, patterns: readonly Pattern[], assign?: RequestAliases["assign"]) {
   let tail = ""
   let previous = ""
   let block = ""
@@ -207,9 +208,14 @@ function reader(root: Node, options: Options, patterns: readonly Pattern[], assi
         return options.replacement
       }
       output += text.slice(offset, i)
-      if (replacement === fallback) output += options.replacement
-      else if (assign && replacement) output += assign(text.slice(i, end), replacement, output.at(-1), text[end])
-      else output += replacement
+      if (replacement === fallback) {
+        output +=
+          assign && options.secretAliases
+            ? assign(text.slice(i, end), undefined, output.at(-1), text[end])
+            : options.replacement
+      } else if (assign && options.numbered && replacement) {
+        output += assign(text.slice(i, end), replacement, output.at(-1), text[end])
+      } else output += replacement
       offset = i = end
     }
     if (i) previous = text[i - 1]
@@ -272,8 +278,8 @@ export function compile(options: Options): Result {
       replies: options.replies,
       replacement: options.replacement,
       apply: (text) => reader(root, options, patterns)(text, true),
-      numbered:
-        options.numbered && options.requests && !options.wholeBlock
+      aliases:
+        (options.numbered || options.secretAliases) && options.requests && !options.wholeBlock
           ? (text, assign) => reader(root, options, patterns, assign)(text, true)
           : undefined,
       stream: () => reader(root, options, patterns),
@@ -282,9 +288,9 @@ export function compile(options: Options): Result {
 }
 
 export function preview(filter: Filter, text: string) {
-  if (!filter.numbered) return filter.apply(text)
-  const names = new NumberedAliases()
+  if (!filter.aliases) return filter.apply(text)
+  const names = new RequestAliases()
   names.reserve(filter.replacement)
   names.reserve(text)
-  return filter.numbered(text, names.assign)
+  return filter.aliases(text, names.assign)
 }

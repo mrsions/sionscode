@@ -101,6 +101,14 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                     {t("settings.masking.numbered")}
                   </Switch>
                   <p>{t("settings.nsfw.numberedHint")}</p>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().secretAliases ?? false}
+                    onChange={(secretAliases) => edit({ secretAliases })}
+                  >
+                    {t("settings.nsfw.secretAliases")}
+                  </Switch>
+                  <p>{t("settings.nsfw.secretHint")}</p>
                 </Show>
                 <label class="masking-field">
                   {t("settings.nsfw.replacement")}

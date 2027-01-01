@@ -2926,10 +2926,13 @@ export const dict = {
   "settings.masking.numbered": "Use numbered aliases",
   "settings.masking.numberedHint":
     "With run → walk, the model sees walk_1 for run and walk for the original word. Each request reuses numbers for identical matches and skips names already in use.",
+  "settings.nsfw.secretAliases": "Use random aliases for terms without a replacement",
+  "settings.nsfw.secretHint":
+    "Send dictionary terms without a replacement as aliases like secret_a7K2p9Qx. Aliases are reused only within one request and restored before tools run. The reply filter shows the default replacement on screen.",
   "settings.nsfw.numberedHint":
     "For pairs like run => walk, send run as walk_1 and leave walk as is. If the model uses walk_1 in a tool argument, the tool receives run. The reply filter still applies on screen.",
   "settings.masking.priority":
-    "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias per match and request.",
+    "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias like secret_a7K2p9Qx per distinct match and request.",
   "settings.masking.add": "Add rule",
   "settings.masking.defaultName": "Rule {{index}}",
   "settings.masking.name": "Rule name",

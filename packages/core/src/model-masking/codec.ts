@@ -1,6 +1,6 @@
 import type { ModelMasking } from "@opencode/schema/model-masking"
 import type { Nsfw } from "@opencode/util/nsfw"
-import { NumberedAliases } from "@opencode/util/numbered-aliases"
+import { RequestAliases } from "@opencode/util/request-aliases"
 import { RE2JS } from "re2js"
 
 export type Rule = ModelMasking.Rule & { readonly pattern: string }
@@ -40,15 +40,15 @@ type Match = { start: number; end: number; alias: string; order: number }
 interface Prefix {
   next?: Map<string, Prefix>
   original?: string
-  numbered?: boolean
+  bounded?: boolean
 }
 
 // Match longest aliases in one pass; a prefix at the end of a delta belongs to the next delta.
 class Decoder {
   private root: Prefix = {}
-  numbered = false
+  bounded = false
 
-  add(alias: string, original: string, numbered = false) {
+  add(alias: string, original: string, bounded = false) {
     let node = this.root
     for (let i = 0; i < alias.length; i++) {
       const next = (node.next ??= new Map<string, Prefix>())
@@ -58,8 +58,8 @@ class Decoder {
     }
     if (node.original !== undefined && node.original !== original) throw new Invalid("collision")
     node.original = original
-    node.numbered = numbered
-    this.numbered ||= numbered
+    node.bounded = bounded
+    this.bounded ||= bounded
   }
 
   decode(text: string, partial = false, hits?: string[], previous = "") {
@@ -77,13 +77,13 @@ class Decoder {
         if (!child) break
         node = child
         if (node.original !== undefined) {
-          // Wait for the right edge of a numbered token, even for a leaf. A
+          // Wait for the right edge of an alias token, even for a leaf. A
           // later delta may turn "man_1" into "man_10" or "man_1_backup".
-          if (node.numbered) {
+          if (node.bounded) {
             if (partial && j === text.length) return { text: result + text.slice(offset, i), tail: text.slice(i) }
             if (
-              (NumberedAliases.identifier(text[j - 1]) && NumberedAliases.identifier(text[j])) ||
-              (NumberedAliases.identifier(text[i]) && NumberedAliases.identifier(i ? text[i - 1] : previous))
+              (RequestAliases.identifier(text[j - 1]) && RequestAliases.identifier(text[j])) ||
+              (RequestAliases.identifier(text[i]) && RequestAliases.identifier(i ? text[i - 1] : previous))
             )
               continue
           }
@@ -110,7 +110,7 @@ const escaped = (text: string) => JSON.stringify(text).slice(1, -1)
 export class Codec {
   private readonly aliases = new Map<string, string>()
   private readonly dictionary = new Map<string, string>()
-  private numbers?: NumberedAliases
+  private names?: RequestAliases
   private readonly fields = new Map<string, string>()
   private readonly filtered: [string, string][] = []
   private readonly matched = new Set<string>()
@@ -122,17 +122,17 @@ export class Codec {
     private readonly rules: readonly Compiled[],
     readonly filter?: Nsfw.Filter,
   ) {
-    if (filter?.numbered || rules.some(({ rule }) => rule.numbered && rule.replacement)) {
-      this.numbers = new NumberedAliases()
-      if (filter?.requests) this.numbers.reserve(filter.replacement)
-      for (const { rule } of rules) if (!rule.numbered) this.numbers.reserve(rule.replacement)
+    if (filter?.aliases || rules.some(({ rule }) => rule.numbered || !rule.replacement)) {
+      this.names = new RequestAliases((alias) => !this.containsProtected(alias) && this.restore(alias) === alias)
+      if (filter?.requests) this.names.reserve(filter.replacement)
+      for (const { rule } of rules) if (!rule.numbered) this.names.reserve(rule.replacement)
     }
   }
 
   // Walk exactly the fields used by the real mapper so later messages, tool
   // schemas and stop strings can reserve literal names before the first match.
   prepare<T>(rewrite: (outgoing: Codec["outgoing"], control: Codec["mask"]) => T) {
-    if (this.numbers) rewrite(this.numbers.reserve, this.numbers.reserve)
+    if (this.names) rewrite(this.names.reserve, this.names.reserve)
     return rewrite(this.outgoing, this.mask)
   }
 
@@ -145,17 +145,17 @@ export class Codec {
       if (block !== text) return this.mask(block)
     }
     const masked = this.mask(text)
-    const numbers = this.numbers
+    const names = this.names
     const filtered =
-      this.filter.numbered && numbers
-        ? this.filter.numbered(masked, (original, base, left, right) => {
-            const alias = numbers.assign(original, base, left, right)
+      this.filter.aliases && names
+        ? this.filter.aliases(masked, (original, base, left, right) => {
+            const alias = names.assign(original, base, left, right)
             this.dictionary.set(alias, original)
             return alias
           })
         : this.filter.apply(masked)
     if (this.rules.length && masked !== filtered) {
-      this.checkMasked(filtered)
+      if (this.containsProtected(filtered)) throw new Invalid("collision")
       this.filtered.push([masked, filtered])
     }
     return filtered
@@ -180,7 +180,7 @@ export class Codec {
       return {
         text: filter ? filter(decoded.text, final) : decoded.text,
         pending: !!tail || !!filter,
-        keep: decoder.numbered,
+        keep: decoder.bounded,
       }
     }
   }
@@ -229,20 +229,17 @@ export class Codec {
         continue
       }
       const known = this.aliases.get(original)
-      const numbered = !!(hit.alias && this.rules[hit.order].rule.numbered)
-      const alias =
-        numbered && this.numbers
-          ? this.numbers.assign(original, hit.alias)
-          : hit.alias || known || `Mask-${crypto.randomUUID()}`
-      if (alias.includes(original) || (known && known !== alias)) throw new Invalid("collision")
+      const bounded = !hit.alias || !!this.rules[hit.order].rule.numbered
+      const alias = bounded && this.names ? this.names.assign(original, hit.alias || undefined) : hit.alias
+      if (!alias || alias.includes(original) || (known && known !== alias)) throw new Invalid("collision")
       if (!known) {
         this.size += alias.length
         if (this.size > 262_144) throw new Invalid("limit")
         this.aliases.set(original, alias)
-        this.register(alias, original, numbered)
+        this.register(alias, original, bounded)
       }
       result += text.slice(offset, hit.start)
-      const token = numbered ? NumberedAliases.render(alias, result.at(-1), text[hit.end]) : alias
+      const token = bounded ? RequestAliases.render(alias, result.at(-1), text[hit.end]) : alias
       if (token !== alias) this.register(token, original, true)
       result += token
       offset = hit.end
@@ -252,26 +249,25 @@ export class Codec {
     return result
   }
 
-  private register(alias: string, original: string, numbered: boolean) {
-    this.plain.add(alias, original, numbered)
-    this.json.add(escaped(alias), escaped(original), numbered)
+  private register(alias: string, original: string, bounded: boolean) {
+    this.plain.add(alias, original, bounded)
+    this.json.add(escaped(alias), escaped(original), bounded)
   }
 
   // A larger regex can win the overlap and still copy another rule's secret
   // through a capture. A successful round trip alone would not catch that.
-  private checkMasked(text: string) {
+  private containsProtected(text: string) {
     for (const { rule, regex } of this.rules) {
       if (!regex) {
-        if (text.includes(rule.pattern)) throw new Invalid("collision")
+        if (text.includes(rule.pattern)) return true
         continue
       }
       const match = regex.matcher(text)
       while (match.find()) {
-        if (rule.mode === "literal" || this.matched.has(text.slice(match.start(), match.end()))) {
-          throw new Invalid("collision")
-        }
+        if (rule.mode === "literal" || this.matched.has(text.slice(match.start(), match.end()))) return true
       }
     }
+    return false
   }
 
   // Include untouched fields. A literal alias already present elsewhere in the
@@ -279,7 +275,7 @@ export class Codec {
   verify() {
     if (this.aliases.size) {
       for (const [original, masked] of this.fields) {
-        if (original !== masked) this.checkMasked(masked)
+        if (original !== masked && this.containsProtected(masked)) throw new Invalid("collision")
         if (this.restore(masked) !== original) throw new Invalid("collision")
       }
       // Only compare aliases. Filtering raw originals would also replace terms
@@ -297,7 +293,7 @@ export class Codec {
     // change the masked text; they are reversible only on the return path.
     for (const [alias, original] of this.dictionary) this.register(alias, original, true)
     this.dictionary.clear()
-    this.numbers = undefined
+    this.names = undefined
     this.filtered.length = 0
     this.matched.clear()
     this.fields.clear()

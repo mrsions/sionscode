@@ -3010,6 +3010,7 @@ declare module "opencode:plugin" {
     replies: boolean
     wholeBlock: boolean
     numbered?: boolean
+    secretAliases?: boolean
     mosaicImages?: boolean
     mosaicVideos?: boolean
     mosaicAll?: boolean
@@ -5596,6 +5597,7 @@ declare module "opencode:plugin" {
           replies: boolean
           wholeBlock: boolean
           numbered?: boolean
+          secretAliases?: boolean
           mosaicImages?: boolean
           mosaicVideos?: boolean
           mosaicAll?: boolean

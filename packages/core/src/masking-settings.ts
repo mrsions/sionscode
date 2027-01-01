@@ -20,6 +20,7 @@ const defaults: ModelMasking.Filter = {
   replies: true,
   wholeBlock: false,
   numbered: false,
+  secretAliases: true,
   mosaicImages: false,
   mosaicVideos: false,
   mosaicAll: false,
@@ -111,7 +112,8 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
         const value: unknown = yield* kv.get(filterKey)
         if (value === undefined) return defaults
         if (!Schema.is(ModelMasking.Filter)(value)) return yield* new Invalid({ code: "dictionary" })
-        return { ...defaults, ...value }
+        // Older dictionaries with a custom marker keep using it on the wire.
+        return { ...defaults, ...value, secretAliases: value.secretAliases ?? value.replacement === defaults.replacement }
       })
       // Share just the immutable trie. All stream cursors and alias maps are per invocation.
       let cached: { revision: number; filter: Nsfw.Filter } | undefined
@@ -152,6 +154,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
                 ...input,
                 revision: current.revision + 1,
                 numbered: input.numbered ?? current.numbered ?? false,
+                secretAliases: input.secretAliases ?? current.secretAliases ?? true,
                 mosaicImages: input.mosaicImages ?? current.mosaicImages ?? false,
                 mosaicVideos: input.mosaicVideos ?? current.mosaicVideos ?? false,
                 mosaicAll: input.mosaicAll ?? current.mosaicAll ?? false,

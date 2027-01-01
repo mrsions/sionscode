@@ -49,6 +49,8 @@ export const Filter = Schema.Struct({
   wholeBlock: Schema.Boolean,
   /** Number explicit dictionary replacements on their way to the model. */
   numbered: optional(Schema.Boolean),
+  /** Send bare dictionary terms as request-local secret_ aliases instead of the display marker. */
+  secretAliases: optional(Schema.Boolean),
   mosaicImages: optional(Schema.Boolean),
   mosaicVideos: optional(Schema.Boolean),
   mosaicAll: optional(Schema.Boolean),

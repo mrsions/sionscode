@@ -3896,7 +3896,15 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   const { settings } = await open(page, {
     nsfw: {
       enabled: false,
-      settings: { revision: 0, requests: true, replies: true, replacement: "***", wholeBlock: false, dictionary: "xxx" },
+      settings: {
+        revision: 0,
+        requests: true,
+        replies: true,
+        replacement: "***",
+        wholeBlock: false,
+        secretAliases: true,
+        dictionary: "xxx",
+      },
     },
   })
 
@@ -3904,6 +3912,7 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
   const toggle = settings.getByRole("switch", { name: "NSFW filter", exact: true })
   const dictionary = settings.getByRole("textbox", { name: "Filter dictionary" })
+  const aliases = settings.getByRole("switch", { name: "Use random aliases for terms without a replacement" })
   const numbered = settings.getByRole("switch", { name: "Use numbered aliases" })
   const block = settings.getByRole("switch", { name: "Replace the entire text block" })
   const images = settings.getByRole("switch", { name: "Pixelate images" })
@@ -3916,6 +3925,12 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await toggle.press("Space")
   await tab.click()
   await expect(settings.getByText("1 term", { exact: true })).toBeVisible()
+  await expect(aliases).toBeChecked()
+  const sample = settings.getByLabel("Sample text", { exact: true })
+  await sample.fill("sample xxx xxx")
+  await expect(settings.getByText(/^sample (secret_[A-Za-z0-9]{8}) \1$/)).toBeVisible()
+  await aliases.press("Space")
+  await expect(settings.getByText("sample *** ***", { exact: true })).toBeVisible()
   await expect(images).not.toBeChecked()
   await expect(videos).not.toBeChecked()
   await expect(full).toHaveCount(0)
@@ -3935,13 +3950,14 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await settings.getByRole("button", { name: "Add English list" }).click()
   await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
   await expect(settings.getByRole("button", { name: "Add English list" })).toBeDisabled()
-  await settings.getByLabel("Sample text", { exact: true }).fill("sample XXX")
+  await sample.fill("sample XXX")
   await expect(settings.getByText("sample hidden", { exact: true })).toBeVisible()
   await expect(numbered).not.toBeChecked()
   await numbered.press("Space")
-  await settings.getByLabel("Sample text", { exact: true }).fill("XXX hidden hidden_1 XXX")
+  await sample.fill("XXX hidden hidden_1 XXX")
   await expect(settings.getByText("hidden_2 hidden hidden_1 hidden_2", { exact: true })).toBeVisible()
   await block.press("Space")
+  await expect(aliases).toHaveCount(0)
   await expect(numbered).toHaveCount(0)
   await expect(settings.getByText("***", { exact: true })).toBeVisible()
   await save.click()
@@ -3953,6 +3969,7 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await expect(full).toBeChecked()
   await expect(block).toBeChecked()
   await block.press("Space")
+  await expect(aliases).not.toBeChecked()
   await expect(numbered).toBeChecked()
   await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
   await expect(dictionary).toHaveCount(0)
