@@ -1,8 +1,9 @@
-import { describe, expect } from "bun:test"
+import { describe, expect, setSystemTime } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import os from "os"
-import { Cause, Effect, Exit } from "effect"
+import { Cause, Clock, Duration, Effect, Exit, Queue } from "effect"
+import { TestClock } from "effect/testing"
 import { testEffect } from "../lib/effect"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { EffectFlock } from "@opencode/util/effect-flock"
@@ -113,7 +114,7 @@ describe("util.effect-flock", () => {
     }),
   )
 
-  it.live(
+  it.effect(
     "advances the heartbeat timestamp while the lock is held",
     Effect.gen(function* () {
       const flock = yield* EffectFlock.Service
@@ -122,16 +123,35 @@ describe("util.effect-flock", () => {
       const heartbeat = path.join(lock(dir, "eflock:heartbeat"), "heartbeat")
       yield* Effect.addFinalizer(() => Effect.promise(() => fs.rm(tmp, { recursive: true, force: true })))
 
+      const clock = yield* Clock.Clock
+      const sleeps = yield* Queue.unbounded<number>()
+      const heartbeatClock: Clock.Clock = Object.assign(Object.create(Object.getPrototypeOf(clock)), clock, {
+        sleep: (duration: Duration.Duration) =>
+          Effect.gen(function* () {
+            const millis = Duration.toMillis(duration)
+            // Ignore the acquisition timeout; heartbeat sleeps follow completed real utimes calls.
+            if (millis <= 300) yield* Queue.offer(sleeps, millis)
+            yield* clock.sleep(duration)
+          }),
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => setSystemTime()))
+
       yield* Effect.scoped(
         Effect.gen(function* () {
           yield* flock.acquire("eflock:heartbeat", dir, { staleMs: 300 })
-          yield* Effect.sleep(120)
-          const first = yield* Effect.promise(() => fs.stat(heartbeat))
-          yield* Effect.sleep(130)
-          const second = yield* Effect.promise(() => fs.stat(heartbeat))
-
-          expect(second.mtimeMs).toBeGreaterThan(first.mtimeMs)
-        }),
+          let interval = yield* Queue.take(sleeps)
+          let previous = yield* Effect.promise(() => fs.stat(heartbeat))
+          // The first sleep follows the immediate heartbeat. Require two scheduled updates after it.
+          for (let round = 0; round < 2; round++) {
+            expect(interval).toBe(100)
+            setSystemTime(new Date(previous.mtimeMs + interval))
+            yield* TestClock.adjust(interval)
+            interval = yield* Queue.take(sleeps)
+            const current = yield* Effect.promise(() => fs.stat(heartbeat))
+            expect(current.mtimeMs).toBeGreaterThan(previous.mtimeMs)
+            previous = current
+          }
+        }).pipe(Effect.provideService(Clock.Clock, heartbeatClock)),
       )
     }),
   )
