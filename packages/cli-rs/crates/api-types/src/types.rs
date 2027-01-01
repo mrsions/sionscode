@@ -14267,6 +14267,8 @@ pub struct ModelMaskingRule {
     pub mode: ModelMaskingRuleMode,
     #[serde(rename = "ignoreCase")]
     pub ignore_case: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
     pub replacement: String,
 }
 
@@ -14290,6 +14292,8 @@ pub struct ModelMaskingEdit {
     pub mode: ModelMaskingRuleMode,
     #[serde(rename = "ignoreCase")]
     pub ignore_case: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
     pub replacement: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
@@ -14342,6 +14346,8 @@ pub struct ModelMaskingFilter {
     pub replies: bool,
     #[serde(rename = "wholeBlock")]
     pub whole_block: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
     #[serde(rename = "mosaicImages", default, skip_serializing_if = "Option::is_none")]
     pub mosaic_images: Option<bool>,
     #[serde(rename = "mosaicVideos", default, skip_serializing_if = "Option::is_none")]
@@ -14366,6 +14372,7 @@ pub struct ExperimentalMaskingConfigureFilterInput {
     pub requests: bool,
     pub replies: bool,
     pub whole_block: bool,
+    pub numbered: Option<bool>,
     pub mosaic_images: Option<bool>,
     pub mosaic_videos: Option<bool>,
     pub mosaic_all: Option<bool>,

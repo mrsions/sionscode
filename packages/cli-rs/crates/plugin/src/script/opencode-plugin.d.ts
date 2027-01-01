@@ -2999,6 +2999,7 @@ declare module "opencode:plugin" {
     enabled: boolean
     mode: "literal" | "regex"
     ignoreCase: boolean
+    numbered?: boolean
     replacement: string
     pattern?: string
   }
@@ -3008,6 +3009,7 @@ declare module "opencode:plugin" {
     requests: boolean
     replies: boolean
     wholeBlock: boolean
+    numbered?: boolean
     mosaicImages?: boolean
     mosaicVideos?: boolean
     mosaicAll?: boolean
@@ -3021,6 +3023,7 @@ declare module "opencode:plugin" {
     enabled: boolean
     mode: "literal" | "regex"
     ignoreCase: boolean
+    numbered?: boolean
     replacement: string
   }
 
@@ -5592,6 +5595,7 @@ declare module "opencode:plugin" {
           requests: boolean
           replies: boolean
           wholeBlock: boolean
+          numbered?: boolean
           mosaicImages?: boolean
           mosaicVideos?: boolean
           mosaicAll?: boolean

@@ -1235,6 +1235,11 @@ export const dict = {
     "모델에 보낼 때만 원문을 바꿉니다. 답변을 표시하거나 도구를 실행하기 전에 이번 요청에서 사용한 별칭을 원문으로 되돌립니다.",
   "settings.masking.storage":
     "규칙은 이 서버에서 공유합니다. 원문과 정규식은 서버의 로컬 데이터베이스에 저장하고 저장 후에는 표시하지 않습니다. 이름과 바꿀 값에는 비밀을 넣지 마세요. 로컬 대화 기록에는 원문이 남습니다.",
+  "settings.masking.numbered": "번호 별칭 사용",
+  "settings.masking.numberedHint":
+    "예: run → walk 규칙을 쓰면 모델은 run을 walk_1로, 원래의 walk는 그대로 받습니다. 한 요청에서 같은 원문에는 같은 번호를 쓰고, 이미 있는 별칭은 건너뜁니다.",
+  "settings.nsfw.numberedHint":
+    "run => walk처럼 치환어를 지정하면 run은 walk_1로 보내고 원래의 walk는 그대로 둡니다. 모델이 도구 인수에 walk_1을 쓰면 실행 전에 run으로 복원합니다. 답변 필터를 켜면 화면에는 치환어가 표시됩니다.",
   "settings.masking.priority":
     "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 임의의 별칭을 만듭니다.",
   "settings.masking.add": "규칙 추가",

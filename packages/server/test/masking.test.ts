@@ -92,6 +92,9 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect((yield* call("masking/configure", "PATCH", invalid, 400)).message).toBe("pattern")
     const draft = { ...saved, sample: secret, rules: [{ ...rule, replacement: "Temporary" }] }
     expect((yield* call("masking/preview", "POST", draft)).data).toEqual({ masked: "Temporary" })
+    const numbered = { ...rule, numbered: true, replacement: "walk" }
+    const preview = { ...saved, rules: [numbered], sample: "walk " + secret + " walk_1" }
+    expect((yield* call("masking/preview", "POST", preview)).data).toEqual({ masked: "walk walk_2 walk_1" })
     expect((yield* call("masking/settings")).data).toEqual(saved)
     expect(sent).toHaveLength(0)
     yield* server.pluginsLoaded(directory)
@@ -100,6 +103,9 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain("Use SecretKey-37")
     expect(sent[0]).not.toContain(secret)
+    yield* call("masking/configure", "PATCH", { ...saved, rules: [numbered] })
+    const legacy = { revision: 2, rules: [{ ...rule, replacement: "walk" }] }
+    expect((yield* call("masking/configure", "PATCH", legacy)).data.rules).toEqual([numbered])
     const off = Schema.decodeUnknownSync(Settings.Labs)(
       yield* call(labs, "PATCH", { revision: enabled.revision, key: "model_masking", enabled: false }),
     )
@@ -116,6 +122,7 @@ it.live("enables masking on a running server, hides saved patterns and restores 
       requests: true,
       replies: true,
       wholeBlock: false,
+      numbered: false,
       mosaicImages: false,
       mosaicVideos: false,
       mosaicAll: false,
@@ -135,11 +142,14 @@ it.live("enables masking on a running server, hides saved patterns and restores 
     expect(sent[4]).toContain("Use " + secret)
     const visuals = { mosaicImages: true, mosaicVideos: true, mosaicAll: true }
     const only = { requests: false, replies: false, wholeBlock: false, replacement: "***", dictionary: "" }
-    yield* call(endpoint, "PATCH", { ...visuals, ...only, revision: 2 })
+    yield* call(endpoint, "PATCH", { ...visuals, ...only, numbered: true, revision: 2 })
     expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, ...only, revision: 3 })
-    // A text-only client omits all three media fields.
+    // A text-only client omits the media and numbering settings.
     yield* call(endpoint, "PATCH", { ...only, revision: 3, requests: true, dictionary: "test" })
-    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, revision: 4 })
+    expect((yield* call(endpoint)).data).toMatchObject({ ...visuals, numbered: true, revision: 4 })
+    yield* call(endpoint, "PATCH", { ...config, numbered: true, revision: 4 })
+    yield* call("generate/text", "POST", { ...generate, prompt: "Use Try Try_1" })
+    expect(sent[5]).toContain("Try_2 Try Try_1")
     yield* call(labs, "PATCH", { revision: on.revision, key: "nsfw_filter", enabled: false })
     yield* call(endpoint, "GET", undefined, 503)
     expect((yield* call("generate/text", "POST", generate)).data.text).toBe("Use SecretKey-37")

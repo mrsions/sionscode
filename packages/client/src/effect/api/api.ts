@@ -3583,6 +3583,7 @@ export type ExperimentalMaskingConfigureFilterInput = {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly numbered?: boolean | undefined
   readonly mosaicImages?: boolean | undefined
   readonly mosaicVideos?: boolean | undefined
   readonly mosaicAll?: boolean | undefined

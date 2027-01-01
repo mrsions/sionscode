@@ -2628,6 +2628,7 @@ export function make(options: ClientOptions) {
                 requests: input["requests"],
                 replies: input["replies"],
                 wholeBlock: input["wholeBlock"],
+                numbered: input["numbered"],
                 mosaicImages: input["mosaicImages"],
                 mosaicVideos: input["mosaicVideos"],
                 mosaicAll: input["mosaicAll"],

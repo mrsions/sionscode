@@ -2923,6 +2923,11 @@ export const dict = {
     "Replace text on its way to the model. Replies and tool arguments are restored before display or execution, using only aliases sent in that request.",
   "settings.masking.storage":
     "Rules are shared on this server. Patterns are stored in its local database and hidden after saving. Keep secrets out of names and replacements. Local history keeps the originals.",
+  "settings.masking.numbered": "Use numbered aliases",
+  "settings.masking.numberedHint":
+    "With run → walk, the model sees walk_1 for run and walk for the original word. Each request reuses numbers for identical matches and skips names already in use.",
+  "settings.nsfw.numberedHint":
+    "For pairs like run => walk, send run as walk_1 and leave walk as is. If the model uses walk_1 in a tool argument, the tool receives run. The reply filter still applies on screen.",
   "settings.masking.priority":
     "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias per match and request.",
   "settings.masking.add": "Add rule",

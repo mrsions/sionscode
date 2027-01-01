@@ -30845,6 +30845,9 @@
           "ignoreCase": {
             "type": "boolean"
           },
+          "numbered": {
+            "type": "boolean"
+          },
           "replacement": {
             "type": "string"
           },
@@ -30870,6 +30873,9 @@
             "type": "boolean"
           },
           "wholeBlock": {
+            "type": "boolean"
+          },
+          "numbered": {
             "type": "boolean"
           },
           "mosaicImages": {
@@ -30929,6 +30935,9 @@
             "enum": ["literal", "regex"]
           },
           "ignoreCase": {
+            "type": "boolean"
+          },
+          "numbered": {
             "type": "boolean"
           },
           "replacement": {

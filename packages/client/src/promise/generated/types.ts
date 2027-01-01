@@ -566,6 +566,7 @@ export type ModelMaskingRule = {
   enabled: boolean
   mode: "literal" | "regex"
   ignoreCase: boolean
+  numbered?: boolean
   replacement: string
 }
 
@@ -574,6 +575,7 @@ export type ModelMaskingFilter = {
   requests: boolean
   replies: boolean
   wholeBlock: boolean
+  numbered?: boolean
   mosaicImages?: boolean
   mosaicVideos?: boolean
   mosaicAll?: boolean
@@ -6187,6 +6189,7 @@ export type ExperimentalMaskingConfigureInput = {
     readonly enabled: boolean
     readonly mode: "literal" | "regex"
     readonly ignoreCase: boolean
+    readonly numbered?: boolean
     readonly replacement: string
     readonly pattern?: string
   }>
@@ -6203,6 +6206,7 @@ export type ExperimentalMaskingPreviewInput = {
     readonly enabled: boolean
     readonly mode: "literal" | "regex"
     readonly ignoreCase: boolean
+    readonly numbered?: boolean
     readonly replacement: string
     readonly pattern?: string
   }>
@@ -6223,6 +6227,7 @@ export type ExperimentalMaskingConfigureFilterInput = {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly numbered?: boolean | undefined
   readonly mosaicImages?: boolean | undefined
   readonly mosaicVideos?: boolean | undefined
   readonly mosaicAll?: boolean | undefined

@@ -139,7 +139,8 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
       const key = event.type + event.id
       const read = pending.get(key)?.read ?? codec.reader(event.type === "tool-input-delta")
       const part = read(event.text, false)
-      if (part.pending)
+      // Numbered matches also need the previous character across chunks.
+      if (part.pending || part.keep)
         pending.set(key, {
           read,
           event: { ...event, text: "", ...(event.type === "tool-input-delta" && { input: undefined }) },

@@ -19,6 +19,7 @@ const defaults: ModelMasking.Filter = {
   requests: true,
   replies: true,
   wholeBlock: false,
+  numbered: false,
   mosaicImages: false,
   mosaicVideos: false,
   mosaicAll: false,
@@ -54,15 +55,17 @@ function visible(saved: Saved): ModelMasking.Settings {
 
 function merge(saved: Saved, input: ModelMasking.Update) {
   if (input.revision !== saved.revision) throw new Invalid({ code: "conflict" })
-  const previous = new Map(saved.rules.map((rule) => [rule.id, rule.pattern]))
+  const previous = new Map(saved.rules.map((rule) => [rule.id, rule]))
   const ids = new Set<string>()
   const rules = input.rules.map((rule) => {
     if (!rule.id || rule.id.length > 80 || ids.has(rule.id) || !rule.name.trim() || rule.name.length > 100)
       throw new Invalid({ code: "rule" })
     ids.add(rule.id)
-    const pattern = rule.pattern ?? previous.get(rule.id)
+    const prior = previous.get(rule.id)
+    const pattern = rule.pattern ?? prior?.pattern
     if (!pattern) throw new Invalid({ code: "pattern" })
-    return { ...rule, pattern }
+    const numbered = rule.numbered ?? prior?.numbered
+    return { ...rule, pattern, ...(numbered !== undefined && { numbered }) }
   })
   return { rules, revision: saved.revision + 1 }
 }
@@ -144,10 +147,11 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
             Effect.gen(function* () {
               const current = yield* filter
               if (input.revision !== current.revision) return yield* new Invalid({ code: "conflict" })
-              // An older client saving the text dictionary must not turn off media protection.
+              // Preserve options omitted by older clients.
               const saved = {
                 ...input,
                 revision: current.revision + 1,
+                numbered: input.numbered ?? current.numbered ?? false,
                 mosaicImages: input.mosaicImages ?? current.mosaicImages ?? false,
                 mosaicVideos: input.mosaicVideos ?? current.mosaicVideos ?? false,
                 mosaicAll: input.mosaicAll ?? current.mosaicAll ?? false,
@@ -173,7 +177,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
           const { create } = yield* prepare(input)
           return yield* checked(() => {
             const codec = create()
-            const masked = codec.mask(input.sample)
+            const masked = codec.prepare((mask) => mask(input.sample))
             codec.verify()
             return { masked }
           })

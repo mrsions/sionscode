@@ -122,3 +122,17 @@ test("patterns are non-recursive, bounded and validated without revealing them",
     Nsfw.compile({ ...options, dictionary: Array.from({ length: 33 }, (_, i) => `re:${i} => z`).join("\n") }),
   ).toEqual({ error: "regex", line: 33 })
 })
+
+test("preview numbers outbound pairs only, retaining literal identifiers, exceptions and default markers", () => {
+  const settings = {
+    ...options,
+    numbered: true,
+    dictionary: "run => walk\nblack man => man\nskip => $&\nred\nre:fast (.+) => $1",
+  }
+  const { filter } = compile(settings)
+  const sample = "run black man, walk man, run, man_1, red, skip, fast walk"
+  expect(Nsfw.preview(filter, sample)).toBe("walk_1 man_2, walk man, walk_1, man_1, ***, skip, walk_2")
+  expect(filter.apply(sample)).toBe("walk man, walk man, walk, man_1, ***, skip, walk")
+  expect(Nsfw.preview(compile({ ...settings, requests: false }).filter, sample)).toBe(filter.apply(sample))
+  expect(Nsfw.preview(compile({ ...settings, wholeBlock: true }).filter, sample)).toBe("***")
+})

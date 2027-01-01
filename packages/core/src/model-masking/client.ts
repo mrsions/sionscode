@@ -46,7 +46,7 @@ export function wrap(
       if (!codec) return { value: input, codec: undefined, mosaic: undefined }
       const rewritten = yield* Effect.try({
         try: () => {
-          const value = rewrite(input, codec.outgoing, codec.mask)
+          const value = codec.prepare((outgoing, control) => rewrite(input, outgoing, control))
           return codec.verify() ? value : undefined
         },
         catch: blocked,

@@ -343,6 +343,131 @@ it.effect("preserves executable arguments and stream fragments while filtering t
   }),
 )
 
+it.effect("gives the search tool the exact original query while the provider sees numbered dictionary terms", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: true,
+      numbered: true,
+      wholeBlock: false,
+      replacement: "***",
+      dictionary: "run => walk\nblack man => man\nsprint => walk",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(compileRules([], rules.filter)))
+    const request = ai.request({ model, prompt: "run black man, walk man, sprint, run" })
+    const tool = { id: "q", name: "search" }
+    const input = { query: "walk_1 man_1", extra: ["walk man", "walk_2", "man_10", "human_1", "man_1_backup"] }
+    const expected = { query: "run black man", extra: ["walk man", "sprint", "man_10", "human_1", "man_1_backup"] }
+    const call = StreamEvent.toolCall({ ...tool, input })
+    yield* provider.push(
+      TestLLM.toolCalls(
+        ...Array.from(JSON.stringify(input), (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        call,
+      ),
+      TestLLM.toolCalls(call),
+      TestLLM.text("walk_1 man_1, walk man, walk_2", "reply"),
+      TestLLM.toolCalls(call),
+    )
+    const events = yield* Stream.runCollect(client.stream(request))
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
+    const fragments = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(fragments.map((event) => event.text).join(""))).toEqual(expected)
+    const answer = yield* client.generate(request)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: expected })
+    const next = ai.request({ model, messages: [...request.messages, answer.message] })
+    const reply = yield* client.generate(next)
+    expect(reply.message.content[0]).toMatchObject({ text: "walk man, walk man, walk" })
+    const sent = yield* provider.requests()
+    expect(sent[0].messages[0].content[0]).toMatchObject({ text: "walk_1 man_1, walk man, walk_2, walk_1" })
+    expect(sent[2].messages[1].content[0]).toMatchObject({ input })
+    // A later, unrelated request must never inherit a previous tool's lookup table.
+    const unrelated = yield* client.generate(ai.request({ model, prompt: "walk man" }))
+    expect(unrelated.message.content[0]).toMatchObject({ type: "tool-call", input })
+  }),
+)
+
+it.effect("reserves numbered names in later fields and distinguishes exact originals sharing a base", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = compileRules([
+      { ...domain, pattern: "black man|runner", ignoreCase: true, replacement: "man", numbered: true },
+      { ...secret, pattern: "run", replacement: "walk", numbered: true },
+      { ...secret, pattern: "jog", replacement: "walk_1" },
+    ])
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(rules))
+    const prompt = "Black man, black man, run, Black man, jog"
+    const input = ai.request({
+      model,
+      prompt,
+      tools: [{ name: "search", description: "man_1", inputSchema: { description: "man_3" } }],
+    })
+    const query = "walk_2 man_2 man_4 man_1 man_3 walk_1 man walk"
+    yield* provider.push(TestLLM.toolCall("s", "search", { query }), [
+      StreamEvent.textDelta({ id: "a", text: "man_2" }),
+      StreamEvent.textDelta({ id: "a", text: "0 man_" }),
+      StreamEvent.textDelta({ id: "a", text: "4" }),
+      StreamEvent.textEnd({ id: "a" }),
+      StreamEvent.finish({ reason: "stop" }),
+    ])
+    const answer = yield* client.generate(input)
+    expect((yield* provider.requests())[0].messages[0].content[0]).toMatchObject({
+      text: "man_2, man_4, walk_2, man_2, walk_1",
+    })
+    expect(answer.message.content[0]).toMatchObject({
+      input: { query: "run Black man black man man_1 man_3 jog man walk" },
+    })
+    const events = yield* Stream.runCollect(client.stream(input))
+    expect(
+      events
+        .filter((event) => event.type === "text-delta")
+        .map((event) => event.text)
+        .join(""),
+    ).toBe("man_20 black man")
+  }),
+)
+
+test("a longer alias cannot absorb ordinary words before a shorter alias in the same query", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    numbered: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "black man => man\nneighbor => angry man",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  for (const prompt of ["angry black man vs neighbor", "neighbor vs angry black man"]) {
+    const codec = compileRules([], rules.filter)()
+    const query = codec.prepare((send) => send(prompt))
+    codec.verify()
+    expect(query).toBe("angry man_1 vs angry man_2")
+    expect(codec.restore(query)).toBe(prompt)
+  }
+})
+
+test("keeps embedded matches reversible and a dictionary marker distinct from both sets of aliases", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    numbered: true,
+    wholeBlock: false,
+    replacement: "walk_1",
+    dictionary: "red\nre:sprint => walk",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, numbered: true, pattern: "run", replacement: "walk" }], rules.filter)()
+  const wire = codec.prepare((send) => send("run running sprint sprinting red"))
+  codec.verify()
+  expect(wire).toBe("walk_2 ⟦walk_2⟧ning walk_3 ⟦walk_3⟧ing walk_1")
+  expect(codec.restore(wire)).toBe("run running sprint sprinting walk_1")
+  const read = codec.reader()
+  expect([...wire].map((char) => read(char, false).text).join("") + read("", true).text).toBe(codec.restore(wire))
+})
+
 test("a dictionary replacement cannot forge a private alias in another field", () => {
   const rules = Nsfw.compile({
     requests: true,

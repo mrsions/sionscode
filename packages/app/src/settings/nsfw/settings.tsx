@@ -92,6 +92,16 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 <Show when={value().wholeBlock}>
                   <p>{t("settings.nsfw.blockHint")}</p>
                 </Show>
+                <Show when={value().requests && !value().wholeBlock}>
+                  <Switch
+                    disabled={data().busy}
+                    checked={value().numbered ?? false}
+                    onChange={(numbered) => edit({ numbered })}
+                  >
+                    {t("settings.masking.numbered")}
+                  </Switch>
+                  <p>{t("settings.nsfw.numberedHint")}</p>
+                </Show>
                 <label class="masking-field">
                   {t("settings.nsfw.replacement")}
                   <TextInput
@@ -213,7 +223,7 @@ export function SettingsNsfw(props: { headerAction?: JSX.Element }) {
                 <Show when={sample() ? valid() : undefined}>
                   {(result) => (
                     <code dir="auto" role="status">
-                      {result().filter.apply(sample())}
+                      {Nsfw.preview(result().filter, sample())}
                     </code>
                   )}
                 </Show>

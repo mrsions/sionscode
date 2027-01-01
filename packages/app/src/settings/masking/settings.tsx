@@ -131,6 +131,16 @@ export function SettingsMasking(props: { headerAction?: JSX.Element }) {
                         />
                       </label>
                     </div>
+                    <Show when={rule().replacement}>
+                      <Switch
+                        disabled={data().busy}
+                        checked={rule().numbered ?? false}
+                        onChange={(numbered) => model.change(id, { numbered })}
+                      >
+                        {t("settings.masking.numbered")}
+                      </Switch>
+                      <p>{t("settings.masking.numberedHint")}</p>
+                    </Show>
                     <Show when={rule().mode === "regex"} fallback={<p>{t("settings.masking.literalExample")}</p>}>
                       <p>{t("settings.masking.capture")}</p>
                       <code dir="ltr">{String.raw`([a-z]+\.)?naver\.com → $1test.com`}</code>
