@@ -138,7 +138,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
           if (!(yield* filterEnabled)) return
           const current = cached?.filter ?? (yield* activeFilter)
           return current.replies ? current.apply : undefined
-        }).pipe(Effect.catch(() => Effect.succeed(undefined))),
+        }).pipe(Effect.orElseSucceed(() => undefined)),
         updateFilter: (input) =>
           lock.withPermits(1)(
             Effect.gen(function* () {
