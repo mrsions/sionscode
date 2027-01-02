@@ -13,6 +13,7 @@ import { SettingsConfiguration } from "./configuration/configuration"
 import { useConfigurationFields } from "./configuration/catalog"
 import { SettingsGeneral } from "./general/general"
 import { SettingsAppearance } from "./appearance/appearance"
+import { FeedbackProvider } from "./experimental/feedback"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
@@ -186,18 +187,22 @@ export function SettingsScreen() {
         surface.search.escape()
       }}
     >
-      <Switch>
-        <Match when={surface.view().type === "root"}>
-          <RootSettings />
-        </Match>
-        <Match when={surface.view().type === "project"}>
-          <Show when={targetServer()} keyed>
-            {(server) => (
-              <Show when={targetProject()}>{(project) => <ProjectSettings server={server} project={project()} />}</Show>
-            )}
-          </Show>
-        </Match>
-      </Switch>
+      <FeedbackProvider>
+        <Switch>
+          <Match when={surface.view().type === "root"}>
+            <RootSettings />
+          </Match>
+          <Match when={surface.view().type === "project"}>
+            <Show when={targetServer()} keyed>
+              {(server) => (
+                <Show when={targetProject()}>
+                  {(project) => <ProjectSettings server={server} project={project()} />}
+                </Show>
+              )}
+            </Show>
+          </Match>
+        </Switch>
+      </FeedbackProvider>
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@op
 import { useWebSettingsProfiles, type ProfileValues } from "./profiles/state"
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
+import { createFeedbackPreferences } from "./experimental/feedback-preferences"
 import type { WebInteraction } from "./web-interactions"
 import { usePlatform } from "@/runtime/platform/platform"
 import { withBasePath } from "@/runtime/platform/base-path"
@@ -137,6 +138,7 @@ const generalSchema = Persistence.struct({
   webAppIconsEnabled: Persistence.optional(Schema.Boolean),
   showLabOrigins: Persistence.optional(Schema.Boolean),
   showLabPreviews: Persistence.optional(Schema.Boolean),
+  featureFeedback: Persistence.optional(Schema.Boolean),
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
   showFileTree: Persistence.optional(Schema.Boolean),
@@ -540,6 +542,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       defaultSettings,
     )
 
+    const feedback = createFeedbackPreferences()
     const profiles = useWebSettingsProfiles()
 
     function section<S extends ProfileSection>(name: S) {
@@ -704,6 +707,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
 
     return {
       ready,
+      feedback,
       profileSnapshot,
       get current() {
         return store
@@ -724,6 +728,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         showLabOrigins: () => platform.platform === "web" && (store.general?.showLabOrigins ?? true),
         setShowLabOrigins(value: boolean) {
           setStore("general", "showLabOrigins", value)
+        },
+        featureFeedback: () => store.general?.featureFeedback ?? true,
+        setFeatureFeedback(value: boolean) {
+          setStore("general", "featureFeedback", value)
         },
         showLabPreviews: () => platform.platform === "web" && (store.general?.showLabPreviews ?? true),
         setShowLabPreviews(value: boolean) {
@@ -764,7 +772,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setWebInteraction(key: WebInteraction, enabled: boolean) {
           setStore("general", key, enabled)
         },
-        newTimeline: withFallback(() => store.general?.newTimeline, false),
+        newTimeline: createMemo(() => store.general?.newTimeline ?? feedback.defaults.newTimeline ?? false),
         setNewTimeline(value: boolean) {
           setStore("general", "newTimeline", value)
         },
@@ -772,7 +780,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setNewCodeModeTimeline(value: boolean) {
           setStore("general", "newCodeModeTimeline", value)
         },
-        modelRoles: withFallback(() => store.general?.modelRoles, false),
+        modelRoles: createMemo(() => store.general?.modelRoles ?? feedback.defaults.modelRoles ?? false),
         providerVisibility: withFallback(() => store.general?.providerVisibility, true),
         setProviderVisibility(value: boolean) {
           setStore("general", "providerVisibility", value)

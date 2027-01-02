@@ -976,6 +976,20 @@
         "typescript": "catalog:",
       },
     },
+    "services/feedback": {
+      "name": "@opencode/feedback",
+      "dependencies": {
+        "@opencode/schema": "workspace:*",
+        "jose": "6.0.11",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "catalog:",
+        "@tsconfig/node22": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+        "wrangler": "4.110.0",
+      },
+    },
     "services/files": {
       "name": "@opencode/files",
       "devDependencies": {
@@ -1946,6 +1960,8 @@
     "@opencode/data-server": ["@opencode/data-server@workspace:packages/data/server"],
 
     "@opencode/desktop": ["@opencode/desktop@workspace:packages/desktop"],
+
+    "@opencode/feedback": ["@opencode/feedback@workspace:services/feedback"],
 
     "@opencode/files": ["@opencode/files@workspace:services/files"],
 

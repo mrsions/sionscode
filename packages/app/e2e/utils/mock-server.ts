@@ -86,6 +86,10 @@ export interface MockServerConfig {
   serviceUpdate?: Resolvable<Settings.ServiceUpdate | null>
   // Scenarios own version validation and state changes; unconfigured install requests answer 501.
   onServiceUpdate?: (version: string) => Settings.ServiceUpdate | null
+  feedback?: {
+    board(): MockAnswer
+    vote(input: { key: string; choice: string; note: string; voter: string }): MockAnswer
+  }
   labs?: {
     switches: Settings.Labs["switches"]
     setLab?(input: { key: string; enabled: boolean; revision: string }): Settings.Labs
@@ -412,6 +416,27 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
+
+    // Never send fixture votes to the public board. Only the app's default mock owns this origin.
+    if (url.origin === "https://ai.sions.kr" && server === SERVER) {
+      const request = route.request()
+
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders })
+
+      if (url.pathname === "/api/experimental/feedback" && request.method() === "GET") {
+        const response = config.feedback?.board() ?? { status: 200, body: { features: [] } }
+
+        return route.fulfill({ status: response.status, headers: corsHeaders, json: response.body })
+      }
+
+      if (config.feedback && url.pathname === "/api/experimental/feedback/vote" && request.method() === "POST") {
+        const response = config.feedback.vote(request.postDataJSON())
+
+        return route.fulfill({ status: response.status, headers: corsHeaders, json: response.body })
+      }
+
+      return route.fulfill({ status: 404, headers: corsHeaders })
+    }
 
     if (!answers(page, server, url)) return route.fallback()
 

@@ -1177,6 +1177,132 @@ test("Conversation preferences group temporary storage, deletion and archive cle
   await expect(cleanup).not.toBeChecked()
 })
 
+test("feature voting respects saved switches and lets a mobile user replace and withdraw a survey", async ({
+  page,
+}, testInfo) => {
+  const votes: { key: string; choice: string; note: string; voter: string }[] = []
+  let reads = 0
+  const item = { key: "machines", likes: 7, dislikes: 2, status: "option" }
+
+  await mockWorkspace(page, {
+    name: "Feature feedback",
+    sessions: [],
+    labs: {
+      switches: [{ key: "machines", description: ConfigFlag.registry.machines, enabled: false, writable: true }],
+    },
+    seed: {
+      locale: "ko",
+      tabs: [],
+      settings: { general: { featureFeedback: false, newTimeline: false, showLabPreviews: false } },
+    },
+    feedback: {
+      board() {
+        reads++
+
+        if (reads === 1) return { status: 503, body: {} }
+
+        return {
+          status: 200,
+          body: {
+            features: [
+              item,
+              { key: "newTimeline", likes: 20, dislikes: 1, status: "default" },
+              { key: "modelRoles", likes: 24, dislikes: 0, status: "default" },
+              { key: "tabGroups", likes: 0, dislikes: 7, status: "removed" },
+            ],
+          },
+        }
+      },
+      vote(input) {
+        votes.push(input)
+
+        if (votes.length === 1) return { status: 429, body: {} }
+
+        item.likes = input.choice === "like" ? 8 : 7
+        item.dislikes = input.choice === "remove" ? 3 : 2
+
+        return { status: 200, body: item }
+      },
+    },
+  })
+  await page.goto("/")
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko")
+  await page.getByRole("button", { name: ko["sidebar.settings"], exact: true }).click()
+  const settings = page.getByTestId("settings-screen")
+  await expect(settings).toBeFocused({ timeout: APP_READY_TIMEOUT })
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  const enabled = settings.getByRole("switch", { name: "기능별 투표", exact: true })
+  const roles = settings.getByRole("switch", { name: "모델 역할", exact: true })
+  const timeline = settings.getByRole("switch", { name: "새 타임라인", exact: true })
+  await expect(enabled).not.toBeChecked()
+  await expect(roles).not.toBeChecked()
+  expect(reads).toBe(0)
+  await enabled.press("Space")
+  await expect(settings.getByText(ko["settings.feedback.offline"])).toBeVisible()
+  await expect(roles).toBeEnabled()
+  await settings.getByRole("button", { name: ko["common.retry"], exact: true }).click()
+  await expect(roles).toHaveCount(0)
+  await expect(timeline).toHaveCount(0)
+  await settings.getByRole("button", { name: "숨긴 옵션 보기" }).click()
+  await expect(roles).toBeChecked()
+  await expect(timeline).not.toBeChecked()
+  await roles.press("Space")
+  await expect(roles).not.toBeChecked()
+  await settings.getByRole("button", { name: ko["settings.features.title"], exact: true }).click()
+  const group = settings.getByRole("group", { name: "연결된 컴퓨터(워커)에 대한 의견", exact: true })
+  const like = group.getByRole("button", { name: /^좋아요/ })
+  const dislike = group.getByRole("button", { name: /^싫어요/ })
+  await expect(like).toHaveAccessibleName("좋아요 7")
+  await expect(settings.getByRole("switch", { name: ko["settings.experimental.row.tabGroups.title"] })).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dislike.click()
+  const note = group.getByRole("textbox", { name: ko["settings.feedback.note"] })
+  await note.fill("사용하지 않는 기능입니다.")
+  await note.press("Escape")
+  await expect(dislike).toBeFocused()
+  expect(votes).toEqual([])
+  await dislike.click()
+  await group.getByText(ko["settings.feedback.reason.remove"], { exact: true }).click()
+  await expect(group.getByRole("radio", { name: ko["settings.feedback.reason.remove"] })).toBeChecked()
+  await expect(note).toHaveValue("")
+  await note.fill("사용하지 않는 기능입니다.")
+  expect(await group.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await testInfo.attach("feature-survey-ko", { body: await group.screenshot(), contentType: "image/png" })
+  const submit = group.getByRole("button", { name: ko["common.submit"] })
+  await submit.click()
+  await expect(group.getByRole("status")).toHaveText(ko["settings.feedback.limited"])
+  await expect(note).toHaveValue("사용하지 않는 기능입니다.")
+  await submit.click()
+  await expect(dislike).toHaveAccessibleName("싫어요 3")
+  await expect(dislike).toHaveAttribute("aria-pressed", "true")
+  await page.reload()
+  await expect(dislike).toHaveAttribute("aria-pressed", "true")
+  await like.click()
+  await expect(like).toHaveAccessibleName("좋아요 8")
+  await expect(dislike).toHaveAccessibleName("싫어요 2")
+  await like.click()
+  await expect(group.getByRole("status")).toHaveText(ko["settings.feedback.cleared"])
+  await expect(like).toHaveAccessibleName("좋아요 7")
+  await expect(settings.getByRole("switch", { name: ko["settings.configuration.key.experimental.machines"] })).not.toBeChecked()
+  const voter = votes[0].voter
+  expect(voter).toMatch(/^[0-9a-f]{32}$/)
+  const survey = { key: "machines", voter, choice: "remove", note: "사용하지 않는 기능입니다." }
+  expect(votes).toEqual([
+    survey,
+    survey,
+    { key: "machines", voter, choice: "like", note: "" },
+    { key: "machines", voter, choice: "clear", note: "" },
+  ])
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await settings.getByRole("tab", { name: ko["settings.tab.experimental"], exact: true }).click()
+  await expect(enabled).toBeChecked()
+  await settings.getByRole("button", { name: "숨긴 옵션 보기" }).click()
+  await expect(roles).not.toBeChecked()
+  await enabled.press("Space")
+  await expect(settings.getByRole("button", { name: /^좋아요/ })).toHaveCount(0)
+  await expect(timeline).not.toBeChecked()
+})
+
 test("Labs groups server switches and omits graduated native paths", async ({ page }, testInfo) => {
   const updates: { key: string; enabled: boolean; revision: string }[] = []
 

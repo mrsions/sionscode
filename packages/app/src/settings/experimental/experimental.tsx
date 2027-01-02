@@ -13,6 +13,7 @@ import { useSettings } from "@/settings/model"
 import { settingsScroller } from "@/settings/scroller"
 import { conversationInteractions, webInteractions } from "@/settings/web-interactions"
 import { useWebSettingsProfiles } from "@/settings/profiles/state"
+import { FeedbackHeader } from "./feature-vote"
 import { LabRow, LabSwitch } from "./lab-row"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -182,6 +183,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
       </div>
 
       <div class="settings-tab-body">
+        <FeedbackHeader labs={!props.recommended} />
         <LabGroups
           recommended={props.recommended}
           sdk={props.sdk}
@@ -217,6 +219,7 @@ export const SettingsExperimental: Component<{ sdk?: ServerSDK; recommended?: bo
                       title={language.t("settings.experimental.row.sidebarOrganize.title")}
                       description={language.t("settings.experimental.row.sidebarOrganize.description")}
                       example="sidebarOrganize"
+                      action="settings-sidebar-organize"
                       checked={settings.general.sidebarOrganize() === "customize"}
                     >
                       <Select

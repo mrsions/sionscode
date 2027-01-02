@@ -21,6 +21,7 @@ import { createAgentModelSelection } from "../roles/agent-models"
 import { SettingsSearchField } from "../search-field"
 import { SettingsSearchEmpty } from "../search-empty"
 import { CacheAwareCompaction, InteractiveCompaction } from "../experimental/interactive-compaction"
+import { FeedbackHeader } from "../experimental/feature-vote"
 import { Schema } from "effect"
 import { useSettings } from "../model"
 import { useSettingsSurface } from "../surface"
@@ -94,6 +95,7 @@ export function SettingsConfiguration(props: { section?: Section; directory?: st
       </div>
       <div class="settings-tab-body settings-tab-body--sectioned configuration">
         <Show when={props.section === "compaction" && !options.query}>
+          <FeedbackHeader />
           <InteractiveCompaction />
           <Show when={!props.directory}>
             <CacheAwareCompaction />

@@ -14,6 +14,7 @@ export function InteractiveCompaction() {
       origin="sionscode"
       example={undefined}
       action="settings-interactive-compaction"
+      feedbackKey="interactiveCompaction"
       title={language.t("settings.interactiveCompaction.title")}
       description={language.t("settings.interactiveCompaction.description")}
       checked={settings.general.interactiveCompaction()}
@@ -37,6 +38,7 @@ export function CacheAwareCompaction() {
           origin="sionscode"
           example={undefined}
           action="settings-cache-aware-compaction"
+          feedbackKey={key}
           title={language.t("settings.configuration.key.experimental.cache_aware_compaction")}
           description={language.t("settings.experimental.detail.cache_aware_compaction")}
           checked={flag().enabled}

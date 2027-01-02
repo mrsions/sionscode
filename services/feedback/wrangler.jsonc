@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sionscode-feedback",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "ai.sions.kr",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sionscode-feature-feedback",
+      "database_id": "f5aa4393-73aa-481c-9a0e-cd4ef24de820"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "WRITES",
+      "namespace_id": "27102",
+      "simple": {
+        "limit": 24,
+        "period": 60
+      }
+    },
+    {
+      "name": "BALLOTS",
+      "namespace_id": "27103",
+      "simple": {
+        "limit": 3,
+        "period": 60
+      }
+    }
+  ],
+  "vars": {
+    "ACCESS_TEAM": "https://sions-kr-pages.cloudflareaccess.com",
+    "ACCESS_AUD": "df8675383d9feef86254cde115ce02bf8c88d75d7585f91056d14ef46ef0c712"
+  }
+}

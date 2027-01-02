@@ -54,6 +54,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "about", label: "settings.tab.about", keywords: "version license credits" },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
   {
+    tab: "experimental",
+    label: "settings.feedback.title",
+    description: "settings.feedback.description",
+    target: "settings-feature-feedback",
+    keywords: "ai.sions.kr like dislike vote survey 좋아요 싫어요 투표 설문 의견",
+  },
+  {
     tab: "features",
     label: "settings.experimental.showPreviews",
     target: "settings-lab-previews",
