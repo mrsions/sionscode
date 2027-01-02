@@ -191,7 +191,7 @@ export const configurationDescriptions = {
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.codex2scode": "Forward Codex prompts to a linked scode session. Run scode codex2scode install and trust the hooks in Codex.",
   "settings.experimental.detail.astra_bili_delta":
-    "On compatible Responses WebSockets, alternate between the full conversation and new messages until Bili compresses the conversation. Applies to all models and uses a separate compression history. Requires storage.unified=full and rollout.features.wsDeltaContinuation=true in Bili. Off by default.",
+    "On compatible Responses HTTP requests, Bili can send only new items after acknowledgement (Bili 0.1.219: storage.unified=full, rollout.features.egressPlane=true and rollout.features.pluginEnvelope=true). Unsupported requests use full history. WebSockets alternate full and incremental requests in a separate history until compression (requires rollout.features.wsDeltaContinuation=true). Off by default.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
   "settings.configuration.detail.warming.activity": "Extend a live warming window on model requests (default), session views and writes, or views and writes across its location. Activity never resets the attempt count.",
@@ -411,7 +411,7 @@ export const dict = {
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
   "settings.configuration.key.experimental.astra_bili_delta": "Incremental requests (Bili)",
   "settings.experimental.preview.astra_bili_delta.off": "Bili reprocesses the full conversation",
-  "settings.experimental.preview.astra_bili_delta.on": "Alternate full and incremental requests",
+  "settings.experimental.preview.astra_bili_delta.on": "Send new items when supported",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",
   "settings.configuration.key.experimental.litellm": "LiteLLM connection",
   "settings.configuration.key.experimental.go_notices": "OpenCode Go usage notices",

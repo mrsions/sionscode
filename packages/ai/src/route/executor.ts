@@ -359,7 +359,7 @@ export const withFetch = (
       Effect.provide(FetchHttpClient.layer),
       Effect.provideService(FetchHttpClient.Fetch, fetch),
     )
-  return middleware === undefined ? send : (request) => middleware(request, send)
+  return middleware === undefined ? send : (request, _, responses) => middleware(request, send, responses)
 }
 
 export * as RequestExecutor from "./executor.js"

@@ -1,5 +1,6 @@
 export * as BiliDelta from "./bili-delta.js"
 
+import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import type { SessionModelTransport } from "./model-transport.js"
@@ -81,3 +82,64 @@ export const select = Effect.fnUntraced(function* (
     allowContinuation: previousMode === "full" && (yield* unfolded(http, proxy, id, "proxy")),
   }
 })
+
+// Bili 0.1.219 matches only the last acknowledged id. Bind each id to its
+// entire wire prefix so edits, branches and repeated tool results cannot
+// append to a different history. One host message may lower to many items.
+const envelopeKeys = new Set([
+  "input",
+  "instructions",
+  "model",
+  "stream",
+  "temperature",
+  "top_p",
+  "top_logprobs",
+  "max_output_tokens",
+  "text",
+  "tools",
+  "tool_choice",
+  "parallel_tool_calls",
+  "reasoning",
+  "metadata",
+  "prompt_cache_key",
+  "session_id",
+  "user",
+  "truncation",
+  "store",
+  "include",
+  "safety_identifier",
+])
+
+const record = Schema.is(Schema.Record(Schema.String, Schema.Unknown))
+
+export function envelope(body: unknown) {
+  if (!record(body) || !Array.isArray(body.input)) return
+  if (Object.keys(body).some((key) => !envelopeKeys.has(key) && body[key] !== undefined)) return
+  // The Responses bridge hoists the leading developer message into the
+  // system section. The older envelope expects that section in instructions.
+  const head = body.input[0]
+  const hoist =
+    head?.role === "developer" &&
+    head.type === "message" &&
+    typeof head.content === "string" &&
+    head.content.length > 0 &&
+    body.instructions === undefined
+  const input = hoist ? body.input.slice(1) : body.input
+  if (!input.length || input.length > 4096) return
+  const messages: { id: string; role?: string }[] = []
+  const hash = createHash("sha256")
+  for (const item of input) {
+    if (!item || typeof item !== "object") return
+    // The v1 envelope cannot round-trip developer updates or opaque items.
+    if (
+      item.role !== "user" &&
+      item.role !== "assistant" &&
+      item.type !== "function_call" &&
+      item.type !== "function_call_output"
+    )
+      return
+    hash.update(JSON.stringify(item)).update("\n")
+    messages.push({ id: "msg_" + hash.copy().digest("hex").slice(0, 32), role: item.role })
+  }
+  return { messages, text: hoist ? JSON.stringify({ ...body, instructions: head.content, input }) : undefined }
+}

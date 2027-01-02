@@ -92,6 +92,8 @@ export interface SessionModelRequest {
 }
 
 export interface SessionHttpRequest {
+  /** Ordered identities of compatible Responses input items, when incremental transport is enabled. */
+  readonly messages?: ReadonlyArray<{ readonly id: string; readonly role?: string }>
   readonly sessionID: Session.ID
   readonly agent: Agent.ID
   readonly model: Model.Ref

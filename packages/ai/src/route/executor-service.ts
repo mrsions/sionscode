@@ -18,6 +18,8 @@ export type HttpHandler = (
 export type HttpMiddleware = (
   request: HttpClientRequest.HttpClientRequest,
   handler: HttpHandler,
+  /** Responses body before transport encoding, for middleware that transforms JSON. */
+  responses?: { readonly body: unknown; readonly text: string },
 ) => Effect.Effect<HttpClientResponse.HttpClientResponse, Error>
 
 export class RequestExecutorService extends Context.Service<RequestExecutorService, Interface>()(

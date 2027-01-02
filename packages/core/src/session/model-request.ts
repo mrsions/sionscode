@@ -596,33 +596,58 @@ export const layer = Layer.effect(
             : base.model,
         http: { ...base.http, headers: Object.keys(modelHook.headers).length === 0 ? undefined : modelHook.headers },
       }
+      const delta = kind === "primary" && (yield* flags.enabled("astra_bili_delta"))
       const hasHttpHooks =
         (yield* hooks.has("session", "http.request", model.ref.providerID)) ||
         (yield* hooks.has("session", "http.response", model.ref.providerID))
       const http: StreamOptions["http"] = hasHttpHooks
-        ? (req, handler) =>
+        ? (req, handler, responses) =>
             Effect.gen(function* () {
-              const request = yield* HttpClientRequest.toWeb(req)
+              const original = yield* HttpClientRequest.toWeb(req)
+              const json = delta ? responses : undefined
+              const encoding = json && original.headers.get("content-encoding")
+              const envelope = json && BiliDelta.envelope(json.body)
+              const text = envelope?.text ?? json?.text
+              const request = (encoding || envelope?.text) && text ? new Request(original, { body: text }) : original
+              if (request !== original) {
+                request.headers.delete("content-encoding")
+                request.headers.delete("content-length")
+              }
+              const messages = envelope?.messages
               const before = yield* hooks
-                .trigger("session", "http.request", { ...scope, request, response: undefined })
+                .trigger("session", "http.request", {
+                  ...scope,
+                  request,
+                  response: undefined,
+                  ...(messages && { messages }),
+                })
                 .pipe(Effect.catchCause(ModelRetry.requestHookFailure))
               const reply = (sent: HttpClientRequest.HttpClientRequest, response: Response) =>
                 hooks
                   .trigger("session", "http.response", { ...scope, request: before.request, response })
                   .pipe(Effect.map((after) => HttpClientResponse.fromWeb(sent, after.response)))
               if (before.response) return yield* reply(HttpClientRequest.fromWeb(before.request), before.response)
-              // A hook that kept the request object cannot have replaced its body, so the original body is sent as is.
-              // Reading it back would hold a second full copy of the request, screenshots included, for the whole call.
-              const sent =
-                before.request === request
-                  ? HttpClientRequest.setBody(HttpClientRequest.fromWeb(request), req.body)
-                  : before.request.body
-                    ? HttpClientRequest.bodyUint8Array(
-                        HttpClientRequest.fromWeb(before.request),
-                        new Uint8Array(yield* Effect.promise(() => before.request.clone().arrayBuffer())),
-                        before.request.headers.get("content-type") ?? undefined,
-                      )
-                    : HttpClientRequest.fromWeb(before.request)
+              // Bili also replaces the Request when only routing it to localhost.
+              // Restore the provider's original body and encoding on a full resend.
+              const changed = before.request !== request
+              const bytes =
+                changed && before.request.body
+                  ? new Uint8Array(yield* Effect.promise(() => before.request.clone().arrayBuffer()))
+                  : undefined
+              const reuse = !changed || (request !== original && bytes && new TextDecoder().decode(bytes) === text)
+              const outgoing = HttpClientRequest.fromWeb(before.request)
+              const sent = reuse
+                ? HttpClientRequest.setBody(
+                    encoding ? HttpClientRequest.setHeader(outgoing, "content-encoding", encoding) : outgoing,
+                    req.body,
+                  )
+                : bytes
+                  ? HttpClientRequest.bodyUint8Array(
+                      outgoing,
+                      bytes,
+                      before.request.headers.get("content-type") ?? undefined,
+                    )
+                  : outgoing
               const res = yield* handler(sent)
               const response = new Response(
                 [204, 205, 304].includes(res.status) ? null : yield* Stream.toReadableStreamEffect(res.stream),
@@ -634,8 +659,6 @@ export const layer = Layer.effect(
       // HTTP hooks wrap every HTTP request, including the WebSocket fallback path. The route decides
       // which transport actually carries the request, so both hook families are always offered.
       const websocket = input.webSocket === "session" && model.transport === "websocket"
-      // Keep the original Labs key so existing opt-ins carry over to compatible routes.
-      const delta = websocket && kind === "primary" && (yield* flags.enabled("astra_bili_delta"))
       const interceptor: SessionModelTransport.Interceptor | undefined = websocket
         ? {
             handshake: (connect, previousMode) =>

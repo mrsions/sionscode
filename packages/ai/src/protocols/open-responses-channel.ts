@@ -153,11 +153,14 @@ export const transport = <Body>(options: Options): Transport<Body, Prepared, str
           headers: parts.headers,
           encoding: input.request.http?.encoding,
         })
+        const middleware = input.middleware
         return {
           http: {
             request,
             framing: Framing.sse,
-            middleware: input.middleware,
+            middleware: middleware
+              ? (req, send) => middleware(req, send, { body: parts.jsonBody, text: parts.bodyText })
+              : undefined,
           },
           channel,
         }

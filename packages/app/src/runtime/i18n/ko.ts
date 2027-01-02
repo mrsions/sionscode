@@ -466,9 +466,9 @@ export const dict = {
   "settings.experimental.preview.persistent_reasoning.on": "Persistent 선택 가능",
   "settings.configuration.key.experimental.astra_bili_delta": "증분 전송 (Bili)",
   "settings.experimental.detail.astra_bili_delta":
-    "모델에 관계없이 증분 전송을 지원하는 Responses WebSocket 연결에서 전체 대화와 새 메시지를 번갈아 보냅니다. 압축 기록은 별도로 관리하며, 압축 후에는 전체 대화를 보냅니다. Bili에서 storage.unified=full과 rollout.features.wsDeltaContinuation=true를 설정해야 합니다. 기본값은 꺼짐입니다.",
+    "호환되는 Responses HTTP 요청은 Bili가 수신을 확인한 뒤 새 항목만 전송합니다. Bili 0.1.219에서는 storage.unified=full, rollout.features.egressPlane=true, rollout.features.pluginEnvelope=true가 필요합니다. 지원하지 않는 요청은 전체 대화를 보냅니다. WebSocket은 별도 기록을 사용하며 압축 전까지 전체 전송과 증분 전송을 번갈아 사용합니다(rollout.features.wsDeltaContinuation=true 필요). 기본값은 꺼짐입니다.",
   "settings.experimental.preview.astra_bili_delta.off": "Bili가 전체 대화를 다시 처리",
-  "settings.experimental.preview.astra_bili_delta.on": "전체 전송과 증분 전송을 번갈아 사용",
+  "settings.experimental.preview.astra_bili_delta.on": "지원하는 요청은 새 항목만 전송",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",
   "settings.configuration.key.experimental.litellm": "LiteLLM 연결",
   "settings.configuration.key.experimental.go_notices": "OpenCode Go 사용 알림",

@@ -6,6 +6,7 @@ import {
   LanguageModel,
   Message,
   ReasoningPart,
+  SystemPart,
   TextPart,
   ToolDefinition,
 } from "@opencode/ai/effect"
@@ -251,6 +252,77 @@ describe("SessionModelRequest HTTP hooks", () => {
       expect(response.status).toBe(403)
       expect(yield* response.json).toEqual({ error: { message: "answered by plugin" } })
       expect(seen).toEqual(["request:true", "response:403"])
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.effect("offers pre-encoding Responses JSON and prefix-stable IDs to HTTP plugins only when enabled", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const config = yield* Config.Test
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const seen: string[][] = []
+      const encoded: (string | null)[] = []
+      const sent: string[] = []
+      yield* hooks.register("session", "http.request", (event) =>
+        Effect.promise(async () => {
+          encoded.push(event.request.headers.get("content-encoding"))
+          if (!event.messages) {
+            event.request = new Request("https://proxy.test/responses", event.request)
+            return
+          }
+          const body = JSON.parse(await event.request.clone().text())
+          expect(body.instructions).toBe("System")
+          seen.push(event.messages.map((message) => message.id))
+          event.request = new Request(event.request, { body: JSON.stringify(body.input.at(-1)) })
+        }),
+      )
+      const call = Effect.fnUntraced(function* (enabled: boolean, messages: Message[]) {
+        const experimental = new ConfigExperimental.Info({ astra_bili_delta: enabled })
+        yield* config.setEntries([new Document({ type: "document", info: new Info({ experimental }) })])
+        const prepared = yield* requests.primary({
+          session,
+          agent: Agent.ID.make("build"),
+          model: SessionRunnerModel.resolved(OpenAI.model("gpt-6.3-astra", { apiKey: "fixture" }), model),
+          system: [SystemPart.make("System")],
+          messages,
+        })
+        yield* ai
+          .generate({ ...prepared.request, http: { ...prepared.request.http, encoding: "zstd" } }, prepared.options)
+          .pipe(
+            Effect.provide(AI.layer, { local: true }),
+            Effect.provideService(
+              HttpClient.HttpClient,
+              HttpClient.make((request) =>
+                Effect.gen(function* () {
+                  const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
+                  sent.push(web.headers.get("content-encoding") ?? (yield* Effect.promise(() => web.text())))
+                  return HttpClientResponse.fromWeb(
+                    request,
+                    new Response('data: {"type":"response.completed","response":{"id":"resp_1"}}\n\n', {
+                      headers: { "content-type": "text/event-stream" },
+                    }),
+                  )
+                }),
+              ),
+            ),
+          )
+      })
+      const first = Message.user("First")
+      const last = Message.user("Last")
+      yield* call(false, [first])
+      yield* call(true, [first])
+      yield* call(true, [first, last])
+      yield* call(true, [Message.user("Edited"), last])
+      yield* call(true, [first, Message.system("Update"), last])
+      expect(encoded).toEqual(["zstd", null, null, null, null])
+      expect(sent[4]).toBe("zstd")
+      expect(sent[0]).toBe("zstd")
+      expect(sent[2]).toContain("Last")
+      expect(sent[2]).not.toContain("First")
+      expect(seen[0]).toHaveLength(1)
+      expect(seen[1]).toHaveLength(2)
+      expect(seen[1]?.[0]).toBe(seen[0]?.[0])
+      expect(seen[2]?.[1]).not.toBe(seen[1]?.[1])
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
   )
 
