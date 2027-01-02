@@ -464,6 +464,11 @@ export const dict = {
     "GPT-6.3 Astra의 추론 강도에 ∞ Persistent를 추가합니다. /persistent로 켜고 /persistent off로 이전 강도로 돌아갑니다. 설정 → 구성에서 최대 시간(기본 24시간, 최대 30일)을 정할 수 있습니다. 작업이 길어지면 토큰 사용량과 비용이 늘어날 수 있습니다.",
   "settings.experimental.preview.persistent_reasoning.off": "기본 추론 옵션만 표시",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent 선택 가능",
+  "settings.configuration.key.experimental.astra_bili_delta": "증분 전송 (Bili)",
+  "settings.experimental.detail.astra_bili_delta":
+    "모델에 관계없이 증분 전송을 지원하는 Responses WebSocket 연결에서 전체 대화와 새 메시지를 번갈아 보냅니다. 압축 기록은 별도로 관리하며, 압축 후에는 전체 대화를 보냅니다. Bili에서 storage.unified=full과 rollout.features.wsDeltaContinuation=true를 설정해야 합니다. 기본값은 꺼짐입니다.",
+  "settings.experimental.preview.astra_bili_delta.off": "Bili가 전체 대화를 다시 처리",
+  "settings.experimental.preview.astra_bili_delta.on": "전체 전송과 증분 전송을 번갈아 사용",
   "settings.configuration.key.experimental.model_speeds": "모델 응답 속도",
   "settings.configuration.key.experimental.litellm": "LiteLLM 연결",
   "settings.configuration.key.experimental.go_notices": "OpenCode Go 사용 알림",
@@ -1144,7 +1149,7 @@ export const dict = {
     "이 서버에서 모델에 보내는 텍스트와 답변에 포함된 단어나 문구를 바꿉니다.",
   "settings.nsfw.requests": "모델에 보내는 텍스트 필터링",
   "settings.nsfw.replies": "모델 답변 필터링",
-  "settings.nsfw.scope": "대화에는 내가 쓴 원문이 남습니다. 도구 인수가 답변 필터에 걸리면 실행 전에 호출을 차단합니다.",
+  "settings.nsfw.scope": "내 메시지와 도구 실행 인수는 원문을 유지합니다. 도구 인수와 결과는 모델에 보낼 때는 전송 필터로, 대화에 표시할 때는 답변 필터로 치환합니다.",
   "settings.nsfw.media": "사진 및 동영상",
   "settings.nsfw.mediaScope":
     "이 서버에서 모델에 보내는 사본과 새로 생성한 결과에 모자이크를 적용합니다. 원본 첨부 파일과 이전 대화는 그대로 유지됩니다.",
@@ -1185,6 +1190,10 @@ export const dict = {
   "settings.nsfw.collapse": "문장 쌍 닫기",
   "settings.nsfw.remote": "순화 전 원문과 치환 후보를 비교합니다. 아래 다운로드 버튼을 누르면 Hugging Face에서 자료를 가져옵니다. 추가하고 저장한 규칙만 서버에 전송합니다.",
   "settings.nsfw.builtIn": "기본 치환 쌍",
+  "settings.nsfw.loadBoth": "두 자료 함께 다운로드",
+  "settings.nsfw.catalog.both": "ParaDetox + KoDetox",
+  "settings.nsfw.bulk": "검색 결과 전체 추가",
+  "settings.nsfw.bulkHint": "검색 결과의 모든 페이지에서 문장 전체를 추가합니다. 기존 치환어를 유지하며, 같은 원문에 후보가 여러 개면 첫 번째를 사용합니다. 저장하면 적용됩니다.",
   "settings.nsfw.loadPara": "ParaDetox 다운로드",
   "settings.nsfw.loadKo": "KoDetox 다운로드",
   "settings.nsfw.import": "파일 가져오기",
@@ -1217,7 +1226,7 @@ export const dict = {
   "settings.nsfw.error.dictionary": "단어를 하나 이상 입력하거나 기본 목록을 추가하세요.",
   "settings.nsfw.error.direction": "텍스트, 사진, 동영상 필터 중 하나 이상을 선택하세요.",
   "settings.nsfw.error.replacement": "기본 치환어를 1~64자로 입력하세요.",
-  "settings.nsfw.error.limit": "사전은 최대 65,536자까지 입력할 수 있습니다.",
+  "settings.nsfw.error.limit": "사전은 최대 4,194,304자까지 입력할 수 있습니다.",
   "settings.nsfw.error.duplicate": "{{line}}번째 줄의 단어가 앞에서 이미 사용되었습니다.",
   "settings.nsfw.error.entry": "{{line}}번째 줄을 확인하세요. 원문과 치환문은 각각 1~1,024자로 입력하세요.",
   "settings.nsfw.error.conflict": "다른 곳에서 필터를 변경했습니다. 편집 내용을 복사한 다음 변경 사항을 취소하고 다시 불러오세요.",
@@ -1226,8 +1235,16 @@ export const dict = {
     "모델에 보낼 때만 원문을 바꿉니다. 답변을 표시하거나 도구를 실행하기 전에 이번 요청에서 사용한 별칭을 원문으로 되돌립니다.",
   "settings.masking.storage":
     "규칙은 이 서버에서 공유합니다. 원문과 정규식은 서버의 로컬 데이터베이스에 저장하고 저장 후에는 표시하지 않습니다. 이름과 바꿀 값에는 비밀을 넣지 마세요. 로컬 대화 기록에는 원문이 남습니다.",
+  "settings.masking.numbered": "번호 별칭 사용",
+  "settings.masking.numberedHint":
+    "예: run → walk 규칙을 쓰면 모델은 run을 walk_1로, 원래의 walk는 그대로 받습니다. 한 요청에서 같은 원문에는 같은 번호를 쓰고, 이미 있는 별칭은 건너뜁니다.",
+  "settings.nsfw.secretAliases": "치환어가 없는 항목에 임의 별칭 사용",
+  "settings.nsfw.secretHint":
+    "치환어가 없는 사전 항목은 모델에 secret_a7K2p9Qx처럼 보냅니다. 같은 요청에서만 별칭을 재사용하고 도구 실행 전에 원문으로 복원합니다. 답변 필터를 켜면 화면에는 기본 치환어가 표시됩니다.",
+  "settings.nsfw.numberedHint":
+    "run => walk처럼 치환어를 지정하면 run은 walk_1로 보내고 원래의 walk는 그대로 둡니다. 모델이 도구 인수에 walk_1을 쓰면 실행 전에 run으로 복원합니다. 답변 필터를 켜면 화면에는 치환어가 표시됩니다.",
   "settings.masking.priority":
-    "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 임의의 별칭을 만듭니다.",
+    "왼쪽부터 찾고, 같은 위치에서는 위쪽 규칙을 우선합니다. 원문을 구분할 수 없으면 전송을 중단합니다. 바꿀 값을 비우면 요청마다 원문별로 secret_a7K2p9Qx 같은 임의의 별칭을 만듭니다.",
   "settings.masking.add": "규칙 추가",
   "settings.masking.defaultName": "규칙 {{index}}",
   "settings.masking.name": "규칙 이름",

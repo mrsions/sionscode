@@ -1,7 +1,7 @@
 export * as ServerAuth from "./auth"
 
 import { Context, Layer, Option, Redacted } from "effect"
-import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto"
 
 export type DecodedCredentials = {
   readonly username: string
@@ -81,6 +81,23 @@ export function verifyFileTicket(ticket: string, path: string, config: Info, now
   const password = passwordOf(config)
   if (password === undefined) return false
   const expires = verifySignature(ticket, (timestamp) => sign(password, `${timestamp}\n${path}`, FILE_TICKET_KEY))
+  return expires !== undefined && expires * 1000 > now
+}
+
+// Relative resources inherit the preview path. Its ticket authorizes this artifact only, never a session or a machine file.
+const ARTIFACT_TICKET_KEY = "opencode-artifact-preview-v1"
+// workerd permits randomness only inside a handler; keep one key once a preview needs it.
+let localPreviewKey: string | undefined
+
+export function issueArtifactTicket(config: Info, id: string, now = Date.now()) {
+  const password = passwordOf(config) ?? (localPreviewKey ??= randomUUID())
+  const expires = String(Math.floor(now / 1000) + 15 * 60)
+  return `${expires}.${sign(password, `${expires}\n${id}`, ARTIFACT_TICKET_KEY)}`
+}
+
+export function verifyArtifactTicket(ticket: string, id: string, config: Info, now = Date.now()) {
+  const password = passwordOf(config) ?? (localPreviewKey ??= randomUUID())
+  const expires = verifySignature(ticket, (timestamp) => sign(password, `${timestamp}\n${id}`, ARTIFACT_TICKET_KEY))
   return expires !== undefined && expires * 1000 > now
 }
 

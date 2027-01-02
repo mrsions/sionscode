@@ -12695,6 +12695,17 @@ pub struct ExperimentalArtifactsDeleteInput {
     pub location: Option<LocationQueryInput>,
 }
 
+/// Input of `Client::experimental_artifacts_ticket`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalArtifactsTicketInput {
+    pub artifact_id: ArtifactID,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalArtifactsTicketOutput {
+    pub ticket: String,
+}
+
 /// Input of `Client::experimental_artifacts_view`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalArtifactsViewInput {
@@ -14267,6 +14278,8 @@ pub struct ModelMaskingRule {
     pub mode: ModelMaskingRuleMode,
     #[serde(rename = "ignoreCase")]
     pub ignore_case: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
     pub replacement: String,
 }
 
@@ -14290,6 +14303,8 @@ pub struct ModelMaskingEdit {
     pub mode: ModelMaskingRuleMode,
     #[serde(rename = "ignoreCase")]
     pub ignore_case: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
     pub replacement: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
@@ -14342,6 +14357,10 @@ pub struct ModelMaskingFilter {
     pub replies: bool,
     #[serde(rename = "wholeBlock")]
     pub whole_block: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<bool>,
+    #[serde(rename = "secretAliases", default, skip_serializing_if = "Option::is_none")]
+    pub secret_aliases: Option<bool>,
     #[serde(rename = "mosaicImages", default, skip_serializing_if = "Option::is_none")]
     pub mosaic_images: Option<bool>,
     #[serde(rename = "mosaicVideos", default, skip_serializing_if = "Option::is_none")]
@@ -14366,6 +14385,8 @@ pub struct ExperimentalMaskingConfigureFilterInput {
     pub requests: bool,
     pub replies: bool,
     pub whole_block: bool,
+    pub numbered: Option<bool>,
+    pub secret_aliases: Option<bool>,
     pub mosaic_images: Option<bool>,
     pub mosaic_videos: Option<bool>,
     pub mosaic_all: Option<bool>,
@@ -15953,6 +15974,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub model_fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persistent_reasoning: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_bili_delta: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_temp: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

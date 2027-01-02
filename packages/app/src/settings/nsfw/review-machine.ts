@@ -76,6 +76,7 @@ export function view(state: State) {
     error: state.status === "failed" ? state.error : undefined,
     source: ready?.source,
     results: rows && {
+      rows,
       count: rows.length,
       query: ready.query,
       items: rows.slice(offset, offset + pageSize),

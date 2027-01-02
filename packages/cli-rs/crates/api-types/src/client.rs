@@ -1980,6 +1980,15 @@ pub fn experimental_artifacts_delete(input: &ExperimentalArtifactsDeleteInput) -
     call
 }
 
+/// `POST /api/experimental/artifacts/:artifactID/ticket` (`artifacts.ticket`)
+pub fn experimental_artifacts_ticket(
+    input: &ExperimentalArtifactsTicketInput,
+) -> Call<ExperimentalArtifactsTicketOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 403, 404, 503]);
+    call.path = format!("/api/experimental/artifacts/{}/ticket", call.param(&input.artifact_id));
+    call
+}
+
 /// `GET /api/experimental/artifacts/:artifactID/view/*` (`artifacts.view`)
 pub fn experimental_artifacts_view(input: &ExperimentalArtifactsViewInput) -> Call<bytes::Bytes> {
     let mut call = Call::new("GET", String::new(), Reply::Binary, 200, &[400, 401, 403, 404, 503]);
@@ -2648,6 +2657,12 @@ pub fn experimental_masking_configure_filter(
     call.field("requests", &input.requests);
     call.field("replies", &input.replies);
     call.field("wholeBlock", &input.whole_block);
+    if let Some(value) = &input.numbered {
+        call.field("numbered", value);
+    }
+    if let Some(value) = &input.secret_aliases {
+        call.field("secretAliases", value);
+    }
     if let Some(value) = &input.mosaic_images {
         call.field("mosaicImages", value);
     }
@@ -3903,6 +3918,12 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.artifacts.ticket" => Some((|| {
+            Ok(experimental_artifacts_ticket(&ExperimentalArtifactsTicketInput {
+                artifact_id: field(input, "artifactID")?,
+            })
+            .cast())
+        })()),
         "experimental.artifacts.view" => Some((|| {
             Ok(experimental_artifacts_view(&ExperimentalArtifactsViewInput {
                 artifact_id: field(input, "artifactID")?,
@@ -4225,6 +4246,8 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 requests: field(input, "requests")?,
                 replies: field(input, "replies")?,
                 whole_block: field(input, "wholeBlock")?,
+                numbered: field(input, "numbered")?,
+                secret_aliases: field(input, "secretAliases")?,
                 mosaic_images: field(input, "mosaicImages")?,
                 mosaic_videos: field(input, "mosaicVideos")?,
                 mosaic_all: field(input, "mosaicAll")?,

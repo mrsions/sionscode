@@ -9,6 +9,8 @@ export const Rule = Schema.Struct({
   enabled: Schema.Boolean,
   mode: Schema.Literals(["literal", "regex"]),
   ignoreCase: Schema.Boolean,
+  /** Append a request-local number to a nonempty replacement. */
+  numbered: optional(Schema.Boolean),
   /** Empty means a new opaque alias per distinct match and request. */
   replacement: Schema.String,
 }).annotate({ identifier: "ModelMasking.Rule" })
@@ -45,6 +47,10 @@ export const Filter = Schema.Struct({
   requests: Schema.Boolean,
   replies: Schema.Boolean,
   wholeBlock: Schema.Boolean,
+  /** Number explicit dictionary replacements on their way to the model. */
+  numbered: optional(Schema.Boolean),
+  /** Send bare dictionary terms as request-local secret_ aliases instead of the display marker. */
+  secretAliases: optional(Schema.Boolean),
   mosaicImages: optional(Schema.Boolean),
   mosaicVideos: optional(Schema.Boolean),
   mosaicAll: optional(Schema.Boolean),

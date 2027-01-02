@@ -19,6 +19,8 @@ const defaults: ModelMasking.Filter = {
   requests: true,
   replies: true,
   wholeBlock: false,
+  numbered: false,
+  secretAliases: true,
   mosaicImages: false,
   mosaicVideos: false,
   mosaicAll: false,
@@ -36,6 +38,7 @@ type Saved = typeof Saved.Type
 export class Invalid extends Schema.TaggedError<Invalid>()("InvalidMaskingRule", { code: Schema.String }) {}
 
 export interface Interface {
+  readonly display: Effect.Effect<Nsfw.Filter["apply"] | undefined>
   readonly filterEnabled: Effect.Effect<boolean, Invalid>
   readonly filter: Effect.Effect<ModelMasking.Filter, Invalid>
   readonly updateFilter: (input: ModelMasking.Filter) => Effect.Effect<ModelMasking.Filter, Invalid>
@@ -53,15 +56,17 @@ function visible(saved: Saved): ModelMasking.Settings {
 
 function merge(saved: Saved, input: ModelMasking.Update) {
   if (input.revision !== saved.revision) throw new Invalid({ code: "conflict" })
-  const previous = new Map(saved.rules.map((rule) => [rule.id, rule.pattern]))
+  const previous = new Map(saved.rules.map((rule) => [rule.id, rule]))
   const ids = new Set<string>()
   const rules = input.rules.map((rule) => {
     if (!rule.id || rule.id.length > 80 || ids.has(rule.id) || !rule.name.trim() || rule.name.length > 100)
       throw new Invalid({ code: "rule" })
     ids.add(rule.id)
-    const pattern = rule.pattern ?? previous.get(rule.id)
+    const prior = previous.get(rule.id)
+    const pattern = rule.pattern ?? prior?.pattern
     if (!pattern) throw new Invalid({ code: "pattern" })
-    return { ...rule, pattern }
+    const numbered = rule.numbered ?? prior?.numbered
+    return { ...rule, pattern, ...(numbered !== undefined && { numbered }) }
   })
   return { rules, revision: saved.revision + 1 }
 }
@@ -107,7 +112,8 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
         const value: unknown = yield* kv.get(filterKey)
         if (value === undefined) return defaults
         if (!Schema.is(ModelMasking.Filter)(value)) return yield* new Invalid({ code: "dictionary" })
-        return { ...defaults, ...value }
+        // Older dictionaries with a custom marker keep using it on the wire.
+        return { ...defaults, ...value, secretAliases: value.secretAliases ?? value.replacement === defaults.replacement }
       })
       // Share just the immutable trie. All stream cursors and alias maps are per invocation.
       let cached: { revision: number; filter: Nsfw.Filter } | undefined
@@ -131,15 +137,24 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
         enabled,
         filterEnabled,
         filter,
+        // Live tool progress can arrive many times per second. Reuse the compiled
+        // dictionary, including changes made through updateFilter, between requests.
+        display: Effect.gen(function* () {
+          if (!(yield* filterEnabled)) return
+          const current = cached?.filter ?? (yield* activeFilter)
+          return current.replies ? current.apply : undefined
+        }).pipe(Effect.orElseSucceed(() => undefined)),
         updateFilter: (input) =>
           lock.withPermits(1)(
             Effect.gen(function* () {
               const current = yield* filter
               if (input.revision !== current.revision) return yield* new Invalid({ code: "conflict" })
-              // An older client saving the text dictionary must not turn off media protection.
+              // Preserve options omitted by older clients.
               const saved = {
                 ...input,
                 revision: current.revision + 1,
+                numbered: input.numbered ?? current.numbered ?? false,
+                secretAliases: input.secretAliases ?? current.secretAliases ?? true,
                 mosaicImages: input.mosaicImages ?? current.mosaicImages ?? false,
                 mosaicVideos: input.mosaicVideos ?? current.mosaicVideos ?? false,
                 mosaicAll: input.mosaicAll ?? current.mosaicAll ?? false,
@@ -147,6 +162,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
               const result = Nsfw.compile(saved)
               if ("error" in result) return yield* new Invalid({ code: result.error })
               yield* kv.set(filterKey, saved)
+              cached = { revision: saved.revision, filter: result.filter }
               return saved
             }),
           ),
@@ -164,7 +180,7 @@ export const layer: Layer.Layer<Service, never, KV.Service | Global.Service | Lo
           const { create } = yield* prepare(input)
           return yield* checked(() => {
             const codec = create()
-            const masked = codec.mask(input.sample)
+            const masked = codec.prepare((mask) => mask(input.sample))
             codec.verify()
             return { masked }
           })

@@ -10,6 +10,8 @@ export const sionscode = {
   model_fallback: "Try connected accounts in order, then other enabled models, when a chat model runs out of quota.",
   persistent_reasoning:
     "Add ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more. Off by default.",
+  astra_bili_delta:
+    "On compatible Responses WebSockets, alternate between the full conversation and new messages until Bili compresses the conversation. Applies to all models and uses a separate compression history. Requires storage.unified=full and rollout.features.wsDeltaContinuation=true in Bili. Off by default.",
   workspace_temp:
     "Store local session temporary files and default image and video outputs in .sionscode/TEMP under the workspace root. Turn off to use the global temporary folder.",
   session_temp_cleanup: "Delete session temporary files on deletion. After 7 days in the archive, remove files unchanged for 7 days.",
@@ -139,6 +141,7 @@ export const optInOnly: ReadonlySet<Key> = new Set([
   "model_masking",
   "model_fallback",
   "persistent_reasoning",
+  "astra_bili_delta",
   "archive_temp_compaction",
   "env_secrets",
   "model_speeds",

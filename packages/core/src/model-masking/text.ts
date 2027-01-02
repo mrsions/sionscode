@@ -13,6 +13,7 @@ import {
 } from "@opencode/ai/effect"
 import { Stream } from "effect"
 import type { Codec } from "./codec.js"
+import { toolInput } from "./tool-input.js"
 
 type Rewrite = (text: string) => string
 
@@ -56,15 +57,17 @@ function tool(entry: ToolEntry, rewrite: Rewrite): ToolEntry {
   })
 }
 
-export function assistant(message: AssistantMessage, rewrite: Rewrite): AssistantMessage {
+// A tool call is executable data. Only undo reversible aliases on receipt;
+// dictionary substitutions belong to the next outbound copy and the display.
+export function assistant(message: AssistantMessage, rewrite: Rewrite, toolData: Rewrite): AssistantMessage {
   return new AssistantMessage({
     ...message,
     content: message.content.map((part) => {
       switch (part.type) {
         case "tool-call":
-          return { ...part, input: strings(part.input, rewrite) }
+          return { ...part, input: strings(part.input, toolData) }
         case "tool-result":
-          return { ...part, result: toolResult(part.result, rewrite) }
+          return { ...part, result: toolResult(part.result, toolData) }
         case "reasoning":
         case "text":
           return { ...part, text: rewrite(part.text) }
@@ -77,10 +80,10 @@ export function assistant(message: AssistantMessage, rewrite: Rewrite): Assistan
   })
 }
 
-export function message(input: Message, rewrite: Rewrite, control = rewrite): Message {
+export function message(input: Message, rewrite: Rewrite, control: Rewrite, toolData = rewrite): Message {
   switch (input.role) {
     case "assistant":
-      return assistant(input, rewrite)
+      return assistant(input, rewrite, toolData)
     case "system":
       return Message.make({
         ...input,
@@ -99,7 +102,7 @@ export function message(input: Message, rewrite: Rewrite, control = rewrite): Me
     case "tool":
       return Message.make({
         ...input,
-        content: input.content.map((part) => ({ ...part, result: toolResult(part.result, rewrite) })),
+        content: input.content.map((part) => ({ ...part, result: toolResult(part.result, toolData) })),
       })
   }
 }
@@ -131,24 +134,37 @@ function flush(pending: Pending, key?: string) {
 
 function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEvent[] {
   switch (event.type) {
-    case "text-delta":
-    case "reasoning-delta":
     case "tool-input-delta": {
-      // Under reply filtering, a partial JSON preview can expose a blocked
-      // argument. Only publish the validated, complete tool-call event.
-      if (event.type === "tool-input-delta" && codec.filter?.replies) return []
-      const key = event.type + event.id
-      const read = pending.get(key)?.read ?? codec.reader(event.type === "tool-input-delta")
+      const { type, id, name, namespace } = event
+      const key = type + id
+      const read = pending.get(key)?.read ?? codec.reader(true)
       const part = read(event.text, false)
-      if (part.pending)
-        pending.set(key, {
-          read,
-          event: { ...event, text: "", ...(event.type === "tool-input-delta" && { input: undefined }) },
-        })
-      else pending.delete(key)
+      // Don't spread the provider event: its input getter parses all fragments
+      // so far. Eagerly evaluating it on every delta makes large calls quadratic.
+      const delta = { type, id, name, namespace, text: "" }
+      pending.set(key, { read, event: delta })
       if (!part.text) return []
-      if (event.type !== "tool-input-delta") return [{ ...event, text: part.text }]
-      return [{ ...event, text: part.text, input: part.pending ? undefined : strings(event.input, codec.restore) }]
+      let input: unknown
+      return [
+        {
+          ...delta,
+          text: part.text,
+          get input() {
+            if (part.pending) return
+            return (input ??= strings(event.input, codec.restore))
+          },
+        },
+      ]
+    }
+    case "text-delta":
+    case "reasoning-delta": {
+      const key = event.type + event.id
+      const read = pending.get(key)?.read ?? codec.reader()
+      const part = read(event.text, false)
+      // Token matches also need the previous character across chunks.
+      if (part.pending || part.keep) pending.set(key, { read, event: { ...event, text: "" } })
+      else pending.delete(key)
+      return part.text ? [{ ...event, text: part.text }] : []
     }
     case "text-end":
     case "reasoning-end":
@@ -162,19 +178,22 @@ function restore(pending: Pending, event: StreamEvent, codec: Codec): StreamEven
       const output = flush(pending, "tool-input-delta" + event.id)
       if (event.type === "tool-call") output.push({ ...event, input: strings(event.input, codec.restore) })
       else if (event.type === "tool-input-error") {
-        const raw = codec.json.decode(event.raw).text
-        output.push({ ...event, raw: codec.filter?.replies ? codec.filter.apply(raw) : raw })
+        const raw = toolInput(event.raw, codec.restore)
+        output.push({ ...event, raw })
       } else output.push(event)
       return output
     }
     case "tool-result":
-      return [{ ...event, result: toolResult(event.result, codec.reply) }]
+      return [{ ...event, result: toolResult(event.result, codec.restore) }]
     case "compaction":
       return ["text" in event && event.text ? { ...event, text: codec.reply(event.text) } : event]
     case "step-finish":
       return [...flush(pending), event]
     case "finish":
-      return [...flush(pending), { ...event, message: event.message && assistant(event.message, codec.reply) }]
+      return [
+        ...flush(pending),
+        { ...event, message: event.message && assistant(event.message, codec.reply, codec.restore) },
+      ]
     default:
       return [event]
   }

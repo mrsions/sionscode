@@ -194,6 +194,8 @@ test("opaque aliases are stable only within one invocation, and fixed replacemen
   const input = "sample.naver.com naver.com sample.naver.com"
   const masked = codec.mask(input)
   const [first, second, again] = masked.split(" ")
+  expect(first).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+  expect(second).toMatch(/^secret_[A-Za-z0-9]{8}$/)
   expect(first).toBe(again)
   expect(first).not.toBe(second)
   expect(masked).not.toContain("naver.com")
@@ -202,6 +204,25 @@ test("opaque aliases are stable only within one invocation, and fixed replacemen
   expect(() => compileRules([{ ...domain, replacement: "test.com" }])().mask(input)).toThrow("collision")
   expect(() => compileRules([{ ...domain, pattern: ".*" }])).toThrow("pattern")
   expect(() => compileRules([{ ...domain, replacement: "$2" }])).toThrow("capture")
+})
+
+test("random aliases do not put a protected prefix back into private or dictionary replacements", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    secretAliases: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "red",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, pattern: "secret", replacement: "" }], rules.filter)()
+  const input = "secret red secret mask_a7K2p9Qx"
+  const wire = codec.prepare((send) => send(input))
+  codec.verify()
+  expect(wire).not.toContain("secret")
+  expect(wire).not.toContain(" red ")
+  expect(codec.restore(wire)).toBe(input)
 })
 
 test("priority, literal dollar signs, case folding and optional regex groups preserve exact input", () => {
@@ -301,31 +322,351 @@ it.effect("filters interleaved reply fragments and authoritative ends even witho
   }),
 )
 
-it.effect("does not execute or preview an argument that reply filtering would change", () =>
+it.effect("preserves executable arguments and stream fragments while filtering text and subsequent requests", () =>
   Effect.gen(function* () {
     const raw = yield* AI.Service
     const provider = yield* TestLLM.Test
     const client = ModelMaskingClient.wrap(raw, filtered())
-    const input = { command: "open red" }
+    const input = { command: "open red.txt", items: ["example term", secret.replacement, 1] }
+    const original = { ...input, items: ["example term", secret.pattern, 1] }
     const tool = { id: "id", name: "run" }
+    const call = StreamEvent.toolCall({ ...tool, input })
+    const request = ai.request({ model, prompt: secret.pattern })
+    yield* provider.push(
+      TestLLM.toolCalls(StreamEvent.toolInputDelta({ ...tool, text: JSON.stringify(input), input }), call),
+      TestLLM.toolCalls(call),
+      TestLLM.text("red", "done"),
+    )
+    const events = yield* Stream.runCollect(client.stream(request))
+    const deltas = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(deltas.map((event) => event.text).join(""))).toEqual(original)
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(original)
+    const answer = yield* client.generate(request)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: original })
+
+    const next = ai.request({
+      model,
+      messages: [
+        ...request.messages,
+        answer.message,
+        { role: "tool", content: { type: "tool-result", ...tool, result: { type: "text", value: "opened red.txt" } } },
+      ],
+    })
+    const reply = yield* client.generate(next)
+    const sent = (yield* provider.requests())[2].messages
+    expect(sent[1].content[0]).toMatchObject({
+      input: { command: "open ***.txt", items: ["phrase", secret.replacement, 1] },
+    })
+    expect(sent[2].content[0]).toMatchObject({ result: { value: "opened ***.txt" } })
+    expect(next.messages[1].content[0]).toMatchObject({ input: original })
+    expect(next.messages[2].content[0]).toMatchObject({ result: { value: "opened red.txt" } })
+    expect(reply.message.content[0]).toMatchObject({ text: "***" })
+  }),
+)
+
+it.effect("restores bare exclusions from a split tool call only in the request that sent them", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: true,
+      numbered: true,
+      secretAliases: true,
+      wholeBlock: false,
+      replacement: "***",
+      dictionary: "red\nrun => walk\n파랑",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(compileRules([], rules.filter)))
+    const prompt = "RED run 파랑 red RED secret_Ab12Cd34"
+    const tool = { id: "q", name: "search" }
+    const request = ai.request({ model, prompt })
+    let token = ""
+    yield* provider.serve((sent) => {
+      const content = sent.messages[0].content[0]
+      if (content.type !== "text") throw new Error("Expected text")
+      const [upper, verb, blue, lower, again, literal] = content.text.split(" ")
+      for (const name of [upper, blue, lower]) expect(name).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+      expect(new Set([upper, blue, lower, literal]).size).toBe(4)
+      expect(again).toBe(upper)
+      expect(verb).toBe("walk_1")
+      expect(literal).toBe("secret_Ab12Cd34")
+      token = upper
+      const input = { query: content.text, paths: [`${upper}.txt`, `x${upper}`, `${upper}_backup`] }
+      return TestLLM.toolCalls(
+        ...Array.from(JSON.stringify(input), (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        StreamEvent.toolCall({ ...tool, input }),
+      )
+    })
+    const events = yield* Stream.runCollect(client.stream(request))
+    const expected = { query: prompt, paths: ["RED.txt", `x${token}`, `${token}_backup`] }
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
+    const fragments = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(fragments.map((event) => event.text).join(""))).toEqual(expected)
+    const previous = token
+    const answer = yield* client.generate(request)
+    expect(token).not.toBe(previous)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: { query: prompt } })
+    yield* provider.push(TestLLM.toolCall("next", "search", { query: previous }))
+    const next = yield* client.generate(ai.request({ model, prompt: "unrelated" }))
+    expect(next.message.content[0]).toMatchObject({ input: { query: previous } })
+  }),
+)
+
+it.effect("gives the search tool the exact original query while the provider sees numbered dictionary terms", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: true,
+      numbered: true,
+      wholeBlock: false,
+      replacement: "***",
+      dictionary: "run => walk\nblack man => man\nsprint => walk",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(compileRules([], rules.filter)))
+    const request = ai.request({ model, prompt: "run black man, walk man, sprint, run" })
+    const tool = { id: "q", name: "search" }
+    const input = { query: "walk_1 man_1", extra: ["walk man", "walk_2", "man_10", "human_1", "man_1_backup"] }
+    const expected = { query: "run black man", extra: ["walk man", "sprint", "man_10", "human_1", "man_1_backup"] }
+    const call = StreamEvent.toolCall({ ...tool, input })
     yield* provider.push(
       TestLLM.toolCalls(
-        StreamEvent.toolInputDelta({ ...tool, text: JSON.stringify(input), input }),
+        ...Array.from(JSON.stringify(input), (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        call,
+      ),
+      TestLLM.toolCalls(call),
+      TestLLM.text("walk_1 man_1, walk man, walk_2", "reply"),
+      TestLLM.toolCalls(call),
+    )
+    const events = yield* Stream.runCollect(client.stream(request))
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
+    const fragments = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(fragments.map((event) => event.text).join(""))).toEqual(expected)
+    const answer = yield* client.generate(request)
+    expect(answer.message.content[0]).toMatchObject({ type: "tool-call", input: expected })
+    const next = ai.request({ model, messages: [...request.messages, answer.message] })
+    const reply = yield* client.generate(next)
+    expect(reply.message.content[0]).toMatchObject({ text: "walk man, walk man, walk" })
+    const sent = yield* provider.requests()
+    expect(sent[0].messages[0].content[0]).toMatchObject({ text: "walk_1 man_1, walk man, walk_2, walk_1" })
+    expect(sent[2].messages[1].content[0]).toMatchObject({ input })
+    // A later, unrelated request must never inherit a previous tool's lookup table.
+    const unrelated = yield* client.generate(ai.request({ model, prompt: "walk man" }))
+    expect(unrelated.message.content[0]).toMatchObject({ type: "tool-call", input })
+  }),
+)
+
+it.effect("reserves numbered names in later fields and distinguishes exact originals sharing a base", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const rules = compileRules([
+      { ...domain, pattern: "black man|runner", ignoreCase: true, replacement: "man", numbered: true },
+      { ...secret, pattern: "run", replacement: "walk", numbered: true },
+      { ...secret, pattern: "jog", replacement: "walk_1" },
+    ])
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(rules))
+    const prompt = "Black man, black man, run, Black man, jog"
+    const input = ai.request({
+      model,
+      prompt,
+      tools: [{ name: "search", description: "man_1", inputSchema: { description: "man_3" } }],
+    })
+    const query = "walk_2 man_2 man_4 man_1 man_3 walk_1 man walk"
+    yield* provider.push(TestLLM.toolCall("s", "search", { query }), [
+      StreamEvent.textDelta({ id: "a", text: "man_2" }),
+      StreamEvent.textDelta({ id: "a", text: "0 man_" }),
+      StreamEvent.textDelta({ id: "a", text: "4" }),
+      StreamEvent.textEnd({ id: "a" }),
+      StreamEvent.finish({ reason: "stop" }),
+    ])
+    const answer = yield* client.generate(input)
+    expect((yield* provider.requests())[0].messages[0].content[0]).toMatchObject({
+      text: "man_2, man_4, walk_2, man_2, walk_1",
+    })
+    expect(answer.message.content[0]).toMatchObject({
+      input: { query: "run Black man black man man_1 man_3 jog man walk" },
+    })
+    const events = yield* Stream.runCollect(client.stream(input))
+    expect(
+      events
+        .filter((event) => event.type === "text-delta")
+        .map((event) => event.text)
+        .join(""),
+    ).toBe("man_20 black man")
+  }),
+)
+
+test("a longer alias cannot absorb ordinary words before a shorter alias in the same query", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    numbered: true,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "black man => man\nneighbor => angry man",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  for (const prompt of ["angry black man vs neighbor", "neighbor vs angry black man"]) {
+    const codec = compileRules([], rules.filter)()
+    const query = codec.prepare((send) => send(prompt))
+    codec.verify()
+    expect(query).toBe("angry man_1 vs angry man_2")
+    expect(codec.restore(query)).toBe(prompt)
+  }
+})
+
+test("keeps embedded matches reversible and a dictionary marker distinct from both sets of aliases", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    numbered: true,
+    wholeBlock: false,
+    replacement: "walk_1",
+    dictionary: "red\nre:sprint => walk",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, numbered: true, pattern: "run", replacement: "walk" }], rules.filter)()
+  const wire = codec.prepare((send) => send("run running sprint sprinting red"))
+  codec.verify()
+  expect(wire).toBe("walk_2 ⟦walk_2⟧ning walk_3 ⟦walk_3⟧ing walk_1")
+  expect(codec.restore(wire)).toBe("run running sprint sprinting walk_1")
+  const read = codec.reader()
+  expect([...wire].map((char) => read(char, false).text).join("") + read("", true).text).toBe(codec.restore(wire))
+})
+
+test("treats private aliases as opaque in both literal and regex dictionary matching", () => {
+  for (const numbered of [false, true]) {
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: false,
+      wholeBlock: false,
+      numbered,
+      secretAliases: true,
+      replacement: "***",
+      dictionary: "red\nred cat => dog\nre:secret_ => other\nre:^cat => start\ncat => pet",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const codec = compileRules(
+      [
+        { ...secret, pattern: "private", replacement: "red-17" },
+        { ...domain, replacement: "" },
+      ],
+      rules.filter,
+    )()
+    const input = "private cat naver.com red"
+    const wire = codec.prepare((send) => send(input))
+    codec.verify()
+    const [fixed, animal, host, color] = wire.split(" ")
+    expect(fixed).toBe("red-17")
+    expect(animal).toBe(numbered ? "pet_1" : "pet")
+    expect(host).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+    expect(color).toMatch(/^secret_[A-Za-z0-9]{8}$/)
+    expect(codec.restore(wire)).toBe(numbered ? input : "private pet naver.com red")
+  }
+})
+
+test("dictionary matches cannot consume part of a private alias or trigger a whole-block match on it", () => {
+  for (const wholeBlock of [false, true]) {
+    const rules = Nsfw.compile({
+      requests: true,
+      replies: false,
+      wholeBlock,
+      replacement: "***",
+      dictionary: "red => orange\nred blue => purple\nre:blue => yellow",
+    })
+    if ("error" in rules) throw new Error(rules.error)
+    const codec = compileRules([{ ...secret, pattern: "private", replacement: "blue" }], rules.filter)()
+    const [lone, adjacent] = codec.prepare((send) => [send("private"), send("red private")])
+    codec.verify()
+    expect(lone).toBe("blue")
+    expect(adjacent).toBe(wholeBlock ? "***" : "orange blue")
+  }
+})
+
+test("regex matches inside or across private aliases do not hide the next term or reset anchors", () => {
+  const rules = Nsfw.compile({
+    requests: true,
+    replies: false,
+    wholeBlock: false,
+    replacement: "***",
+    dictionary: "re:(blue )?red => orange\nre:^cat => start\nre:cat$ => last\nre:fox blue fox|fox => bear",
+  })
+  if ("error" in rules) throw new Error(rules.error)
+  const codec = compileRules([{ ...secret, pattern: "private", replacement: "blue" }], rules.filter)()
+  const output = codec.prepare((send) => [
+    send("private red private cat tail"),
+    send("catprivate catprivate cat"),
+    send("fox private fox private fox"),
+  ])
+  codec.verify()
+  expect(output).toEqual(["blue orange blue cat tail", "startblue catblue last", "bear blue bear blue bear"])
+})
+
+it.effect("preserves lazy tool previews instead of parsing the growing argument after every delta", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(raw, Effect.sync(create))
+    const tool = { id: "call", name: "write" }
+    const input = { value: secret.replacement }
+    let reads = 0
+    yield* provider.push(
+      TestLLM.toolCalls(
+        ...Array.from(JSON.stringify(input), (text) => ({
+          ...StreamEvent.toolInputDelta({ ...tool, text }),
+          get input() {
+            reads++
+            return input
+          },
+        })),
         StreamEvent.toolCall({ ...tool, input }),
       ),
     )
-    const seen: string[] = []
-    const failure = yield* client.stream(ai.request({ model, prompt: "safe" })).pipe(
-      Stream.runForEach((event) =>
-        Effect.sync(() => {
-          seen.push(event.type)
-        }),
+    const events = yield* Stream.runCollect(client.stream(ai.request({ model, prompt: secret.pattern })))
+    expect(reads).toBe(0)
+    const last = events.filter((event) => event.type === "tool-input-delta").at(-1)
+    expect(last?.input).toEqual({ value: secret.pattern })
+    expect(reads).toBe(1)
+  }),
+)
+
+it.effect("decodes only JSON string values, including escaped boundaries and split Unicode escapes", () =>
+  Effect.gen(function* () {
+    const raw = yield* AI.Service
+    const provider = yield* TestLLM.Test
+    const client = ModelMaskingClient.wrap(
+      raw,
+      Effect.sync(
+        compileRules([
+          { ...secret, numbered: true, replacement: "walk" },
+          { ...domain, pattern: "private", replacement: "42" },
+        ]),
       ),
-      Effect.flip,
     )
-    expect(failure.reason._tag).toBe("ContentPolicy")
-    expect(seen).not.toContain("tool-input-delta")
-    expect(seen).not.toContain("tool-call")
+    const tool = { id: "call", name: "read" }
+    const json = String.raw`{"walk_1":"walk_1\nwalk_1\twalk_1\/walk\u005f1","nested":[42,{"42":"42","x":"\u0078walk_1 \"walk_1\""}]}`
+    const input = JSON.parse(json)
+    const expected = {
+      walk_1: [secret.pattern, "\n", secret.pattern, "\t", secret.pattern, "/", secret.pattern].join(""),
+      nested: [42, { "42": "private", x: `xwalk_1 "${secret.pattern}"` }],
+    }
+    yield* provider.push(
+      TestLLM.toolCalls(
+        ...Array.from(json, (text) => StreamEvent.toolInputDelta({ ...tool, text })),
+        StreamEvent.toolInputEnd(tool),
+        StreamEvent.toolCall({ ...tool, input }),
+      ),
+    )
+    const request = ai.request({ model, prompt: `${secret.pattern} private` })
+    const events = yield* Stream.runCollect(client.stream(request))
+    const deltas = events.filter((event) => event.type === "tool-input-delta")
+    expect(JSON.parse(deltas.map((item) => item.text).join(""))).toEqual(expected)
+    expect(events.find((event) => event.type === "tool-call")?.input).toEqual(expected)
   }),
 )
 

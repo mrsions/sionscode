@@ -566,6 +566,7 @@ export type ModelMaskingRule = {
   enabled: boolean
   mode: "literal" | "regex"
   ignoreCase: boolean
+  numbered?: boolean
   replacement: string
 }
 
@@ -574,6 +575,8 @@ export type ModelMaskingFilter = {
   requests: boolean
   replies: boolean
   wholeBlock: boolean
+  numbered?: boolean
+  secretAliases?: boolean
   mosaicImages?: boolean
   mosaicVideos?: boolean
   mosaicAll?: boolean
@@ -3344,6 +3347,7 @@ export type ConfigEntry =
           model_masking?: boolean
           model_fallback?: boolean
           persistent_reasoning?: boolean
+          astra_bili_delta?: boolean
           workspace_temp?: boolean
           session_temp_cleanup?: boolean
           archive_temp_compaction?: boolean
@@ -5830,6 +5834,10 @@ export type ExperimentalArtifactsDeleteInput = {
 
 export type ExperimentalArtifactsDeleteOutput = void
 
+export type ExperimentalArtifactsTicketInput = { readonly artifactID: string }
+
+export type ExperimentalArtifactsTicketOutput = { data: { ticket: string } }["data"]
+
 export type ExperimentalArtifactsViewInput = {
   readonly artifactID: string
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -6186,6 +6194,7 @@ export type ExperimentalMaskingConfigureInput = {
     readonly enabled: boolean
     readonly mode: "literal" | "regex"
     readonly ignoreCase: boolean
+    readonly numbered?: boolean
     readonly replacement: string
     readonly pattern?: string
   }>
@@ -6202,6 +6211,7 @@ export type ExperimentalMaskingPreviewInput = {
     readonly enabled: boolean
     readonly mode: "literal" | "regex"
     readonly ignoreCase: boolean
+    readonly numbered?: boolean
     readonly replacement: string
     readonly pattern?: string
   }>
@@ -6222,6 +6232,8 @@ export type ExperimentalMaskingConfigureFilterInput = {
   readonly requests: boolean
   readonly replies: boolean
   readonly wholeBlock: boolean
+  readonly numbered?: boolean | undefined
+  readonly secretAliases?: boolean | undefined
   readonly mosaicImages?: boolean | undefined
   readonly mosaicVideos?: boolean | undefined
   readonly mosaicAll?: boolean | undefined

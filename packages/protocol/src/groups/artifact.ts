@@ -11,12 +11,20 @@ import {
   LocationNotFoundError,
   ProviderNotFoundError,
   ServiceUnavailableError,
+  UnauthorizedError,
   SessionNotFoundError,
 } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
 const EXPERIMENTAL =
   "Experimental: needs experimental.artifacts in the Location's config and may change without notice."
+
+export const ARTIFACT_PREVIEW_PATH = "/api/experimental/artifacts/:artifactID/preview/:ticket/*"
+
+// Only for pre-routing. The preview handler verifies the ticket against the router's artifact ID.
+export function isArtifactPreviewPath(path: string) {
+  return /^\/api\/experimental\/artifacts\/art_[a-zA-Z0-9]+\/preview\/[a-zA-Z0-9._-]+\//.test(path)
+}
 
 const params = { artifactID: Artifact.ID }
 
@@ -92,6 +100,28 @@ export const ArtifactEndpoints = [
   })
     .annotateMerge(locationQueryOpenApi)
     .annotateMerge(annotations("delete", "Delete artifact", "Remove an artifact and its stored files.")),
+  HttpApiEndpoint.post("artifacts.ticket", "/api/experimental/artifacts/:artifactID/ticket", {
+    params,
+    success: Schema.Struct({ data: Schema.Struct({ ticket: Schema.String }) }),
+    error: [InvalidRequestError, ...itemErrors],
+  }).annotateMerge(
+    annotations(
+      "ticket",
+      "Create an artifact preview ticket",
+      "Experimental: may change without compatibility guarantees. Authorize a sandboxed browser to read this local artifact and its assets for 15 minutes.",
+    ),
+  ),
+  HttpApiEndpoint.get("artifacts.preview", ARTIFACT_PREVIEW_PATH, {
+    params: { ...params, ticket: Schema.String },
+    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+    error: [UnauthorizedError, FileNotFoundError, InvalidRequestError, ...itemErrors],
+  }).annotateMerge(
+    annotations(
+      "preview",
+      "Preview a local artifact",
+      "Experimental: may change without compatibility guarantees. Serve the entry or a relative asset with a ticket from experimental.artifacts.ticket.",
+    ),
+  ),
   HttpApiEndpoint.get("artifacts.view", "/api/experimental/artifacts/:artifactID/view/*", {
     params,
     query: LocationQuery,

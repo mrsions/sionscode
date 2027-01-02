@@ -72,6 +72,9 @@ function Review(props: Editor) {
         <Button disabled={data().busy} onClick={() => dispatch({ type: "local" })}>
           {t("settings.nsfw.builtIn")}
         </Button>
+        <Button disabled={data().busy} onClick={() => void load({ source: "both" })}>
+          {t("settings.nsfw.loadBoth")}
+        </Button>
         <Button disabled={data().busy} onClick={() => void load({ source: "para" })}>
           {t("settings.nsfw.loadPara")}
         </Button>
@@ -128,6 +131,15 @@ function Review(props: Editor) {
                 source: t(`settings.nsfw.catalog.${data().source ?? "local"}`),
               })}
             </span>
+            <p>{t("settings.nsfw.bulkHint")}</p>
+            <div class="masking-actions">
+              <Button
+                disabled={props.disabled || !results().count}
+                onClick={() => props.onChange(Nsfw.substitute(props.dictionary, results().rows))}
+              >
+                {t("settings.nsfw.bulk")}
+              </Button>
+            </div>
             <ul class="rewrite-list">
               <For each={results().items}>
                 {(row) => (

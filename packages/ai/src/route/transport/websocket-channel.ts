@@ -29,6 +29,8 @@ export interface WebSocketChannelExchange {
 }
 
 export interface WebSocketChannelDriver {
+  /** Whether this request's route and options permit sending a delta from a matching checkpoint. */
+  readonly supportsContinuation?: boolean
   readonly create: (checkpoint: ChannelCheckpoint | undefined) => Effect.Effect<ChannelCreate, AIError>
   readonly observe: (create: ChannelCreate, frame: string) => Effect.Effect<ChannelObservation, AIError>
 }

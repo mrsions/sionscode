@@ -7,8 +7,10 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Location } from "@opencode/schema/location"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Context, Effect } from "effect"
+import { initGit } from "../../core/test/fixture/git"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
+import { startServer } from "./fixture/server"
 import { serveRoutes } from "./fixture/routes"
 
 const client = (handler: (request: Request) => Promise<Response>) =>
@@ -18,6 +20,40 @@ const client = (handler: (request: Request) => Promise<Response>) =>
       preconnect: fetch.preconnect,
     }),
   })
+
+it.live("a web preview ticket reads just one artifact and its relative assets without a browser sign-in", () =>
+  Effect.gen(function* () {
+    const dir = (yield* tmpdirScoped("artifact-preview-")).path
+    yield* Effect.promise(() => fs.writeFile(path.join(dir, "opencode.json"), JSON.stringify({ experimental: { artifacts: true } })))
+    const server = yield* startServer(path.join(dir, "global"))
+    const api = OpenCode.make({ baseUrl: server.base, headers: server.headers })
+    yield* Effect.promise(async () => {
+      const { data } = await api.experimental.artifacts.create({
+        location: { directory: dir },
+        title: "Design",
+        files: { "index.html": '<script src="./app.js"></script>', "app.js": "document.title = 'Design'" },
+      })
+      const root = `${server.base}/api/experimental/artifacts/${data.id}`
+      expect((await fetch(`${root}/ticket`, { method: "POST" })).status).toBe(401)
+      expect((await fetch(`${root}/view/`)).status).toBe(401)
+      const { ticket } = await api.experimental.artifacts.ticket({ artifactID: data.id })
+      const page = new URL(`${root}/preview/${ticket}/?screen=server&variant=A`)
+      const html = await fetch(page, { headers: { "sec-fetch-mode": "navigate" } })
+      expect(html.status).toBe(200)
+      expect(html.headers.get("content-security-policy")).toBe("sandbox allow-scripts")
+      expect(html.headers.get("referrer-policy")).toBe("no-referrer")
+      expect(await html.text()).toContain("./app.js")
+      const js = await fetch(new URL("./app.js", page), { headers: { origin: "null", "sec-fetch-site": "cross-site" } })
+      expect(await js.text()).toBe("document.title = 'Design'")
+      for (const url of [page.href.replace(data.id, "art_other"), page.href.replace(ticket, "bad")]) {
+        const denied = await fetch(url, { headers: { "sec-fetch-mode": "navigate" } })
+        expect(denied.status).toBe(401)
+        expect(denied.headers.has("www-authenticate")).toBe(false)
+      }
+      expect((await fetch(`${root}?ticket=${ticket}`)).status).toBe(401)
+    })
+  }),
+)
 
 it.live("manages local and plugin-backed artifacts through /api/experimental/artifacts when enabled", () =>
   Effect.gen(function* () {
@@ -30,6 +66,8 @@ it.live("manages local and plugin-backed artifacts through /api/experimental/art
 
     yield* Effect.promise(async () => {
       await Promise.all([global, enabled, enabledOther, disabled, pluginDir].map((item) => fs.mkdir(item, { recursive: true })))
+      // Temp directories may live inside a single checkout. These must be distinct projects.
+      await Promise.all([initGit(enabled), initGit(enabledOther)])
       await fs.writeFile(path.join(disabled, "opencode.json"), JSON.stringify({ experimental: { artifacts: false } }))
       await fs.writeFile(
         path.join(pluginDir, "package.json"),

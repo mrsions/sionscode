@@ -162,6 +162,9 @@ export function localLinkPath(href: string) {
 
   if (!value || value.startsWith("#") || value.startsWith("?")) return
 
+  // The host routes artifact views as documents. Keep their page state and raw path for validation.
+  if (/^\/api\/experimental\/artifacts\/art_[a-zA-Z0-9]+\/view(?:[/?#]|$)/.test(value)) return value
+
   const hashIndex = value.indexOf("#")
   const hash = hashIndex === -1 ? "" : value.slice(hashIndex)
   const target = (value.split(/[?#]/, 1)[0] ?? "").replace(/\\|%5c/gi, "/")

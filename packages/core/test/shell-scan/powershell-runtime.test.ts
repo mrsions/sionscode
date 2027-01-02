@@ -486,6 +486,17 @@ const fixtures = [
 // Runtime execution is restricted to probes and $null/stream redirections; other cases are parser-only.
 const oracle = String.raw`
 $ErrorActionPreference = 'Stop'
+# Keep the all-node walk, including nested scriptblocks, but avoid entering PowerShell once per AST node.
+Add-Type -TypeDefinition @'
+using System.Collections.Generic;
+using System.Management.Automation.Language;
+
+public static class ShellScanOracle {
+  public static IEnumerable<Ast> Nodes(Ast ast) {
+    return ast.FindAll(node => true, true);
+  }
+}
+'@
 $probe = 'Invoke-ProbeB'
 $script:seen = [System.Collections.Generic.List[string]]::new()
 function Invoke-ProbeA { [void]$script:seen.Add('Invoke-ProbeA'); 1 }
@@ -507,7 +518,7 @@ $results = foreach ($source in (ConvertFrom-Json -InputObject ([Console]::In.Rea
   $unsafe = 0
   $files = 0
   $background = 0
-  foreach ($node in $ast.FindAll({ $true }, $true)) {
+  foreach ($node in [ShellScanOracle]::Nodes($ast)) {
     if ($node -is [System.Management.Automation.Language.CommandAst]) {
       $name = $node.GetCommandName()
       $commands.Add(@{ name = $name; text = $node.Extent.Text; start = $node.Extent.StartOffset; end = $node.Extent.EndOffset })

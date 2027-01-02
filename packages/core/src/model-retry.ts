@@ -1,7 +1,7 @@
 export * as ModelRetry from "./model-retry.js"
 
-import { AIError } from "@opencode/ai/effect"
-import { Clock, Duration, Effect, Pull, Schedule } from "effect"
+import { AIError, TransportError } from "@opencode/ai/effect"
+import { Cause, Clock, Duration, Effect, Pull, Schedule } from "effect"
 
 interface Input {
   readonly cause: AIError
@@ -25,39 +25,61 @@ const retryAfter = (input: Input) => {
 const schedule = Schedule.max([
   Schedule.min([Schedule.exponential("2 seconds"), Schedule.spaced("10 seconds")]),
   Schedule.recurs(10),
-]).pipe(
-  Schedule.jittered,
-  Schedule.setInputType<Input>(),
-  Schedule.modifyDelay(({ input, duration: delay }) => {
-    const minimum = retryAfter(input)
-    const duration = minimum === undefined ? delay : Duration.max(delay, Duration.millis(minimum))
-    return Effect.succeed(Duration.millis(Math.ceil(Duration.toMillis(duration))))
-  }),
-)
+]).pipe(Schedule.jittered)
 
-// This machine has no network path to the provider: the host name didn't resolve, or there is no route or interface.
-// While that lasts every attempt fails before reaching the provider, and the outage behind it (a router restart, a
-// dropped VPN, a laptop between networks) usually outlasts the general allowance, so these retry on their own budget:
-// exponential from 2s capped at 30s per gap, for up to an hour after the first one. A refused connection is left out:
-// something answered, so it is the server's state.
+// A refused connection is left out: something answered, so it is the server's state.
 const UNREACHABLE_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN"])
 export const UNREACHABLE_WINDOW = Duration.hours(1)
-const UNREACHABLE_GAP_MAX = 30_000
+const PRE_DELIVERY_GAP_MAX = Duration.seconds(30)
 
 /** Whether the failure says this machine has no network path to the provider's host. */
 export const isUnreachable = (error: AIError) =>
   error.reason._tag === "Transport" && error.reason.code !== undefined && UNREACHABLE_CODES.has(error.reason.code)
 
-const unreachableSchedule = Schedule.max([
-  Schedule.min([Schedule.exponential("2 seconds"), Schedule.spaced(Duration.millis(UNREACHABLE_GAP_MAX))]),
+const BILI_PROXY_UNAVAILABLE = "BILI_PROXY_UNAVAILABLE"
+
+// The native Bili plugin throws a plain Error instead of sending an oversized request without
+// compression. Only its pre-send http.request hook can establish that nothing was delivered.
+export const requestHookFailure = (cause: Cause.Cause<never>) => {
+  const [reason] = cause.reasons
+  if (cause.reasons.length !== 1 || !Cause.isDieReason(reason) || !(reason.defect instanceof Error))
+    return Effect.failCause(cause)
+  const { message } = reason.defect
+  const unavailable = message.startsWith("bili: proxy unavailable and this request cannot be sent uncompressed")
+  const saturated =
+    message.startsWith("bili: proxy alive but unresponsive") &&
+    message.includes("this request cannot be sent uncompressed")
+  if (!unavailable && !saturated) return Effect.failCause(cause)
+  return Effect.fail(
+    new AIError({
+      reason: new TransportError({
+        message,
+        transport: "http",
+        operation: "request",
+        phase: "prepare",
+        delivery: "not-sent",
+        code: BILI_PROXY_UNAVAILABLE,
+      }),
+    }),
+  )
+}
+
+// Waiting for a local proxy or a large request slot can outlast the normal allowance.
+// Other 503s still spend ordinary retries.
+const blockedBeforeDelivery = (error: AIError) =>
+  isUnreachable(error) ||
+  (error.reason._tag === "Transport" &&
+    error.reason.code === BILI_PROXY_UNAVAILABLE &&
+    error.reason.delivery === "not-sent") ||
+  (error.status === 503 && error.code === "request_body_busy")
+
+const preDeliverySchedule = Schedule.max([
+  Schedule.min([Schedule.exponential("2 seconds"), Schedule.spaced(PRE_DELIVERY_GAP_MAX)]),
   Schedule.during(UNREACHABLE_WINDOW),
 ]).pipe(
   Schedule.jittered,
-  Schedule.setInputType<Input>(),
   // Jitter scales the capped gap by up to 1.2, so cap it again after.
-  Schedule.modifyDelay(({ duration }) =>
-    Effect.succeed(Duration.millis(Math.min(Math.ceil(Duration.toMillis(duration)), UNREACHABLE_GAP_MAX))),
-  ),
+  Schedule.modifyDelay(({ duration }) => Effect.succeed(Duration.min(duration, PRE_DELIVERY_GAP_MAX))),
 )
 
 // A timed-out attempt already waited minutes before failing, so the general allowance would let a
@@ -66,23 +88,21 @@ const MAX_TIMEOUT_RETRIES = 3
 
 export const policy = Effect.gen(function* () {
   const step = yield* Schedule.toStep(schedule)
-  const unreachable = yield* Schedule.toStep(unreachableSchedule)
+  const preDelivery = yield* Schedule.toStep(preDeliverySchedule)
   let attempt = 1
   let timeouts = 0
   return (input: Input) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      // Unreachable failures don't spend the general allowance, so a flaky link that also drops streams keeps it.
-      const next = yield* (input.retry && isUnreachable(input.cause) ? unreachable : step)(now, input).pipe(
-        Pull.catchDone(() => Effect.succeed(undefined)),
-      )
+      const advance = input.retry && blockedBeforeDelivery(input.cause) ? preDelivery : step
+      const next = yield* advance(now, input).pipe(Pull.catchDone(() => Effect.succeed(undefined)))
       if (!next) return undefined
       const [, duration] = next
       attempt++
       if (input.cause.reason._tag === "Transport" && input.cause.reason.code === "Timeout") timeouts++
       return {
         attempt,
-        delay: Math.ceil(Duration.toMillis(duration)),
+        delay: Math.ceil(Math.max(Duration.toMillis(duration), retryAfter(input) ?? 0)),
         retry: input.retry && timeouts <= MAX_TIMEOUT_RETRIES,
       }
     })

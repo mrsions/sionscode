@@ -1,22 +1,41 @@
 import { describe, expect } from "bun:test"
-import { AssistantMessage, LanguageModel, Message, ReasoningPart, TextPart, ToolDefinition } from "@opencode/ai/effect"
+import {
+  AI,
+  ai,
+  AssistantMessage,
+  LanguageModel,
+  Message,
+  ReasoningPart,
+  TextPart,
+  ToolDefinition,
+} from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
+import { Azure } from "@opencode/ai/providers/azure"
+import { OpenAI } from "@opencode/ai/providers/openai"
+import { XAI } from "@opencode/ai/providers/xai"
 import { Agent } from "@opencode/schema/agent"
+import { Document, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Money } from "@opencode/schema/money"
 import { Session } from "@opencode/schema/session"
 import type { SessionRequestKind, SessionRequestMessage } from "@opencode/plugin/effect/session"
 import { App } from "@opencode/core/app"
+import { Config } from "@opencode/core/config"
+import { WebSocketConstructor } from "@opencode/core/effect/websocket-constructor"
 import { Location } from "@opencode/core/location"
+import { ModelRetry } from "@opencode/core/model-retry"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Project } from "@opencode/core/project"
 import { AbsolutePath } from "@opencode/core/schema"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { Context, DateTime, Effect } from "effect"
-import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Context, DateTime, Effect, Fiber } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import pkg from "../package.json"
 import { testEffect } from "./lib/effect"
+import { makeWebSocketServer } from "./lib/websocket-server"
 import { PluginTestLayer } from "./plugin/fixture"
 
 const it = testEffect(PluginTestLayer)
@@ -235,6 +254,79 @@ describe("SessionModelRequest HTTP hooks", () => {
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
   )
 
+  it.effect("retries Bili's local refusals beyond the normal limit without sending the uncompressed request", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const unavailable =
+        "bili: proxy unavailable and this request cannot be sent uncompressed — body ~7249142 tok (floor estimate 28996566B/4) exceeds the openai/gpt-6.3-astra context window (400000); upstream would reject it. Recovery is automatic (#3308); retry shortly, or start a fresh session if the local history has outgrown the window."
+      const saturated =
+        "bili: proxy alive but unresponsive — it accepted connections but never answered its health probe within the wait budget (event loop saturated, typically a large compression in flight); this request cannot be sent uncompressed (body ~7249142 tok (floor estimate 28996566B/4) exceeds the openai/gpt-6.3-astra context window (400000)), so it is refused locally instead of queued indefinitely. The proxy is likely to serve it once the fold finishes (#3654); retry shortly."
+      let attempts = 0
+      yield* hooks.register("session", "http.request", (event) =>
+        Effect.promise(async () => {
+          attempts++
+          // Each refusal must outlast the ten ordinary retries.
+          if (attempts <= 22) throw new Error(attempts % 2 ? unavailable : saturated)
+          event.request = new Request("https://proxy.test/bili/https://example.test/responses", event.request)
+        }),
+      )
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const prepared = yield* requests.primary({
+        session,
+        agent: Agent.ID.make("build"),
+        model: SessionRunnerModel.resolved(OpenAI.model("gpt-6.3-astra", { apiKey: "fixture" }), model),
+        system: [],
+        messages: [Message.user("Continue")],
+      })
+      const sent: string[] = []
+      const run = yield* ai.generate(prepared.request, prepared.options).pipe(
+        ModelRetry.retry,
+        Effect.provide(AI.layer, { local: true }),
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            sent.push(request.url)
+            const response = new Response('data: {"type":"response.completed","response":{"id":"resp_1"}}\n\n', {
+              headers: { "content-type": "text/event-stream" },
+            })
+            return Effect.succeed(HttpClientResponse.fromWeb(request, response))
+          }),
+        ),
+        Effect.forkChild({ startImmediately: true }),
+      )
+      yield* TestClock.adjust("15 minutes")
+      yield* Fiber.join(run)
+      expect(attempts).toBe(23)
+      expect(sent).toEqual(["https://proxy.test/bili/https://example.test/responses"])
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.effect("leaves unrelated request hook defects and post-send failures alone", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const unrelated = new Error("bili: proxy unavailable during configuration")
+      const after = new Error("bili: proxy unavailable and this request cannot be sent uncompressed")
+      const registration = yield* hooks.register("session", "http.request", () => Effect.die(unrelated))
+      yield* hooks.register("session", "http.response", () => Effect.die(after))
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const prepared = yield* requests.primary({
+        session,
+        agent: Agent.ID.make("build"),
+        model,
+        system: [],
+        messages: [],
+      })
+      const http = prepared.options.http
+      if (!http) throw new Error("Expected HTTP middleware")
+      const call = http(HttpClientRequest.post("https://example.test/responses"), (request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}"))),
+      ).pipe(Effect.catchDefect(Effect.succeed))
+      expect(yield* call).toBe(unrelated)
+      yield* registration.dispose
+      expect(yield* call).toBe(after)
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
   it.effect("keeps hook edits to a tool schema out of later requests", () =>
     Effect.gen(function* () {
       const hooks = yield* PluginHooks.Service
@@ -354,6 +446,176 @@ describe("SessionModelRequest HTTP hooks", () => {
       expect(content).toEqual([sent("edited"), sent("stored")])
       expect(seen).toEqual([signed("edited"), signed("stored")])
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.live("opts compatible Responses WebSockets into Bili delta continuation across models and providers", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const config = yield* Config.Test
+      const requests = yield* SessionModelRequest.Service
+      const paths: string[] = []
+      const frames: Record<string, unknown>[] = []
+      const probes: { url: string; auth: boolean }[] = []
+      const proxyID = `${session.id}-astra-delta`
+      let originalFold = false
+      let status: "ready" | "folded" | "unknown" = "ready"
+      const server = yield* makeWebSocketServer({
+        http(request) {
+          probes.push({
+            url: request.url,
+            auth: request.headers.has("authorization") || request.headers.has("api-key"),
+          })
+          if (new URL(request.url).searchParams.get("conversationId") === session.id) {
+            if (!originalFold)
+              return Response.json({ ok: false, error: "unknown plugin conversation" }, { status: 404 })
+            return Response.json({ ok: true, sessionId: session.id, pluginAgent: "opencode", blocks: [{ id: "b0" }] })
+          }
+          if (status === "unknown") return new Response(null, { status: 503 })
+          return Response.json({
+            ok: true,
+            sessionId: proxyID,
+            pluginAgent: null,
+            blocks: status === "folded" ? [{ id: "b1", active: true }] : [],
+          })
+        },
+        upgrade(request) {
+          const url = new URL(request.url)
+          paths.push(url.pathname + url.search)
+          return true
+        },
+        message(socket, data) {
+          const send = (event: unknown) => socket.send(JSON.stringify(event))
+          const frame = JSON.parse(data.toString())
+          frames.push(frame)
+          if (frame.previous_response_id === "resp_4") {
+            send({ type: "error", status: 400, error: { code: "previous_response_not_found", message: "No anchor" } })
+            return
+          }
+          const id = `resp_${frames.length}`
+          const item = {
+            type: "message",
+            id: `msg_${frames.length}`,
+            role: "assistant",
+            content: [{ type: "output_text", text: "Hello" }],
+          }
+          send({ type: "response.created", response: { id } })
+          send({ type: "response.output_item.added", output_index: 0, item })
+          send({ type: "response.output_text.delta", item_id: item.id, delta: "Hello" })
+          send({ type: "response.output_item.done", output_index: 0, item })
+          send({ type: "response.completed", response: { id, output: [item] } })
+        },
+      })
+      const upstream = "https://example.test/v1/responses?api-version=1"
+      const plugin = `/bili/responses/${upstream}`
+      yield* hooks.register("session", "experimental.ws.handshake", (event) =>
+        Effect.sync(() => {
+          event.url = new URL(plugin, server.url).href
+          event.headers["session-id"] = "parent-affinity"
+          event.headers["x-bili-plugin"] = "opencode"
+          event.headers["x-bili-plugin-conversation"] = event.sessionID
+          event.headers["x-bili-plugin-agent"] = "build"
+        }),
+      )
+      const toggle = (enabled: boolean) => {
+        const experimental = new ConfigExperimental.Info({ astra_bili_delta: enabled })
+        return config.setEntries([new Document({ type: "document", info: new Info({ experimental }) })])
+      }
+      const settings = {
+        apiKey: "fixture",
+        baseURL: server.url.replace(/^ws/, "http").replace(/responses$/, ""),
+      }
+      const call = Effect.fnUntraced(function* (selected: LanguageModel, messages: Message[]) {
+        const prepared = yield* requests.primary({
+          session,
+          agent: Agent.ID.make("build"),
+          model: SessionRunnerModel.resolved(selected, { ...model, transport: "websocket" }),
+          messages,
+          system: [],
+          webSocket: "session",
+        })
+        if (!prepared.context) throw new Error("Expected a WebSocket context")
+        return yield* ai.generate(prepared.request, prepared.options).pipe(Effect.provideContext(prepared.context))
+      })
+      const astra = OpenAI.model("gpt-6.3-astra", settings)
+      const first = Message.user("First")
+      yield* call(astra, [first])
+      expect(paths).toEqual([plugin])
+      yield* toggle(true)
+      const reply = yield* call(astra, [first])
+      expect(paths[1]).toBe(`/bili/${upstream}`)
+      const headers = server.state.headers.at(-1) ?? {}
+      expect(headers).toMatchObject({ authorization: "Bearer fixture", "session-id": "parent-affinity" })
+      expect(headers["x-opencode-session-id"]).toBe(proxyID)
+      expect(Object.keys(headers).some((key) => key.startsWith("x-bili-plugin"))).toBe(false)
+      const history = [first, reply.message, Message.user("Next")]
+      const second = yield* call(astra, history)
+      const third = [...history, second.message, Message.user("Third")]
+      const refresh = yield* call(astra, third)
+      expect(frames[1].previous_response_id).toBeUndefined()
+      expect(frames[2]).toMatchObject({ previous_response_id: "resp_2", input: [{ role: "user" }] })
+      expect(frames[2].input).toHaveLength(1)
+      // Bili stores the last incoming body. A delta on top of a delta loses the original prefix.
+      expect(frames[3].previous_response_id).toBeUndefined()
+      expect(frames[3].input).toHaveLength(5)
+      expect(server.state.opens).toBe(2)
+      const fourth = [...third, refresh.message, Message.user("Fourth")]
+      const rejected = yield* call(astra, fourth).pipe(Effect.flip)
+      expect(rejected.reason).toMatchObject({ delivery: "rejected", recovery: "retry-full" })
+      // The runner retries once before any output, using the same session.
+      const retried = yield* call(astra, fourth)
+      expect(frames[4].previous_response_id).toBe("resp_4")
+      expect(frames[5].previous_response_id).toBeUndefined()
+      expect(frames[5].input).toHaveLength(7)
+      status = "folded"
+      const fifth = [...fourth, retried.message, Message.user("Fifth")]
+      const folded = yield* call(astra, fifth)
+      expect(frames[6].input).toHaveLength(9)
+      status = "unknown"
+      yield* call(astra, [...fifth, folded.message, Message.user("Sixth")])
+      expect(frames[7].input).toHaveLength(11)
+      expect(probes.some(({ url }) => url.endsWith(`/__bili/plugin/status?conversationId=${proxyID}`))).toBe(true)
+      status = "ready"
+      // Each model starts with a full request, then continues from its own reply.
+      for (const selected of [
+        OpenAI.model("gpt-5.5", settings),
+        Azure.model("custom-deployment", { apiKey: "azure-fixture", resourceName: "fixture" }),
+        XAI.model("grok-4", { ...settings, native: { store: true } }),
+      ]) {
+        const initial = yield* call(selected, [first])
+        expect(paths.at(-1)).toBe(`/bili/${upstream}`)
+        expect(frames.at(-1)?.previous_response_id).toBeUndefined()
+        const checkpoint = `resp_${frames.length}`
+        yield* call(selected, [first, initial.message, Message.user("Next")])
+        expect(frames.at(-1)).toMatchObject({ model: selected.id, previous_response_id: checkpoint })
+        expect(frames.at(-1)?.input).toHaveLength(1)
+      }
+      expect(server.state.headers.some((headers) => headers["api-key"] === "azure-fixture")).toBe(true)
+      expect(probes.some(({ auth }) => auth)).toBe(false)
+
+      // The same xAI model in stateless mode cannot continue. Keep its plugin history.
+      const before = probes.length
+      yield* call(XAI.model("grok-4", settings), [first])
+      expect(paths.at(-1)).toBe(plugin)
+      expect(probes).toHaveLength(before)
+      yield* call(OpenAI.model("gpt-6.3-astra-fast", settings), [first])
+      expect(paths.at(-1)).toBe(`/bili/${upstream}`)
+      yield* toggle(false)
+      yield* call(astra, history)
+      expect(paths.at(-1)).toBe(plugin)
+      expect(server.state.headers.at(-1)?.["x-bili-plugin-conversation"]).toBe(session.id)
+      // Enabling the switch must not abandon an existing plugin summary.
+      originalFold = true
+      status = "ready"
+      yield* toggle(true)
+      yield* call(astra, history)
+      expect(paths.at(-1)).toBe(plugin)
+    }).pipe(
+      Effect.provide(SessionModelRequest.layer),
+      Effect.provide(SessionModelTransport.layer),
+      Effect.provide(WebSocketConstructor.layer),
+      Effect.provide(AI.layer),
+      Effect.provide(FetchHttpClient.layer),
+    ),
   )
 
   it.effect("offers WebSocket alongside HTTP hooks and routes the WebSocket hooks", () =>

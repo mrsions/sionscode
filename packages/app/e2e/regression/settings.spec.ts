@@ -3864,6 +3864,8 @@ test("NSFW filter: review preset sentences and apply a changed phrase from a loc
   await expect(settings.getByText("sex slaves", { exact: true })).toBeVisible()
   await expect(save).toBeDisabled()
   await settings.getByRole("button", { name: "Add milder wording" }).click()
+  await settings.getByRole("button", { name: "Add all results" }).click()
+  await expect(settings.getByRole("button", { name: "Already defined" })).toBeVisible()
   await settings.getByRole("button", { name: "Add family-friendly scenes" }).click()
   await expect(settings.getByRole("button", { name: "Already defined" })).toBeVisible()
   await sample.fill("hell, damn! a sex slave. 성 노예였다.")
@@ -3894,7 +3896,15 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   const { settings } = await open(page, {
     nsfw: {
       enabled: false,
-      settings: { revision: 0, requests: true, replies: true, replacement: "***", wholeBlock: false, dictionary: "xxx" },
+      settings: {
+        revision: 0,
+        requests: true,
+        replies: true,
+        replacement: "***",
+        wholeBlock: false,
+        secretAliases: true,
+        dictionary: "xxx",
+      },
     },
   })
 
@@ -3902,6 +3912,8 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   const labs = settings.getByRole("tab", { name: "Experimental", exact: true })
   const toggle = settings.getByRole("switch", { name: "NSFW filter", exact: true })
   const dictionary = settings.getByRole("textbox", { name: "Filter dictionary" })
+  const aliases = settings.getByRole("switch", { name: "Use random aliases for terms without a replacement" })
+  const numbered = settings.getByRole("switch", { name: "Use numbered aliases" })
   const block = settings.getByRole("switch", { name: "Replace the entire text block" })
   const images = settings.getByRole("switch", { name: "Pixelate images" })
   const videos = settings.getByRole("switch", { name: "Pixelate videos" })
@@ -3913,6 +3925,12 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await toggle.press("Space")
   await tab.click()
   await expect(settings.getByText("1 term", { exact: true })).toBeVisible()
+  await expect(aliases).toBeChecked()
+  const sample = settings.getByLabel("Sample text", { exact: true })
+  await sample.fill("sample xxx xxx")
+  await expect(settings.getByText(/^sample (secret_[A-Za-z0-9]{8}) \1$/)).toBeVisible()
+  await aliases.press("Space")
+  await expect(settings.getByText("sample *** ***", { exact: true })).toBeVisible()
   await expect(images).not.toBeChecked()
   await expect(videos).not.toBeChecked()
   await expect(full).toHaveCount(0)
@@ -3932,9 +3950,15 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await settings.getByRole("button", { name: "Add English list" }).click()
   await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
   await expect(settings.getByRole("button", { name: "Add English list" })).toBeDisabled()
-  await settings.getByLabel("Sample text", { exact: true }).fill("sample XXX")
+  await sample.fill("sample XXX")
   await expect(settings.getByText("sample hidden", { exact: true })).toBeVisible()
+  await expect(numbered).not.toBeChecked()
+  await numbered.press("Space")
+  await sample.fill("XXX hidden hidden_1 XXX")
+  await expect(settings.getByText("hidden_2 hidden hidden_1 hidden_2", { exact: true })).toBeVisible()
   await block.press("Space")
+  await expect(aliases).toHaveCount(0)
+  await expect(numbered).toHaveCount(0)
   await expect(settings.getByText("***", { exact: true })).toBeVisible()
   await save.click()
   await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
@@ -3944,6 +3968,9 @@ test("NSFW filter: add preset lists, preview a custom replacement and keep chang
   await expect(videos).toBeChecked()
   await expect(full).toBeChecked()
   await expect(block).toBeChecked()
+  await block.press("Space")
+  await expect(aliases).not.toBeChecked()
+  await expect(numbered).toBeChecked()
   await expect(settings.getByText("475 terms", { exact: true })).toBeVisible()
   await expect(dictionary).toHaveCount(0)
   await labs.click()
@@ -3978,12 +4005,16 @@ test("model masking: enable from Labs, preview before saving and reopen without 
   await settings.getByRole("button", { name: "Preview", exact: true }).click()
   await expect(settings.getByText("sample.test.com", { exact: true })).toBeVisible()
   await expect(pattern).toHaveValue(String.raw`([a-z]+\.)?naver\.com`)
+  const numbered = settings.getByRole("switch", { name: "Use numbered aliases" })
+  await expect(numbered).not.toBeChecked()
+  await numbered.press("Space")
   await settings.getByRole("button", { name: "Save", exact: true }).click()
   await expect(settings.getByText("Saved. Applies to the next request.")).toBeVisible()
   await expect(pattern).toHaveValue("")
   await labs.click()
   await tab.click()
   await expect(alias).toHaveValue("$1test.com")
+  await expect(numbered).toBeChecked()
   await expect(pattern).toHaveAttribute("placeholder", "Keep saved value")
   await labs.click()
   await toggle.press("Space")

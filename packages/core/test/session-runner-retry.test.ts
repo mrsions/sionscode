@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { AIError, HttpContext, ProviderInternalError, TransportError } from "@opencode/ai/effect"
+import { RequestExecutor } from "@opencode/ai/internal"
 import { ModelRetry } from "@opencode/core/model-retry"
 import { Agent } from "@opencode/schema/agent"
 import { Model } from "@opencode/schema/model"
@@ -15,6 +16,16 @@ const timeout = new AIError({
   reason: new TransportError({ message: "Timed out", transport: "http", operation: "request", code: "Timeout" }),
 })
 const internal = new AIError({ reason: new ProviderInternalError({ message: "internal" }) })
+const busy = (retryAfter = "1") => {
+  const message = "large decoded request budget is busy; retry after an active request finishes"
+  return RequestExecutor.httpFailure({
+    message,
+    url: "https://example.com/v1/responses",
+    status: 503,
+    responseHeaders: { "retry-after": retryAfter },
+    responseBody: JSON.stringify({ error: { type: "request_body_busy", stage: "decode", message } }),
+  })
+}
 const dnsFailure = new AIError({
   reason: new TransportError({
     message: "getaddrinfo ENOTFOUND opencode.ai",
@@ -61,6 +72,40 @@ describe("SessionRunnerRetry.policy", () => {
   it.effect("keeps the general allowance for other transient failures", () =>
     Effect.gen(function* () {
       expect(yield* decisions(internal, 11)).toEqual([...Array(10).fill(true), false])
+    }),
+  )
+
+  it.effect("backs off for up to an hour when a proxy cannot admit a large request body", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const request = input(busy())
+      const started = yield* Clock.currentTimeMillis
+      for (const gap of [2_000, 4_000, 8_000, 16_000, ...Array<number>(8).fill(30_000)]) {
+        const decision = yield* policy(request)
+        if (!decision.retry) throw new Error("Stopped while waiting for the proxy")
+        expect(decision.delay).toBeGreaterThanOrEqual(gap * 0.8)
+        expect(decision.delay).toBeLessThanOrEqual(Math.min(gap * 1.2, 30_000))
+        yield* TestClock.adjust(Duration.millis(decision.delay))
+      }
+      yield* TestClock.setTime(started + Duration.toMillis("59 minutes"))
+      expect((yield* policy(request)).retry).toBe(true)
+      yield* TestClock.adjust("2 minutes")
+      expect((yield* policy(request)).retry).toBe(false)
+    }),
+  )
+
+  it.effect("honors retry-after for a busy request body without spending ordinary 503 retries", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      expect(yield* policy(input(busy("45")))).toMatchObject({ retry: true, delay: 45_000 })
+      const unavailable = RequestExecutor.httpFailure({
+        message: "Service unavailable",
+        url: "https://example.com/v1/responses",
+        status: 503,
+      })
+      const results: boolean[] = []
+      for (let i = 0; i < 11; i++) results.push((yield* policy(input(unavailable))).retry)
+      expect(results).toEqual([...Array(10).fill(true), false])
     }),
   )
 

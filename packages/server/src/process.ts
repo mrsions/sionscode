@@ -12,6 +12,7 @@ import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { Automation } from "@opencode/core/automation"
 import { SessionSearchBuild } from "@opencode/core/session/search-build"
 import { InstallationEvent } from "@opencode/schema/installation-event"
+import { isArtifactPreviewPath } from "@opencode/protocol/groups/artifact"
 import { hasPtyConnectTicketURL } from "@opencode/protocol/groups/pty"
 import { hasPersistentPtyConnectTicketURL } from "@opencode/protocol/groups/persistent-pty"
 import { hasBrowserTunnelUpgrade } from "@opencode/protocol/groups/experimental/browser-tunnel"
@@ -50,13 +51,17 @@ type App = Effect.Effect<
 
 export type Transform = (app: App) => App
 
-const errorResponseLogger = HttpMiddleware.make((app) =>
-  HttpMiddleware.logger(
+const errorResponseLogger = HttpMiddleware.make((app) => {
+  const logged = HttpMiddleware.logger(
     Effect.tap(app, (response) =>
       response.status < 400 ? HttpMiddleware.withLoggerDisabled(Effect.void) : Effect.void,
     ),
-  ),
-)
+  )
+  // Relative asset URLs include a bearer ticket in the path, outside normal query redaction.
+  return Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    isArtifactPreviewPath(request.url) ? app : logged,
+  )
+})
 
 export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   options: ServerOptions,
@@ -103,6 +108,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     .pipe(
       Effect.provide(NodeHttpServer.layerHttpServices),
       Effect.provideService(UrlParams.CurrentRedactedNames, REDACTED_URL_PARAMS),
+      Effect.provideService(HttpMiddleware.TracerDisabledWhen, (request) => isArtifactPreviewPath(request.url)),
       withoutParentSpan,
     )
   if (lifecycle)
@@ -250,7 +256,8 @@ function dispatch(
         (hasPtyConnectTicketURL(url) ||
           hasPersistentPtyConnectTicketURL(url) ||
           hasMcpClientTicketURL(url))) ||
-        ((request.method === "GET" || request.method === "HEAD") && hasMachineFileTicketURL(url)))
+        ((request.method === "GET" || request.method === "HEAD") &&
+          (hasMachineFileTicketURL(url) || isArtifactPreviewPath(url.pathname))))
     if (
       !(url !== undefined && isPairingConnectURL(url)) &&
       (!ready ||

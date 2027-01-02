@@ -25,7 +25,10 @@ export interface Handshake {
  * frame after the driver builds it; `receive` sees each inbound frame before the driver observes it.
  */
 export interface Interceptor {
-  readonly handshake?: (connect: Handshake) => Effect.Effect<Handshake>
+  readonly handshake?: (
+    connect: Handshake & { readonly supportsContinuation?: boolean },
+    previousMode?: "full" | "incremental",
+  ) => Effect.Effect<Handshake & { readonly allowContinuation?: boolean }>
   readonly send?: (frame: string) => Effect.Effect<string>
   readonly receive?: (frame: string) => Effect.Effect<string>
 }
@@ -65,7 +68,10 @@ export const layer = Layer.effect(
       onHandshake: (input) =>
         Effect.flatMap(CurrentInterceptor, (interceptor) =>
           interceptor?.handshake
-            ? interceptor.handshake({ url: input.url, headers: { ...input.headers } })
+            ? interceptor.handshake(
+                { url: input.url, headers: { ...input.headers }, supportsContinuation: input.supportsContinuation },
+                input.previousMode,
+              )
             : Effect.succeed(input),
         ),
       onSend: (input) =>

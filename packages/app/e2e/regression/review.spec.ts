@@ -2970,6 +2970,48 @@ async function expectHeaderClearOfToggle(page: Page, toggle: Locator) {
   )
 }
 
+test("mobile opens an interactive artifact in the conversation with the selected variant", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const view = "/api/experimental/artifacts/art_design/view/"
+  await openSession(page, {
+    name: "ArtifactPreview",
+    artifact: {
+      id: "art_design",
+      files: {
+        "": { contentType: "text/html", body: '<button>Switch</button><script src="./app.js"></script>' },
+        "app.js": {
+          contentType: "text/javascript",
+          body: `const button = document.querySelector("button")
+            button.textContent = new URLSearchParams(location.search).get("variant") || "Overview"
+            button.onclick = () => button.textContent = "Changed"`,
+        },
+      },
+    },
+    pageMessages: () => ({
+      items: [
+        {
+          id: "msg_design",
+          type: "assistant",
+          agent: "build",
+          model: { id: "test", providerID: "opencode" },
+          content: [{ type: "text", text: `[Design](${view})\n\n[Dashboard](${view}?screen=server&variant=Compact)` }],
+          time: { created: 1, completed: 2 },
+        },
+      ],
+    }),
+  })
+
+  const dialog = page.getByRole("dialog", { name: "Artifact preview" })
+  const frame = dialog.frameLocator("iframe")
+  await page.getByRole("link", { name: "Design", exact: true }).click()
+  await expect(frame.getByRole("button", { name: "Overview" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Close", exact: true }).click()
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click()
+  await frame.getByRole("button", { name: "Compact" }).click()
+  await expect(frame.getByRole("button", { name: "Changed" })).toBeVisible()
+  expect(page.context().pages()).toHaveLength(1)
+})
+
 test("HTML preview resolves images and tapped links from the document folder on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const reads: string[] = []

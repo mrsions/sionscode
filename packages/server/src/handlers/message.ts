@@ -5,6 +5,8 @@ import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"
 import { wantsMediaRefs } from "../media-uri"
+import { ToolDisplay } from "../tool-display"
+import { MaskingSettings } from "@opencode/core/masking-settings"
 import { InvalidCursorError } from "@opencode/protocol/errors"
 import { SessionMediaMessagesResponse } from "@opencode/protocol/groups/message"
 import { failedMessageDecode, missingSession } from "./session-error"
@@ -31,6 +33,7 @@ const cursor = {
 export const MessageHandler = HttpApiBuilder.group(Api, "server.message", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const settings = yield* MaskingSettings.Service
 
     return handlers.handle(
       "session.messages",
@@ -49,11 +52,12 @@ export const MessageHandler = HttpApiBuilder.group(Api, "server.message", (handl
           type: ctx.query.type,
           cursor: decoded ? { id: decoded.id, direction: decoded.direction } : undefined,
         }
-        const page = <Message extends { readonly id: SessionMessage.ID }>(messages: ReadonlyArray<Message>) => {
+        const rewrite = yield* ToolDisplay.forRequest(ctx.request, settings)
+        const page = <Message extends SessionMessage.MediaInfo>(messages: ReadonlyArray<Message>) => {
           const first = messages[0]
           const last = messages.at(-1)
           return {
-            data: messages,
+            data: rewrite ? messages.map((message) => ToolDisplay.message(message, rewrite)) : messages,
             cursor: {
               previous: first ? cursor.encode(first, order, "previous") : undefined,
               next: last ? cursor.encode(last, order, "next") : undefined,

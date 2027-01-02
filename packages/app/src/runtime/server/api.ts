@@ -26,6 +26,7 @@ export type ServerRequestOptions = MediaRequestOptions
 export function createApiForServer(input: { server: ServerConnection.HttpBase; fetch?: typeof globalThis.fetch }) {
   return withMediaRefs(
     OpenCode.make({
+      toolDisplay: true,
       baseUrl: input.server.url,
       fetch: input.fetch,
       headers: input.server.password

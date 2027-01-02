@@ -4,15 +4,27 @@ import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"
 import { EventFeed } from "../event-feed"
+import { MaskingSettings } from "@opencode/core/masking-settings"
+import { ToolDisplay } from "../tool-display"
+import { wantsToolDisplay } from "../media-uri"
 
 export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers) =>
   Effect.gen(function* () {
     const feed = yield* EventFeed.Service
+    const settings = yield* MaskingSettings.Service
     return handlers.handleRaw("event.subscribe", (ctx) =>
       Effect.gen(function* () {
         const output = Stream.unwrap(
           feed
-            .subscribe(ctx.query.types)
+            .subscribe(
+              ctx.query.types,
+              wantsToolDisplay(ctx.request)
+                ? (event) =>
+                    settings.display.pipe(
+                      Effect.map((rewrite) => (rewrite ? ToolDisplay.event(event, rewrite) : event)),
+                    )
+                : undefined,
+            )
             .pipe(
               Effect.map((subscription) =>
                 Stream.make(

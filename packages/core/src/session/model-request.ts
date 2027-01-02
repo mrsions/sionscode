@@ -31,12 +31,15 @@ import type { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import type { Content } from "@opencode/schema/tool"
 import { Cause, Context, Effect, Layer, Option, Result, Stream } from "effect"
-import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { httpClient } from "@opencode/util/effect/app-node-platform"
 import pkg from "../../package.json" with { type: "json" }
 import { App } from "../app.js"
+import { Flag } from "../flag.js"
 import { Instructions } from "../instructions/index.js"
 import { Mime } from "../mime.js"
+import { ModelRetry } from "../model-retry.js"
 import { Pdf } from "../pdf.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
@@ -45,6 +48,7 @@ import { Tool } from "../tool.js"
 import { ToolCatalog } from "../tool/catalog.js"
 import { Token } from "../util/token.js"
 import { SessionAffinity } from "./affinity.js"
+import { BiliDelta } from "./bili-delta.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
@@ -462,6 +466,8 @@ export const layer = Layer.effect(
     const hooks = yield* PluginHooks.Service
     const transport = yield* SessionModelTransport.Service
     const app = yield* App.Service
+    const flags = yield* Flag.Service
+    const client = yield* HttpClient.HttpClient
     const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
@@ -597,7 +603,9 @@ export const layer = Layer.effect(
         ? (req, handler) =>
             Effect.gen(function* () {
               const request = yield* HttpClientRequest.toWeb(req)
-              const before = yield* hooks.trigger("session", "http.request", { ...scope, request, response: undefined })
+              const before = yield* hooks
+                .trigger("session", "http.request", { ...scope, request, response: undefined })
+                .pipe(Effect.catchCause(ModelRetry.requestHookFailure))
               const reply = (sent: HttpClientRequest.HttpClientRequest, response: Response) =>
                 hooks
                   .trigger("session", "http.response", { ...scope, request: before.request, response })
@@ -625,27 +633,35 @@ export const layer = Layer.effect(
         : undefined
       // HTTP hooks wrap every HTTP request, including the WebSocket fallback path. The route decides
       // which transport actually carries the request, so both hook families are always offered.
-      const interceptor: SessionModelTransport.Interceptor | undefined =
-        input.webSocket === "session" && model.transport === "websocket"
-          ? {
-              handshake: (connect) =>
-                hooks
-                  .trigger("session", "experimental.ws.handshake", {
-                    ...scope,
-                    url: connect.url,
-                    headers: connect.headers,
-                  })
-                  .pipe(Effect.map((event) => ({ url: event.url, headers: event.headers }))),
-              send: (frame) =>
-                hooks
-                  .trigger("session", "experimental.ws.send", { ...scope, frame })
-                  .pipe(Effect.map((event) => event.frame)),
-              receive: (frame) =>
-                hooks
-                  .trigger("session", "experimental.ws.receive", { ...scope, frame })
-                  .pipe(Effect.map((event) => event.frame)),
-            }
-          : undefined
+      const websocket = input.webSocket === "session" && model.transport === "websocket"
+      // Keep the original Labs key so existing opt-ins carry over to compatible routes.
+      const delta = websocket && kind === "primary" && (yield* flags.enabled("astra_bili_delta"))
+      const interceptor: SessionModelTransport.Interceptor | undefined = websocket
+        ? {
+            handshake: (connect, previousMode) =>
+              hooks
+                .trigger("session", "experimental.ws.handshake", {
+                  ...scope,
+                  url: connect.url,
+                  headers: connect.headers,
+                })
+                .pipe(
+                  Effect.flatMap(({ url, headers }) =>
+                    delta && connect.supportsContinuation
+                      ? BiliDelta.select(client, session.id, { url, headers }, previousMode)
+                      : Effect.succeed({ url, headers }),
+                  ),
+                ),
+            send: (frame) =>
+              hooks
+                .trigger("session", "experimental.ws.send", { ...scope, frame })
+                .pipe(Effect.map((event) => event.frame)),
+            receive: (frame) =>
+              hooks
+                .trigger("session", "experimental.ws.receive", { ...scope, frame })
+                .pipe(Effect.map((event) => event.frame)),
+          }
+        : undefined
 
       return {
         event: shaped,
@@ -703,5 +719,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, MediaLimit.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Flag.node, httpClient, MediaLimit.node],
 })

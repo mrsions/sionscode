@@ -26,6 +26,7 @@ export const configurationLabels = new Map<string, Parameters<Translate>[0]>([
   ["experimental.nsfw_filter", "settings.nsfw.title"],
   ["experimental.model_fallback", "settings.fallback.title"],
   ["experimental.persistent_reasoning", "settings.configuration.key.experimental.persistent_reasoning"],
+  ["experimental.astra_bili_delta", "settings.configuration.key.experimental.astra_bili_delta"],
   ["experimental.web_settings", "settings.configuration.title"],
   ["experimental.todo", "settings.configuration.key.experimental.todo"],
   ["experimental.media_blob", "settings.configuration.key.experimental.media_blob"],

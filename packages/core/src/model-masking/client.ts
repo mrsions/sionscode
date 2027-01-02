@@ -4,9 +4,6 @@ import {
   AI,
   ai,
   AIError,
-  type AssistantMessage,
-  ContentPolicyError,
-  type StreamEvent,
   type CompactionCheckpointResponse,
   CompactionResponse,
   type GenerationAwaitOptions,
@@ -30,37 +27,6 @@ function blocked() {
   })
 }
 
-function unsafeArgument(value: unknown, codec: Codec): boolean {
-  if (!codec.filter?.replies) return false
-  if (typeof value === "string") {
-    const text = codec.restore(value)
-    return codec.filter.apply(text) !== text
-  }
-  return !!value && typeof value === "object" && Object.values(value).some((part) => unsafeArgument(part, codec))
-}
-
-function toolBlocked() {
-  return new AIError({
-    reason: new ContentPolicyError({
-      message: "The NSFW filter blocked a tool call. Check the dictionary in Settings.",
-    }),
-  })
-}
-
-function blockedCall(message: AssistantMessage, codec: Codec) {
-  return message.content.some((part) => part.type === "tool-call" && unsafeArgument(part.input, codec))
-}
-
-// Never execute a silently rewritten command, path or URL. Check the decoded
-// arguments before publishing the call; JSON fragments alone are not authoritative.
-function guard(stream: Stream.Stream<StreamEvent, AIError>, codec: Codec) {
-  return Stream.mapEffect(stream, (event) => {
-    if (event.type === "tool-call" && unsafeArgument(event.input, codec)) return Effect.fail(toolBlocked())
-    if (event.type === "finish" && event.message && blockedCall(event.message, codec)) return Effect.fail(toolBlocked())
-    return Effect.succeed(event)
-  })
-}
-
 type Open = Effect.Effect<Codec | undefined, MaskingSettings.Invalid>
 
 // Read the switch and freeze a fresh mapping when the effect runs (including a retry).
@@ -80,7 +46,7 @@ export function wrap(
       if (!codec) return { value: input, codec: undefined, mosaic: undefined }
       const rewritten = yield* Effect.try({
         try: () => {
-          const value = rewrite(input, codec.outgoing, codec.mask)
+          const value = codec.prepare((outgoing, control) => rewrite(input, outgoing, control))
           return codec.verify() ? value : undefined
         },
         catch: blocked,
@@ -109,7 +75,7 @@ export function wrap(
       return new CompactionResponse({
         ...response,
         replacement: (mosaic ? yield* Effect.forEach(response.replacement, mosaic.message) : response.replacement).map(
-          (item) => message(item, codec.reply, codec.restore),
+          (item) => message(item, codec.reply, codec.restore, codec.restore),
         ),
       })
     })
@@ -176,17 +142,16 @@ export function wrap(
               )
             : source
           if (!codec) return stream
-          return events(codec.filter?.replies ? guard(stream, codec) : stream, codec)
+          return events(stream, codec)
         }),
       ),
     generate: (input, options) =>
       Effect.gen(function* () {
         const { value, codec, mosaic } = yield* prepareText(input)
         const response = yield* client.generate(value, options)
-        if (codec && blockedCall(response.message, codec)) return yield* toolBlocked()
         if (!codec) return response
         const output = mosaic ? yield* mosaic.assistant(response.message) : response.message
-        return { ...response, message: assistant(output, codec.reply) }
+        return { ...response, message: assistant(output, codec.reply, codec.restore) }
       }),
     compact,
     image: {

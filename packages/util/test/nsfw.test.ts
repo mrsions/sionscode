@@ -10,11 +10,25 @@ const options = {
   wholeBlock: false,
 }
 
-function compile(input = options) {
+function compile(input: Parameters<typeof Nsfw.compile>[0] = options) {
   const result = Nsfw.compile(input)
   if ("error" in result) throw new Error(result.error)
   return result
 }
+
+test("bulk sentences keep local choices and handle partial matches within a compressed path", () => {
+  const rows = Array.from({ length: 8000 }, (_, i) => ({ from: "long shared prefix " + i, to: "result " + i }))
+  const dictionary = Nsfw.substitute("long shared prefix 1 => custom", [
+    ...rows,
+    { from: "long shared prefix 7999", to: "other" },
+    { from: "long shared", to: "short" },
+  ])
+  const { filter, count } = compile({ ...options, dictionary })
+  expect(count).toBe(8001)
+  const stream = filter.stream()
+  expect(stream("long shared pre", false)).toBe("")
+  expect(stream("fix 7999, long shared prefix 1, long shared press", true)).toBe("result 7999, custom, short press")
+})
 
 test("bundled lists merge without losing per-term overrides or adding duplicates", () => {
   const ko = Nsfw.append("XXX => hidden", korean)
@@ -107,4 +121,31 @@ test("patterns are non-recursive, bounded and validated without revealing them",
   expect(
     Nsfw.compile({ ...options, dictionary: Array.from({ length: 33 }, (_, i) => `re:${i} => z`).join("\n") }),
   ).toEqual({ error: "regex", line: 33 })
+})
+
+test("preview numbers outbound pairs only, retaining literal identifiers, exceptions and default markers", () => {
+  const settings = {
+    ...options,
+    numbered: true,
+    dictionary: "run => walk\nblack man => man\nskip => $&\nred\nre:fast (.+) => $1",
+  }
+  const { filter } = compile(settings)
+  const sample = "run black man, walk man, run, man_1, red, skip, fast walk"
+  expect(Nsfw.preview(filter, sample)).toBe("walk_1 man_2, walk man, walk_1, man_1, ***, skip, walk_2")
+  expect(filter.apply(sample)).toBe("walk man, walk man, walk, man_1, ***, skip, walk")
+  expect(Nsfw.preview(compile({ ...settings, requests: false }).filter, sample)).toBe(filter.apply(sample))
+  expect(Nsfw.preview(compile({ ...settings, wholeBlock: true }).filter, sample)).toBe("***")
+})
+
+test("secret aliases affect bare outbound terms only, independently of numbering", () => {
+  const settings = { ...options, dictionary: "ash\nash tree => oak\nskip => $&", secretAliases: true }
+  const { filter } = compile(settings)
+  const input = "ash ash tree skip ash trash"
+  const preview = Nsfw.preview(filter, input)
+  expect(preview).toMatch(/^(secret_[a-zA-Z0-9]{8}) oak skip \1 trash$/)
+  expect(Nsfw.preview(filter, input)).not.toBe(preview)
+  expect(filter.apply(input)).toBe("*** oak skip *** trash")
+  expect(Nsfw.preview(compile({ ...settings, requests: false }).filter, input)).toBe(filter.apply(input))
+  expect(Nsfw.preview(compile({ ...settings, wholeBlock: true }).filter, input)).toBe("***")
+  expect(Nsfw.preview(compile({ ...settings, secretAliases: false }).filter, input)).toBe(filter.apply(input))
 })

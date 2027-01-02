@@ -24,6 +24,8 @@ import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
 import { SessionMediaInboxResponse } from "@opencode/protocol/groups/session"
 import { Api } from "../api"
 import { wantsMediaRefs } from "../media-uri"
+import { ToolDisplay } from "../tool-display"
+import { MaskingSettings } from "@opencode/core/masking-settings"
 import {
   ConflictError,
   CommandExecutionError,
@@ -49,6 +51,7 @@ function missingForm(id: Form.ID) {
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const settings = yield* MaskingSettings.Service
     const jobs = yield* Job.Service
     const { stopTree } = SessionStopTree.make(session, jobs)
     const transfer = yield* SessionTransfer.Service
@@ -772,15 +775,16 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         "session.message",
         Effect.fnUntraced(function* (ctx) {
           yield* session.get(ctx.params.sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+          const rewrite = yield* ToolDisplay.forRequest(ctx.request, settings)
           if (wantsMediaRefs(ctx.request)) {
             const message = yield* session.messageWithRefs(ctx.params)
             if (message)
-              return yield* HttpServerResponse.schemaJson(SessionMediaMessageResponse)({ data: message }).pipe(
-                Effect.orDie,
-              )
+              return yield* HttpServerResponse.schemaJson(SessionMediaMessageResponse)({
+                data: ToolDisplay.message(message, rewrite),
+              }).pipe(Effect.orDie)
           } else {
             const message = yield* session.message(ctx.params)
-            if (message) return { data: message }
+            if (message) return { data: ToolDisplay.message(message, rewrite) }
           }
           return yield* new MessageNotFoundError({
             sessionID: ctx.params.sessionID,

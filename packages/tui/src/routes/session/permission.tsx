@@ -1,11 +1,12 @@
 import { createStore } from "solid-js/store"
-import { createMemo, For, Match, Show, Switch } from "solid-js"
+import { createMemo, createResource, For, Match, Show, Switch } from "solid-js"
 import { Portal, useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
 import type { TextareaRenderable } from "@opentui/core"
 import { useTheme, useThemes } from "../../context/theme"
-import type { PermissionReply, PermissionRequest } from "@opencode/client"
+import { withMediaRefs, type PermissionReply, type PermissionRequest } from "@opencode/client"
 import { SplitBorder } from "../../ui/border"
 import { useData } from "../../context/data"
+import { useClient } from "../../context/client"
 import { filetype } from "../../util/filetype"
 import { permissionAlwaysLines, permissionOptionLabel, permissionPresentation } from "../../util/permission"
 import { getScrollAcceleration } from "../../util/scroll"
@@ -119,17 +120,24 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
   const pathFormatter = usePathFormatter()
   const session = createMemo(() => data.session.get(props.request.sessionID))
 
-  const source = createMemo(() => {
-    const tool = props.request.source
-    if (!tool) return { input: undefined, metadata: undefined }
-    const message = data.session.message.get(props.request.sessionID, tool.messageID)
-    if (message?.type !== "assistant") return { input: undefined, metadata: undefined }
-    const part = message.content.find((part) => part.type === "tool" && part.id === tool.id)
-    if (part?.type === "tool" && part.state.status !== "streaming") {
-      return { input: part.state.input, metadata: part.state.metadata }
-    }
-    return { input: undefined, metadata: undefined }
-  })
+  // Transcript strings may have been substituted. Authorize the actual command
+  // and path, using the permission's own resources if the source is unavailable.
+  const client = useClient()
+  const [source] = createResource(
+    () => props.request.source && props.request,
+    async (request) => {
+      const tool = request.source
+      if (!tool) return
+      const message = await withMediaRefs(client.api).session.message
+        .get({ sessionID: request.sessionID, messageID: tool.messageID }, { toolDisplay: false })
+        .catch(() => undefined)
+      if (message?.type !== "assistant") return
+      const part = message.content.find((part) => part.type === "tool" && part.id === tool.id)
+      if (part?.type !== "tool" || part.state.status === "streaming") return
+      return { id: request.id, input: part.state.input, metadata: part.state.metadata }
+    },
+  )
+  const original = createMemo(() => (source()?.id === props.request.id ? source() : undefined))
 
   const theme = useTheme()
 
@@ -160,8 +168,8 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
               action: props.request.action,
               resources: props.request.resources,
               metadata: props.request.metadata,
-              input: source().input,
-              toolMetadata: source().metadata,
+              input: original()?.input,
+              toolMetadata: original()?.metadata,
             },
             pathFormatter.format,
           )

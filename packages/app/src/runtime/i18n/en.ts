@@ -190,6 +190,8 @@ export const configurationDescriptions = {
   "settings.experimental.detail.marketplace": "Browse and install recommended skills, plugins and MCP servers for all projects on this server.",
   "settings.experimental.detail.catalog_discovery": "List MCP servers and skills with individual summaries, expose selected items in full, and search the rest on demand.",
   "settings.experimental.detail.codex2scode": "Forward Codex prompts to a linked scode session. Run scode codex2scode install and trust the hooks in Codex.",
+  "settings.experimental.detail.astra_bili_delta":
+    "On compatible Responses WebSockets, alternate between the full conversation and new messages until Bili compresses the conversation. Applies to all models and uses a separate compression history. Requires storage.unified=full and rollout.features.wsDeltaContinuation=true in Bili. Off by default.",
   "settings.experimental.detail.execution_proxy": "Route Claude Agent model calls and explicitly launched Gemini CLI through a local execution proxy.",
   "settings.configuration.detail.warming.max_attempts": "Maximum keep-alive requests after one real model request. Zero disables pings; unset has no count cap.",
   "settings.configuration.detail.warming.activity": "Extend a live warming window on model requests (default), session views and writes, or views and writes across its location. Activity never resets the attempt count.",
@@ -407,6 +409,9 @@ export const dict = {
     "Adds ∞ Persistent to GPT-6.3 Astra’s reasoning efforts. Use /persistent to enable it or /persistent off to restore the previous effort. Set the time limit in Configuration (default: 24 hours, maximum: 30 days). Longer tasks can use more tokens and cost more.",
   "settings.experimental.preview.persistent_reasoning.off": "Standard reasoning options",
   "settings.experimental.preview.persistent_reasoning.on": "Persistent is available",
+  "settings.configuration.key.experimental.astra_bili_delta": "Incremental requests (Bili)",
+  "settings.experimental.preview.astra_bili_delta.off": "Bili reprocesses the full conversation",
+  "settings.experimental.preview.astra_bili_delta.on": "Alternate full and incremental requests",
   "settings.configuration.key.experimental.model_speeds": "Model speed options",
   "settings.configuration.key.experimental.litellm": "LiteLLM connection",
   "settings.configuration.key.experimental.go_notices": "OpenCode Go usage notices",
@@ -2832,7 +2837,7 @@ export const dict = {
     "Replace words and phrases in model requests and replies on this server.",
   "settings.nsfw.requests": "Filter text sent to the model",
   "settings.nsfw.replies": "Filter model replies",
-  "settings.nsfw.scope": "Your original messages stay in the conversation. If a tool argument matches the reply filter, the call is blocked before execution.",
+  "settings.nsfw.scope": "Your messages and the arguments tools run with stay intact. The request filter replaces matches in tool inputs and results sent to the model. The reply filter does the same in the conversation.",
   "settings.nsfw.media": "Images and videos",
   "settings.nsfw.mediaScope":
     "Pixelate copies sent to models and new model outputs on this server. Original attachments and past conversations stay as they are.",
@@ -2873,6 +2878,10 @@ export const dict = {
   "settings.nsfw.collapse": "Close sentence pairs",
   "settings.nsfw.remote": "Browse examples here, including unfiltered text. The two download buttons fetch data from Hugging Face. Only the rules you add and save go to your server.",
   "settings.nsfw.builtIn": "Built-in pairs",
+  "settings.nsfw.loadBoth": "Download both datasets",
+  "settings.nsfw.catalog.both": "ParaDetox + KoDetox",
+  "settings.nsfw.bulk": "Add all results",
+  "settings.nsfw.bulkHint": "Adds full sentences across all pages of the current search. Existing replacements win; otherwise the first match per original is used. Save to apply.",
   "settings.nsfw.loadPara": "Download ParaDetox",
   "settings.nsfw.loadKo": "Download KoDetox",
   "settings.nsfw.import": "Import file",
@@ -2905,7 +2914,7 @@ export const dict = {
   "settings.nsfw.error.dictionary": "Enter at least one term or add a list.",
   "settings.nsfw.error.direction": "Select at least one text or media filter.",
   "settings.nsfw.error.replacement": "Enter a default replacement of 1–64 characters.",
-  "settings.nsfw.error.limit": "The dictionary can contain up to 65,536 characters.",
+  "settings.nsfw.error.limit": "The dictionary can contain up to 4,194,304 characters.",
   "settings.nsfw.error.duplicate": "Line {{line}} repeats an earlier term.",
   "settings.nsfw.error.entry": "Check line {{line}}. Use 1–1,024 characters each for the original text and replacement.",
   "settings.nsfw.error.conflict": "The filter changed elsewhere. Copy your edits before discarding changes and reloading.",
@@ -2914,8 +2923,16 @@ export const dict = {
     "Replace text on its way to the model. Replies and tool arguments are restored before display or execution, using only aliases sent in that request.",
   "settings.masking.storage":
     "Rules are shared on this server. Patterns are stored in its local database and hidden after saving. Keep secrets out of names and replacements. Local history keeps the originals.",
+  "settings.masking.numbered": "Use numbered aliases",
+  "settings.masking.numberedHint":
+    "With run → walk, the model sees walk_1 for run and walk for the original word. Each request reuses numbers for identical matches and skips names already in use.",
+  "settings.nsfw.secretAliases": "Use random aliases for terms without a replacement",
+  "settings.nsfw.secretHint":
+    "Send dictionary terms without a replacement as aliases like secret_a7K2p9Qx. Aliases are reused only within one request and restored before tools run. The reply filter shows the default replacement on screen.",
+  "settings.nsfw.numberedHint":
+    "For pairs like run => walk, send run as walk_1 and leave walk as is. If the model uses walk_1 in a tool argument, the tool receives run. The reply filter still applies on screen.",
   "settings.masking.priority":
-    "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias per match and request.",
+    "Matches start at the left. At the same position, the first rule wins. An ambiguous replacement blocks the request. Leave the replacement empty for a random alias like secret_a7K2p9Qx per distinct match and request.",
   "settings.masking.add": "Add rule",
   "settings.masking.defaultName": "Rule {{index}}",
   "settings.masking.name": "Rule name",

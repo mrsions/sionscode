@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { artifactAddress, artifactLink, artifactResource, artifactWebURL } from "./artifact-link"
+import { artifactAddress, artifactLink, artifactResource, artifactPreview } from "./artifact-link"
 import { createHandlePath } from "./disk"
 import { resolvePreviewRequest, type PreviewSource } from "./workspace-file"
 
@@ -36,15 +36,29 @@ test("only this server's artifact view is a pane link, including behind a base p
     expect(artifactLink(other, base)).toBeUndefined()
 })
 
-test("an artifact address round trips without the server URL; web uses its ordinary view URL", () => {
+test("an artifact address round trips without the server URL", () => {
   const path = "assets/50%25.svg"
   expect(artifactAddress(display + path)).toEqual({ id: "art_aBc123", path })
-  expect(artifactWebURL(display + path, base)).toBe(`${base}${view}/${path}`)
-  expect(artifactWebURL(display, "https://name:pass@example.test")).toBeUndefined()
   expect(artifactResource(`oc-preview://grant/${path}?ignored=yes#fragment`, "grant", "art_aBc123")).toEqual({
     display: display + path,
     route: `${view}/${path}`,
   })
+})
+
+test("web previews keep page state and relative asset paths on the session server", () => {
+  const suffix = "?screen=server&variant=A#stats"
+
+  for (const root of [view, `${base}${view}`]) {
+    const preview = artifactPreview(`${root}/pages/50%25.html${suffix}`, base)
+    expect(preview?.id).toBe("art_aBc123")
+    expect(preview?.url("ticket")).toBe(`${base}/api/experimental/artifacts/art_aBc123/preview/ticket/pages/50%25.html${suffix}`)
+  }
+
+  expect(artifactPreview(view, "https://name:pass@example.test")).toBeUndefined()
+  expect(artifactPreview(`https://other.test${view}${suffix}`, base)).toBeUndefined()
+  expect(artifactPreview(`${view}/%2e%2e/index.html${suffix}`, base)).toBeUndefined()
+  expect(artifactPreview(`${view}/?location%5Bdirectory%5D=elsewhere`, base)).toBeUndefined()
+  expect(artifactPreview(`${view}/?auth_token=other`, base)).toBeUndefined()
 })
 
 test("no foreign origin, path or method can choose where the grant sends credentials", async () => {

@@ -2,6 +2,7 @@ import { ServerAuth } from "../auth"
 import { UnauthorizedError } from "@opencode/protocol/errors"
 import { Authorization } from "@opencode/protocol/middleware/authorization"
 export { Authorization } from "@opencode/protocol/middleware/authorization"
+import { ARTIFACT_PREVIEW_PATH } from "@opencode/protocol/groups/artifact"
 import { PTY_CONNECT_PATH, PTY_CONNECT_TICKET_QUERY } from "@opencode/protocol/groups/pty"
 import { PERSISTENT_PTY_CONNECT_PATH } from "@opencode/protocol/groups/persistent-pty"
 import { MCP_CLIENT_PATH } from "@opencode/protocol/groups/mcp"
@@ -125,6 +126,9 @@ export const authorizationLayer = Layer.effect(
             singleSearchParam(params, PTY_CONNECT_TICKET_QUERY) !== undefined) ||
           route.route.path === PAIRING_CONNECT_PATH
         )
+          return yield* effect
+        // The sandbox cannot send the app's header. Only this handler may validate a preview path ticket.
+        if (route.route.path === ARTIFACT_PREVIEW_PATH && (request.method === "GET" || request.method === "HEAD"))
           return yield* effect
         // A machine's link takes no server password: a worker holding it could call the whole API. Only a WebSocket
         // upgrade to the route Effect selected passes here, and that is safe because the socket carries nothing until
