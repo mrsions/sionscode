@@ -4837,7 +4837,7 @@ test("settings lines its sidebar and content up with Home's columns", async ({ p
 
 for (const viewport of [
   { name: "desktop", width: 1280, height: 720, bottom: false },
-  { name: "mobile", width: 390, height: 844, bottom: true },
+  { name: "mobile", width: 360, height: 640, bottom: true },
 ]) {
   test(`settings layout (${viewport.name}): every page scrolls inside settings with room below`, async ({ page }) => {
     await page.route("https://api.github.com/repos/anomalyco/opencode/contributors?*", (route) =>
@@ -4929,6 +4929,9 @@ for (const viewport of [
       await expect(main).toHaveJSProperty("scrollTop", 0)
       await expect
         .poll(() => main.evaluate((element) => element.scrollWidth - element.clientWidth))
+        .toBeLessThanOrEqual(1)
+      await expect
+        .poll(() => main.evaluate((element) => element.scrollHeight - element.clientHeight))
         .toBeLessThanOrEqual(1)
     }
   })

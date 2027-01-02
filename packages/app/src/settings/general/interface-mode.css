@@ -1,6 +1,8 @@
 /* The tab layout cards and the navigation prototype's Tabs and List cards: a window that shows only its navigation,
    fading into the name. */
 :is([data-component="interface-mode"], [data-component="navigation-mode"]) {
+  /* Keep the absolute sr-only legend inside the fieldset so it can't extend the outer page's scroll range. */
+  position: relative;
   display: flex;
   gap: 10px;
   min-width: 0;
