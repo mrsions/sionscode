@@ -789,6 +789,7 @@ test("the worktree picker shortcut is disabled for non-Git projects", async ({ p
 test("picker scrollbars overlay full-width rows and support dragging", async ({ page }) => {
   const root = "C:/OpenCode/OverlayMenus"
 
+  await page.clock.install()
   await openDraft(page, {
     name: "OverlayMenus",
     worktrees: () => [
@@ -802,6 +803,8 @@ test("picker scrollbars overlay full-width rows and support dragging", async ({ 
   await newSessionWorktree(page).click()
   await expect(page.getByRole("combobox", { name: "Search worktrees", exact: true })).toBeFocused()
 
+  // Keep the 800ms scroll-idle timer from expiring between worker round trips and thumb.hover().
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000)
   const menu = page.locator('[data-component="menu-scroll"]')
 
   const viewport = menu.locator('[data-slot="menu-scroll-viewport"]')
@@ -813,11 +816,13 @@ test("picker scrollbars overlay full-width rows and support dragging", async ({ 
   await page.mouse.wheel(0, 100)
   await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await expect(thumb).toHaveCSS("opacity", "1")
+  await page.clock.fastForward(1_000)
   await expect(thumb).toHaveCSS("opacity", "0")
 
   await page.mouse.wheel(0, 100)
   await expect(thumb).toHaveCSS("opacity", "1")
   await thumb.hover()
+  await page.clock.fastForward(1_000)
   await expect(menu).not.toHaveAttribute("data-scrolling")
   await expect(thumb).toHaveCSS("opacity", "1")
 
