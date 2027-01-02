@@ -207,6 +207,7 @@ impl Client {
     endpoint!(" `GET /api/experimental/artifacts/:artifactID` (`artifacts.get`)", experimental_artifacts_get, experimental_artifacts_get_call, json, ExperimentalArtifactsGetOutput, input: ExperimentalArtifactsGetInput);
     endpoint!(" `PATCH /api/experimental/artifacts/:artifactID` (`artifacts.update`)", experimental_artifacts_update, experimental_artifacts_update_call, json, ExperimentalArtifactsUpdateOutput, input: ExperimentalArtifactsUpdateInput);
     endpoint!(" `DELETE /api/experimental/artifacts/:artifactID` (`artifacts.delete`)", experimental_artifacts_delete, experimental_artifacts_delete_call, empty, (), input: ExperimentalArtifactsDeleteInput);
+    endpoint!(" `POST /api/experimental/artifacts/:artifactID/ticket` (`artifacts.ticket`)", experimental_artifacts_ticket, experimental_artifacts_ticket_call, data, ExperimentalArtifactsTicketOutput, input: ExperimentalArtifactsTicketInput);
     endpoint!(" `GET /api/experimental/artifacts/:artifactID/view/*` (`artifacts.view`)", experimental_artifacts_view, experimental_artifacts_view_call, binary, bytes::Bytes, input: ExperimentalArtifactsViewInput);
     endpoint!(" `GET /api/experimental/secret` (`secret.list`)", experimental_secret_list, experimental_secret_list_call, data, ExperimentalSecretListOutput, input: ExperimentalSecretListInput);
     endpoint!(" `PUT /api/experimental/secret` (`secret.set`)", experimental_secret_set, experimental_secret_set_call, data, ExperimentalSecretSetOutput, input: ExperimentalSecretSetInput);

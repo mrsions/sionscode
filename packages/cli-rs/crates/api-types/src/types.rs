@@ -12695,6 +12695,17 @@ pub struct ExperimentalArtifactsDeleteInput {
     pub location: Option<LocationQueryInput>,
 }
 
+/// Input of `Client::experimental_artifacts_ticket`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalArtifactsTicketInput {
+    pub artifact_id: ArtifactID,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalArtifactsTicketOutput {
+    pub ticket: String,
+}
+
 /// Input of `Client::experimental_artifacts_view`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalArtifactsViewInput {

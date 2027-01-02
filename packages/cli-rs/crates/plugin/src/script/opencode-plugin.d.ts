@@ -5340,6 +5340,11 @@ declare module "opencode:plugin" {
           location: LocationPublicRef
           data: ArtifactProvider[]
         }>
+        ticket: (input: {
+          artifactID: string
+        }) => Promise<{
+          ticket: string
+        }>
         update: (input: {
           artifactID: string
           location?: { directory?: string }

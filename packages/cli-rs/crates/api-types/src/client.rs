@@ -1980,6 +1980,15 @@ pub fn experimental_artifacts_delete(input: &ExperimentalArtifactsDeleteInput) -
     call
 }
 
+/// `POST /api/experimental/artifacts/:artifactID/ticket` (`artifacts.ticket`)
+pub fn experimental_artifacts_ticket(
+    input: &ExperimentalArtifactsTicketInput,
+) -> Call<ExperimentalArtifactsTicketOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 403, 404, 503]);
+    call.path = format!("/api/experimental/artifacts/{}/ticket", call.param(&input.artifact_id));
+    call
+}
+
 /// `GET /api/experimental/artifacts/:artifactID/view/*` (`artifacts.view`)
 pub fn experimental_artifacts_view(input: &ExperimentalArtifactsViewInput) -> Call<bytes::Bytes> {
     let mut call = Call::new("GET", String::new(), Reply::Binary, 200, &[400, 401, 403, 404, 503]);
@@ -3906,6 +3915,12 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_artifacts_delete(&ExperimentalArtifactsDeleteInput {
                 artifact_id: field(input, "artifactID")?,
                 location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.artifacts.ticket" => Some((|| {
+            Ok(experimental_artifacts_ticket(&ExperimentalArtifactsTicketInput {
+                artifact_id: field(input, "artifactID")?,
             })
             .cast())
         })()),
