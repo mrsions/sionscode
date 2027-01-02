@@ -15,7 +15,11 @@ export function ArchiveMenuItem(props: {
   return (
     <Show when={props.action}>
       {(action) => (
-        <Menu.Item onSelect={() => props.onSelect(action() === "archive")}>
+        <Menu.Item
+          // Selection runs on pointerup. Don't let the tap click the row exposed when this menu closes.
+          on:touchend={(event: TouchEvent) => event.preventDefault()}
+          onSelect={() => props.onSelect(action() === "archive")}
+        >
           {language.t(action() === "archive" ? "common.archive" : "sidebar.inbox.unarchive")}
         </Menu.Item>
       )}

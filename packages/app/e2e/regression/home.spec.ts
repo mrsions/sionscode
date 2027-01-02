@@ -1,5 +1,5 @@
 import type { OpenCodeEvent } from "@opencode/client/promise"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test"
 import {
   expectPath,
   holdRoute,
@@ -367,22 +367,68 @@ test.describe("Home session touch menu", () => {
     save.release()
   })
 
+  async function startTouch(touch: CDPSession, target: Locator) {
+    await target.tap({ trial: true })
+    const box = (await target.boundingBox())!
+
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    })
+  }
+
+  async function openTouchMenu(page: Page, session: Locator, item: Locator) {
+    const touch = await page.context().newCDPSession(page)
+
+    await startTouch(touch, session)
+    await expect(item).toBeVisible()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(session).toHaveAttribute("aria-expanded", "true")
+
+    return touch
+  }
+
+  test("archiving from mobile Home does not open the session underneath the menu", async ({ page }) => {
+    const target = { id: "ses_archive_target", title: "Archive this session" }
+
+    // Keep other sessions under the menu even after the archived row disappears.
+    const others = [1, 2, 3, 4, 5, 6].map((index) => ({
+      id: `ses_other_${index}`,
+      title: `Other session ${index}`,
+      created: T0 - index,
+    }))
+
+    await mockWorkspace(page, {
+      name: "TouchArchive",
+      sessions: [target, ...others],
+      seed: { settings: { general: { archiveDestination: "all-projects" } } },
+    })
+    await page.goto("/")
+    const session = row(page, target.title)
+    const archive = page.getByRole("menuitem", { name: "Archive", exact: true })
+    const touch = await openTouchMenu(page, session, archive)
+
+    // Deliver pointerup first so the menu and row are gone before the browser finishes the tap.
+    await startTouch(touch, archive)
+    await archive.dispatchEvent("pointerup", { pointerType: "touch", button: 0 })
+    await expect(session).toHaveCount(0)
+    await expect(archive).toBeHidden()
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(page.locator('[data-component="home-session-title"]')).toHaveText(others.map((item) => item.title))
+    await expectPath(page, "/")
+
+    await row(page, others[0].title).tap()
+    await expectPath(page, sessionHref(others[0].id))
+  })
+
   test("lifting a long press leaves the session menu ready for the next tap", async ({ page }) => {
     const target = { id: "ses_home_touch", title: "Touch session" }
     await mockWorkspace(page, { name: "TouchHome", sessions: [target] })
     await page.goto("/")
     const session = row(page, target.title)
-    await session.tap({ trial: true })
-    const box = (await session.boundingBox())!
-    const touch = await page.context().newCDPSession(page)
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-    })
     const rename = page.getByRole("menuitem", { name: "Rename", exact: true })
-    await expect(rename).toBeVisible()
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await expect(session).toHaveAttribute("aria-expanded", "true")
+
+    await openTouchMenu(page, session, rename)
     await rename.tap()
     const input = page.getByRole("textbox", { name: "Rename" })
     await expect(input).toBeFocused()
