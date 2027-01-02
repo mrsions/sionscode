@@ -39,6 +39,7 @@ import { App } from "../app.js"
 import { Flag } from "../flag.js"
 import { Instructions } from "../instructions/index.js"
 import { Mime } from "../mime.js"
+import { ModelRetry } from "../model-retry.js"
 import { Pdf } from "../pdf.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
@@ -602,7 +603,9 @@ export const layer = Layer.effect(
         ? (req, handler) =>
             Effect.gen(function* () {
               const request = yield* HttpClientRequest.toWeb(req)
-              const before = yield* hooks.trigger("session", "http.request", { ...scope, request, response: undefined })
+              const before = yield* hooks
+                .trigger("session", "http.request", { ...scope, request, response: undefined })
+                .pipe(Effect.catchCause(ModelRetry.requestHookFailure))
               const reply = (sent: HttpClientRequest.HttpClientRequest, response: Response) =>
                 hooks
                   .trigger("session", "http.response", { ...scope, request: before.request, response })

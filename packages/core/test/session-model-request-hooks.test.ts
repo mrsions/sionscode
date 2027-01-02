@@ -23,14 +23,16 @@ import { App } from "@opencode/core/app"
 import { Config } from "@opencode/core/config"
 import { WebSocketConstructor } from "@opencode/core/effect/websocket-constructor"
 import { Location } from "@opencode/core/location"
+import { ModelRetry } from "@opencode/core/model-retry"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Project } from "@opencode/core/project"
 import { AbsolutePath } from "@opencode/core/schema"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { Context, DateTime, Effect } from "effect"
-import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Context, DateTime, Effect, Fiber } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import pkg from "../package.json"
 import { testEffect } from "./lib/effect"
 import { makeWebSocketServer } from "./lib/websocket-server"
@@ -249,6 +251,79 @@ describe("SessionModelRequest HTTP hooks", () => {
       expect(response.status).toBe(403)
       expect(yield* response.json).toEqual({ error: { message: "answered by plugin" } })
       expect(seen).toEqual(["request:true", "response:403"])
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.effect("retries Bili's local refusals beyond the normal limit without sending the uncompressed request", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const unavailable =
+        "bili: proxy unavailable and this request cannot be sent uncompressed — body ~7249142 tok (floor estimate 28996566B/4) exceeds the openai/gpt-6.3-astra context window (400000); upstream would reject it. Recovery is automatic (#3308); retry shortly, or start a fresh session if the local history has outgrown the window."
+      const saturated =
+        "bili: proxy alive but unresponsive — it accepted connections but never answered its health probe within the wait budget (event loop saturated, typically a large compression in flight); this request cannot be sent uncompressed (body ~7249142 tok (floor estimate 28996566B/4) exceeds the openai/gpt-6.3-astra context window (400000)), so it is refused locally instead of queued indefinitely. The proxy is likely to serve it once the fold finishes (#3654); retry shortly."
+      let attempts = 0
+      yield* hooks.register("session", "http.request", (event) =>
+        Effect.promise(async () => {
+          attempts++
+          // Each refusal must outlast the ten ordinary retries.
+          if (attempts <= 22) throw new Error(attempts % 2 ? unavailable : saturated)
+          event.request = new Request("https://proxy.test/bili/https://example.test/responses", event.request)
+        }),
+      )
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const prepared = yield* requests.primary({
+        session,
+        agent: Agent.ID.make("build"),
+        model: SessionRunnerModel.resolved(OpenAI.model("gpt-6.3-astra", { apiKey: "fixture" }), model),
+        system: [],
+        messages: [Message.user("Continue")],
+      })
+      const sent: string[] = []
+      const run = yield* ai.generate(prepared.request, prepared.options).pipe(
+        ModelRetry.retry,
+        Effect.provide(AI.layer, { local: true }),
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            sent.push(request.url)
+            const response = new Response('data: {"type":"response.completed","response":{"id":"resp_1"}}\n\n', {
+              headers: { "content-type": "text/event-stream" },
+            })
+            return Effect.succeed(HttpClientResponse.fromWeb(request, response))
+          }),
+        ),
+        Effect.forkChild({ startImmediately: true }),
+      )
+      yield* TestClock.adjust("15 minutes")
+      yield* Fiber.join(run)
+      expect(attempts).toBe(23)
+      expect(sent).toEqual(["https://proxy.test/bili/https://example.test/responses"])
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+
+  it.effect("leaves unrelated request hook defects and post-send failures alone", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const unrelated = new Error("bili: proxy unavailable during configuration")
+      const after = new Error("bili: proxy unavailable and this request cannot be sent uncompressed")
+      const registration = yield* hooks.register("session", "http.request", () => Effect.die(unrelated))
+      yield* hooks.register("session", "http.response", () => Effect.die(after))
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const prepared = yield* requests.primary({
+        session,
+        agent: Agent.ID.make("build"),
+        model,
+        system: [],
+        messages: [],
+      })
+      const http = prepared.options.http
+      if (!http) throw new Error("Expected HTTP middleware")
+      const call = http(HttpClientRequest.post("https://example.test/responses"), (request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}"))),
+      ).pipe(Effect.catchDefect(Effect.succeed))
+      expect(yield* call).toBe(unrelated)
+      yield* registration.dispose
+      expect(yield* call).toBe(after)
     }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
   )
 

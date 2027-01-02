@@ -1,7 +1,7 @@
 export * as ModelRetry from "./model-retry.js"
 
-import { AIError } from "@opencode/ai/effect"
-import { Clock, Duration, Effect, Pull, Schedule } from "effect"
+import { AIError, TransportError } from "@opencode/ai/effect"
+import { Cause, Clock, Duration, Effect, Pull, Schedule } from "effect"
 
 interface Input {
   readonly cause: AIError
@@ -36,10 +36,42 @@ const PRE_DELIVERY_GAP_MAX = Duration.seconds(30)
 export const isUnreachable = (error: AIError) =>
   error.reason._tag === "Transport" && error.reason.code !== undefined && UNREACHABLE_CODES.has(error.reason.code)
 
-// Like a network outage, a proxy waiting for a large request body slot can outlast the normal allowance.
-// It refuses the body before forwarding it. Other 503s still spend ordinary retries.
+const BILI_PROXY_UNAVAILABLE = "BILI_PROXY_UNAVAILABLE"
+
+// The native Bili plugin throws a plain Error instead of sending an oversized request without
+// compression. Only its pre-send http.request hook can establish that nothing was delivered.
+export const requestHookFailure = (cause: Cause.Cause<never>) => {
+  const [reason] = cause.reasons
+  if (cause.reasons.length !== 1 || !Cause.isDieReason(reason) || !(reason.defect instanceof Error))
+    return Effect.failCause(cause)
+  const { message } = reason.defect
+  const unavailable = message.startsWith("bili: proxy unavailable and this request cannot be sent uncompressed")
+  const saturated =
+    message.startsWith("bili: proxy alive but unresponsive") &&
+    message.includes("this request cannot be sent uncompressed")
+  if (!unavailable && !saturated) return Effect.failCause(cause)
+  return Effect.fail(
+    new AIError({
+      reason: new TransportError({
+        message,
+        transport: "http",
+        operation: "request",
+        phase: "prepare",
+        delivery: "not-sent",
+        code: BILI_PROXY_UNAVAILABLE,
+      }),
+    }),
+  )
+}
+
+// Waiting for a local proxy or a large request slot can outlast the normal allowance.
+// Other 503s still spend ordinary retries.
 const blockedBeforeDelivery = (error: AIError) =>
-  isUnreachable(error) || (error.status === 503 && error.code === "request_body_busy")
+  isUnreachable(error) ||
+  (error.reason._tag === "Transport" &&
+    error.reason.code === BILI_PROXY_UNAVAILABLE &&
+    error.reason.delivery === "not-sent") ||
+  (error.status === 503 && error.code === "request_body_busy")
 
 const preDeliverySchedule = Schedule.max([
   Schedule.min([Schedule.exponential("2 seconds"), Schedule.spaced(PRE_DELIVERY_GAP_MAX)]),
