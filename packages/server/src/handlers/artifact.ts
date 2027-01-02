@@ -11,15 +11,18 @@ import {
   InvalidRequestError,
   ProviderNotFoundError,
   ServiceUnavailableError,
+  UnauthorizedError,
 } from "@opencode/protocol/errors"
 import { Effect } from "effect"
 import { type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiSchema } from "effect/http-api"
+import { ServerAuth } from "../auth"
 import { explicitDirectory, locationErrors, requestRef, response } from "../location"
 import { missingSession } from "./session-error"
 
 /** `artifacts.*` in the `server.experimental` group. Every route needs experimental.artifacts in the resolved Location. */
 export const makeArtifact = Effect.gen(function* () {
+  const config = yield* ServerAuth.Config
   const locations = yield* LocationServiceMap.Service
   const sessions = yield* Session.Service
   const database = yield* Database.Service
@@ -82,6 +85,47 @@ export const makeArtifact = Effect.gen(function* () {
         "Session.NotFoundError": (error: Session.NotFoundError) => Effect.fail(missingSession(error)),
       } as never),
     )
+
+  // Preview URLs carry page state, not API selectors. Only use the artifact's stored directory.
+  const inArtifact = <A, E>(artifactID: Artifact.ID, effect: Effect.Effect<A, E, Artifact.Service>) =>
+    Effect.gen(function* () {
+      const directory = yield* Artifact.locate(database, artifactID)
+      if (directory === undefined)
+        return yield* new ArtifactNotFoundError({ artifactID, message: "Artifact not found" })
+      const ref = Location.Ref.make({ directory: AbsolutePath.make(directory) })
+      return yield* effect.pipe(Effect.provide(locations.get(ref)), locationErrors)
+    }).pipe(mapCommon)
+
+  const serve = (artifactID: Artifact.ID, route: string, request: HttpServerRequest.HttpServerRequest) =>
+    Effect.gen(function* () {
+      const artifacts = yield* Artifact.Service
+      const parsed = new URL(request.url, "http://localhost")
+      const prefix = `/api/experimental/artifacts/${encodeURIComponent(artifactID)}/${route}`
+      if (parsed.pathname === prefix) {
+        yield* artifacts.info(artifactID)
+        return HttpServerResponse.empty({
+          status: 308,
+          headers: { location: `${prefix}/${parsed.search}` },
+        })
+      }
+      const subpath = extractViewSubpath(parsed.pathname, `${prefix}/`)
+      const file = yield* artifacts.readLocalFile(artifactID, subpath).pipe(
+        Effect.catchTag("Artifact.FileMissingError", (error) =>
+          Effect.fail(new FileNotFoundError({ path: error.path, message: error.message })),
+        ),
+      )
+      return HttpServerResponse.uint8Array(file.bytes, {
+        status: 200,
+        contentType: file.mime,
+        headers: {
+          "access-control-allow-origin": "*",
+          "cache-control": "private, no-store",
+          "referrer-policy": "no-referrer",
+          "content-security-policy": "sandbox allow-scripts",
+          "x-content-type-options": "nosniff",
+        },
+      })
+    })
 
   return {
     providers: (
@@ -172,6 +216,25 @@ export const makeArtifact = Effect.gen(function* () {
         }),
       ).pipe(mapCommon),
 
+    ticket: (artifactID: Artifact.ID) =>
+      inArtifact(
+        artifactID,
+        Effect.gen(function* () {
+          const artifacts = yield* Artifact.Service
+          const info = yield* artifacts.info(artifactID)
+          if (info.provider !== Artifact.LocalProviderID)
+            return yield* new InvalidRequestError({ message: "Expected a local artifact", kind: "artifact_invalid", field: "provider" })
+          return { data: { ticket: ServerAuth.issueArtifactTicket(config, artifactID) } }
+        }),
+      ),
+
+    preview: (artifactID: Artifact.ID, ticket: string, request: HttpServerRequest.HttpServerRequest) =>
+      Effect.gen(function* () {
+        if (!ServerAuth.verifyArtifactTicket(ticket, artifactID, config))
+          return yield* new UnauthorizedError({ message: "Invalid or expired artifact preview ticket" })
+        return yield* inArtifact(artifactID, serve(artifactID, `preview/${ticket}`, request))
+      }),
+
     view: (
       artifactID: Artifact.ID,
       query: { readonly location?: { readonly directory?: string } },
@@ -180,41 +243,12 @@ export const makeArtifact = Effect.gen(function* () {
       inLocation(
         request,
         { location: query.location, artifactID },
-        Effect.gen(function* () {
-          const artifacts = yield* Artifact.Service
-          const parsed = new URL(request.url, "http://localhost")
-          const prefix = `/api/experimental/artifacts/${encodeURIComponent(artifactID)}/view`
-          if (parsed.pathname === prefix) {
-            yield* artifacts.info(artifactID)
-            return HttpServerResponse.empty({
-              status: 308,
-              headers: { location: `${prefix}/${parsed.search}` },
-            })
-          }
-          const subpath = extractViewSubpath(request.url, artifactID)
-          const file = yield* artifacts.readLocalFile(artifactID, subpath).pipe(
-            Effect.catchTag("Artifact.FileMissingError", (error) =>
-              Effect.fail(new FileNotFoundError({ path: error.path, message: error.message })),
-            ),
-          )
-          return HttpServerResponse.uint8Array(file.bytes, {
-            status: 200,
-            contentType: file.mime,
-            headers: {
-              "access-control-allow-origin": "*",
-              "cache-control": "private, no-cache",
-              "content-security-policy": "sandbox allow-scripts",
-              "x-content-type-options": "nosniff",
-            },
-          })
-        }),
+        serve(artifactID, "view", request),
       ).pipe(mapCommon),
   }
 })
 
-function extractViewSubpath(url: string, artifactID: Artifact.ID) {
-  const pathname = new URL(url, "http://localhost").pathname
-  const prefix = `/api/experimental/artifacts/${encodeURIComponent(artifactID)}/view/`
+function extractViewSubpath(pathname: string, prefix: string) {
   if (!pathname.startsWith(prefix)) return undefined
   const raw = pathname.slice(prefix.length)
   if (!raw) return undefined

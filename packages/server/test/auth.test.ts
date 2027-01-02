@@ -29,6 +29,20 @@ test("session tokens do not expire, resist tampering, and are revoked by changin
   expect(ServerAuth.issueSession({ ...config, password: Option.none() })).toBeUndefined()
 })
 
+test("preview tickets expire after 15 minutes and cannot authorize a different resource", () => {
+  const now = Date.now()
+  for (const password of [Option.some("secret"), Option.none<string>()]) {
+    const config = { password, username: "opencode" }
+    const ticket = ServerAuth.issueArtifactTicket(config, "art_design", now)
+    expect(ServerAuth.verifyArtifactTicket(ticket, "art_design", config, now)).toBe(true)
+    expect(ServerAuth.verifyArtifactTicket(ticket, "art_design", config, now + 900_000)).toBe(false)
+    expect(ServerAuth.verifyArtifactTicket(ticket, "art_other", config, now)).toBe(false)
+    expect(ServerAuth.verifyArtifactTicket(ticket, "art_design", { ...config, password: Option.some("rotated") }, now)).toBe(false)
+    expect(ServerAuth.verifySession(ticket, config)).toBe(false)
+    expect(ServerAuth.verifyFileTicket(ticket, "art_design", config, now)).toBe(false)
+  }
+})
+
 test("file tickets are scoped to one path, expire, resist tampering, and never pass as sessions", () => {
   const config = { password: Option.some("secret"), username: "opencode" }
   const now = Date.now()

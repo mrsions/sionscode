@@ -1,5 +1,6 @@
 import { StorageFailure } from "@opencode/core/database/storage-failure"
 import { UnknownError } from "@opencode/protocol/errors"
+import { ARTIFACT_PREVIEW_PATH, isArtifactPreviewPath } from "@opencode/protocol/groups/artifact"
 import { Cause, Effect } from "effect"
 import { HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse, UrlParams } from "effect/http"
 
@@ -18,7 +19,7 @@ export const defectResponseLayer = HttpRouter.middleware(
           if (response.status !== 500 || response.body._tag !== "Empty") return yield* Effect.failCause(cause)
           const request = yield* HttpServerRequest.HttpServerRequest
           const ref = `err_${crypto.randomUUID().slice(0, 8)}`
-          const url = UrlParams.redactUrl(request.url, yield* UrlParams.CurrentRedactedNames)
+          const url = isArtifactPreviewPath(request.url) ? ARTIFACT_PREVIEW_PATH : UrlParams.redactUrl(request.url, yield* UrlParams.CurrentRedactedNames)
           yield* Effect.logError("request failed", cause).pipe(
             Effect.annotateLogs({ ref, route: `${request.method} ${url}` }),
           )

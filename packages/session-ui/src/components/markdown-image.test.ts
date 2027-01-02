@@ -17,6 +17,10 @@ test.each([
   ["file:///tmp/demo.mp4", "/tmp/demo.mp4"],
   ["file:///C:/tmp/demo%20clip.mp4", "C:/tmp/demo clip.mp4"],
   ["src/app.ts?plain=1", "src/app.ts"],
+  [
+    "/api/experimental/artifacts/art_design/view/page%201.html?screen=server&variant=B#chart",
+    "/api/experimental/artifacts/art_design/view/page%201.html?screen=server&variant=B#chart",
+  ],
   ["app.tsx:42", "app.tsx#L42"],
   ["app.tsx:42-50", "app.tsx#L42-L50"],
   ["foo.ts:0", "foo.ts"],

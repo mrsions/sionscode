@@ -56,14 +56,28 @@ export function artifactResource(url: string, host: string, id: string) {
   return item && { display: `artifact://${id}/${item.path}`, route: artifactViewPath(item) }
 }
 
-/** The public link the web app opens in a separate browser tab, without supplying server credentials. */
-export function artifactWebURL(address: string, server: string) {
-  const item = artifactAddress(address)
+/** Keep the document query and fragment out of both the artifact address and the ticket request. */
+export function artifactPreview(href: string, server: string) {
+  const path = href.split(/[?#]/, 1)[0]
+  const address = artifactLink(path, server)
+  const item = address && artifactAddress(address)
 
   if (!item || !URL.canParse(server)) return
   const base = new URL(server)
 
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.search || base.hash) return
 
-  return `${base.href.replace(/\/+$/, "")}${artifactViewPath(item)}`
+  const suffix = href.slice(path.length)
+  const query = new URLSearchParams(suffix.split("#", 1)[0])
+
+  for (const name of query.keys()) {
+    if (name === "auth_token" || name === "location" || name.startsWith("location[")) return
+  }
+
+  const root = `${base.href.replace(/\/+$/, "")}${route}${item.id}/preview/`
+
+  return {
+    id: item.id,
+    url: (ticket: string) => `${root}${encodeURIComponent(ticket)}/${item.path}${suffix}`,
+  }
 }

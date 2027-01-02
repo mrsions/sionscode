@@ -5834,6 +5834,10 @@ export type ExperimentalArtifactsDeleteInput = {
 
 export type ExperimentalArtifactsDeleteOutput = void
 
+export type ExperimentalArtifactsTicketInput = { readonly artifactID: string }
+
+export type ExperimentalArtifactsTicketOutput = { data: { ticket: string } }["data"]
+
 export type ExperimentalArtifactsViewInput = {
   readonly artifactID: string
   readonly location?: { readonly directory?: string | undefined } | undefined

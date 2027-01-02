@@ -228,6 +228,7 @@ export interface MockServerConfig {
   strictDirectory?: boolean
   // Answers 401 UnauthorizedError unless a request carries this password; a function may change it mid-test.
   password?: Resolvable<string>
+  artifact?: { id: string; files: Record<string, { contentType: string; body: string }> }
   // Serves GET /auth/connect/:code: `code` redeems once for `token` (send it as the password); others answer 401.
   pairing?: { code: string; token: string }
 }
@@ -421,6 +422,18 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
       return route.fulfill({ status: 204, headers: corsHeaders })
     }
 
+    const artifact = config.artifact
+    const root = `/api/experimental/artifacts/${artifact?.id}`
+    const preview = `${root}/preview/mock-ticket/`
+
+    if (artifact && url.pathname.startsWith(preview)) {
+      const file = artifact.files[url.pathname.slice(preview.length)]
+
+      if (!file) return route.fulfill({ status: 404 })
+
+      return route.fulfill({ ...file, headers: { ...corsHeaders, "content-security-policy": "sandbox allow-scripts" } })
+    }
+
     const password = config.password === undefined ? undefined : resolve(config.password)
 
     if (
@@ -432,6 +445,10 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
         headers: corsHeaders,
         json: Schema.encodeSync(MockUnauthorized)(new MockUnauthorized({ message: "Authentication required" })),
       })
+    }
+
+    if (artifact && url.pathname === `${root}/ticket` && route.request().method() === "POST") {
+      return route.fulfill({ headers: corsHeaders, json: { data: { ticket: "mock-ticket" } } })
     }
 
     const directory = url.searchParams.get("directory") ?? url.searchParams.get("location[directory]")

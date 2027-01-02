@@ -291,6 +291,7 @@ export default {
   "preview.verificationUnavailable": FileVerificationError.description,
   "preview.workspace": "File on the server",
   "preview.offline": "The server is disconnected. Reconnect to see this preview.",
+  "artifact.preview": "Artifact preview",
   "artifact.unavailable": "The artifact cannot be opened right now. Check the server connection and try again.",
   "preview.restricted": "This page tried to load files it is not allowed to read.",
   "prompt.waiting.one": "{{count}} more waiting",

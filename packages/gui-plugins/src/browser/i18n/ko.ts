@@ -1,6 +1,8 @@
 export default {
   "command.open": "브라우저 열기",
   "command.reload": "브라우저 페이지 새로고침",
+  "artifact.preview": "결과물 미리보기",
+  "artifact.unavailable": "결과물을 열 수 없습니다. 서버 연결을 확인하고 다시 시도하세요.",
   "tab.title": "브라우저",
   "address.label": "브라우저 주소",
   "action.stop": "중지",

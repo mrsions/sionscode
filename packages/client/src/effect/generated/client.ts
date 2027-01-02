@@ -314,6 +314,8 @@ import type {
   ExperimentalArtifactsUpdateOutput,
   ExperimentalArtifactsDeleteInput,
   ExperimentalArtifactsDeleteOutput,
+  ExperimentalArtifactsTicketInput,
+  ExperimentalArtifactsTicketOutput,
   ExperimentalSecretListInput,
   ExperimentalSecretListOutput,
   ExperimentalSecretSetInput,
@@ -2083,6 +2085,15 @@ const EndpointExperimentalArtifactsDelete =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalArtifactsTicket =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalArtifactsTicketInput) =>
+    preserveEffect<ExperimentalArtifactsTicketOutput>()(
+      raw["artifacts.ticket"]({ params: { artifactID: input["artifactID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalSecretList =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalSecretListInput) =>
     preserveEffect<ExperimentalSecretListOutput>()(
@@ -2352,6 +2363,7 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     get: EndpointExperimentalArtifactsGet(raw),
     update: EndpointExperimentalArtifactsUpdate(raw),
     delete: EndpointExperimentalArtifactsDelete(raw),
+    ticket: EndpointExperimentalArtifactsTicket(raw),
   },
   secret: {
     list: EndpointExperimentalSecretList(raw),

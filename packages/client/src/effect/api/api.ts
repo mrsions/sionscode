@@ -2911,6 +2911,12 @@ export type ExperimentalArtifactsDeleteOperation<E = never> = (
   input: ExperimentalArtifactsDeleteInput,
 ) => Effect.Effect<ExperimentalArtifactsDeleteOutput, E>
 
+export type ExperimentalArtifactsTicketInput = { readonly artifactID: Artifact.ID }
+export type ExperimentalArtifactsTicketOutput = { readonly ticket: string }
+export type ExperimentalArtifactsTicketOperation<E = never> = (
+  input: ExperimentalArtifactsTicketInput,
+) => Effect.Effect<ExperimentalArtifactsTicketOutput, E>
+
 export type ExperimentalSecretListInput = {
   readonly projectID?: Project.ID | undefined
   readonly scope?: EnvSecret.Scope | undefined
@@ -3213,6 +3219,7 @@ export interface ExperimentalApi<E = never> {
     readonly get: ExperimentalArtifactsGetOperation<E>
     readonly update: ExperimentalArtifactsUpdateOperation<E>
     readonly delete: ExperimentalArtifactsDeleteOperation<E>
+    readonly ticket: ExperimentalArtifactsTicketOperation<E>
   }
   readonly secret: {
     readonly list: ExperimentalSecretListOperation<E>

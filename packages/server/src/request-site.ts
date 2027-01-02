@@ -1,5 +1,6 @@
 export * as RequestSite from "./request-site"
 
+import { isArtifactPreviewPath } from "@opencode/protocol/groups/artifact"
 import { Effect } from "effect"
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { type CorsOptions, isAllowedRequestOrigin } from "./cors"
@@ -17,7 +18,7 @@ export function rejected(request: HttpServerRequest.HttpServerRequest, options?:
   if (site !== "cross-site" && site !== "same-site") return false
   const pathname = requestPathname(request.url).toLowerCase()
   if (pathname !== "/api" && !pathname.startsWith("/api/")) return false
-  if (ARTIFACT_VIEW.test(pathname)) return false
+  if (ARTIFACT_VIEW.test(pathname) || isArtifactPreviewPath(pathname)) return false
   if (request.headers["sec-fetch-mode"] === "navigate") return true
   const origin = request.headers.origin
   return origin !== undefined && !isAllowedRequestOrigin(origin, request.headers.host, options)

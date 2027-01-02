@@ -316,6 +316,8 @@ import type {
   ExperimentalArtifactsUpdateOutput,
   ExperimentalArtifactsDeleteInput,
   ExperimentalArtifactsDeleteOutput,
+  ExperimentalArtifactsTicketInput,
+  ExperimentalArtifactsTicketOutput,
   ExperimentalArtifactsViewInput,
   ExperimentalArtifactsViewOutput,
   ExperimentalSecretListInput,
@@ -2138,6 +2140,17 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        ticket: (input: ExperimentalArtifactsTicketInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalArtifactsTicketOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/artifacts/${encodeURIComponent(input.artifactID)}/ticket`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         view: (input: ExperimentalArtifactsViewInput, requestOptions?: RequestOptions) =>
           request<ExperimentalArtifactsViewOutput>(
             {

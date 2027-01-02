@@ -12,6 +12,7 @@ import {
   untrack,
 } from "solid-js"
 import { Button } from "@opencode/ui/button"
+import { Dialog, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
 import { Command, createKeyed, LinkHandler, MenuItem, SettingsPage, Style, type Plugin } from "@opencode/plugin/gui"
 import { BuiltinAppLink, builtinContext, BuiltinCommand, BuiltinPanel, BuiltinPromptGate, onIdle, type BuiltinPanelTab } from "@opencode/plugin/gui/builtin"
@@ -31,7 +32,7 @@ import {
 } from "./model-machine"
 import { PageIcon } from "./page-icon"
 import { savedTab, tabIcon, tabTitle } from "./saved-tabs"
-import { artifactLink, artifactWebURL } from "./artifact-link"
+import { artifactLink, artifactPreview } from "./artifact-link"
 import { attachable } from "./prompt-gate"
 import { remotePath, workspacePrefix } from "./remote-address"
 import { viewportToolbarAvailable } from "./viewport-toolbar-machine"
@@ -64,23 +65,55 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   })
 
   // Artifacts have a relative API link, not a workspace path. An external provider's ordinary web URL falls through.
+  const paneLink = (href: string, server: string) =>
+    artifactLink(href.startsWith("/") ? href.split(/[?#]/, 1)[0] : href, server)
+
   ctx.add(LinkHandler, {
     priority: 6,
-    match: (link) => link.origin === undefined && !!link.session && !!artifactLink(link.href, link.session.server.url),
-    open(link) {
+    match(link) {
+      if (link.origin !== undefined || !link.session) return false
+      const parse = ctx.app.platform === "desktop" ? paneLink : artifactPreview
+
+      return !!parse(link.href, link.session.server.url)
+    },
+    async open(link) {
       const session = link.session
-      const url = session && artifactLink(link.href, session.server.url)
 
-      if (session && url) {
-        if (ctx.app.platform !== "desktop") {
-          const external = artifactWebURL(url, session.server.url)
+      if (!session) return
+      const server = session.server
 
-          if (external) return ctx.system.openExternal(external)
-        }
-
+      if (ctx.app.platform === "desktop") {
+        const url = paneLink(link.href, server.url)
         const pane = model()
 
-        if (pane?.available(session)) return pane.openURL(session, url)
+        if (url && pane?.available(session)) return pane.openURL(session, url)
+      } else {
+        const preview = artifactPreview(link.href, server.url)
+
+        if (preview) {
+          const grant = await server.client.experimental.artifacts.ticket({ artifactID: preview.id }, { signal: ctx.signal }).catch(() => undefined)
+
+          if (ctx.signal.aborted || sessions.current()?.id !== session.id) return
+
+          if (grant) {
+            ctx.dialogs.open(() => (
+              <Dialog size="x-large">
+                <DialogHeader>
+                  <DialogTitle>{ctx.t("artifact.preview")}</DialogTitle>
+                </DialogHeader>
+                <iframe
+                  class="w-full min-h-0 flex-1 border-0"
+                  title={ctx.t("artifact.preview")}
+                  sandbox="allow-scripts"
+                  referrerpolicy="no-referrer"
+                  src={preview.url(grant.ticket)}
+                />
+              </Dialog>
+            ))
+
+            return
+          }
+        }
       }
 
       ctx.toast.show({ variant: "error", title: ctx.t("artifact.unavailable") })
